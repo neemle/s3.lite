@@ -4,8 +4,8 @@
 //! Stream framing (S2 and Snappy identifiers, compressed/uncompressed/padding/index/skippable chunks), block decoding
 //! (incl. S2 repeat codes and 4-byte offsets), the S2 index (`Index::load`/`find`, the compact `remove_index_headers`
 //! form) and a native block encoder (S2 repeat and long-offset codes) are implemented. The encoder output is accepted by
-//! every Go s2/snappy decoder but is not byte-identical with the Go encoder (nothing stored on disk hashes the compressed
-//! bytes). Writer block boundaries, index entries and padding follow Go.
+//! every reference s2/snappy decoder but is not byte-identical with the encoder (nothing stored on disk hashes the
+//! compressed bytes). Writer block boundaries, index entries and padding follow the reference.
 //!
 //! `new_reader(r, opts)` is the async form used by the object reader; the `std::io::Read` form (used by the metacache
 //! stream) is `new_reader_sync(r)`.

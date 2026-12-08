@@ -1,4 +1,4 @@
-//! Go package `internal` (the bucket-rules subset).
+//! The reference package `internal` (the bucket-rules subset).
 pub mod bucket;
 pub mod event;
 pub use s3lite_kernel::domain::kernel::{amztime, pubsub};

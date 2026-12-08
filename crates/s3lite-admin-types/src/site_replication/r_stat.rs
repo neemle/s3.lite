@@ -24,10 +24,10 @@ impl RStat {
     }
 }
 
-// PORTED(msgp): admin_types.RStat / admin_types.TimedErrStats / admin_types.LatencyStat. UNVERIFIED: the madmin-go module
-// (v3.0.110) is not vendored in go-src, so the wire names are the Go field names (RStat: Count, Bytes;
-// TimedErrStats: LastMinute, LastHour, Totals, ErrCounts; LatencyStat: Curr, Avg, Max). The decoders also
-// accept the json tag spelling of these fields. Field order and types come from the Rust port of the module.
+// PORTED(msgp): admin_types.RStat / admin_types.TimedErrStats / admin_types.LatencyStat. UNVERIFIED: the madmin module
+// (v3.0.110) is not vendored in the reference tree, so the wire names are the field names (RStat: Count, Bytes;
+// TimedErrStats: LastMinute, LastHour, Totals, ErrCounts; LatencyStat: Curr, Avg, Max). The decoders also accept the json
+// tag spelling of these fields. Field order and types come from the Rust port of the module.
 impl crate::RStat {
 /// Appends the encoding to `buffer`; writing into memory cannot fail.
     pub fn encode_msg(&self, buffer: Vec<u8>) -> Vec<u8> {

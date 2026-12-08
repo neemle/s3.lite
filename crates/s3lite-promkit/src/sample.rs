@@ -137,7 +137,8 @@ fn new_family(sample: &Sample) -> MetricFamily {
 type Source = Box<dyn Fn() -> Vec<Sample> + Send + Sync>;
 
 /// A collector whose samples are produced on every scrape. It registers one placeholder descriptor
-/// (the registry then performs no per-sample consistency checks, like a Go unchecked collector).
+/// (the registry then performs no per-sample consistency checks, like a reference unchecked
+/// collector).
 pub struct Unchecked {
     desc: Desc,
     source: Source,

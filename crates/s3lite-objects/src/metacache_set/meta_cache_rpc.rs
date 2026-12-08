@@ -10,9 +10,8 @@ use crate::internal::color;
 #[cfg(test)]
 mod meta_cache_rpc_tests;
 
-//msgp:ignore metaCacheRPC
-// The listing record of a running listing (the metacache entry kept in step with the peer that owns it).
-// TODO(port): Go keeps `mu sync.Mutex` next to `meta *metacache`; here the mutex owns the metacache.
+// msgp:ignore metaCacheRPC The listing record of a running listing (the metacache entry kept in step
+// with the peer that owns it).
 pub struct MetaCacheRPC {
     pub(super) options: ListPathOptions,
     pub(super) metacache: tokio::sync::Mutex<Metacache>,

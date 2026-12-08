@@ -23,7 +23,7 @@ pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)
 }
 
-// The statement of a slot; a closed target has none (Go: "sql: statement is closed").
+// The statement of a slot; a closed target has none.
 pub(super) fn prepared(slot: &std::sync::Mutex<Option<PsqlStmt>>) -> Result<PsqlStmt> {
     slot.lock().unwrap().clone().ok_or_else(|| anyhow!("sql: statement is closed"))
 }

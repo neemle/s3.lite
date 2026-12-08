@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/store/store.go (189 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use crate::internal::store::queuestore::COMPRESS_EXT;

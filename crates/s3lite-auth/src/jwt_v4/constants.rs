@@ -132,7 +132,7 @@ pub(super) const DIGEST_INFO_SHA512: [u8; 19] = [
 
 // ---- EdDSA ----------------------------------------------------------------------------------
 
-/// ErrEd25519Verification (Go: ed25519: verification error)
+/// ErrEd25519Verification
 pub(crate) const ERR_ED25519_VERIFICATION: JwtError = JwtError("ed25519: verification error");
 #[cfg(test)]
 #[path = "constants_tests.rs"]

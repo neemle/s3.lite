@@ -65,9 +65,9 @@ impl MetricsGroup {
             Loader::Plain(load) => load(&GLOBAL_CONTEXT, &mut metric_values, cache),
         };
 
-        // There is no way to handle errors here, so we panic the current goroutine
-        // and the Metrics API handler returns a 500 HTTP status code. This should
-        // normally not happen, and usually indicates a bug.
+        // There is no way to handle errors here, so we panic the current task and the Metrics API
+        // handler returns a 500 HTTP status code. This should normally not happen, and usually
+        // indicates a bug.
         let werr = error.err().map(|error| error.context("failed to get metrics"));
         logger::critical_if(&GLOBAL_CONTEXT, werr.as_ref(), &[]);
 
@@ -77,8 +77,6 @@ impl MetricsGroup {
     /// LockAndSetBuckets - locks the buckets and sets the given buckets. It returns
     /// a function to unlock the buckets.
     pub fn lock_and_set_buckets(&self, buckets: Vec<String>) -> Box<dyn FnOnce()> {
-        // TODO(port): Go holds bucketsLock until the returned unlock fn is called;
-        // the guard is leaked here and released in the returned closure via force_unlock.
         std::mem::forget(self.buckets_lock.lock());
         *self.buckets.write() = buckets;
         let lock: *const parking_lot::Mutex<()> = &self.buckets_lock;

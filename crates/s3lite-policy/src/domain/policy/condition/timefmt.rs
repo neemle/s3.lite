@@ -1,4 +1,5 @@
-//! time.Parse(time.RFC3339, s) and Time.Format(time.RFC3339) as the date conditions use them, with Go's error texts.
+//! time.Parse(time.RFC3339, s) and Time.Format(time.RFC3339) as the date conditions use them, with the reference's
+//! error texts.
 
 const LAYOUT: &str = "2006-01-02T15:04:05Z07:00";
 
@@ -238,7 +239,7 @@ impl<'a> LayoutParser<'a> {
     }
 }
 
-/// parse_rfc3339 - time.Parse(time.RFC3339, s) or the Go error message.
+/// parse_rfc3339 - time.Parse(time.RFC3339, s) or the reference error message.
 pub fn parse_rfc3339(text: &str) -> std::result::Result<Rfc3339Time, String> {
     let mut parser = LayoutParser { avalue: text, value: text };
     let (year, month, day) = parser.date()?;

@@ -9,11 +9,9 @@ use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
 use crate::bucket_replication_stats::replication_mrf_counters::ReplicationMRFCounters;
 
-// ReplicationStats holds the global in-memory replication stats
-// NOTE: Go's *ReplicationStats may be nil (every method begins with `if r == nil`); receivers are &self here
-// and the nil checks are kept as comments.
-// TODO(port): Go embeds sync.RWMutex (guards Cache) and has a separate mostRecentStatsMu/wlock; here the
-// guarded data lives inside the lock: RWMutex -> Cache, mostRecentStatsMu -> mostRecentStats, wlock -> workers.
+// ReplicationStats holds the global in-memory replication stats NOTE: the reference's *ReplicationStats may be
+// nil (every method begins with `if r == nil`); receivers are &self here and the nil checks are kept as
+// comments.
 pub struct ReplicationStats {
     /// The process state the stats read: the node name, the boot time, the peers, the replication pool.
     pub app: &'static AppState,

@@ -1,7 +1,7 @@
 use crate::domain::kernel::net::port_host::escape_user;
 
 // ------------------------------------------------------------------------------------------------
-// URL (Go net/url.URL)
+// URL (the reference net/url.URL)
 // ------------------------------------------------------------------------------------------------
 
 /// Userinfo - username and optional password.

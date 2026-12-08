@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/nsq.go (288 lines)
 
 #![warn(unused_must_use)]
 

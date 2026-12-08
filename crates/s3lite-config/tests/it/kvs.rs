@@ -59,7 +59,7 @@ fn kvs_json_round_trip_and_null_forms() {
     assert_eq!(json, r#"[{"key":"a","value":"1"},{"key":"b","value":"two words"}]"#);
     let back: KVS = serde_json::from_str(&json).unwrap();
     assert_eq!(back, test_kvs);
-    // Go writes a nil KVS as null and reads null as an empty list
+    // The reference writes a nil KVS as null and reads null as an empty list
     assert_eq!(serde_json::to_string(&KVS::default()).unwrap(), "null");
     let empty: KVS = serde_json::from_str("null").unwrap();
     assert!(empty.empty());

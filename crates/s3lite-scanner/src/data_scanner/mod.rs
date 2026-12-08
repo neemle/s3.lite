@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-scanner.go (1585 lines)
 
 #![warn(unused_must_use)]
 

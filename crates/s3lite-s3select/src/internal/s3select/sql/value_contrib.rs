@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/value_contrib.go (38 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::timestamp_text::Time;
 use crate::internal::s3select::sql::value::CmpOp;

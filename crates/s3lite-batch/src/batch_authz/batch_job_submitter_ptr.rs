@@ -6,8 +6,8 @@ use crate::batch_authz::batch_job_submitter::BatchJobSubmitter;
 use crate::batch_authz::submitter_resolution::SubmitterResolution;
 use crate::batch_authz::batch_authz_request::BatchAuthzRequest;
 
-// Go methods with a pointer receiver that may be nil (`(*batchJobSubmitter)(nil).principal`)
-// are implemented on Option<batchJobSubmitter>.
+// The reference methods with a pointer receiver that may be nil
+// (`(*batchJobSubmitter)(nil).principal`) are implemented on Option<batchJobSubmitter>.
 pub trait BatchJobSubmitterPtr {
     fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>>;
     fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;

@@ -18,6 +18,7 @@ impl IamRevisionProgress {
             self.instances.insert(status.node.clone(), status.instance.clone());
             self.acknowledged = HashMap::new();
         }
-        // NOTE: Go also resets when p.Acknowledged == nil; an empty map and nil are indistinguishable here
+        // NOTE: the reference also resets when p.Acknowledged == nil; an empty map and nil are
+        // indistinguishable here
     }
 }

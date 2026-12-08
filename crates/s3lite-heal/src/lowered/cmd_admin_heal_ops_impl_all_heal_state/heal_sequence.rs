@@ -38,8 +38,8 @@ pub struct HealSequence {
     // Holds the request-info for logging
     pub ctx: Ctx,
 
-    // used to lock this structure as it is concurrently accessed; the fields
-    // that Go mutates under it (see healSequenceState) are folded into the lock here.
+    // used to lock this structure as it is concurrently accessed; the fields that the reference
+    // mutates under it (see healSequenceState) are folded into the lock here.
     pub mutex: RWMutex<HealSequenceState>,
 
     // the heal state whose background routine runs this sequence's tasks

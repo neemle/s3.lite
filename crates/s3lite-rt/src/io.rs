@@ -11,13 +11,13 @@ pub use readahead::ReadAhead;
 
 /// A synchronous reader that is closed explicitly and may be closed from another thread while a read is running (`&self`
 /// on both methods): what an object stream owned by several holders needs. The native form is an `AsyncRead` that is
-/// closed by dropping it; this trait is what is left of Go's `io.ReadCloser` until the holders are rewritten.
+/// closed by dropping it; this trait is what is left of `io.ReadCloser` until the holders are rewritten.
 pub trait ReadCloser: Send + Sync {
     fn read_into(&self, buffer: &mut [u8]) -> anyhow::Result<usize>;
     fn close(&self) -> anyhow::Result<()>;
 }
 
-/// An explicit close (Go's `io.Closer`) for the readers and writers of the ioutil helpers; the native form is `Drop`.
+/// An explicit close for the readers and writers of the ioutil helpers; the native form is `Drop`.
 pub trait IoCloser {
     fn close(&mut self) -> anyhow::Result<()>;
 }

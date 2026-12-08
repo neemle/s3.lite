@@ -25,8 +25,6 @@ pub fn error(&self) -> String {
     }
 
 // Is returns if the string representation matches.
-    // (Go: r == nil || other == nil => r == other; else errors.As(other,&o) => r == &o which compares
-    // pointers and is therefore always false.)
     pub fn is(remote_error: Option<&RemoteErr>, other: Option<&Error>) -> bool {
         if remote_error.is_none() || other.is_none() {
             return remote_error.is_none() && other.is_none();

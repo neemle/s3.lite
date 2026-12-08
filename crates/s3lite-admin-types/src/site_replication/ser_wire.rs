@@ -13,12 +13,13 @@ pub fn get_sr_entity_type(name: &str) -> SREntityType {
     }
 }
 
-/// Go marshals an integral float64 as `12`, not `12.0`.
+/// The reference marshals an integral float64 as `12`, not `12.0`.
 pub(crate) fn ser_wire_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.fract() == 0.0 && value.abs() < 1e15 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f64(*value) }
 }
 
-/// Go marshals an integral float32 as `12` too (and the shortest float32 text otherwise).
+/// The reference marshals an integral float32 as `12` too (and the shortest float32 text
+/// otherwise).
 pub(crate) fn ser_wire_float32<S: serde::Serializer>(value: &f32, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.fract() == 0.0 && value.abs() < 1e7 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f32(*value) }
 }

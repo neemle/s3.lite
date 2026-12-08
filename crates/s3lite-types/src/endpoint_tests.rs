@@ -97,7 +97,8 @@ fn endpoint_arguments_that_are_not_endpoints_are_refused_with_the_reason() {
 
 #[test]
 fn a_url_endpoint_without_any_path_gets_the_current_directory_as_its_path() {
-    // Quirk kept from the Go parser: path.Clean("") is ".", which is neither empty nor the root.
+    // Quirk kept from the reference parser: path.Clean("") is ".", which is neither empty nor the
+    // root.
     assert_eq!(endpoint("http://node").url.path, ".");
 }
 

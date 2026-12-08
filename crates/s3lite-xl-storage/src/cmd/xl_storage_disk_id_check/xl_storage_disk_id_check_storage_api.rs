@@ -157,7 +157,7 @@ impl s3lite_ports::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
         // Merely for tracing storage
         let path = versions.first().map(|value| value.name.clone()).unwrap_or_default();
         let Ok(call) = self.begin(ctx, StorageMetric::DeleteVersions, &[&volume, &path]) else {
-            // NOTE: Go uses ctx.Err() here (nil unless the ctx itself was canceled).
+            // NOTE: the reference uses ctx.Err() here (nil unless the ctx itself was canceled).
             return versions.iter().map(|_| ctx.err().map(Into::into)).collect();
         };
 

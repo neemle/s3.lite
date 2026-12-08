@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/kafka.go (467 lines)
 
 #![warn(unused_must_use)]
 

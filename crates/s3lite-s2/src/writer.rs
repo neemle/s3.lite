@@ -31,11 +31,11 @@ pub fn writer_concurrency(count: usize) -> WriterOption {
 pub fn writer_padding(multiple: usize) -> WriterOption {
     WriterOption::Padding(multiple)
 }
-/// Seeds the generator of the padding bytes (the Go option takes a `*rand.Rand`).
+/// Seeds the generator of the padding bytes (the reference option takes a `*rand.Rand`).
 pub fn writer_padding_seed(seed: u64) -> WriterOption {
     WriterOption::PaddingSeed(seed)
 }
-/// Accepted for the callers of the Go API: the native encoder has the one level.
+/// Accepted for the callers of the reference API: the native encoder has the one level.
 pub fn writer_better_compression() -> WriterOption {
     WriterOption::BetterCompression
 }
@@ -151,7 +151,7 @@ impl Writer {
         Ok(())
     }
 
-    /// Buffers up to a block; the block boundaries follow the Go implementation.
+    /// Buffers up to a block; the block boundaries follow the reference implementation.
     pub async fn write_from(&mut self, input: &[u8]) -> Result<usize> {
         self.check_usable()?;
         let mut remaining = input;

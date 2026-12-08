@@ -170,7 +170,8 @@ pub async fn replicate_delete(app: &'static AppState, ctx: &Ctx, deletion: Delet
     DeleteReplication::new(app, ctx, deletion, object_api).run().await
 }
 
-// Adapter for Go's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an optional error.
+// Adapter for the reference's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an
+// optional error.
 pub fn serr_is(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
     match serr {
         Some(error) => f(error),
@@ -227,8 +228,8 @@ fn is_copied_metadata(key: &str) -> bool {
 
 // time.RFC3339Nano formatting (UTC) helper
 pub fn rfc3339_nano(timestamp: &Timestamp) -> String {
-    // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-    // the nanosecond format always has the nine digits of the fraction
+    // time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits) the
+    // nanosecond format always has the nine digits of the fraction
     let formatted = timestamp.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     let (seconds, fraction) = formatted.trim_end_matches('Z').split_once('.').unwrap_or_default();
     let fraction = fraction.trim_end_matches('0');

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bootstrap-peer-server.go (288 lines)
 
 #![warn(unused_must_use)]
 

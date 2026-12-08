@@ -23,9 +23,6 @@ pub static XL_VERSION_CURRENT: LazyLock<[u8; 4]> = LazyLock::new(|| {
 
 //msgp:clearomitted
 
-//go:generate msgp -file=$GOFILE -unexported
-//go:generate stringer -type VersionType,ErasureAlgo -output=xl-storage-format-v2_string.go $GOFILE
-
 // Breaking changes.
 // Newer versions cannot be read by older software.
 // This will prevent downgrades to incompatible versions.
@@ -75,11 +72,10 @@ pub(crate) const XL_HEADER_VERSION: u8 = 3;
 
 pub const XL_META_VERSION: u8 = 3;
 
-// metaTierStatus    = ReservedMetadataPrefixLower + TransitionStatus
-// metaTierObjName   = ReservedMetadataPrefixLower + TransitionedObjectName
-// metaTierVersionID = ReservedMetadataPrefixLower + TransitionedVersionID
-// metaTierName      = ReservedMetadataPrefixLower + TransitionTier
-// TODO(port): Go constant string concatenation; `concatcp!` (const_format) would make these true consts.
+// metaTierStatus = ReservedMetadataPrefixLower + TransitionStatus metaTierObjName =
+// ReservedMetadataPrefixLower + TransitionedObjectName metaTierVersionID = ReservedMetadataPrefixLower +
+// TransitionedVersionID metaTierName = ReservedMetadataPrefixLower + TransitionTier TODO(port): the
+// reference constant string concatenation; `concatcp!` (const_format) would make these true consts.
 pub static META_TIER_STATUS: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_STATUS));
 
 pub static META_TIER_OBJ_NAME: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_OBJECT_NAME));

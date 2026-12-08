@@ -4,11 +4,11 @@
 //! the HTTP/1.1 REST client with its health check) and `s3lite-grid` (the multiplexed websocket RPC).
 //!
 //! # Contract tier
-//! Tier 1 on the wire (owner directive e3280055): the URLs, query keys, grid handler ids, msgp payloads and error texts
-//! these clients produce and accept are spoken between nodes (also with the Go build) and are frozen; they are defined
-//! in `s3lite-rpc-proto`, `s3lite-types` and `s3lite-grid`, and pinned by the root goldens (`golden_peer_vectors`,
-//! storage / peer REST parity). Tier 2 for the Rust surface: the Go spelling of every type and method is kept so the
-//! services crate and the root tests compile unchanged through its `cmd` namespace.
+//! Tier 1 on the wire (owner directive e3280055): the URLs, query keys, grid handler ids, msgp payloads and error texts these
+//! clients produce and accept are spoken between nodes (also with the reference build) and are frozen; they are defined in
+//! `s3lite-rpc-proto`, `s3lite-types` and `s3lite-grid`, and pinned by the root goldens (`golden_peer_vectors`, storage / peer REST
+//! parity). Tier 2 for the Rust surface: the spelling of every type and method is kept so the services crate and the root tests
+//! compile unchanged through its `cmd` namespace.
 //!
 //! # What each client implements
 //! | client | implements | transport |
@@ -42,10 +42,10 @@
 //!   `s3lite-rpc-proto`), so a remote `FileNotFound` is a `FileNotFound` here. Unknown texts stay as plain errors.
 //! * The peer REST and peer-S3 clients are *lenient* while the grid connection is not up yet: calls that mutate peer state
 //!   (`Load*`, `Delete*`, `ReloadPoolMeta`, `StopRebalance`, `MakeBucket`, `DeleteBucket`) return `Ok` without a request,
-//!   `HealBucket` / `GetBucketInfo` answer the zero value, as in Go (a node that is down is healed by the next full
-//!   load). `peerRESTClient::IsOnline` is false while no grid connection object exists (grid not started, or the peer
-//!   has no grid host), otherwise the REST health state or the grid state; a peer REST call that fails with a network
-//!   error is reported as `errPeerNotReachable`.
+//!   `HealBucket` / `GetBucketInfo` answer the zero value, as in the reference (a node that is down is healed by the next full
+//!   load). `peerRESTClient::IsOnline` is false while no grid connection object exists (grid not started, or the peer has no grid
+//!   host), otherwise the REST health state or the grid state; a peer REST call that fails with a network error is reported as
+//!   `errPeerNotReachable`.
 //! * Every drive and peer-S3 grid call runs under the deadline `RpcClientEnv::drive_max_timeout` (30 s by default).
 //!   There are no automatic retries inside the clients: one call is one request; retry and quorum logic is the caller's
 //!   (erasure sets, `S3PeerSys`, dsync).
@@ -59,12 +59,12 @@
 //! The grid handler ids come from `s3lite-grid`.
 //!
 //! # Host
-//! No statics moved here. The globals of the Go clients (`globalIsTLS`, `globalInternodeTransport`, the cached node auth
-//! token, `globalDriveConfig`, `globalGrid`, `globalLockGrid`, `globalIsDistErasure`) are read through [`RpcClientHost`],
-//! which the constructors of the clients take (`newStorageRESTClient`, `newPeerRESTClient`, `newPeerRestClients`,
-//! `newPeerS3Client`, `newlockRESTClient`) and the clients keep; the root passes its implementation, tests their own.
-//! With [`DefaultRpcClientHost`] the clients behave like a node that has not started: no transport (calls fail with
-//! "internode transport is not initialized"), no grid (offline), `http`, 30 s timeout.
+//! No statics moved here. The globals of the reference clients (`globalIsTLS`, `globalInternodeTransport`, the cached node auth
+//! token, `globalDriveConfig`, `globalGrid`, `globalLockGrid`, `globalIsDistErasure`) are read through [`RpcClientHost`], which the
+//! constructors of the clients take (`newStorageRESTClient`, `newPeerRESTClient`, `newPeerRestClients`, `newPeerS3Client`,
+//! `newlockRESTClient`) and the clients keep; the root passes its implementation, tests their own. With [`DefaultRpcClientHost`]
+//! the clients behave like a node that has not started: no transport (calls fail with "internode transport is not initialized"), no
+//! grid (offline), `http`, 30 s timeout.
 //!
 //! # What stays in the root crate (extension traits, call syntax unchanged)
 //! `newLockAPI` (needs the process-wide local locker), `localPeerS3Client`, `S3PeerSys` and `newPeerS3Clients` (they use the

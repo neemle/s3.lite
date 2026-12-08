@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/openid/openid.go (653 lines)
 
 #![warn(unused_must_use)]
 

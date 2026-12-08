@@ -256,7 +256,7 @@ pub struct InfoMessage {
 }
 
 // ---------------------------------------------------------------------------
-// health.go / hardware info (gap-fill: nobody else owns these files)
+// / hardware info (gap-fill: nobody else owns these files)
 // ---------------------------------------------------------------------------
 
 /// HealthInfoVersion3 is version 3

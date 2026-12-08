@@ -1,9 +1,9 @@
-//! Go zero time in the structs that derive Default (DOS-83, spec node "Go zero time semantics (DOS-83)").
+//! zero time in the structs that derive Default (DOS-83, spec node "zero time semantics (DOS-83)").
 //!
-//! The Go `time.Time` table (`time_native`) lives in crates/s3lite-s3select/tests.
+//! The `time.Time` table (`time_native`) lives in crates/s3lite-s3select/tests.
 use s3lite_time::Timestamp;
 
-// ---- structs that derive Default carry Go's zero time, not the Unix epoch ----
+// ---- structs that derive Default carry the reference's zero time, not the Unix epoch ----
 
 const WIRE_ZERO_MSGP: &str = "c70c05fffffff1886e090000000000";
 const EPOCH_MSGP: &str = "c70c05000000000000000000000000";

@@ -26,7 +26,7 @@ async fn read_cache_object(cache: &mut DataUsageCache, ctx: &CancellationToken, 
         Ok(data) => cache.deserialize(&mut &data[..]).is_err(),
         Err(_) => true,
     };
-    let _ = reader.close(); // Go ignores the returned error
+    let _ = reader.close();
     Ok(CacheRead::Read { failed })
 }
 

@@ -206,7 +206,7 @@ impl ZstdReader {
         Ok(out)
     }
 
-// After a block that does not decode or does not check the stream decoder of klauspost reads on: its goroutine
+// After a block that does not decode or does not check the stream decoder of klauspost reads on: its task
     // parses the frames and blocks up to the end of the input (or the first damage in the framing) before the error is
     // reported.
     fn drain(&mut self) {

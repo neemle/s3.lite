@@ -11,7 +11,7 @@ use s3lite_admin_types as admin_types;
 
 /// PartialOperation is a successful upload/delete of an object
 /// but not written in all disks (having quorum)
-// msgp codegen (mrf_gen.go) replaced by serde derive.
+// msgp codegen replaced by serde derive.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PartialOperation {
     #[serde(rename = "Bucket")]

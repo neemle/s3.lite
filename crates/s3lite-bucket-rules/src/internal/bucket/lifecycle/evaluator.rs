@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/evaluator.go (156 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle::lifecycle::{DELETE_VERSION_ACTION, Event, Lifecycle, NONE_ACTION, ObjectOpts};

@@ -1,4 +1,4 @@
-//! The Go encoding/json emulation: scanner, error texts, quoting, `%v` formatting and decode state.
+//! The encoding/json emulation: scanner, error texts, quoting, `%v` formatting and decode state.
 use s3lite_policy::domain::policy::*;
 
 fn err(input: &str) -> String {

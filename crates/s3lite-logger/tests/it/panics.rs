@@ -1,5 +1,5 @@
-//! Panic paths: a target, hook, writer or exit callback that panics reaches the caller (like in Go) but never leaves
-//! the logger's shared state poisoned or locked.
+//! Panic paths: a target, hook, writer or exit callback that panics reaches the caller but never leaves the logger's
+//! shared state poisoned or locked.
 use crate::common::{audit_targets, ctx, env, system, MemSink, Mode};
 use anyhow::anyhow;
 use s3lite_logger::internal::logger::{self as logger, HttpHooks};

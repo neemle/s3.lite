@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/ioutil/append-file_nix.go (47 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 

@@ -43,7 +43,7 @@ impl Queue {
         Ok(())
     }
 
-// The checks Go runs on the nested elements while decoding a queue, in document order.
+// The checks the reference runs on the nested elements while decoding a queue, in document order.
     pub(super) fn validate_elements(&self) -> Result<()> {
         let filter_rules = &self.common.filter.rule_list;
         for rule in filter_rules.rules.iter() {

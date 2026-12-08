@@ -29,13 +29,13 @@ impl std::ops::DerefMut for Config {
 }
 
 impl Config {
-/// Go `c[subSys][tgt]`: reading a missing sub-system or target of a Go map yields the zero value (nil map /
+/// `c[subSys][tgt]`: reading a missing sub-system or target of a map yields the zero value (nil map /
     /// nil KVS), whereas indexing a Rust HashMap panics. `config reset <subsys>` deletes the `_` target.
     pub fn kv(&self, sub_sys: &str, tgt: &str) -> &KVS {
         self.0.get(sub_sys).and_then(|targets| targets.get(tgt)).unwrap_or(&EMPTY_KVS)
     }
 
-/// Go `c[subSys]` (nil map when absent).
+/// `c[subSys]` (nil map when absent).
     pub fn sub(&self, sub_sys: &str) -> &HashMap<String, KVS> {
         self.0.get(sub_sys).unwrap_or(&EMPTY_SUBSYS)
     }

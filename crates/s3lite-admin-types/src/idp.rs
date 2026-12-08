@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin-go v3 identity provider (IDP / LDAP / OpenID) types (part B).
+//! madmin v3 identity provider (IDP / LDAP / OpenID) types (part B).
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

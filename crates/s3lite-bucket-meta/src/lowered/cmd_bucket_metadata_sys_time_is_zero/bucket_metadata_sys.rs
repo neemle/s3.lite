@@ -103,7 +103,6 @@ pub async fn update_and_parse(&self, ctx: &Ctx, change: BucketConfigChange<'_>) 
         }
     }
 
-// TODO(port): Go returns (result, err) with both populated; Rust returns (result, Option<Error>).
     pub async fn update_and_parse_metadata(&self, ctx: &Ctx, change: BucketConfigChange<'_>) -> (BucketMetadataUpdate, Option<Error>) {
         match self.commit_change(ctx, change).await {
             Ok(update) => (update, None),

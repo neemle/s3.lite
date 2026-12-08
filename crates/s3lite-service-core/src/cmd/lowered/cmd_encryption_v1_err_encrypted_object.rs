@@ -23,7 +23,7 @@ pub const SSEDARE_PACKAGE_BLOCK_SIZE: i64 = 64 * 1024; // 64KiB bytes
 // SSEDAREPackageMetaSize - SSE dare package meta padding bytes.
 pub const SSEDARE_PACKAGE_META_SIZE: i64 = 32; // 32 bytes
 
-// helper: Go compares crypto.Type interface values with ==; here via String()
+// helper: the reference compares crypto.Type interface values with ==; here via String()
 pub fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
     match kind {
         Some(k) => k.string() == want.string(),
@@ -57,7 +57,7 @@ pub fn parse_sse_copy_customer_request(headers: &::http::HeaderMap, metadata: &H
 // the client provided key on success.
 pub fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Vec<u8>> {
     if crypto::S3.is_requested(header) && crypto::SSEC.is_requested(header) {
-        return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
+        return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // The reference also returns the (nil) key here
     }
 
     let k = crypto::SSEC.parse_http(header)?;

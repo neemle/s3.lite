@@ -1,4 +1,4 @@
-//! madmin-go shim: batch.go (batch job types)
+//! madmin shim: (batch job types)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -123,7 +123,7 @@ fn is_zero_duration(duration: &std::time::Duration) -> bool {
 // ListBatchJobsResult returned by ListBatchJobs
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ListBatchJobsResult {
-    // Go appends to a nil slice: no jobs is `"jobs": null`
+    // The reference appends to a nil slice: no jobs is `"jobs": null`
     #[serde(rename = "jobs", default, serialize_with = "crate::nullable_map::null_if_empty_vec", deserialize_with = "crate::nullable_map::vec_null_ok")]
     pub jobs: Vec<BatchJobResult>,
 }
@@ -136,4 +136,3 @@ pub struct BatchJobStatus {
 }
 
 // BatchJobRequest is the generic request/response envelope used by StartBatchJob/DescribeBatchJob.
-// TODO(port): the Go client sends raw YAML for job definitions; the server side decodes it itself.

@@ -1,6 +1,6 @@
 use crate::internal::s3select::flate::constants::{CHUNK_BITS, COUNT_MASK, NUM_CHUNKS, VALUE_SHIFT};
 
-/// huffmanDecoder: the table is kept between blocks like Go keeps it.
+/// huffmanDecoder: the table is kept between blocks like the reference keeps it.
 pub(super) struct Huff {
     pub(super) max_read: u32,
     pub(super) chunks: Box<[u16; NUM_CHUNKS]>,

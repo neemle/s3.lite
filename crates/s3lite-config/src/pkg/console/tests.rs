@@ -1,4 +1,5 @@
-//! Unit tests of the console helpers that need private access: line rendering and the Go-verb substitution.
+//! Unit tests of the console helpers that need private access: line rendering and the reference-verb
+//! substitution.
 use super::*;
 use std::io;
 

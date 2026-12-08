@@ -1,10 +1,10 @@
-//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/reference_quick/cases.json was produced once by a Go program
-//! (the oracle is not kept in the tree): LoadConfig on valid, malformed and mistyped
-//! JSON (the error texts, including the highlighted line of FormatJSONSyntaxError) and the values CheckData rejects.
+//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/reference_quick/cases.json was produced once by a reference
+//! program (the oracle is not kept in the tree): LoadConfig on valid, malformed and mistyped JSON (the error texts, including
+//! the highlighted line of FormatJSONSyntaxError) and the values CheckData rejects.
 //!
-//! Known, documented difference (not asserted): a document that starts with a byte order mark (Go reports the syntax error at a
-//! different byte offset). Field names are matched case insensitively, a JSON array is no struct, and the Go type named in a
-//! type error (`int`, `main.Cfg`, `[]string`, `map[string]string`) are asserted.
+//! Known, documented difference (not asserted): a document that starts with a byte order mark (the reference reports the syntax
+//! error at a different byte offset). Field names are matched case insensitively, a JSON array is no struct, and the type named
+//! in a type error (`int`, `main.Cfg`, `[]string`, `map[string]string`) are asserted.
 use crate::{BadVer, Cfg, NoVer};
 use s3lite_config::pkg::quick;
 use std::sync::Arc;
@@ -17,7 +17,8 @@ fn fixture() -> serde_json::Value {
     serde_json::from_str(FIXTURE).unwrap()
 }
 
-// inputs that stay out of the comparison: a byte order mark moves the offset of Go's syntax error
+// inputs that stay out of the comparison: a byte order mark moves the offset of the reference's
+// syntax error
 fn known_gap(input: &str) -> bool {
     input.starts_with(char::from_u32(0xfeff).unwrap())
 }
@@ -27,13 +28,15 @@ fn nullish(value: &serde_json::Value) -> serde_json::Value {
         serde_json::Value::Array(array) if array.is_empty() => serde_json::Value::Null,
         serde_json::Value::Object(object) if object.is_empty() => serde_json::Value::Null,
         serde_json::Value::Object(object) => serde_json::Value::Object(object.iter().map(|(k, child)| (k.clone(), nullish(child))).collect()),
-        // Go prints 0 where serde prints 0.0 and the fixture parses them back as integers: compare numbers as floats
+        // The reference prints 0 where serde prints 0.0 and the fixture parses them back as integers: compare
+        // numbers as floats
         serde_json::Value::Number(n) => serde_json::Number::from_f64(n.as_f64().unwrap_or(0.0)).map_or(serde_json::Value::Null, serde_json::Value::Number),
         other => other.clone(),
     }
 }
 
-/// Loads the input of one fixture case and returns the description of a difference to Go, if any.
+/// Loads the input of one fixture case and returns the description of a difference to the
+/// reference, if any.
 fn load_case(directory: &std::path::Path, index: usize, case: &serde_json::Value, input: &str) -> Option<String> {
     let path = directory.join(format!("load{:03}.json", index));
     std::fs::write(&path, input.as_bytes()).unwrap();

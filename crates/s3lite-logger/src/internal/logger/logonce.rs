@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/logonce.go (158 lines)
 #![warn(unused_must_use)]
 use crate::internal::logger::logger::{console_log_if, log_if_error};
 use crate::internal::logger::utils::{AsLogErr, is_ignored_error};
@@ -86,9 +85,8 @@ const CLEANUP_INTERVAL: Duration = Duration::from_hours(1);
 
 pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(|| LogOnceType::start(CLEANUP_INTERVAL).0);
 
-// LogOnceIf - Logs notification errors - once per error.
-// id is a unique identifier for related log messages, refer to cmd/notification.go
-// on how it is used.
+// LogOnceIf - Logs notification errors - once per error. id is a unique identifier for related log
+// messages,.
 pub fn log_once_if(ctx: &Ctx, subsystem: &str, error: impl AsLogErr, id: &str, err_kind: &[&str]) {
     log_once_if_option(ctx, subsystem, error.as_log_err(), id, err_kind);
 }

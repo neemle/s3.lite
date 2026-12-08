@@ -1,4 +1,5 @@
-//! The unit tests of s3lite-xmlio, the XML byte contract: Go `encoding/xml` output form on the write side, first-element decoding on the read side.
+//! The unit tests of s3lite-xmlio, the XML byte contract: `encoding/xml` output form on the write side, first-element decoding on
+//! the read side.
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use crate::{decode_first, marshal, ref_text, root_name, unmarshal, Name, SyntaxError, HEADER};

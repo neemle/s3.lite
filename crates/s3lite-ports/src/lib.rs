@@ -5,11 +5,11 @@
 //! crates); it holds no process-wide state and spawns nothing.
 //!
 //! # Contract tier
-//! Tier 2, internal Rust contract (owner directive e3280055): the trait signatures keep their Go shape for now (`&Ctx`
-//! first, `Result<T>` = `anyhow`, Go method spelling), so every implementer and caller of the root crate compiles
-//! unchanged. Wire formats are not defined here; the msgp codecs of the option structs (`BucketOptions`,
-//! `MakeBucketOptions`, `ExpirationOptions`, `WalkOptions`, `healingTracker`) are byte compatible with the Go build and
-//! are pinned by `tests/it/codecs.rs`.
+//! Tier 2, internal Rust contract (owner directive e3280055): the trait signatures keep their reference shape for now (`&Ctx`
+//! first, `Result<T>` = `anyhow`, the reference method spelling), so every implementer and caller of the root crate compiles
+//! unchanged. Wire formats are not defined here; the msgp codecs of the option structs (`BucketOptions`, `MakeBucketOptions`,
+//! `ExpirationOptions`, `WalkOptions`, `healingTracker`) are byte compatible with the reference build and are pinned by
+//! `tests/it/codecs.rs`.
 //!
 //! # Public contract
 //! Downstream crates import from [`ports`] (one module per port family) and from [`cmd`] (the layered `cmd` namespace of
@@ -20,7 +20,7 @@
 //! |---|---|---|
 //! | [`ports::object`] | [`ports::object::ObjectLayer`] | `erasureServerPools` (the only implementer); blanket forwarding impls for `Arc<T>` and `&T` live in [`cmd::object_api_interface`] |
 //! | [`ports::storage`] | [`ports::storage::StorageAPI`] | `xlStorageDiskIDCheck` (local drive, wraps `xlStorage`), `storageRESTClient` (remote drive) |
-//! | [`ports::locking`] | [`ports::locking::RWLocker`] (Go `RWLocker`, the namespace locker handed out by `ObjectLayer::NewNSLock`) | `localLockInstance`, `distLockInstance` |
+//! | [`ports::locking`] | [`ports::locking::RWLocker`] (`RWLocker`, the namespace locker handed out by `ObjectLayer::NewNSLock`) | `localLockInstance`, `distLockInstance` |
 //! | [`ports::locking`] | `NetLocker` (defined in `s3lite-dsync`, re-exported) | `localLocker`, `lockRESTClient`; fakes in the dsync tests |
 //! | [`ports::iam`] | [`ports::iam::IAMStorageAPI`] | `IAMObjectStore`, `IAMEtcdStore` |
 //! | [`ports::iam`] | [`ports::iam::IamConfigWatcher`] (watching half, reached through `IAMStorageAPI::as_watcher`) | `IAMEtcdStore` |
@@ -89,12 +89,11 @@
 //! disk panics there (documented, pre-existing).
 //!
 //! # Back references
-//! None to the root crate: the crate has no `crate::cmd::*` glob import in `ports/*` (explicit imports from `s3lite-types`
-//! and `s3lite-kernel` only) and no global. The `cmd` stems of this crate keep Go's `use super::*` and find lower names
-//! through the private `use` lines of [`cmd`] (technique E3 of the split plan). Where a moved item used a global it takes a
-//! parameter now: `iamCache::updateUserWithClaims` receives the claims extractor (it reads the site replication state of the
-//! process), and `newWarmBackend`, which instantiates the concrete tier adapters and logs through the global context, stayed
-//! in the root crate.
+//! None to the root crate: the crate has no `crate::cmd::*` glob import in `ports/*` (explicit imports from `s3lite-types` and
+//! `s3lite-kernel` only) and no global. The `cmd` stems of this crate keep `use super::*` and find lower names through the private
+//! `use` lines of [`cmd`] (technique E3 of the split plan). Where a moved item used a global it takes a parameter now:
+//! `iamCache::updateUserWithClaims` receives the claims extractor (it reads the site replication state of the process), and
+//! `newWarmBackend`, which instantiates the concrete tier adapters and logs through the global context, stayed in the root crate.
 #![warn(unused_must_use)]
 pub mod prelude;
 pub mod ports;

@@ -29,7 +29,6 @@ pub(super) async fn run(mut self) {
         let lopts = self.listing_options(listing_quorum, fallback_disks, send);
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
-            // TODO(port): Go formats opts with %#v
             self.cancel.cancel(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
         }
     }

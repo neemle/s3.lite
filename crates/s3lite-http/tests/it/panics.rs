@@ -1,11 +1,11 @@
 //! A panicking fallback service must not take the server down.
 //!
-//! Go recovers a handler panic per request (net/http logs it and drops the connection); here the server answers 500 and
-//! the process keeps serving. The tests run the real `http::Server` over TCP with services that panic, several times
-//! in a row, in every shape (async handler, a service that panics in `call`, a panic inside a sync-over-async bridge,
-//! a panic after the reply started), and require that a normal request is still answered afterwards.
-//! Further families: panics inside callbacks the crate invokes (log hooks, certificate loaders, health checks,
-//! lookups).
+//! The reference recovers a handler panic per request (net/http logs it and drops the connection); here the server
+//! answers 500 and the process keeps serving. The tests run the real `http::Server` over TCP with services that panic,
+//! several times in a row, in every shape (async handler, a service that panics in `call`, a panic inside a
+//! sync-over-async bridge, a panic after the reply started), and require that a normal request is still answered
+//! afterwards. Further families: panics inside callbacks the crate invokes (log hooks, certificate loaders, health
+//! checks, lookups).
 use crate::common::{app, get, get_raw, reply, serve, Reply};
 use axum::body::Body;
 use std::net::SocketAddr;

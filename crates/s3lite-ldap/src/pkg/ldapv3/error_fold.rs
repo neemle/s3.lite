@@ -76,8 +76,7 @@ fn needs_backslash(byte: u8, i: usize, n: usize, is_value: bool) -> bool {
     edge || matches!(byte, b'"' | b'+' | b',' | b';' | b'<' | b'>' | b'\\') || (!is_value && byte == b'=')
 }
 
-/// encodeString - escapes a value for use inside a DN string (go-ldap v3.4.15 dn.go: byte-wise, everything outside
-/// ' '..='~' is hex escaped).
+/// encodeString - escapes a value for use inside a DN string.
 pub(super) fn encode_string(value: &str, is_value: bool) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(value.len());
     let bytes = value.as_bytes();

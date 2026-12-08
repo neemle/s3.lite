@@ -1,9 +1,9 @@
-//! Go `encoding/xml` output style on top of the quick-xml serde serializer.
+//! `encoding/xml` output style on top of the quick-xml serde serializer.
 //!
 //! quick-xml writes `<X/>` for empty elements and escapes `"` `'` as `&quot;` `&apos;` and leaves tab, line feed and
-//! carriage return alone. Go's encoding/xml always writes `<X></X>` and escapes `"` `'` `\t` `\n` `\r` as `&#34;`
-//! `&#39;` `&#x9;` `&#xA;` `&#xD;`. The bytes end up in .minio.sys (bucket metadata), in Content-Length and in Go's
-//! own re-parse of what we stored, so the writer rewrites quick-xml's output once, here, for every type.
+//! carriage return alone. encoding/xml always writes `<X></X>` and escapes `"` `'` `\t` `\n` `\r` as `&#34;` `&#39;`
+//! `&#x9;` `&#xA;` `&#xD;`. The bytes end up in .<vendor>.sys (bucket metadata), in Content-Length and in the
+//! reference's own re-parse of what we stored, so the writer rewrites quick-xml's output once, here, for every type.
 //!
 //! The input is always quick-xml serializer output: every `<`, `>` and `&` inside character data and attribute values
 //! is already an entity, so a `>` ends a tag, a `/>` ends an empty element and the entities are matched by their text
@@ -14,7 +14,7 @@ fn in_xml_range(character: char) -> bool {
     matches!(character, '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
 }
 
-/// The bytes a Go string holds for a Rust String made by `msgp::wire_string_from_bytes` (invalid bytes escaped as U+FDD0
+/// The bytes a string holds for a Rust String made by `msgp::wire_string_from_bytes` (invalid bytes escaped as U+FDD0
 /// followed by U+F700+byte, a genuine U+FDD0 doubled).
 fn wire_string_bytes(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len());
@@ -36,8 +36,8 @@ fn wire_string_bytes(text: &str) -> Vec<u8> {
     bytes
 }
 
-/// A Go string may hold bytes that are not UTF-8 (user metadata); a Rust `String` carries those as U+FDD0 escapes.
-/// Go's encoder writes U+FFFD for every invalid byte, so do the same.
+/// A string may hold bytes that are not UTF-8 (user metadata); a Rust `String` carries those as U+FDD0 escapes.
+/// The reference's encoder writes U+FFFD for every invalid byte, so do the same.
 fn invalid_bytes_to_replacement(text: &str) -> String {
     let bytes = wire_string_bytes(text);
     let mut out = String::with_capacity(bytes.len());
@@ -86,8 +86,8 @@ fn escape_quotes(text: &str) -> String {
     text.replace('"', "&#34;")
 }
 
-/// Rewrite a quick-xml document into the byte form Go's encoding/xml produces: invalid bytes and the characters XML 1.0
-/// does not allow become U+FFFD, `<X/>` becomes `<X></X>` and character data and attribute values are escaped like
+/// Rewrite a quick-xml document into the byte form encoding/xml produces: invalid bytes and the characters XML 1.0 does
+/// not allow become U+FFFD, `<X/>` becomes `<X></X>` and character data and attribute values are escaped like
 /// `xml.EscapeText`.
 pub(crate) fn restyle(xml: &str) -> String {
     let escaped = escape_like_the_reference(&invalid_bytes_to_replacement(xml));

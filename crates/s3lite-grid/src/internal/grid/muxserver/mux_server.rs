@@ -14,7 +14,7 @@ use anyhow::anyhow;
 pub struct MuxServer {
     pub id: u64,
     pub last_ping: AtomicI64,
-    pub send_seq: PMutex<u32>, // guarded by sendMu in Go
+    pub send_seq: PMutex<u32>, // guarded by sendMu in the reference
     pub recv_seq: PMutex<u32>,
     pub resp: Option<mpsc::Sender<Vec<u8>>>, // chan []byte
     pub base_flags: Flags,
@@ -27,7 +27,7 @@ pub struct MuxServer {
 }
 
 impl MuxServer {
-/// Go `m.cancel()` (context.CancelFunc field).
+/// `m.cancel()` (context.CancelFunc field).
     pub fn cancel(&self) {
         (self.cancel).cancel();
     }

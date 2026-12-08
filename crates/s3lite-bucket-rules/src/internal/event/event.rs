@@ -1,9 +1,8 @@
-//! PORT OF go-src/internal/event/event.go (102 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::name::Name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::internal::admin_types; // madmin-go/v3
+use crate::internal::admin_types; // madmin/v3
 
 // NamespaceFormat - namespace log format used in some event targets.
 pub const NAMESPACE_FORMAT: &str = "namespace";
@@ -11,7 +10,7 @@ pub const NAMESPACE_FORMAT: &str = "namespace";
 // AccessFormat - access log format used in some event targets.
 pub const ACCESS_FORMAT: &str = "access";
 
-// AMZTimeFormatChrono - AMZTimeFormat as a chrono format string (the Go layout is not a chrono format).
+// AMZTimeFormatChrono - AMZTimeFormat as a chrono format string (the layout is not a chrono format).
 pub const AMZ_TIME_FORMAT_CHRONO: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 
 // StoreExtension - file extension of an event file in store

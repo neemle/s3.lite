@@ -21,7 +21,7 @@ impl XlMetaV1Object {
 }
 
 /// A xlMetaV1Object represents `xl.meta` metadata header.
-// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
+// json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 #[serde(rename = "xlMetaV1Object")]

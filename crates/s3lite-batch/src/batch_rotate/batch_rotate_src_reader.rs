@@ -3,9 +3,9 @@ use crate::internal::hash;
 
 // 25 * time.Millisecond (ns)
 
-// batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader
-// reads from; the reader is closed when the adapter is dropped (Go: defer gr.Close()).
-// TODO(port): bridge between AsyncRead and std::io::Read (sync).
+// batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader reads
+// from; the reader is closed when the adapter is dropped. TODO(port): bridge between AsyncRead and
+// std::io::Read (sync).
 pub(crate) struct BatchRotateSrcReader(pub GetObjectReader);
 
 impl std::io::Read for BatchRotateSrcReader {

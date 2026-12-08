@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/handlers.go (909 lines)
 
 #![warn(unused_must_use)]
 

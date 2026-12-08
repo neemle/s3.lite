@@ -25,7 +25,7 @@ pub struct LogSubscription<'a> {
 /// number of log messages to buffer
 pub const DEFAULT_LOG_BUFFER_COUNT: usize = 10000;
 
-/// Minimal stand-in for Go's container/ring (fixed-size circular list).
+/// Minimal stand-in for the reference's container/ring (fixed-size circular list).
 // TODO(port): container/ring has no std equivalent; this keeps the same Value/Next/Do semantics.
 pub struct RingRing {
     pub buf: Vec<Option<log::Info>>,
@@ -213,7 +213,7 @@ impl HTTPConsoleLoggerSys {
 
     /// Send log message 'e' to console and publish to console
     /// log pubsub system
-    // entry is `any` in Go: either a log.Entry or a String.
+    // entry is `any` in the reference: either a log.Entry or a String.
     pub async fn deliver_entry(&self, ctx: &Ctx, entry: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
         self.send_entry(ctx, entry)
     }

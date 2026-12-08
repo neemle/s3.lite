@@ -3,7 +3,7 @@
 // handler ids and registration
 // ---------------------------------------------------------------------------
 
-/// The stringer table of Go's `HandlerID` (internal/grid/handlers_string.go), index = wire id.
+/// The stringer table of `HandlerID`, index = wire id.
 pub(super) const HANDLER_NAMES: [&str; 82] = [
     "handlerInvalid", "LockLock", "LockRLock", "LockUnlock", "LockRUnlock", "LockRefresh", "LockForceUnlock", "WalkDir",
     "StatVol", "DiskInfo", "NSScanner", "ReadXL", "ReadVersion", "DeleteFile", "DeleteVersion", "UpdateMetadata",

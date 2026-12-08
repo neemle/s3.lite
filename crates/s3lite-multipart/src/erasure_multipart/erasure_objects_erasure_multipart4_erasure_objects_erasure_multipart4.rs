@@ -98,11 +98,9 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
     // newMultipartUpload - wrapper for initializing a new multipart
     // request; returns a unique upload id.
     //
-    // Internally this function creates 'uploads.json' associated for the
-    // incoming object at
-    // '.minio.sys/multipart/bucket/object/uploads.json' on all the
-    // disks. `uploads.json` carries metadata regarding on-going multipart
-    // operation(s) on the object.
+    // Internally this function creates 'uploads.json' associated for the incoming object at
+    // '.<vendor>.sys/multipart/bucket/object/uploads.json' on all the disks. `uploads.json` carries
+    // metadata regarding on-going multipart operation(s) on the object.
     async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut options: ObjectOptions) -> Result<NewMultipartUploadResult> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body.
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;

@@ -31,7 +31,7 @@ pub fn report(&self, job_id: &str) -> BatchJobMetricsReport {
     // in-case some one wants to look at the older results.
     pub async fn purge_job_metrics(&self, ctx: &Ctx, infra: &InfraState, period: Duration) {
         let mut ticker = tokio::time::interval(period);
-        ticker.tick().await; // Go's ticker first fires after the period
+        ticker.tick().await; // The reference's ticker first fires after the period
 
         loop {
             tokio::select! {

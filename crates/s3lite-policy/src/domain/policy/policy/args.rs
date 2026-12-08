@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use crate::domain::kernel::set;
 use crate::domain::policy::policy::get_policies_from_claims;
 
-/// Args - arguments to policy to check whether it is allowed. The JSON form (Go json tags) is what is sent to OPA and
-/// authorization plugins.
+/// Args - arguments to policy to check whether it is allowed. The JSON form (the reference json tags) is what is sent
+/// to OPA and authorization plugins.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Args {
     #[serde(rename = "account")]

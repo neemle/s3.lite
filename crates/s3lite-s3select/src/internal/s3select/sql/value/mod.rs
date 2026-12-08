@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/value.go (964 lines)
 
 #![warn(unused_must_use)]
 

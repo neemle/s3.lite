@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/iam-revision.go (864 lines)
 
 #![warn(unused_must_use)]
 

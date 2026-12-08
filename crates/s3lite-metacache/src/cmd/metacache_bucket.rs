@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-bucket.go (258 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::metacache::{METACACHE_MAX_CLIENT_WAIT, SCAN_STATE_NONE};
@@ -18,9 +17,8 @@ use crate::pkg::console;
 use s3lite_ctx::Ctx;
 use super::metacache::Metacache;
 
-// a bucketMetacache keeps track of all caches generated
-// for a bucket.
-// NOTE: Go guards caches/cachesRoot/updated with `mu`; here `mu` owns that state, so the shared
+// a bucketMetacache keeps track of all caches generated for a bucket. NOTE: the reference guards
+// caches/cachesRoot/updated with `mu`; here `mu` owns that state, so the shared
 // `Arc<bucketMetacache>` is used through `&self` methods. The lock is never held across an `.await`.
 pub struct BucketMetacache {
     // Name of bucket
@@ -48,7 +46,6 @@ pub struct BucketMetacacheState {
 pub async fn new_bucket_metacache(bucket: &str, cleanup: bool, host: Arc<dyn MetacacheHost>) -> BucketMetacache {
     if cleanup {
         // Recursively delete all caches.
-        // Go: if the object layer is a deleteAllStorager, delete everything below the bucket's cache prefix.
         if host.delete_all_support() == DeleteAllSupport::Supported {
             let ctx = Ctx::background();
             host.delete_all(&ctx, host.sys_dirs().meta(), &metacache_prefix_for_id(bucket, SLASH_PATH_SEPARATOR)).await;
@@ -72,11 +69,10 @@ impl BucketMetacache {
         }
     }
 
-    // findCache will attempt to find a matching cache for the provided options.
-    // If a cache with the same ID exists already it will be returned.
-    // If none can be found a new is created with the provided ID.
-    // NOTE: the Go `if b == nil` branch (logger.Info("bucketMetacache.findCache: nil cache for bucket %s", o.Bucket); return metacache{})
-    // cannot occur with a Rust receiver.
+    // findCache will attempt to find a matching cache for the provided options. If a cache with the same ID exists already it will
+    // be returned. If none can be found a new is created with the provided ID. NOTE: the `if b == nil` branch
+    // (logger.Info("bucketMetacache.findCache: nil cache for bucket %s", o.Bucket); return metacache{}) cannot occur with a Rust
+    // receiver.
     pub fn find_cache(&self, options: ListPathOptions) -> Metacache {
         if options.bucket != self.bucket {
             logger::info("bucketMetacache.findCache: bucket %s does not match this bucket %s", &[&options.bucket, &self.bucket]);
@@ -178,8 +174,8 @@ impl BucketMetacache {
             return;
         }
 
-        // Go holds mu across the whole delete; a std lock cannot be held across `.await`, so the (now empty)
-        // index is installed first and the data of the old caches is deleted afterwards.
+        // The reference holds mu across the whole delete; a std lock cannot be held across `.await`, so the
+        // (now empty) index is installed first and the data of the old caches is deleted afterwards.
         {
             let mut guard = self.mu.write();
             guard.updated = true;

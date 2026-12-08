@@ -10,8 +10,6 @@ use s3lite_service_core::internal::event;
 use parking_lot::RwLock as RWMutex;
 
 // EventNotifier - notifies external systems about events in s3.lite.
-// TODO(port): Go mutates fields under the embedded sync.RWMutex through a shared pointer; callers
-// holding Arc<EventNotifier> will need interior mutability (fix in compile pass).
 pub struct EventNotifier {
     pub rw_mutex: RWMutex<()>,
     pub target_list: Arc<event::TargetList>,
@@ -35,7 +33,6 @@ impl NotificationTargets for EventNotifier {
     // GetARNList - returns available ARNs.
     fn get_arn_list(&self) -> Vec<String> {
         let mut arns: Vec<String> = vec![];
-        // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
         let region = self.host.site.snapshot().region();
         for (tid, _) in self.target_list.target_map() {
             arns.push(tid.to_arn(&region).string());

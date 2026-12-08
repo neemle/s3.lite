@@ -1,4 +1,4 @@
-//! Bool and Null condition functions (boolfunc.go, nullfunc.go).
+//! Bool and Null condition functions.
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::keynames_gen::AWS_SECURE_TRANSPORT;

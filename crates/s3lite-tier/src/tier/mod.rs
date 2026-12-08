@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/tier.go (594 lines)
 
 #![warn(unused_must_use)]
 

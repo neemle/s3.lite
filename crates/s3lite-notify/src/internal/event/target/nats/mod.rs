@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/nats.go (481 lines)
 
 #![warn(unused_must_use)]
 

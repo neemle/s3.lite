@@ -1,4 +1,4 @@
-//! Go time.Duration as integer nanoseconds.
+//! time.Duration as integer nanoseconds.
 
 use serde::Deserialize;
 use std::time::Duration as StdDuration;

@@ -63,7 +63,6 @@ pub fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationS
 
     for rinfo in rinfos.targets.iter() {
         if !rinfo.resync_timestamp.is_empty() {
-            // (Go: nil map check; HashMap is always initialised)
             rs.reset_statuses_map.insert(target_reset_header(&rinfo.arn), rinfo.resync_timestamp.clone());
         }
     }

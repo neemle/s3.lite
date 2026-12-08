@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/config-common.go (97 lines)
 #![warn(unused_must_use)]
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_types::reloc::readers::GetObjectReader;
@@ -16,7 +15,6 @@ use s3lite_ctx::Ctx;
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 
-// Go: ObjectLayer embeds the objectIO methods; here any ObjectLayer is usable as an objectIO.
 #[async_trait::async_trait]
 impl<T: ObjectLayer + ?Sized> ObjectIO for T {
     fn store_sys_dirs(&self) -> &SysDirs {

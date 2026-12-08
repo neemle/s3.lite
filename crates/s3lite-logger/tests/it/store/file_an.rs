@@ -161,7 +161,8 @@ fn raw_values_are_returned_as_stored() {
     assert_eq!(queue_store.get_value(&key).unwrap(), "raw");
 }
 
-/// Go indexes the first decoded value and would panic on a file that holds no value; the port reports an error.
+/// The reference indexes the first decoded value and would panic on a file that holds no value; the port
+/// reports an error.
 #[test]
 fn a_file_without_any_item_is_an_error_not_a_panic() {
     let dir = Dir::new();

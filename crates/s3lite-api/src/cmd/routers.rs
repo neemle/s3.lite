@@ -20,7 +20,8 @@ fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
     })
 }
 
-/// Go's canonical MIME header key (`sec-websocket-key` -> `Sec-Websocket-Key`): the grid reads the handshake by them.
+/// The reference's canonical MIME header key (`sec-websocket-key` -> `Sec-Websocket-Key`): the grid reads the
+/// handshake by them.
 fn canonical_header_key(key: &str) -> String {
     let mut upper = true;
     key.chars()
@@ -81,7 +82,8 @@ impl HandshakeReply {
         })
     }
 
-    /// The request as the grid manager reads it, with the headers in Go's canonical spelling.
+    /// The request as the grid manager reads it, with the headers in the reference's canonical
+    /// spelling.
     fn grid_request(&self, request: &RestReq, metadata: &xhttp::ConnMeta) -> grid::HttpRequest {
         let mut header: HashMap<String, String> = HashMap::new();
         for (name, value) in request.headers.iter() {

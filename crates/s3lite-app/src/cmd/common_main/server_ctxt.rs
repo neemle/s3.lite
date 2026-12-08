@@ -8,18 +8,6 @@ use s3lite_api::pkg::{console, env};
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_api::domain::kernel::units;
 
-// github.com/dustin/go-humanize
- // github.com/fatih/color
- // github.com/go-openapi/loads
- // github.com/inconshreveable/mousetrap
- // github.com/miekg/dns
- // cli
- // kms-go/kes
- // Go stdlib errors: Is / New
- // path
- // net
- // s3client/pkg/set
-
 
 
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/json/reader.go (122 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::json::errors::err_json_parsing_error;
 use crate::internal::s3select::json::record::Record;
@@ -57,8 +56,8 @@ impl Reader {
         // Close the input.
         let error = reader.read_closer.close();
         for _ in reader.value_ch.iter() {
-            // Drain values so we don't leak a goroutine.
-            // Since we have closed the input, it should fail rather quickly.
+            // Drain values so we don't leak a task. Since we have closed the input, it should fail
+            // rather quickly.
         }
         error
     }
@@ -84,7 +83,7 @@ pub(crate) struct SyncReadCloser {
     pub rc: PMutex<Option<Box<dyn IoReadCloser + Send>>>,
 }
 
-/// handle that lets the decoder read from a shared syncReadCloser (the Go code shares the pointer).
+/// handle that lets the decoder read from a shared syncReadCloser (the code shares the pointer).
 pub(crate) struct SharedSyncRC(pub std::sync::Arc<SyncReadCloser>);
 
 impl Read for SharedSyncRC {
@@ -95,8 +94,8 @@ impl Read for SharedSyncRC {
 
 impl SyncReadCloser {
     pub fn read_into(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        // This ensures that Close will block until Read has completed.
-        // This allows another goroutine to close the reader.
+        // This ensures that Close will block until Read has completed. This allows another task to
+        // close the reader.
         let mut rc = self.rc.lock();
         match rc.as_mut() {
             None => Ok(0), // return 0, io.EOF

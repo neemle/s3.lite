@@ -37,7 +37,7 @@ impl ErasureSets {
         set.get_object_info(bucket, object, options).await
     }
 
-// GetObjectInfoFull - GetObjectInfo that returns the ObjectInfo together with the error, like Go.
+// GetObjectInfoFull - GetObjectInfo that returns the ObjectInfo together with the error.
     pub async fn get_object_info_full(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let set = self.get_hashed_set(object);
         set.get_object_info_full(bucket, object, options).await

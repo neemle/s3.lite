@@ -103,7 +103,6 @@ impl ReplicationPool {
     }
 
     pub async fn persist_to_drive(&self, ctx: &Ctx, entries: MRFReplicateEntries) {
-        // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
         let new_reader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
             let mut data: Vec<u8> = vec![0u8; 4];
@@ -232,7 +231,7 @@ impl ReplicationPool {
 
         let mrf_rec = self.load_mrf().await;
 
-        // queue replication heal in a goroutine to avoid holding up mrf save routine
+        // queue replication heal in a task to avoid holding up mrf save routine
         let pool = self.clone();
         tokio::spawn(async move {
             for (version_id, entry) in mrf_rec.entries.iter() {
@@ -249,7 +248,6 @@ impl ReplicationPool {
             ..Default::default()
         }).await;
         ctx.cancel();
-        // TODO(port): Go returns the populated ObjectInfo together with the 405 error; Result<ObjectInfo> cannot carry both.
         let (object_info, err) = match res {
             Ok(object_info) => (object_info, None),
             Err(error) => (object_info_of_err(&error).unwrap_or_default(), Some(error)),

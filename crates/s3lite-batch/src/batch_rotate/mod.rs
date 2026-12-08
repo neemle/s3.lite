@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-rotate.go (786 lines)
 
 #![warn(unused_must_use)]
 

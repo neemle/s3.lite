@@ -9,7 +9,8 @@ use s3lite_xmlio as xml;
 pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
     let mut buffer: Vec<u8> = Vec::new();
     buffer.extend_from_slice(xml::HEADER.as_bytes());
-    // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes Go's byte form (vendor/xml/part_03_go_style.rs)
+    // xml.NewEncoder(&buf).Encode(response); xml::Marshal writes the reference's byte form
+    // (vendor/xml/part_03_go_style.rs)
     match xml::marshal(response) {
         Ok(marshaled) => buffer.extend_from_slice(add_stsxmlns(&String::from_utf8_lossy(&marshaled)).as_bytes()),
         Err(error) => {
@@ -21,8 +22,8 @@ pub fn encode_response<T: Serialize>(response: &T) -> Vec<u8> {
 }
 
 // The STS responses carry the namespace of the STS API on their root element (`xml:"https://sts.amazonaws.com/doc/2011-06-15/
-// AssumeRole...Response"` in Go); serde/quick-xml cannot express that on the struct, so it is injected here for the same set of
-// root elements. S3 clients refuse an STS response without it.
+// AssumeRole...Response"` in the reference); serde/quick-xml cannot express that on the struct, so it is injected here for the
+// same set of root elements. S3 clients refuse an STS response without it.
 pub fn add_stsxmlns(text: &str) -> std::borrow::Cow<'_, str> {
     const STS_ROOTS: &[&str] = &[
         "AssumeRoleResponse", "AssumeRoleWithWebIdentityResponse", "AssumeRoleWithClientGrantsResponse",

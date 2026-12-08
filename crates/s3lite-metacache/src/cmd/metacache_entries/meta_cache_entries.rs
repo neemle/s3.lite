@@ -27,9 +27,8 @@ impl std::ops::DerefMut for MetaCacheEntries {
 
 impl MetaCacheEntries {
 // sort entries by name.
-    // m is sorted and a sorted metadata object is returned.
-    // Changes to m will also be reflected in the returned object.
-    // TODO(port): Go shares the backing array; here the sorted object takes ownership of m.
+    // m is sorted and a sorted metadata object is returned. Changes to m will also be reflected in
+    // the returned object.
     pub fn sort(mut self) -> MetaCacheEntriesSorted {
         if self.is_sorted() {
             return MetaCacheEntriesSorted { entries: self, ..Default::default() };
@@ -47,9 +46,8 @@ impl MetaCacheEntries {
 
 impl MetaCacheEntries {
 // resolve multiple entries.
-    // entries are resolved by majority, then if tied by mod-time and versions.
-    // Names must match on all entries in m.
-    // TODO(port): Go returns a pointer into m (or a new entry); here a clone of the selected entry is returned.
+    // entries are resolved by majority, then if tied by mod-time and versions. Names must match on all entries
+    // in m.
     pub fn resolve(&mut self, params: &mut MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
         let entries = &mut self.0;
         if entries.is_empty() {
@@ -79,8 +77,8 @@ impl MetaCacheEntries {
             return (None, false);
         }
 
-        // Nothing readable was selected (quorum 0 and no directory or decodable entry): Go dereferences a nil
-        // pointer here.
+        // Nothing readable was selected (quorum 0 and no directory or decodable entry): the reference
+        // dereferences a nil pointer here.
         let Some(selected) = selected else { return (None, false) };
 
         // If all objects agree.

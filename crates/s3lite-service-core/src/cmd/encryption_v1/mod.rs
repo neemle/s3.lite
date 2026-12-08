@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/encryption-v1.go (1240 lines)
 
 #![warn(unused_must_use)]
 

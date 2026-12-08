@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/destination.go (136 lines)
 #![warn(unused_must_use)]
 use crate::domain::bucket_rules::replication::error::errorf;
 use anyhow::anyhow;
@@ -52,8 +51,8 @@ impl Destination {
         self.arn.clone()
     }
 
-    /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
-    /// used for multi-destination targets
+    /// TargetArn returns true if arn format has prefix "arn:<vendor>:replication:::" used for
+    /// multi-destination targets
     pub(crate) fn target_arn(&self) -> bool {
         self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX.as_str())
     }

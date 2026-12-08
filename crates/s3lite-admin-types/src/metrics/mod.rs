@@ -1,4 +1,4 @@
-//! madmin-go shim: metrics.go (realtime metrics)
+//! madmin shim: (realtime metrics)
 
 #![warn(unused_must_use)]
 

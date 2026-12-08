@@ -1,5 +1,5 @@
-//! msgp codecs of the option structs and of the healing tracker: byte compatible with the Go build, never a panic on
-//! hostile input.
+//! msgp codecs of the option structs and of the healing tracker: byte compatible with the reference build, never a
+//! panic on hostile input.
 use s3lite_time::Timestamp;
 use crate::common::*;
 use s3lite_ports::cmd::healing_tracker::{init_healing_tracker, new_healing_tracker};

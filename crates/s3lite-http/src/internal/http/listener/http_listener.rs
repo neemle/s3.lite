@@ -21,9 +21,9 @@ pub struct HttpListener {
 }
 
 impl HttpListener {
-// start - starts separate goroutine for each TCP listener.  A valid new connection is passed to httpListener.acceptCh.
+// start - starts separate task for each TCP listener. A valid new connection is passed to httpListener.acceptCh.
     pub fn start(&self) {
-        // Start separate goroutine for each listener to handle connection.
+        // Start separate task for each listener to handle connection.
         let listeners: Vec<Arc<tokio::net::TcpListener>> = self.listeners.lock().clone();
         for listener in listeners {
             tokio::spawn(Self::accept_loop(listener, self.accept_ch_tx.clone(), self.ctx_done_ch.clone()));
@@ -33,8 +33,8 @@ impl HttpListener {
 // Handles one listener until httpListener.ctxDoneCh channel is closed.
     async fn accept_loop(listener: Arc<tokio::net::TcpListener>, accept_ch: mpsc::Sender<AcceptResult>, ctx_done_ch: CancellationToken) {
         loop {
-            // conn, err := ln.Accept()
-            // NOTE: Go unblocks Accept() by closing the listener; here we also select on ctx done.
+            // conn, err := ln.Accept() NOTE: the reference unblocks Accept() by closing the
+            // listener; here we also select on ctx done.
             let accepted = tokio::select! {
                 biased;
                 result = listener.accept() => result,

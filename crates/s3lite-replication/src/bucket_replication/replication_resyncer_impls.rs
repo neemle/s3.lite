@@ -72,8 +72,6 @@ impl ReplicationResyncer {
         }
         let ctx = parent.child();
         let cancel = ctx.clone();
-        // (Go: nil map check; HashMap is always initialised)
-        // the cancel handle is shared between the map and the caller
         self.cancel_resyncs.lock().insert(options.clone(), cancel.clone());
         if state.resync_status == RESYNC_CANCELED {
             cancel.cancel_with_cause(Some(anyhow::Error::new(ErrResyncCanceled)));
@@ -150,8 +148,8 @@ impl ReplicationResyncer {
 }
 
 impl ReplicationResyncer {
-    /// newResyncResults starts the result-consuming goroutine that folds each worker
-    /// result into the bucket's resync status.
+    /// newResyncResults starts the result-consuming task that folds each worker result into the
+    /// bucket's resync status.
     pub fn new_resync_results(self: &Arc<Self>, options: &ResyncOpts) -> ResyncResults {
         let resyncer = self.clone();
         let options = options.clone();

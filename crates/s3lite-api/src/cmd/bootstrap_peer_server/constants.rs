@@ -5,7 +5,8 @@ use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::binary_checksum::{declared_binary_checksum, get_binary_checksum};
 
 // skipEnvs lists the variables (primary spelling) that are not compared between the nodes: credentials, per-node settings
-// and the variables that only s3.lite knows (a Go peer never sends them, so comparing them would reject every Go peer).
+// and the variables that only s3.lite knows (a reference peer never sends them, so comparing them would reject every
+// reference peer).
 pub static SKIP_ENVS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     let mut names = HashSet::new();
     names.insert("S3LITE_OPTS");
@@ -37,16 +38,16 @@ pub(crate) static SERVER_VERIFY_HANDLER: LazyLock<grid::SingleHandler<grid::MSS,
     )
 });
 
-// bootstrapGoChecksumEnv declares a MIXED Go/Rust deployment. s3.lite compares the MD5 of the executable between all
-// nodes (ServerSystemConfig.Checksum, see Diff) and a Rust binary can never have the MD5 of the Go binary, so without
-// a policy no Go node would accept a Rust node and the other way round (as soon as a node has no peer of its own
-// implementation: Go needs len(peers)/2 verified peers). The operator declares the MD5 of the Go binary the deployment
-// is rolled over from (`md5sum $(which s3.lite)`): a Rust node then reports and expects exactly that checksum, i.e. it
-// is treated as "the same build" by the Go nodes (which compare against their own MD5) and by the other Rust nodes.
-// Everything else Diff compares (number of endpoints, endpoint command lines, environment) stays enforced.
-// Not set: the real MD5 of this executable is used, as in Go. The variable is listed in skipEnvs: the compared environment
-// is every variable of the family, and a variable that no Go peer has made a Rust node report an extra entry (found by the
-// 4 node mixed run: every Go peer was then rejected with "Missing environment values").
+// bootstrapGoChecksumEnv declares a MIXED reference/Rust deployment. s3.lite compares the MD5 of the executable between
+// all nodes (ServerSystemConfig.Checksum, see Diff) and a Rust binary can never have the MD5 of the reference binary, so
+// without a policy no reference node would accept a Rust node and the other way round (as soon as a node has no peer of
+// its own implementation: the reference needs len(peers)/2 verified peers). The operator declares the MD5 of the reference
+// binary the deployment is rolled over from (`md5sum $(which s3.lite)`): a Rust node then reports and expects exactly that
+// checksum, i.e. it is treated as "the same build" by the reference nodes (which compare against their own MD5) and by the
+// other Rust nodes. Everything else Diff compares (number of endpoints, endpoint command lines, environment) stays
+// enforced. Not set: the real MD5 of this executable is used. The variable is listed in skipEnvs: the compared environment
+// is every variable of the family, and a variable that no reference peer has made a Rust node report an extra entry (found
+// by the 4 node mixed run: every reference peer was then rejected with "Missing environment values").
 pub const BOOTSTRAP_REFERENCE_CHECKSUM_ENV: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
 
 pub(crate) static BINARY_CHECKSUM: LazyLock<String> = LazyLock::new(|| declared_binary_checksum().unwrap_or_else(get_binary_checksum));

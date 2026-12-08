@@ -20,7 +20,7 @@ fn rpc_metrics_merge_recursively_by_destination_and_caller() {
     // an older report moves no clock and no ping, a larger maximum wins
     rpc_metrics.merge(&rpc(t1, 0, t1, 7.0, 8.0));
     assert_eq!((rpc_metrics.last_pong_time, rpc_metrics.last_ping_ms, rpc_metrics.max_ping_dur_ms), (t2, 2.0, 8.0));
-    // the empty value is the Go zero time and survives the wire
+    // the empty value is the zero time and survives the wire
     let zero = RPCMetrics::default();
     let text = serde_json::to_string(&zero).unwrap();
     assert!(text.contains("0001-01-01T00:00:00Z"), "{}", text);

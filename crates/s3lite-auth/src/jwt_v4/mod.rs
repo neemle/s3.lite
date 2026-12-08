@@ -1,4 +1,4 @@
-//! Stand-in for github.com/golang-jwt/jwt/v4.
+//! Stand-in for
 //!
 //! HS256/384/512 and RS256/384/512 (real, via hmac/sha2/rsa); ES* (ECDSA), PS* and SHA3 based variants are typed
 //! stubs that return an error (TODO(port): needs p256/p384/sha3 crates). Keys travel as `&dyn Any`:

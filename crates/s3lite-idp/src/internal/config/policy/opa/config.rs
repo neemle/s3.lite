@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/policy/opa/config.go (230 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::policy::opa::legacy::{ENV_IAM_OPA_AUTH_TOKEN, ENV_IAM_OPA_URL};
 use crate::prelude::Result;
@@ -40,7 +39,6 @@ pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
 });
 
 // Args opa general purpose policy engine configuration.
-// TODO(port): Transport is http.RoundTripper in Go; mapped to a reqwest client.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Args {
     #[serde(rename = "url")]

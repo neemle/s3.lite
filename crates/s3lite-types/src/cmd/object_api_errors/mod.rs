@@ -1,12 +1,11 @@
-//! PORT OF go-src/cmd/object-api-errors.go (854 lines)
 
 #![warn(unused_must_use)]
 
-// Go `type X GenericError` + `func (e X) Error() string`: every such type gets
-// the same four fields as GenericError (the cause is a `Shared`, so the error stays Clone) and Display. Go defines
-// `type X GenericError` without the Unwrap method of GenericError, so errors.Unwrap / unwrapAll stop at these types:
-// the std::error::Error impl has no source. `generic_error_type!` adds that impl; `generic_error_fields!` leaves it
-// to the type (InsufficientWriteQuorum unwraps to its cause).
+// `type X GenericError` + `func (e X) Error() string`: every such type gets the same four fields as GenericError
+// (the cause is a `Shared`, so the error stays Clone) and Display. The reference defines `type X GenericError`
+// without the Unwrap method of GenericError, so errors.Unwrap / unwrapAll stop at these types: the std::error::Error
+// impl has no source. `generic_error_type!` adds that impl; `generic_error_fields!` leaves it to the type
+// (InsufficientWriteQuorum unwraps to its cause).
 macro_rules! generic_error_fields {
     ($name:ident, |$e:ident| $msg:expr_2021) => {
         #[derive(Debug, Default, Clone)]

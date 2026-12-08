@@ -24,7 +24,6 @@ pub const TIER_CONFIG_VERSION: u16 = 2;
 pub static TIER_CONFIG_PATH: LazyLock<String> = LazyLock::new(|| path_join(&[SYS_CONFIG_PREFIX, TIER_CONFIG_FILE])); // path.Join
 
 // TierConfigMgr holds the collection of remote tiers configured in this deployment.
-// TODO(port): sync.RWMutex embedded in the Go struct is replaced by per-field locks (interior mutability).
 pub struct TierConfigMgr {
     pub rw_mutex: PLRwLock<()>, // `msg:"-"`
     pub drivercache: PLRwLock<HashMap<String, Arc<dyn WarmBackend>>>, // `msg:"-"`

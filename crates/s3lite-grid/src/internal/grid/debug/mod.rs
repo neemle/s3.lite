@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/debug.go (181 lines)
 
 #![warn(unused_must_use)]
 

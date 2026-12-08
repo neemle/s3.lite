@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/http/listener.go (194 lines)
 
 #![warn(unused_must_use)]
 

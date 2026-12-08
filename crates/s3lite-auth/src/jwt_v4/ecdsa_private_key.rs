@@ -1,5 +1,5 @@
 
-/// ECDSA private key (Go: *ecdsa.PrivateKey).
+/// ECDSA private key.
 #[derive(Clone)]
 pub enum EcdsaPrivateKey {
     P256(p256::ecdsa::SigningKey),

@@ -97,7 +97,8 @@ fn the_last_tag_in_the_marker_wins_and_the_rest_stays_in_the_name() {
 
 #[test]
 fn an_unterminated_or_reversed_tag_is_a_plain_name_and_never_panics() {
-    // Real bug (fixed): Go slices out of range here and panics; the marker is client input.
+    // Real bug (fixed): the reference slices out of range here and panics; the marker is client
+    // input.
     for marker_text in ["x[s3lite_cache:v2", "x[s3lite_cache:v2,id:a", "a]b[s3lite_cache:v2"] {
         let caught = catch_panic(|| {
             let mut parsed = with_marker(marker_text);

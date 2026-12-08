@@ -37,7 +37,6 @@ pub(crate) fn validate_storage_request_token(iam: &IamState, token: &str) -> Res
     Ok(())
 }
 
-// Go strconv.ParseBool
 pub(crate) fn strconv_parse_bool(text: &str) -> Result<bool> {
     match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),

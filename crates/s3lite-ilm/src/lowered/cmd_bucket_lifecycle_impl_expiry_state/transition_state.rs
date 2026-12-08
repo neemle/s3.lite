@@ -67,7 +67,7 @@ impl TransitionState {
     }
 
 // PendingTasks returns the number of ILM transition tasks waiting for a worker
-    // goroutine.
+    // task.
     pub fn pending_tasks(&self) -> usize {
         self.transition_ch.max_capacity() - self.transition_ch.capacity()
     }
@@ -148,7 +148,7 @@ pub fn get_daily_all_tier_stats(&self) -> DailyAllTierStats {
         DailyAllTierStats(self.last_day_stats.lock().clone())
     }
 
-// UpdateWorkers at the end of this function leaves n goroutines waiting for
+// UpdateWorkers at the end of this function leaves n tasks waiting for
     // transition tasks
     pub fn update_workers(self: &Arc<Self>, worker_count: i32) {
         let _guard = self.mu.lock();

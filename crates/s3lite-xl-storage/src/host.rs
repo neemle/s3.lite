@@ -1,13 +1,12 @@
 //! What the local drive needs from the server that owns it (hook seam, W4).
 //!
-//! The Go code reads a handful of statics from inside the drive code: the per-call drive timeout
-//! (`globalDriveConfig`), the node name and the trace pub/sub (`globalLocalNodeName`, `globalTrace`), the CI /
-//! single-drive / sync switches (`globalIsCICD`, `globalIsErasureSD`, `globalFSOSync`, `globalRootDiskThreshold`,
-//! `globalDriveMonitoring`), two config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT), the
-//! OS call counters (`globalOSMetrics`) and the grid byte-buffer pool. Statics do not move into a library crate:
-//! [`XlStorageHost`] lists exactly what the drive needs, and the composition code hands an implementation to
-//! `newXLStorage` (the drive keeps it as `host`, the OS call wrappers of `os_instrumented` take it as their first
-//! argument).
+//! The code reads a handful of statics from inside the drive code: the per-call drive timeout (`globalDriveConfig`),
+//! the node name and the trace pub/sub (`globalLocalNodeName`, `globalTrace`), the CI / single-drive / sync switches
+//! (`globalIsCICD`, `globalIsErasureSD`, `globalFSOSync`, `globalRootDiskThreshold`, `globalDriveMonitoring`), two
+//! config values (`globalStorageClass` inline block, `globalAPIConfig` O_DIRECT), the OS call counters
+//! (`globalOSMetrics`) and the grid byte-buffer pool. Statics do not move into a library crate: [`XlStorageHost`]
+//! lists exactly what the drive needs, and the composition code hands an implementation to `newXLStorage` (the drive
+//! keeps it as `host`, the OS call wrappers of `os_instrumented` take it as their first argument).
 //!
 //! Four more methods are *engine hooks*: work that belongs to the erasure layer or to the application services and
 //! that the drive only triggers. [`XlStorageHost::ns_scanner`] runs the data scanner over the drive (it needs the

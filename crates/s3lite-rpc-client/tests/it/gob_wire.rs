@@ -1,5 +1,5 @@
-//! The gob layer of the peer REST results: the types that Go nodes read and write in the real gob format, the framing
-//! of every other type, and what the decoder does with streams that are cut, damaged or hostile.
+//! The gob layer of the peer REST results: the types that the reference nodes read and write in the real gob format,
+//! the framing of every other type, and what the decoder does with streams that are cut, damaged or hostile.
 use s3lite_admin_types as admin_types;
 use s3lite_rpc_client::gob::{new_decoder, new_encoder};
 use std::collections::HashMap;
@@ -140,7 +140,8 @@ fn damaged_gob_streams_end_in_errors_never_in_panics() {
     survives_damage::<Vec<String>>(&encoded(&[vec!["a".to_string()]]));
 }
 
-// gob streams written by hand: the lengths and numbers of the wire format that a Go node could get wrong.
+// gob streams written by hand: the lengths and numbers of the wire format that a reference node could get
+// wrong.
 fn gob_uint(value: u64) -> Vec<u8> {
     if value < 128 {
         return vec![value as u8];
@@ -189,7 +190,7 @@ fn a_frame_above_the_limit_of_the_encoder_is_refused_and_a_writer_that_fails_is_
         }
     }
     assert!(new_encoder(Broken).encode_value(&vec!["x".to_string()]).unwrap_err().to_string().contains("connection is gone"));
-    // the Go types are written natively: the writer fails for them too
+    // the types are written natively: the writer fails for them too
     assert!(new_encoder(Broken).encode_value(&HashMap::from([("k".to_string(), vec![1u8])])).unwrap_err().to_string().contains("connection is gone"));
 }
 
@@ -217,7 +218,7 @@ fn a_decoder_with_a_small_limit_refuses_what_is_above_it_and_a_reader_that_fails
     assert!(failing_at_once.decode_value::<Vec<String>>().unwrap_err().to_string().contains("connection broke"));
 }
 
-// Types that refuse to serialize or to deserialize: one named like a Go type (it takes the gob path of the Go types), one that
+// Types that refuse to serialize or to deserialize: one named like a type (it takes the gob path of the types), one that
 // travels in a frame.
 mod refusing {
     pub struct NetperfNodeResult;
@@ -269,7 +270,7 @@ fn a_reader_that_fails_inside_a_frame_is_an_error_that_is_not_an_end_of_input() 
     }
     let error = new_decoder(HeaderThenFailure(vec![0, 0, 0, 3])).decode_value::<Vec<String>>().unwrap_err();
     assert!(error.to_string().contains("the connection broke"), "{error}");
-    // for the Go types the first byte of a message is the one that fails
+    // for the types the first byte of a message is the one that fails
     let error = new_decoder(HeaderThenFailure(vec![])).decode_value::<admin_types::NetperfNodeResult>().unwrap_err();
     assert!(error.to_string().contains("the connection broke"), "{error}");
 }

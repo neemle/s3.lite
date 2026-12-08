@@ -1,12 +1,12 @@
 #![warn(unused_must_use)]
-//! madmin-go v3 misc items: admin API version, service actions, notification target status.
+//! madmin v3 misc items: admin API version, service actions, notification target status.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use super::users::str_newtype;
 
 
 // ---------------------------------------------------------------------------------------------
-// Service actions (service-commands.go)
+// Service actions
 // ---------------------------------------------------------------------------------------------
 
 str_newtype!(
@@ -24,7 +24,7 @@ pub const SERVICE_ACTION_FREEZE: ServiceAction = ServiceAction::from_static("fre
 pub const SERVICE_ACTION_UNFREEZE: ServiceAction = ServiceAction::from_static("unfreeze");
 
 // ---------------------------------------------------------------------------------------------
-// Notification targets (info-commands.go)
+// Notification targets
 // ---------------------------------------------------------------------------------------------
 
 /// TargetIDStatus containsID and status

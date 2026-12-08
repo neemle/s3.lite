@@ -29,27 +29,26 @@
 //!   (user timeout, buffer sizes, no-delay, VRF interface, idle timeout), `IdleConn` (strict idle limit while waiting
 //!   for a request, rolling limits while serving), `CheckPortAvailability`, `net_Dialer`, `DialContextWithLookupHost`
 //!   (custom name lookup, IPs tried in order), `NewInternodeDialContext`.
-//! * Client side: `ConnSettings` builds the transports of the node (`getDefaultTransport`,
-//!   `NewInternodeHTTPTransport`, `NewCustomHTTPProxyTransport`, `NewHTTPTransportWithTimeout`,
-//!   `NewHTTPTransportWithClientCerts`, `NewRemoteTargetHTTPTransport`); `RoundTripper` (with `HttpRequest`,
-//!   `HttpResponse`, `reqBody`, `DefaultTransport`) is defined in `s3lite-kernel` and re-exported here; `Transport`
-//!   implements it (buffered with gzip decoding, `RoundTripStream` for a streamed request, `RoundTripStreaming` for
-//!   both bodies streamed); `WithUserAgent`; the adapter `restAdapter` (for `rest::NewClient`). `NewClientConfig`,
-//!   `RootsClientConfig` and `serverTls` map `crypto/tls` configurations onto rustls; `goErrType` and
-//!   `goTlsConnectError` give TLS failures the text of Go's `crypto/tls`.
+//! * Client side: `ConnSettings` builds the transports of the node (`getDefaultTransport`, `NewInternodeHTTPTransport`,
+//!   `NewCustomHTTPProxyTransport`, `NewHTTPTransportWithTimeout`, `NewHTTPTransportWithClientCerts`,
+//!   `NewRemoteTargetHTTPTransport`); `RoundTripper` (with `HttpRequest`, `HttpResponse`, `reqBody`, `DefaultTransport`)
+//!   is defined in `s3lite-kernel` and re-exported here; `Transport` implements it (buffered with gzip decoding,
+//!   `RoundTripStream` for a streamed request, `RoundTripStreaming` for both bodies streamed); `WithUserAgent`; the
+//!   adapter `restAdapter` (for `rest::NewClient`). `NewClientConfig`, `RootsClientConfig` and `serverTls` map
+//!   `crypto/tls` configurations onto rustls; `goErrType` and `goTlsConnectError` give TLS failures the text of
+//!   `crypto/tls`.
 //! * Observation: `ResponseStats` (status and time to first byte of an answered request, what the HTTP statistics read).
 //! * Names: the S3 and internode header / parameter constants (`ContentMD5`, `AmzRequestID`, `SrvDeploymentID`, ...).
 //!   `ContentMD5` stays here on purpose: `s3lite-hash` and the S3 handlers read it from this module.
 //!
 //! ## `internal::rest`
-//! The internode REST client: `NewClient(url, round_tripper, auth)`, `Call` / `CallWithHTTPMethod`, `Close`,
-//! `IsOnline`, `LastConn`, `LastError`, `MarkOffline`. Requests carry `Authorization: Bearer <auth()>` and
-//! `X-Minio-Time`; a non-200 answer is an error carrying (at most `MaxErrResponseSize` bytes of) the body; transport
-//! failures are [`NetworkError`](internal::rest::NetworkError). With a `HealthCheckFn` a network failure (or a `412`)
-//! takes the client offline and a background task probes with exponential back-off (200 ms .. 30 s) until the check
-//! succeeds; offline calls fail fast with the recorded cause. A panicking `HealthCheckFn` counts as a failed probe.
-//! `impl RoundTripper for reqwest::Client` lives here
-//! (orphan rule: the trait is this crate's).
+//! The internode REST client: `NewClient(url, round_tripper, auth)`, `Call` / `CallWithHTTPMethod`, `Close`, `IsOnline`,
+//! `LastConn`, `LastError`, `MarkOffline`. Requests carry `Authorization: Bearer <auth()>` and `X-<Vendor>-Time`; a
+//! non-200 answer is an error carrying (at most `MaxErrResponseSize` bytes of) the body; transport failures are
+//! [`NetworkError`](internal::rest::NetworkError). With a `HealthCheckFn` a network failure (or a `412`) takes the client
+//! offline and a background task probes with exponential back-off (200 ms .. 30 s) until the check succeeds; offline calls
+//! fail fast with the recorded cause. A panicking `HealthCheckFn` counts as a failed probe. `impl RoundTripper for
+//! reqwest::Client` lives here (orphan rule: the trait is this crate's).
 //!
 //! ## `internal::handlers`
 //! Source-address trust and reverse proxying: `SourceTrust::from_env()` reads `S3LITE_API_TRUSTED_PROXIES` (unset:

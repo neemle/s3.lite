@@ -1,4 +1,4 @@
-//! Percent escaping per URL component (the sets of Go `net/url`) on the `percent-encoding` crate.
+//! Percent escaping per URL component (the sets of `net/url`) on the `percent-encoding` crate.
 //!
 //! `s3_escape` is the one query escaping of the S3 wire: SigV4 canonical query strings, presigned URLs and redirects use
 //! it (unreserved characters only, space as `+`; SigV4 callers turn `+` into `%20`). `form_urlencoded` is NOT used for

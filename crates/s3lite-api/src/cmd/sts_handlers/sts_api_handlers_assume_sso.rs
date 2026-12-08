@@ -40,7 +40,7 @@ impl StsAPIHandlers {
         }
         let access_token = form.get_value(STS_WEB_IDENTITY_ACCESS_TOKEN);
         let dsecs = form.get_value(STS_DURATION_SECONDS);
-        // Validate takes a serde_json::Map and is async: awaited while holding the config read lock, as Go does.
+        // Validate takes a serde_json::Map and is async: awaited while holding the config read lock.
         let mut claims_map = claims.to_map();
         let validated = {
             let config = self.app.iam.iam_sys.open_id_config().read();

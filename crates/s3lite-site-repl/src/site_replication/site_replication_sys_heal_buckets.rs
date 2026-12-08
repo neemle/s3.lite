@@ -64,7 +64,7 @@ pub async fn heal_o_lock_config_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>,
 pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) {
         let Some(server_pools) = self.deps().app.infra.pools.clone() else { return };
         let deleted_path = path_join(&[obj_api.sys_dirs().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]);
-        server_pools.delete_bucket_on_peers(&deleted_path).await; // Go ignores the returned error
+        server_pools.delete_bucket_on_peers(&deleted_path).await;
     }
 
 /// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
@@ -168,7 +168,7 @@ pub async fn heal_iam_system(&self, replication: &ReplState, obj_api: &Arc<dyn O
         deletion_err
     }
 
-/// Heals the policies, users, groups and their policy mappings; the errors are ignored, as the Go code does.
+/// Heals the policies, users, groups and their policy mappings; the errors are ignored.
     pub(super) async fn heal_iam_entities(&self, obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) {
         for policy in info.policy_stats.keys() {
             let _ = self.heal_policies(obj_api, policy, info).await;

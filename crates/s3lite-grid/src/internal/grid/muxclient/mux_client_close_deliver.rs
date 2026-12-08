@@ -107,7 +107,6 @@ impl MuxClient {
         self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         // keep the payload to recycle it if the response could not be delivered
         let _ok = self.add_response(response);
-        // (Go: if !ok { PutByteBuffer(r.Msg) }; payload ownership moved into addResponse)
     }
 
 // error is a message from the server to disconnect.

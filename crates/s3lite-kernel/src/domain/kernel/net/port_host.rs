@@ -37,11 +37,11 @@ pub(super) fn port_from_bound_socket<Socket>(
 }
 
 // ------------------------------------------------------------------------------------------------
-// Go net.SplitHostPort / JoinHostPort
+// The reference net.SplitHostPort / JoinHostPort
 // ------------------------------------------------------------------------------------------------
 
 /// SplitHostPort splits "host:port", "host%zone:port", "[host]:port" or "[host%zone]:port" into host and port; see
-/// `split_host_port` (this is the owning, anyhow flavoured wrapper kept for the Go-named call sites).
+/// `split_host_port` (this is the owning, anyhow flavoured wrapper kept for the reference-named call sites).
 pub fn split_host_and_port(hostport: &str) -> Result<(String, String)> {
     let (host, port) = split_host_port(hostport)?;
     Ok((host.to_string(), port.to_string()))

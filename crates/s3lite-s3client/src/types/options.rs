@@ -8,8 +8,8 @@ use crate::types::IntoOptions;
 // ---------------------------------------------------------------------------------------------
 // Options
 
-/// Options for New method (Go: s3c.Options). `T` is the HTTP transport type (Go: http.RoundTripper);
-/// it is generic so call sites can hand over whatever the vendor `net/http` shim defines.
+/// Options for New method. `T` is the HTTP transport type; it is generic so call sites can hand over
+/// whatever the vendor `net/http` shim defines.
 #[derive(Debug, Clone)]
 pub struct Options<T = ()> {
     pub creds: Credentials,

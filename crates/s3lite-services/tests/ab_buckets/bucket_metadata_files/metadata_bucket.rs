@@ -181,7 +181,7 @@ async fn every_configuration_kind_is_parsed() {
     assert!(!metadata.versioning_config_xml.is_empty(), "object lock turns versioning on");
     assert!(metadata.versioning_config.is_some());
 
-    // the encryption document of releases before the Go-compatible root element is rewritten
+    // the encryption document of releases before the wire-compatible root element is rewritten
     let mut legacy_sse = BucketMetadata { name: BUCKET.into(), encryption_config_xml: sse_document().replace("ServerSideEncryptionConfiguration", "BucketSSEConfig").into_bytes(), ..Default::default() };
     legacy_sse.parse_all_configs(cfg).await.unwrap();
     assert!(legacy_sse.sse_config.is_some());

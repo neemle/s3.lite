@@ -1,4 +1,4 @@
-//! Unit tests of the private helpers of `quick`: the syntax error line, the Go spelling of OS errors and the type names.
+//! Unit tests of the private helpers of `quick`: the syntax error line, the spelling of OS errors and the type names.
 use super::*;
 use serde_json::json;
 

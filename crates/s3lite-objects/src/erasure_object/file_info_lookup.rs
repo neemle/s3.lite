@@ -197,7 +197,8 @@ fn calc_quorum(&self, meta_arr: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>) -
     pub(super) async fn read_failure(&self, error: Error, total_resp: usize, options: &ObjectOptions) -> Error {
         let (meta_arr, errs) = {
             let mut responses = self.responses.lock().unwrap();
-            // Go shares the errs slice with the still-running reader goroutines (and the MRF check): share each failure instead of taking it.
+            // The reference shares the errs slice with the still-running reader tasks (and the MRF check): share each failure
+            // instead of taking it.
             (responses.file_infos.clone(), s3lite_errkit::share_slots(&mut responses.errs))
         };
         let mut error = error;

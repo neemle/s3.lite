@@ -1,9 +1,9 @@
 //! The process state of the server: one `AppState`, built once by the composition root (`s3lite-app`, leaked into a
 //! `&'static`) and handed down to whoever reads it; there is no accessor.
 //!
-//! Step A of the AppState migration (spec "AppState design"): the `global*` statics of the Go port are fields of the
-//! per-context structs below, with exactly the type and initial value they had, so every use site only changed from
-//! `globalFoo` to `<ctx>.foo` of the state a function is given.
+//! Step A of the AppState migration (spec "AppState design"): the `global*` statics of the reference port are fields
+//! of the per-context structs below, with exactly the type and initial value they had, so every use site only
+//! changed from `globalFoo` to `<ctx>.foo` of the state a function is given.
 #![warn(unused_must_use)]
 
 pub(crate) mod rt;

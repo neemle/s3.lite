@@ -35,7 +35,8 @@ fn file_info() -> FileInfo {
 
 fn check_file_info_vectors() {
     msgp_vector!("FileInfo", FileInfo, file_info());
-    // The zero FileInfo: Go time.Time{} is year 1 and so is the default Time; decode must give back Go's bytes.
+    // The zero FileInfo: time.Time{} is year 1 and so is the default Time; decode must give back the
+    // reference's bytes.
     let reference = vec_bytes("FileInfo_empty");
     let mut dec = FileInfo::default();
     assert!(dec.unmarshal_msg(&reference).unwrap().is_empty());
@@ -185,7 +186,7 @@ fn check_container(name: &str, file_infos: Vec<FileInfo>) {
     }
     let mine = x.append_to(Vec::new()).unwrap();
     assert_eq!(mine, reference, "{}: Rust container differs from Go ({})", name, first_diff(&mine, &reference));
-    // and Rust must load Go's file and write it back unchanged
+    // and Rust must load the reference's file and write it back unchanged
     let mut y = stamped();
     y.load(&reference).unwrap_or_else(|error| panic!("{name}: Load of Go file: {error:#}"));
     let back = y.append_to(Vec::new()).unwrap();

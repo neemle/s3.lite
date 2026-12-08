@@ -1,5 +1,5 @@
 //! Crate-private shorthand shared by the module files (the hash subset of the former monolith prelude:
-//! std / anyhow / serde / base64 and the Go `time` method traits).
+//! std / anyhow / serde / base64 and the `time` method traits).
 #![allow(unused_imports)]
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub use base64::Engine as _;

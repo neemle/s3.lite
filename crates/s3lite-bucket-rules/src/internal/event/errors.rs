@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/errors.go (153 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::arn::ARN;
 use crate::internal::event::config::Queue;

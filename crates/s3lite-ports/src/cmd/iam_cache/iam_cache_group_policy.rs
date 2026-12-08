@@ -167,9 +167,9 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
         if let Some(group_info) = self.iam_groups_map.get(name) {
             return Ok(group_info.status == STATUS_DISABLED);
         }
-        // Go loads straight into c.iamGroupsMap here, while only holding the read lock. The cache is
-        // shared (immutable) under the read lock, so the group is loaded into a scratch map instead and
-        // is not memoized; the next cache reload picks it up.
+        // The reference loads straight into c.iamGroupsMap here, while only holding the read lock. The
+        // cache is shared (immutable) under the read lock, so the group is loaded into a scratch map
+        // instead and is not memoized; the next cache reload picks it up.
         let mut loaded: HashMap<String, GroupInfo> = HashMap::new();
         store.load_group(&Ctx::background(), name, &mut loaded).await?;
         let group_info = loaded.get(name).ok_or_else(|| anyhow::Error::new(IamError::NoSuchGroup))?;

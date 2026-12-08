@@ -46,7 +46,7 @@ impl std::fmt::Display for LogMask {
     }
 }
 
-// Go compares `logKind == 0` against an untyped constant.
+// The reference compares `logKind == 0` against an untyped constant.
 impl PartialEq<i32> for LogMask {
     fn eq(&self, other: &i32) -> bool {
         self.0 == *other as u64

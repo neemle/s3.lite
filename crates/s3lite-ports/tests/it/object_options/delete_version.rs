@@ -250,7 +250,7 @@ fn site_replication_bucket_delete_ops() {
     assert!(!MARK_DELETE.empty());
     assert!(!PURGE.empty());
     assert_eq!((&*MARK_DELETE.0, &*PURGE.0, &*NO_OP.0), ("MarkDelete", "Purge", "NoOp"));
-    // the op serializes as a bare string (serde transparent), as in the Go JSON
+    // the op serializes as a bare string (serde transparent), as in the reference JSON
     assert_eq!(serde_json::to_string(&MARK_DELETE).unwrap(), "\"MarkDelete\"");
     let back: SRBucketDeleteOp = serde_json::from_str("\"Purge\"").unwrap();
     assert_eq!(back, PURGE);

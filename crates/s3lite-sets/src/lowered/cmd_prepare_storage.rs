@@ -192,7 +192,7 @@ pub async fn load_formats_when_ready(deps: &ObjectLayerDeps, pool: &FormatPool<'
     let mut tries: i32 = 1; // tried already once
     // Wait on each try for an update.
     let mut ticker = tokio::time::interval(Duration::from_secs(1));
-    ticker.tick().await; // first tick completes immediately (Go's ticker waits 1s)
+    ticker.tick().await; // first tick completes immediately (the reference's ticker waits 1s)
     loop {
         // Only log once every 10 iterations, then reset the tries count.
         let verbose = tries >= 10;

@@ -50,8 +50,9 @@ pub(super) fn set_checksum(&self, staged: &mut StagedObject, reader: &PutObjRead
         let Some(want) = self.options.want_checksum.as_ref().filter(|_| stored.is_none_or(<[u8]>::is_empty)) else {
             return Ok(None);
         };
-        // Trailing headers checksums should now be filled. Go shares the *Checksum with the reader, which
-        // fills the value from the trailer at EOF; here the reader's current value is read back.
+        // Trailing headers checksums should now be filled. The reference shares the *Checksum with the
+        // reader, which fills the value from the trailer at EOF; here the reader's current value is read
+        // back.
         let mut want = want.clone();
         if want.type_.trailing()
             && let Some(trailer) = reader.checksum_reader.as_ref().and_then(|checksum_reader| checksum_reader.checksum())

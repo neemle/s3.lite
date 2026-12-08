@@ -78,7 +78,8 @@ fn every_code_below_the_end_marker_has_a_name_and_a_table_entry_except_none() {
         assert!(!code.string().starts_with("APIErrorCode("), "code {n} has no stringer name");
         let error_codes = ERROR_CODES.get(&code).unwrap_or_else(|| panic!("code {n} ({}) has no table entry", code.string()));
         assert!(!error_codes.code.is_empty(), "{}", code.string());
-        // as in the Go table, the two heal codes have an empty description (the admin API fills it per request)
+        // as in the reference table, the two heal codes have an empty description (the admin API fills it per
+        // request)
         assert_eq!(error_codes.description.is_empty(), [ERR_HEAL_ALREADY_RUNNING, ERR_HEAL_OVERLAPPING_PATHS].contains(&code), "{}", code.string());
         assert!((400..600).contains(&error_codes.http_status_code), "{} -> {}", code.string(), error_codes.http_status_code);
     }
@@ -122,7 +123,8 @@ fn only_the_malformed_authorization_header_names_the_region() {
     assert_eq!(named.description, "The authorization header is malformed; the region is wrong; expecting 'eu-west-1'.");
     let other = ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, None, "eu-west-1");
     assert_eq!(other, ERROR_CODES.to_api_err_with_region(ERR_BAD_DIGEST, None, ""));
-    // with an error attached the region text replaces the whole description (Go order: err first, then region)
+    // with an error attached the region text replaces the whole description (the reference order: err first,
+    // then region)
     let error = anyhow::anyhow!("x");
     let both = ERROR_CODES.to_api_err_with_region(ERR_AUTHORIZATION_HEADER_MALFORMED, Some(&error), "eu-west-1");
     assert_eq!(both.description, named.description);

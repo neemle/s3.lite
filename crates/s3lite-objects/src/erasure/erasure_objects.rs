@@ -146,7 +146,7 @@ pub async fn get_online_disks_with_healing(&self, incl_healing: bool) -> (Vec<Op
         (new_disks, healing > 0)
     }
 
-// Clean-up previously deleted objects. from .minio.sys/tmp/.trash/
+// Clean-up previously deleted objects. from .<vendor>.sys/tmp/.trash/
     pub async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
         let mut handles = vec![];
         for disk in self.get_local_disks() {
@@ -175,7 +175,6 @@ pub async fn get_online_disks_with_healing(&self, incl_healing: bool) -> (Vec<Op
     }
 }
 
-// Go: *erasureObjects is passed as an objectIO (GetObjectNInfo/PutObject), e.g. to load and save the data usage cache.
 #[async_trait::async_trait]
 impl ObjectIO for ErasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {

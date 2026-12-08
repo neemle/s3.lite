@@ -101,8 +101,8 @@ fn merging_two_sorted_lists_interleaves_and_drops_identical_entries() {
 
 #[test]
 fn merging_keeps_both_when_the_same_name_has_different_metadata_other_first() {
-    // pinned (same in the Go source): the doc says "the entry from m is placed first", the code places the other list's
-    // entry first because only identical name+metadata pairs are collapsed.
+    // pinned (same in the reference source): the doc says "the entry from m is placed first", the code places the other
+    // list's entry first because only identical name+metadata pairs are collapsed.
     let mut meta_cache_entries_sorted = sorted(vec![obj("x", &[(1, 100, false)])]);
     let other_meta_cache_entries_sorted = sorted(vec![obj("x", &[(1, 100, false), (2, 200, false)])]);
     let a_meta = meta_cache_entries_sorted.entries[0].metadata.clone();
@@ -124,8 +124,8 @@ fn merging_with_a_limit_stops_the_interleave_at_the_limit() {
 
 #[test]
 fn merging_does_not_cap_the_tail_and_a_zero_limit_drops_it() {
-    // pinned quirks (same in Go): the limit only stops the interleave loop; the leftover tail is appended whole when
-    // the limit was not reached, and with limit 0 the tail is never appended.
+    // pinned quirks (same in the reference): the limit only stops the interleave loop; the leftover tail is appended
+    // whole when the limit was not reached, and with limit 0 the tail is never appended.
     let mut meta_cache_entries_sorted = sorted(vec![live("a"), live("c"), live("e")]);
     let other_meta_cache_entries_sorted = sorted(vec![live("b")]);
     meta_cache_entries_sorted.merge(other_meta_cache_entries_sorted, 3);

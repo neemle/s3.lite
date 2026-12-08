@@ -18,7 +18,6 @@ use crate::cmd::peer_rest_server::peer_registration::PeerRegistration;
 use crate::cmd::peer_rest_server::MrfBuffer;
 use crate::cmd::peer_rest_server::constants::ROUTES;
 
-// Go stdlib errors: Is
  // encoding/gob
 
  // encoding/json

@@ -80,7 +80,6 @@ pub fn check_active(&self) -> Result<()> {
         })
     }
 
-// TODO(port): Go returns `chan amqp091.Confirmation` as the second value; lapin returns confirmations
     // from basic_publish, so a bool ("confirms enabled") is returned instead.
     pub(crate) fn channel(&self) -> Result<(Session::Channel, bool)> {
         let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/os-rename_nolinux.go (30 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use s3lite_types::reloc::misc::RenameError;

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/api/api.go (347 lines)
 
 #![warn(unused_must_use)]
 

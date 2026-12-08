@@ -1,5 +1,6 @@
-//! The byte buffers of the transport and the default deadline of a single request: the behaviour of the Go build
-//! (the Go package-level `GetByteBuffer` / `PutByteBuffer` function variables are plain pool operations here).
+//! The byte buffers of the transport and the default deadline of a single request: the behaviour of the
+//! reference build (the package-level `GetByteBuffer` / `PutByteBuffer` function variables are plain pool
+//! operations here).
 use s3lite_grid::internal::grid::*;
 use std::time::Duration;
 

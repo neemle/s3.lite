@@ -149,8 +149,9 @@ async fn serve_request(
 }
 
 // The grid request for a hyper request; the receiver gets the headers of the 101 reply when the handler upgrades.
-// The handler runs for as long as an upgraded connection lives (like a Go handler that hijacked it): it signals the
-// 101 reply through `headTx`, the connection arrives through hyper's upgrade future once the reply has been written.
+// The handler runs for as long as an upgraded connection lives (like a reference handler that hijacked it): it
+// signals the 101 reply through `headTx`, the connection arrives through hyper's upgrade future once the reply has
+// been written.
 fn grid_request(
     req: &mut hyper::Request<hyper::body::Incoming>,
     remote: std::net::SocketAddr,

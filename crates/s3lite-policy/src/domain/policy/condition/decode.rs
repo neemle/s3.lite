@@ -1,4 +1,4 @@
-//! UnmarshalJSON of Value, ValueSet and Functions, following Go's decoder (value.go, valueset.go, func.go).
+//! UnmarshalJSON of Value, ValueSet and Functions, following the reference's decoder.
 use crate::domain::policy::condition::func::{Functions, new_function};
 use crate::domain::policy::condition::key::parse_key;
 use crate::domain::policy::condition::name::parse_name;
@@ -72,8 +72,8 @@ pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<V
     Ok(set)
 }
 
-/// Nm - map[string]map[string]ValueSet in document order (Go iterates such a map in an order that is, most often,
-/// the order the entries were inserted in); a repeated key replaces the earlier value in place.
+/// Nm - map[string]map[string]ValueSet in document order (the reference iterates such a map in an order that is,
+/// most often, the order the entries were inserted in); a repeated key replaces the earlier value in place.
 type Nm = Vec<(String, Vec<(String, ValueSet)>)>;
 
 fn put<T>(list: &mut Vec<(String, T)>, key: &str, value: T) {

@@ -29,9 +29,9 @@ pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, connection: Arc<Connection
         let _ = ob_tx.try_send(());
     }
 
-    // Handler goroutine.
+    // Handler task.
     let handler_err = spawn_handler(&server, &ack, msg.clone(), handler, send_tx);
-    // Response sender goroutine...
+    // Response sender task...
     spawn_response_sender(&server, &ack, send_rx, handler_err, ob_rx);
 
     // Remote aliveness check if needed.

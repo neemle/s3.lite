@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/manager.go (385 lines)
 
 #![warn(unused_must_use)]
 

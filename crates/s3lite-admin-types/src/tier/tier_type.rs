@@ -28,7 +28,7 @@ impl TierType {
         }
     }
 
-/// NewTierType creates a TierType from its name (Go: ParseTierType-ish switch in UnmarshalJSON).
+/// NewTierType creates a TierType from its name.
     pub fn from_name(name: &str) -> TierType {
         let vendor = vendor::active();
         match name {

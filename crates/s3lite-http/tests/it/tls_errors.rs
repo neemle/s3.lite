@@ -1,4 +1,5 @@
-//! The text and the type Go gives a failed dial or handshake, for every alert and error class the grid logs.
+//! The text and the type the reference gives a failed dial or handshake, for every alert and error class the
+//! grid logs.
 use rustls::{AlertDescription, CertificateError, Error as TlsError, InvalidMessage};
 use s3lite_http::internal::http::{accept_tls, wire_dial_error, wire_err_type, wire_tls_connect_error, CertificateVerificationError};
 use std::io::ErrorKind;

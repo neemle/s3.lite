@@ -13,6 +13,6 @@ pub trait SigningMethod: Send + Sync {
     fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String>;
     /// Alg returns the alg identifier for this method (example: 'HS256').
     fn alg(&self) -> String;
-    /// Clones the method into an Arc (Go: interface values are shared).
+    /// Clones the method into an Arc.
     fn clone_arc(&self) -> Arc<dyn SigningMethod>;
 }

@@ -155,7 +155,7 @@ pub(in super::super) fn header_map_of(headers: &reqwest::header::HeaderMap) -> H
     out
 }
 
-/// Reads up to `buf.len()` bytes; `Ok(0)` means end of stream (Go's io.EOF is folded in).
+/// Reads up to `buf.len()` bytes; `Ok(0)` means end of stream (io.EOF is folded in).
 pub(in super::super) async fn read_some(reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send), buffer: &mut [u8]) -> Result<usize> {
     if buffer.is_empty() {
         return Ok(0);

@@ -1,4 +1,4 @@
-//! The secure-io/sio-go STREAM subset: `Algorithm`, `Stream`, `StreamReader`.
+//! The secure-io/sio STREAM subset: `Algorithm`, `Stream`, `StreamReader`.
 use crate::common::*;
 use s3lite_sio::*;
 use std::io::Read;

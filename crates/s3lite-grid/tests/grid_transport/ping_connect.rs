@@ -175,10 +175,10 @@ async fn a_wrong_token_never_connects() {
 }
 
 // ---------------------------------------------------------------------------
-// a hand written websocket client against a Rust manager: frames derived from the Go sources
+// a hand written websocket client against a Rust manager: frames derived from the reference sources
 // ---------------------------------------------------------------------------
 
-// connection.go shouldConnect for (local, remote)
+// shouldConnect for (local, remote)
 pub(super) fn should_connect(local: &str, remote: &str) -> bool {
     let h0 = xxhash_rust::xxh3::xxh3_64(format!("{local}{remote}").as_bytes());
     let h1 = xxhash_rust::xxh3::xxh3_64(format!("{remote}{local}").as_bytes());

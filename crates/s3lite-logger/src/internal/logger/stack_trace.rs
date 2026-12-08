@@ -1,7 +1,7 @@
 //! The stack of the running thread as the log entries show it (`file:line:function()` lines).
 //!
-//! Go's `runtime.Caller` has no counterpart in Rust, so the text of `std::backtrace::Backtrace` is parsed. Frames carry a
-//! file and a line only when the binary has debug information.
+//! `runtime.Caller` has no counterpart in Rust, so the text of `std::backtrace::Backtrace` is parsed. Frames carry a file
+//! and a line only when the binary has debug information.
 use std::backtrace::Backtrace;
 
 /// One frame of a captured stack.
@@ -85,8 +85,8 @@ impl StackTrace {
     }
 }
 
-/// `file:line:function()` of the frame `level` of the stack of the calling thread (Go's `GetSource`); empty when the
-/// stack is not that deep.
+/// `file:line:function()` of the frame `level` of the stack of the calling thread; empty when the stack is not that
+/// deep.
 pub fn get_source(level: usize) -> String {
     StackTrace::capture().source(level)
 }

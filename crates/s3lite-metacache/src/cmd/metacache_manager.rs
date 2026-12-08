@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-manager.go (210 lines)
 #![warn(unused_must_use)]
 use crate::cmd::metacache::{
     METACACHE_MAX_RUNNING_AGE, SCAN_STATE_ERROR, SCAN_STATE_NONE, SCAN_STATE_STARTED,
@@ -29,7 +28,6 @@ mod shutdown_tests;
 #[path = "metacache_manager_tests.rs"]
 mod tests;
 
-// TODO(port): Go keeps buckets/trash as fields guarded by mu; here mu owns them.
 pub(crate) struct MetacacheManagerInner {
     // One slot per bucket; the index of a bucket is created once, by whoever asks first.
     pub buckets: HashMap<String, Arc<tokio::sync::OnceCell<Arc<BucketMetacache>>>>,
@@ -67,7 +65,7 @@ impl MetacacheManager {
         self.host.clone()
     }
 
-    // local_peer is this manager as the peer that owns a listing (Go: a nil *peerRESTClient).
+    // local_peer is this manager as the peer that owns a listing.
     pub fn local_peer(self: &Arc<Self>) -> MetacachePeerRef {
         Arc::new(LocalMetacachePeer(self.clone()))
     }
@@ -189,9 +187,7 @@ impl MetacacheManager {
         };
         drop(guard);
 
-        // Since deletes may take some time we try to do it without
-        // holding lock to m all the time.
-        // TODO(port): Go holds b.mu across this loop; the guard cannot be held across await here.
+        // Since deletes may take some time we try to do it without holding lock to m all the time.
         let caches = cache.clone_caches();
         for (key, mut cache) in caches {
             if cache.last_update.elapsed() > METACACHE_MAX_RUNNING_AGE {
@@ -217,11 +213,10 @@ impl MetacacheManager {
 }
 
 impl ListPathOptions {
-    // checkMetacacheState should be used if data is not updating.
-    // Should only be called if a failure occurred.
-    // Ok(true): the scan of the cache has finished (all of its blocks have been written), Ok(false): it is still running,
-    // or ended with an error that carries no message. (Go returns only the error; the flag is new.)
-    // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
+    // checkMetacacheState should be used if data is not updating. Should only be called if a failure occurred. Ok(true):
+    // the scan of the cache has finished (all of its blocks have been written), Ok(false): it is still running, or ended
+    // with an error that carries no message. (the reference returns only the error; the flag is new.) rpc is the peer
+    // that owns the cache: a remote node, or the local manager.
     pub async fn check_metacache_state(&self, ctx: &Ctx, rpc: &MetacachePeerRef) -> Result<bool> {
         // We operate on a copy...
         let mut options = self.clone();

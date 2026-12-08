@@ -32,7 +32,7 @@ pub(super) fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert:
         .use_write_timeout(idle_timeout)
         .use_read_header_timeout(read_header_timeout)
         .use_base_context(&GLOBAL_CONTEXT.clone())
-        .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
+        .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by standard library: log.New(io.Discard, "", 0)
         .use_source_trust(Arc::new(s3lite_http::internal::handlers::SourceTrust::from_env().0))
         .use_tcp_options(app.cells.rt.tcp_options.read().clone());
 

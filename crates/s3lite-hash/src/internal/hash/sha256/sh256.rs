@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/hash/sha256/sh256.go (32 lines)
 #![warn(unused_must_use)]
 use sha2::Digest;
 

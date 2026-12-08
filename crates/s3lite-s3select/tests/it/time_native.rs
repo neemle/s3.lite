@@ -1,5 +1,5 @@
 //! The native `Timestamp` operations (`+`/`-` with a `Duration`, `truncate`, `round`, `add_date`, `saturating_duration_since`,
-//! `to_rfc3339_nano`, `to_rfc3339`) against the Go table of crates/s3lite-s3select/tests/fixtures/reference_time: what Go's
+//! `to_rfc3339_nano`, `to_rfc3339`) against the reference table of crates/s3lite-s3select/tests/fixtures/reference_time: what
 //! `Time.Add/Truncate/Round/AddDate/Sub/Format` gave for each instant must be what the std/chrono-shaped API gives.
 use s3lite_time::Timestamp;
 use std::time::Duration;
@@ -29,7 +29,7 @@ fn saturate(ns: i64) -> u128 {
     ns.max(0) as u128
 }
 
-/// The Go layouts the native API can print, with what it prints for them.
+/// The layouts the native API can print, with what it prints for them.
 fn native_layout(timestamp: Timestamp, layout: &str) -> Option<String> {
     match layout {
         "2006-01-02T15:04:05.999999999Z07:00" => Some(timestamp.to_rfc3339_nano()),
@@ -104,8 +104,8 @@ impl<'a> CaseCheck<'a> {
     fn check_formats(&mut self) {
         let case = self.case;
         let timestamp = self.timestamp;
-        // chrono prints a sign for years above 9999 ("+10000"), Go does not: nothing in the server holds such a time
-        // (Go's own MarshalJSON refuses them), so the table row is left to the Go layout engine.
+        // chrono prints a sign for years above 9999 ("+10000"), the reference does not: nothing in the server holds
+        // such a time (the reference's own MarshalJSON refuses them), so the table row is left to the layout engine.
         if self.name == "year_10000" {
             return;
         }
@@ -131,7 +131,7 @@ fn native_operations_match_the_reference() {
 
 #[test]
 fn since_the_zero_time_saturates_like_the_reference() {
-    // time.Since(time.Time{}) is maxDuration in Go
+    // time.Since(time.Time{}) is maxDuration in the reference
     assert_eq!(Timestamp::default().elapsed().as_nanos(), i64::MAX as u128);
     assert_eq!(Timestamp::now().elapsed().as_secs(), 0);
     assert_eq!((Timestamp::now() + HOUR).elapsed(), Duration::ZERO, "an instant in the future has not elapsed");
@@ -144,7 +144,7 @@ struct XmlDoc {
     timestamp: Timestamp,
 }
 
-/// What Go's `time`, `encoding/json`, `encoding/xml` and tinylib/msgp make of each instant of the table is what the
+/// What `time`, `encoding/json`, `encoding/xml` and tinylib/msgp make of each instant of the table is what the
 /// `Timestamp` writes and reads (the wire forms: JSON, XML and msgpack of the zero time, the epoch, far past and future).
 #[test]
 fn wire_forms_match_the_reference() {

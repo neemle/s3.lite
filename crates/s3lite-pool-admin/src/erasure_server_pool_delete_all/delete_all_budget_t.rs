@@ -1,7 +1,5 @@
 use crate::prelude::*;
 
-// Go stdlib errors: Is, As
-
 
 // An expiry of all versions of a key (ExpiredObjectAllVersions,
 // DelMarkerExpiration, a batch expiry that keeps no versions) removes the

@@ -163,9 +163,9 @@ pub fn user_revocation(&self, user: &str) -> IamRevision {
     }
 
 // mappingAllowed asks the revision index whether a policy mapping survives the persisted deletions and revocation
-    // boundaries. Go calls the method on the possibly nil `*iamRevisionIndex`, which then answers from the mapping alone
-    // (nothing is revoked or deleted in an index that does not exist); a cache that was not loaded through a store has no
-    // index yet and must not panic on a lookup.
+    // boundaries. The reference calls the method on the possibly nil `*iamRevisionIndex`, which then answers from the
+    // mapping alone (nothing is revoked or deleted in an index that does not exist); a cache that was not loaded through
+    // a store has no index yet and must not panic on a lookup.
     pub fn mapping_allowed(&self, path: &str, mp: &MappedPolicy) -> bool {
         match &self.revisions {
             Some(rev) => rev.mapping_allowed(path, mp),

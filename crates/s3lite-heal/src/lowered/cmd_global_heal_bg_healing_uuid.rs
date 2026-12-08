@@ -69,7 +69,7 @@ pub fn new_bg_heal_sequence(app: &'static AppState) -> Arc<HealSequence> {
     let req_info = logger::ReqInfo { api: "BackgroundHeal".to_string(), ..Default::default() };
     let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info).child();
 
-    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
+    let (sender, receiver) = mpsc::channel(1);
 
     Arc::new(HealSequence {
         object: String::new(),

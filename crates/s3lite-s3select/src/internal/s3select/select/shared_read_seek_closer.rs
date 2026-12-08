@@ -5,7 +5,7 @@ use crate::internal::ioutil::IoCloser;
 use std::io::Read;
 use crate::internal::s3select::select::ReadSeekCloser;
 
-/// shared handle to the ReadSeekCloser (the Go code aliases it in several readers)
+/// shared handle to the ReadSeekCloser (the code aliases it in several readers)
 pub(crate) struct SharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
 
 impl Read for SharedReadSeekCloser {

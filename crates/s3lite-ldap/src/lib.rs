@@ -1,12 +1,11 @@
 //! s3lite-ldap: the LDAP client and the LDAP identity-provider configuration of s3.lite. Rank R2: the crate depends
 //! on `s3lite-kernel` (host/port helpers) and on no other s3lite crate.
 //!
-//! The wire protocol is LDAPv3 (RFC 4511) over TCP, ldaps and StartTLS, implemented with a hand-written BER codec
-//! (no `ldap3` dependency): **simple bind, search with the Simple Paged Results control (RFC 2696), StartTLS
-//! (RFC 4511 4.14), unbind**. DN strings follow RFC 4514, search filters RFC 4515; the DN parser, the filter
-//! compiler and the escaping functions are pinned against the real Go libraries by the fixtures of
-//! `tests/fixtures/reference_pkgdiff` (go-ldap v3 / pkg v3.16.1) and `tests/fixtures/reference_dnssrv`. Names keep their Go
-//! spelling; errors are `anyhow::Error`.
+//! The wire protocol is LDAPv3 (RFC 4511) over TCP, ldaps and StartTLS, implemented with a hand-written BER codec (no `ldap3`
+//! dependency): **simple bind, search with the Simple Paged Results control (RFC 2696), StartTLS (RFC 4511 4.14), unbind**. DN
+//! strings follow RFC 4514, search filters RFC 4515; the DN parser, the filter compiler and the escaping functions are pinned
+//! against the reference libraries by the fixtures of `tests/fixtures/reference_pkgdiff` (ldap v3 / pkg v3.16.1) and
+//! `tests/fixtures/reference_dnssrv`. Names keep their reference spelling; errors are `anyhow::Error`.
 //!
 //! # Public contract
 //!
@@ -39,7 +38,8 @@
 //! The rustls provider is aws-lc-rs and is passed explicitly, no process default provider is required.
 //!
 //! Internals (the BER codec, `LDAPResult`, `ConnStream`, the DN decoder helpers) are private.
-// The Go-derived public names (`ParseDN`, `Conn::Bind`, `LDAPResultSuccess`, ...) are the contract.
+// The reference-derived public names (`ParseDN`, `Conn::Bind`, `LDAPResultSuccess`, ...) are the
+// contract.
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;

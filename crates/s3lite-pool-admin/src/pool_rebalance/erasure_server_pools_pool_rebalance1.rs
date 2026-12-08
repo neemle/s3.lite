@@ -100,7 +100,7 @@ impl ErasureServerPoolsPoolRebalance1 for ErasureServerPools {
         loop {
             // if status changed, notify nodes to reload rebalance metadata
             let (quit, trace_msg) = tokio::select! {
-                // a closed channel yields the zero value (nil error) in Go
+                // a closed channel yields the zero value (nil error) in the reference
                 rebal_err = done_rx.recv() => (true, self.record_rebalance_end(pool_idx, rebal_err.flatten()).await),
                 _ = &mut timer => (false, format!("saved at {}", self.deps.clock.now())),
             };

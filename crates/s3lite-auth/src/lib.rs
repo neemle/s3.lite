@@ -5,12 +5,12 @@
 //! # Public contract
 //!
 //! Downstream crates may import exactly the three modules below. The application crate `s3lite-services` keeps the old paths alive
-//! with a one-line re-export (`pub use s3lite_auth as auth;` in its `domain`, which `internal::{auth, jwt,
-//! jwt_v4}` re-export again). Names keep the spelling of the ported Go packages; fallible functions return
-//! `anyhow::Result`. Signature V2/V4 request verification and the HTTP-facing JWT glue still live in the
-//! root crate (`cmd`), they build on the items listed here.
+//! with a one-line re-export (`pub use s3lite_auth as auth;` in its `domain`, which `internal::{auth, jwt, jwt_v4}` re-export
+//! again). Names keep the spelling of the ported the reference packages; fallible functions return `anyhow::Result`. Signature
+//! V2/V4 request verification and the HTTP-facing JWT glue still live in the root crate (`cmd`), they build on the items listed
+//! here.
 //!
-//! ## [`auth`] (Go `internal/auth`)
+//! ## [`auth`]
 //! * [`auth::Credentials`]: access key, secret key, session token, expiry, status, parent user, groups, claims.
 //!   JSON wire names are frozen (`accessKey`, `secretKey`, `sessionToken`, `expiration`, `status`,
 //!   `parentUser`, `groups`, `claims`, `name`, `description`, `comment`; empty values are omitted).
@@ -22,10 +22,10 @@
 //!   `GenerateSecretKey` (accept any `io::Read` as the random source).
 //! * Validation: `IsAccessKeyValid`, `IsSecretKeyValid`, `ContainsReservedChars`, the length constants
 //!   and the sentinel errors `ErrInvalidAccessKeyLength`, ... , `ErrInvalidDuration`.
-//! * Session tokens: `JWTSignWithAccessKey` (HS512, claim keys sorted like Go's `json.Marshal` of a map,
-//!   byte-identical to the Go server), `ExtractClaims` (verify + decode), `ExpToInt64` (expiry coercion).
+//! * Session tokens: `JWTSignWithAccessKey` (HS512, claim keys sorted like `json.Marshal` of a map, byte-identical to the
+//!   reference server), `ExtractClaims` (verify + decode), `ExpToInt64` (expiry coercion).
 //!
-//! ## [`jwt`] (Go `internal/jwt`)
+//! ## [`jwt`]
 //! The fast HS256/HS384/HS512 verifier used for session tokens and STS tokens: `ParseWithClaims`
 //! (`MapClaims` plus a key callback), `ParseWithStandardClaims`, the unverified parsers, `MapClaims` /
 //! `StandardClaims` with their setters and `Valid`, the HMAC signing methods (`SigningMethodHMAC`, verified with
@@ -33,7 +33,7 @@
 //! only accepts HMAC methods; every failure is a [`jwt::base_claims::ValidationError`] (or the signature error)
 //! inside the `anyhow::Error`.
 //!
-//! ## [`jwt_v4`] (stand-in for `golang-jwt/jwt/v4`)
+//! ## [`jwt_v4`] (stand-in for `the reference JWT library/jwt/v4`)
 //! The general purpose JWT library used for OpenID Connect and plugin tokens: `Parser` /
 //! `Parse` / `ParseWithClaims` / `ParseUnverified`, `Token` (`SignedString`, `SigningString`), the claims
 //! (`MapClaims`, trait `Claims`), the signing methods HS*, RS*,

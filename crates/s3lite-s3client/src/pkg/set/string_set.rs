@@ -41,7 +41,7 @@ impl StringSet {
         self.0.is_empty()
     }
 
-/// Len - number of elements (Go: len(set)).
+/// Len - number of elements.
     pub fn length(&self) -> usize {
         self.0.len()
     }

@@ -114,7 +114,7 @@ impl ParallelReader {
         })
     }
 
-// Completion handler for one finished goroutine (the body of the Go goroutine after ReadAt): whether another
+// Completion handler for one finished task (the body of the reference task after ReadAt): whether another
     // reader has to be tried.
     fn finish_read(&mut self, round: &mut ReadRound, finished: FinishedRead) -> bool {
         let FinishedRead { index, buf_idx, buffer, outcome } = finished;

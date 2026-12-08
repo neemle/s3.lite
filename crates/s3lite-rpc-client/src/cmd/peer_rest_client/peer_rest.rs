@@ -24,7 +24,6 @@ use crate::cmd::peer_rest_client::PeerRESTClient;
 #[path = "retry_tests.rs"]
 mod retry_tests;
 
-// Go stdlib errors: Is
  // encoding/gob
 
  // encoding/json

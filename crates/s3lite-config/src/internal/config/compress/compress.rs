@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/compress/compress.go (171 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::compress::legacy::{
     ENV_COMPRESS, ENV_COMPRESS_ALLOW_ENCRYPTION_LEGACY, ENV_COMPRESS_ENABLE_LEGACY,

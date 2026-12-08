@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/storageclass/help.go (54 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::storageclass::storage_class::{CLASS_RRS, CLASS_STANDARD, DEFAULT_KVS, OPTIMIZE};
 use crate::internal::config;

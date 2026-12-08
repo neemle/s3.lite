@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/storage-datatypes.go (564 lines)
 
 #![warn(unused_must_use)]
 

@@ -1,5 +1,6 @@
-//! Go package `internal/event`, the rules half: names, ARNs, target IDs, rules, rule maps and the bucket
-//! notification configuration. The targets and the target list live in the notify layer (root crate for now).
+//! The reference package `internal/event`, the rules half: names, ARNs, target IDs, rules, rule maps and the
+//! bucket notification configuration. The targets and the target list live in the notify layer (root crate
+//! for now).
 #![warn(unused_must_use)]
 
 mod arn;

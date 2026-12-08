@@ -53,7 +53,7 @@ fn queue(arn: &str, events: &[&str]) -> QueueConfiguration {
     }
 }
 
-/// The ARN of a minio-style queue target: region, id and name of the target.
+/// The ARN of a vendor-style queue target: region, id and name of the target.
 const TARGET_ARN: &str = "arn:s3lite:sqs::primary:webhook";
 
 struct RegisteredQueue(event::TargetID);

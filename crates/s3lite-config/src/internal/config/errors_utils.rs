@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/errors-utils.go (161 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::errors::{err_port_access, err_port_already_in_use};
 use std::sync::Arc;
@@ -47,8 +46,8 @@ impl Err {
         copy
     }
 
-    /// Msgf - Replace the current error's message
-    /// (Go's `m string, args ...any`: pass the already formatted string, `hasArgs` tells if args were given)
+    /// Msgf - Replace the current error's message (`m string, args ...any`: pass the already formatted
+    /// string, `hasArgs` tells if args were given)
     pub fn msgf(&self, message: impl Into<String>) -> Err {
     let message: String = message.into();
         let mut copy = self.duplicate();
@@ -56,8 +55,8 @@ impl Err {
         copy
     }
 
-    /// Hint - Replace the current error's message
-    /// (Go's `m string, args ...any`: pass the already formatted string)
+    /// Hint - Replace the current error's message (`m string, args ...any`: pass the already
+    /// formatted string)
     pub fn hint(&self, message: String) -> Err {
         let mut copy = self.duplicate();
         copy.hint = message;
@@ -109,13 +108,12 @@ pub(crate) fn error_to_err(err: Option<&anyhow::Error>) -> Err {
         return config_error.clone();
     }
 
-    // Show a generic message for known golang errors
+    // Show a generic message for known the reference errors
     if let Some(ioe) = err.downcast_ref::<std::io::Error>() {
         // errors.Is(err, syscall.EADDRINUSE)
         if ioe.kind() == std::io::ErrorKind::AddrInUse {
             return err_port_already_in_use(Some(err)).msg("Specified port is already in use");
         } else if ioe.kind() == std::io::ErrorKind::PermissionDenied {
-            // TODO(port): Go requires err.(*net.OpError) here
             return err_port_access(Some(err)).msg("Insufficient permissions to use specified port");
         }
     }

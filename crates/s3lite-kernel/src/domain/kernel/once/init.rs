@@ -1,12 +1,11 @@
-//! PORT OF go-src/internal/once/init.go (77 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_util::sync::CancellationToken;
 
-// Inspired from Golang sync.Once but it is only marked
-// initialized when the provided function returns nil.
+// Inspired from the reference sync.Once but it is only marked initialized when the provided
+// function returns nil.
 
 // Init represents the structure.
 // (m guards Do; ma is an async mutex so it can be held across the awaited f in DoWithContext)

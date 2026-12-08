@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/openid/providercfg.go (161 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::identity::openid::jwt::DiscoveryDoc;
 use crate::internal::config::identity::openid::openid::{

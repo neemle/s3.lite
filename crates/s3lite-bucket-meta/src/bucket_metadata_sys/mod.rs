@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bucket-metadata-sys.go (897 lines)
 
 #![warn(unused_must_use)]
 

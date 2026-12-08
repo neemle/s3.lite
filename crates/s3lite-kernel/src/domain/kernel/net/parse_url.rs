@@ -6,7 +6,7 @@ use crate::domain::kernel::net::err_conn::path_clean;
 use crate::domain::kernel::net::Userinfo;
 use crate::domain::kernel::net::URL;
 
-/// ParseQuery parses a URL query string into values (Go url.ParseQuery).
+/// ParseQuery parses a URL query string into values.
 pub fn parse_query(query: &str) -> HashMap<String, Vec<String>> {
     let mut parsed: HashMap<String, Vec<String>> = HashMap::new();
     for kv in query.split('&') {
@@ -129,7 +129,7 @@ pub(super) fn has_ctl_byte(text: &str) -> bool {
     text.bytes().any(|byte| byte < b' ' || byte == 0x7f)
 }
 
-/// url.Parse (Go semantics, without "viaRequest").
+/// url.Parse (the reference semantics, without "viaRequest").
 pub fn parse_wire_url(raw_url: &str) -> Result<URL> {
     // Cut off #frag
     let (url_part, frag) = match raw_url.split_once('#') {

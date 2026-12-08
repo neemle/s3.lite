@@ -1,6 +1,6 @@
 //! Contract of the symbols that moved down into `s3lite-services` from the handler files (the services use them, the
-//! inbound crate re-exports them): per-bucket config file names (they name objects under `.minio.sys/buckets/<b>/`, so
-//! they are on-disk format), the object-layer accessor and the retry predicate used during start-up.
+//! inbound crate re-exports them): per-bucket config file names (they name objects under `.<vendor>.sys/buckets/<b>/`,
+//! so they are on-disk format), the object-layer accessor and the retry predicate used during start-up.
 
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::*;

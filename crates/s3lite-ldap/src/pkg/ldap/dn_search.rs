@@ -77,7 +77,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 }
 
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
-/// characters in these fields (pulled from the go-ldap library by pkg).
+/// characters in these fields (pulled from the ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
     let characters: Vec<char> = ldapv3::trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
@@ -91,7 +91,7 @@ pub fn decode_dn(str_: &str) -> Result<String> {
             i += 1;
         }
     }
-    // Go's strings.Builder holds raw bytes; invalid UTF-8 can only be reported lossily.
+    // strings.Builder holds raw bytes; invalid UTF-8 can only be reported lossily.
     Ok(String::from_utf8_lossy(&builder).into_owned())
 }
 

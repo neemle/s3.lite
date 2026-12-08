@@ -10,7 +10,7 @@ use crate::jwt_v4::Token;
 // ---------------------------------------------------------------------------------------------
 // Parser
 
-/// Parser is the token parser (Go: jwt.Parser).
+/// Parser is the token parser.
 #[derive(Debug, Clone, Default)]
 pub struct Parser {
     // If populated, only these methods will be considered valid.

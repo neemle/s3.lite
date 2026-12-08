@@ -1,8 +1,8 @@
-//! Golden-corpus tests for xl.meta (DOS-83 M2.1): every xl.meta that Go s3.lite produced and that
-//! ships in go-src is decoded by the Rust implementation and re-encoded; the output must be
-//! byte-identical (the version signature is xxh64 of the msgp bytes, so exactness matters), and the
-//! corpus object is read back through Reed-Solomon + bitrot verification (that part stays in the root package's
-//! `tests/golden_xlmeta.rs`: it needs the erasure coder). This file holds the decode / re-encode tests of the format types.
+//! Golden-corpus tests for xl.meta (DOS-83 M2.1): every xl.meta that the reference s3.lite produced and that ships in the
+//! reference tree is decoded by the Rust implementation and re-encoded; the output must be byte-identical (the version
+//! signature is xxh64 of the msgp bytes, so exactness matters), and the corpus object is read back through Reed-Solomon +
+//! bitrot verification (that part stays in the root package's `tests/golden_xlmeta.rs`: it needs the erasure coder). This
+//! file holds the decode / re-encode tests of the format types.
 #[path = "../../../tests/golden_common/files.rs"]
 mod golden_common;
 
@@ -43,19 +43,21 @@ fn count_version_kind(state: &mut Stats, version: &XlMetaV2Version) {
     }
 }
 
-/// (b) re-encode: byte identical to what Go wrote.
+/// (b) re-encode: byte identical to what the reference wrote.
 fn assert_version_reencodes(label: &str, i: usize, original: &[u8], version: &XlMetaV2Version, state: &mut Stats) {
     let again = version.marshal_msg(Vec::new()).unwrap_or_else(|error| panic!("{} v{}: MarshalMsg: {:#}", label, i, error));
     if again.as_slice() != original {
-        // Versions written before the `v` (WrittenByVersion) key existed lack it; the current Go encoder always
-        // writes `v`, so the only legitimate difference is the trailing `"v": 0` and one more map entry.
+        // Versions written before the `v` (WrittenByVersion) key existed lack it; the current the reference
+        // encoder always writes `v`, so the only legitimate difference is the trailing `"v": 0` and one more
+        // map entry.
         assert!(is_pre_v_key(original, &again), "{} v{}: re-encoded version body differs from the Go bytes", label, i);
         state.pre_v += 1;
     }
 }
 
 /// The header carries Signature = xxh64(msgp bytes) ^ deterministic map hashes: recomputing it from the
-/// decoded struct must give what Go stored (headers of format v2 predate EcN/EcM and store 0/0).
+/// decoded struct must give what the reference stored (headers of format v2 predate EcN/EcM and store
+/// 0/0).
 fn assert_header_recomputed(label: &str, i: usize, stored: &XlMetaV2VersionHeader, version: &XlMetaV2Version) {
     let mut want = version.header();
     if stored.ec_n == 0 && stored.ec_m == 0 {
@@ -99,9 +101,10 @@ fn assert_upgrade_roundtrip(label: &str, x: &XlMetaV2) {
     }
 }
 
-/// The container header says which header/meta formats it carries: the current Go writer always emits header
-/// format 3 (7-field tuples) and meta format 3, so only files already in that format re-encode byte for byte.
-/// Older ones (header format 2 has 5 fields, no EcN/EcM) are upgraded on save, by Go as well.
+/// The container header says which header/meta formats it carries: the current the reference writer always
+/// emits header format 3 (7-field tuples) and meta format 3, so only files already in that format re-encode
+/// byte for byte. Older ones (header format 2 has 5 fields, no EcN/EcM) are upgraded on save, by the
+/// reference as well.
 fn check_container(label: &str, buffer: &[u8], x: &XlMetaV2, state: &mut Stats) {
     if is_v13(buffer) && buffer.len() > 20 && buffer[13] == 3 && buffer[14] == 3 {
         let out = x.append_to(Vec::new()).unwrap_or_else(|error| panic!("{}: AppendTo: {:#}", label, error));
@@ -155,7 +158,7 @@ fn golden_cicd_corpus_xlmeta_decode_reencode() {
 
 #[test]
 fn golden_testdata_xlmeta_decode_reencode() {
-    // Legacy 'XL2 1   ' header file annotated in Go's own tests.
+    // Legacy 'XL2 1 ' header file annotated in the reference's own tests.
     check_xl_meta("testdata/xl.meta (legacy 1.0)", &read(&testdata("xl.meta")));
     check_xl_meta("testdata/xl-many-parts.meta", &read(&testdata("xl-many-parts.meta")));
     check_xl_meta("testdata/xl.meta-v1.2.zst", &unzstd(&read(&testdata("xl.meta-v1.2.zst"))));
@@ -174,7 +177,8 @@ fn golden_testdata_xlmeta_decode_reencode() {
 
 #[test]
 fn golden_corrupt_xlmeta_does_not_panic() {
-    // Go uses this file to prove the loader fails cleanly; the Rust loader must not panic either.
+    // The reference uses this file to prove the loader fails cleanly; the Rust loader must not
+    // panic either.
     let data = gunzip(&read(&testdata("xl.meta-corrupt.gz")));
     let mut x = XlMetaV2::default();
     let load = x.load(&data);

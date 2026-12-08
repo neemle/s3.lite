@@ -16,7 +16,7 @@ pub fn access(name: &str) -> Result<()> {
     std::fs::metadata(name).map(|_| ()).map_err(|error| anyhow::Error::from(error).context(format!("lstat {name}")))
 }
 
-// Forked from Golang but chooses to avoid performing lookup
+// Forked from the reference but chooses to avoid performing lookup
 //
 // osMkdirAll creates a directory named path,
 // along with any necessary parents, and returns nil,

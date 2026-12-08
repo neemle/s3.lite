@@ -17,8 +17,8 @@ use crate::iam_revision::iam_revision_error::IamRevisionError;
 use crate::iam_revision::prepared::Prepared;
 use crate::iam_revision::ordered::Ordered;
 
-// One revision-checked write of an IAM record (Go's `saveIAMRevision`): the record is ordered against the revision
-// stored now, under the distributed lock of its path, then stored.
+// One revision-checked write of an IAM record: the record is ordered against the revision stored now, under the
+// distributed lock of its path, then stored.
 pub(super) struct RevisionWrite<'a> {
     pub(super) auth: &'a AuthCtx<'a>,
     pub(super) store: &'a dyn IAMStorageAPI,
@@ -31,9 +31,8 @@ pub(super) struct RevisionWrite<'a> {
 }
 
 impl RevisionWrite<'_> {
-    // Serialize compare-and-write across nodes, as well as goroutines. Use a
-    // separate lock name so saving the config does not reacquire this lock.
-    // TODO(port): Go type switch on store.(type); modelled with as_any downcasts
+    // Serialize compare-and-write across nodes, as well as tasks. Use a separate lock name so
+    // saving the config does not reacquire this lock.
     pub(super) async fn lock_revision(&mut self) -> Result<Option<Box<dyn Any + Send>>> {
         if let Some(object_store) = self.store.as_any().downcast_ref::<IAMObjectStore>() {
             let api = object_store.obj_api.as_ref().unwrap();
@@ -63,7 +62,8 @@ impl RevisionWrite<'_> {
     }
 
     pub(super) async fn save(&mut self, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
-        // Owned storage of the tombstone an expiry writes (Go re-points `item` at a fresh record).
+        // Owned storage of the tombstone an expiry writes (the reference re-points `item` at a
+        // fresh record).
         let mut expiry_record = UserIdentity { version: 1, deleted: true, ..Default::default() };
         let record = match self.prepare(item, &mut expiry_record).await? {
             Prepared::Record(record) => record,

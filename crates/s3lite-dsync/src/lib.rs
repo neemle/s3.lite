@@ -1,13 +1,13 @@
-//! s3lite-dsync (rank R2): the distributed read/write mutex of the cluster (Go package `internal/dsync`). A
-//! `DRWMutex` takes a lock on a set of resource names by asking every locker of the cluster (`NetLocker`) and
-//! succeeds when a quorum grants it; it then refreshes the lock in the background and releases it
-//! asynchronously. The crate depends on no other s3lite crate: lockers are plugged in through the `NetLocker`
-//! trait (the REST client of a remote node and the in-process local locker implement it in the root crate).
+//! s3lite-dsync (rank R2): the distributed read/write mutex of the cluster (the reference package `internal/dsync`). A `DRWMutex`
+//! takes a lock on a set of resource names by asking every locker of the cluster (`NetLocker`) and succeeds when a quorum grants
+//! it; it then refreshes the lock in the background and releases it asynchronously. The crate depends on no other s3lite crate:
+//! lockers are plugged in through the `NetLocker` trait (the REST client of a remote node and the in-process local locker implement
+//! it in the root crate).
 //!
 //! # Public contract
-//! Downstream crates import exactly the items below (the module tree is flat; the application crate `s3lite-services` keeps the old path
-//! `crate::internal::dsync` with `pub use s3lite_dsync as dsync;`, and `ports::locking::NetLocker` re-exports the
-//! trait). Names keep the Go spelling.
+//! Downstream crates import exactly the items below (the module tree is flat; the application crate `s3lite-services` keeps the old
+//! path `crate::internal::dsync` with `pub use s3lite_dsync as dsync;`, and `ports::locking::NetLocker` re-exports the trait).
+//! Names keep the spelling.
 //!
 //! * [`NetLocker`]: the port. Async `RLock`, `Lock`, `RUnlock`, `Unlock`, `Refresh`, `ForceUnlock` taking a
 //!   `CancellationToken` and a [`LockArgs`] and returning `Result<bool>` (`Ok(true)` granted / released /
@@ -22,12 +22,11 @@
 //!   give up after [`Options`]`.Timeout` (retry every `RetryInterval`, zero = randomised back-off of
 //!   [`backoffWait`]) or when the given token is cancelled and take an optional lock-loss callback;
 //!   `Unlock`/`RUnlock` release asynchronously (they need a tokio runtime and panic when no lock is active).
-//! * [`LockArgs`], [`LockResp`], [`ResponseCode`] and `RespOK`..`RespErr`: the lock RPC messages. Serde field
-//!   names are the wire names (`UID`, `Resources`, `Owner`, `Source`, `Quorum`; `Code`, `Err`) and an encoder
-//!   always writes all keys (MessagePack maps, byte compatible with the Go build).
-//! * Helpers that the building blocks are made of and that stay public: [`lock`], [`refreshLock`],
-//!   [`forceUnlock`], [`releaseAll`], [`sendRelease`], [`checkQuorumLocked`], [`checkFailedUnlocks`],
-//!   [`WithTimeout`]/[`CancelFunc`] (Go `context.WithTimeout`), [`backoffWait`], [`log`] /
+//! * [`LockArgs`], [`LockResp`], [`ResponseCode`] and `RespOK`..`RespErr`: the lock RPC messages. Serde field names are the wire
+//!   names (`UID`, `Resources`, `Owner`, `Source`, `Quorum`; `Code`, `Err`) and an encoder always writes all keys (MessagePack
+//!   maps, byte compatible with the reference build).
+//! * Helpers that the building blocks are made of and that stay public: [`lock`], [`refreshLock`], [`forceUnlock`], [`releaseAll`],
+//!   [`sendRelease`], [`checkQuorumLocked`], [`checkFailedUnlocks`], [`WithTimeout`]/[`CancelFunc`], [`backoffWait`], [`log`] /
 //!   [`logTo`].
 //!
 //! # Semantics
@@ -42,15 +41,15 @@
 //! * Unlock: retried (with a random pause up to `_S3LITE_LOCK_RETRY_INTERVAL` ms, default 250) until at most the
 //!   tolerance of lockers still hold the entry, and abandoned after `Timeouts.UnlockCall`; the entries then expire
 //!   at the lockers. Time is tokio's clock, so a paused test clock drives all of it.
-//! * Not representable (Go parity gap): a negative `RetryInterval` ("give up after the first attempt").
+//! * Not representable (the reference parity gap): a negative `RetryInterval` ("give up after the first attempt").
 //!
 //! # Panics
 //! `Unlock`/`RUnlock` without a held lock, [`backoffWait`] with a unit above one hour and an unparsable
-//! `_S3LITE_LOCK_RETRY_INTERVAL` panic on purpose (run-time errors in Go too). The mutex state lives behind a
-//! `parking_lot` mutex and is never poisoned. A locker that panics while being asked for a lock or a refresh is
-//! isolated in its own task and counted as a refusal; a panic while releasing inside a failed `GetLock` reaches
-//! the caller of that call, and one inside the background unlock task ends that task (the entries then expire).
-//! A panicking lock-loss callback ends the refresh task after the locks were cleaned.
+//! `_S3LITE_LOCK_RETRY_INTERVAL` panic on purpose (run-time errors in the reference too). The mutex state lives behind a
+//! `parking_lot` mutex and is never poisoned. A locker that panics while being asked for a lock or a refresh is isolated in its own
+//! task and counted as a refusal; a panic while releasing inside a failed `GetLock` reaches the caller of that call, and one inside
+//! the background unlock task ends that task (the entries then expire). A panicking lock-loss callback ends the refresh task after
+//! the locks were cleaned.
 //!
 //! # Global state
 //! Read once from the environment: `_S3LITE_DSYNC_TRACE=1` (trace lines to stdout), `_S3LITE_LOCK_RETRY_INTERVAL`

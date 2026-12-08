@@ -1,6 +1,7 @@
-//! DOS-83 multi-pool parity regressions found by the former multi-pool oracle suite (Go reference vs Rust on the same drives).
-//!  * the admin pool status JSON of a decommission must carry exactly the fields of Go's `PoolDecommissionInfo` (`json:"-"` for the
-//!    queue/bucket/object bookkeeping) and report Go's zero time for a pool that never decommissioned;
+//! DOS-83 multi-pool parity regressions found by the former multi-pool oracle suite (the reference vs Rust on the same
+//! drives).
+//!  * the admin pool status JSON of a decommission must carry exactly the fields of `PoolDecommissionInfo` (`json:"-"` for the
+//!    queue/bucket/object bookkeeping) and report the reference's zero time for a pool that never decommissioned;
 //!  * `Workers::Wait` must not queue ahead of `Take`: decommission / rebalance walks take a ticket per listed entry from inside the
 //!    lister while the walk owner already sits in `Wait`, a fair `acquire_many` there deadlocks the walk.
 

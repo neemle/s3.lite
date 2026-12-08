@@ -1,4 +1,4 @@
-/// Hash identifies a cryptographic hash function (Go: crypto.Hash): the ones JWT signatures use.
+/// Hash identifies a cryptographic hash function: the ones JWT signatures use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hash {
     Sha256,

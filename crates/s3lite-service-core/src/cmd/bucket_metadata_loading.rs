@@ -29,7 +29,6 @@ pub async fn lock_bucket_metadata_with_timeout(buckets: &BucketsState, ctx: &Ctx
     Ok((ctx, Box::new(move || lock.unlock_exclusive(lkctx))))
 }
 
-// TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
 pub async fn load_bucket_metadata_parse(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     BucketMetadataLoad { app, ctx, object_api, bucket, parse }.run().await
 }

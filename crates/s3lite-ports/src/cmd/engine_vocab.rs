@@ -132,11 +132,11 @@ impl Default for SRBucketDeleteOp {
     }
 }
 
-// MarkDelete creates .minio.sys/buckets/.deleted/<bucket> vol entry to hold onto deleted bucket's state
-// until peers are synced in site replication setup.
+// MarkDelete creates .<vendor>.sys/buckets/.deleted/<bucket> vol entry to hold onto deleted bucket's
+// state until peers are synced in site replication setup.
 pub const MARK_DELETE: SRBucketDeleteOp = SRBucketDeleteOp(std::borrow::Cow::Borrowed("MarkDelete"));
 
-/// Purge deletes the .minio.sys/buckets/.deleted/<bucket> vol entry
+/// Purge deletes the .<vendor>.sys/buckets/.deleted/<bucket> vol entry
 pub const PURGE: SRBucketDeleteOp = SRBucketDeleteOp(std::borrow::Cow::Borrowed("Purge"));
 
 /// NoOp no action needed

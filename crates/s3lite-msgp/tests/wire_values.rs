@@ -1,4 +1,4 @@
-//! The Go value semantics the generated codecs rely on: Go strings that are arbitrary bytes, nil versus empty,
+//! The value semantics the generated codecs rely on: the reference strings that are arbitrary bytes, nil versus empty,
 //! the decode guard that keeps a damaged input from taking the process down, error context paths and element defaults.
 use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;

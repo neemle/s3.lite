@@ -78,7 +78,7 @@ fn canceled_error(&self) -> Error {
         }
     }
 
-// retryWait (closure in Go)
+// retryWait (closure in the reference)
     // `missing`: the wait follows a block that the drives report as not there (not one they could not read).
     async fn retry_wait(&mut self, missing: bool) -> Step {
         if context_canceled(self.ctx) {
@@ -94,9 +94,9 @@ fn canceled_error(&self) -> Error {
             }
         }
         // A finished scan has written every block, so a block that the drives keep reporting as not there (the cache was
-        // cleaned away, its drives were replaced) will not appear: give the cache up, the caller lists in place. Go waits here
-        // until the cache record is a minute old (about 80 s), which is longer than most clients wait. Blocks that cannot be
-        // read (drives faulty or offline) are waited for as before.
+        // cleaned away, its drives were replaced) will not appear: give the cache up, the caller lists in place. The reference
+        // waits here until the cache record is a minute old (about 80 s), which is longer than most clients wait. Blocks that
+        // cannot be read (drives faulty or offline) are waited for as before.
         self.missing_in_a_row = if missing { self.missing_in_a_row + 1 } else { 0 };
         if self.cache_finished && self.missing_in_a_row >= Self::MISSING_OF_FINISHED_CACHE {
             return Err(Finished(Some(anyhow!("listing cache {} is finished but its blocks cannot be read", self.options.id))));
@@ -110,10 +110,9 @@ fn canceled_error(&self) -> Error {
     }
 
 // Probe one online disk per retry, rotating so a missing replica cannot
-    // pin the reader to one disk. A miss only delays the next probe: it never
-    // establishes absence or replaces the quorum read after a probe succeeds.
-    // This bounds missing-block I/O without sleeping once for every disk.
-    // probePart (closure in Go)
+    // pin the reader to one disk. A miss only delays the next probe: it never establishes absence
+    // or replaces the quorum read after a probe succeeds. This bounds missing-block I/O without
+    // sleeping once for every disk. probePart (closure in the reference)
     async fn probe_part(&mut self, part: i32) -> Probe {
         let disks = self.set.get_disks();
         for _ in 0..disks.len() {
@@ -247,7 +246,7 @@ async fn advance(&mut self, cursor: &mut BlockCursor) -> Step {
         let handle = tokio::task::spawn_blocking(move || {
             let mut temporary = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pipe_reader)));
             let (listed, error) = temporary.filter(reader_options);
-            let _ = temporary.close(); // Go ignores the returned error
+            let _ = temporary.close();
             (listed, error)
         });
         let files = &cursor.files;

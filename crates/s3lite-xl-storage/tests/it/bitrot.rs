@@ -166,7 +166,8 @@ async fn check_parts_compares_sizes_only() {
     assert_check_parts(&test_drive, &file_info, CHECK_PART_FILE_NOT_FOUND, "no part file yet").await;
 
     // The expected size is the shard payload size (without the 32-byte bitrot hash): a file that lost only a few
-    // bytes of its last block still passes, a file shorter than the payload does not (pinned, Go parity).
+    // bytes of its last block still passes, a file shorter than the payload does not (pinned, the reference
+    // parity).
     put_part(&test_drive, &file_info, file[..file.len() - 1].to_vec()).await;
     assert_check_parts(&test_drive, &file_info, CHECK_PART_SUCCESS, "one byte short is within the hash header's slack").await;
     put_part(&test_drive, &file_info, file[..file.len() - 33].to_vec()).await;

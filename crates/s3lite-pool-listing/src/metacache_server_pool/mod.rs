@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-server-pool.go (681 lines)
 
 #![warn(unused_must_use)]
 

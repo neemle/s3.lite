@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-utils.go (118 lines)
 #![warn(unused_must_use)]
 use crate::cmd::ShardError;
 use crate::prelude::Result;

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-system-process.go (174 lines)
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::{
@@ -105,7 +104,6 @@ pub(crate) fn load_proc_limit_metrics(limits: &proc_self::ProcLimits, metrics: &
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
 pub(crate) fn load_process_metrics(infra: &InfraState, life: &LifeState, rt: HostPorts<'_>, ctx: &Ctx, metrics: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
-    // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
     metrics.set(PROCESS_TASK_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |handle| handle.metrics().num_alive_tasks()) as f64, &[]);
 
     metrics.set(PROCESS_UPTIME_SECONDS, life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);

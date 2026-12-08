@@ -42,7 +42,7 @@ pub(crate) fn err_lifecycle_bucket_locked() -> anyhow::Error {
     errorf("ExpiredObjectAllVersions element and DelMarkerExpiration action cannot be used on an object locked bucket".to_string())
 }
 
-/// Go zero time.Time{} (0001-01-01T00:00:00Z)
+/// zero time.Time{} (0001-01-01T00:00:00Z)
 pub fn zero_time() -> Timestamp {
     Timestamp::zero()
 }

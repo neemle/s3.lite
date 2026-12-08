@@ -44,7 +44,6 @@ pub fn string(&self) -> String {
 
 /// Set updates ReplicateDecision with target's replication decision
     pub fn set(&mut self, target: ReplicateTargetDecision) {
-        // (Go: nil map check; HashMap is always initialised)
         self.targets_map.insert(target.arn.clone(), target);
     }
 

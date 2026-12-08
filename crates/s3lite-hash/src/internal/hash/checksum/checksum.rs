@@ -20,9 +20,7 @@ pub struct Checksum {
 
 impl Checksum {
 // AppendTo will append the checksum to b.
-    // 'parts' is used when checksum has ChecksumMultipart set.
-    // ReadCheckSums reads the values back.
-    // TODO(port): Go allows a nil *Checksum receiver (returns nil); callers holding Option<Checksum> must handle None themselves.
+    // 'parts' is used when checksum has ChecksumMultipart set. ReadCheckSums reads the values back.
     pub fn append_to(&mut self, bytes: Vec<u8>, parts: Option<&[u8]>) -> Vec<u8> {
         let mut bytes = bytes;
         let parts: &[u8] = parts.unwrap_or(&[]);

@@ -47,7 +47,6 @@ impl ErasureObjects {
 
         let listed = list_path_raw(&ctx, options).await;
         cancel.cancel();
-        // TODO(port): Go formats the options with %#v
         listed.map_err(|err| anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"))
     }
 }

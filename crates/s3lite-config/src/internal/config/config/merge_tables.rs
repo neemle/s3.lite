@@ -12,7 +12,7 @@ pub(super) struct MergeTables<'a> {
 impl MergeTables<'_> {
 /// Merges every target of one sub-system of `c` into `cp`.
     pub(super) fn merge_sub_sys(&self, config: &Config, cp: &mut Config, sub_sys0: &str, tgt_kv: &HashMap<String, KVS>) {
-        // NOTE: in Go `subSys` is the range variable and the rename below persists across the inner loop
+        // NOTE: in `subSys` is the range variable and the rename below persists across the inner loop
         let mut sub_sys = sub_sys0.to_string();
         for tgt in tgt_kv.keys() {
             let Some((renamed, ckvs)) = self.merge_target(config, cp, &sub_sys, tgt) else {

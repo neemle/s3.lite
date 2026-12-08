@@ -168,7 +168,7 @@ fn assert_json_value_holds_and_writes(pool: &Arc<JSONPool<Document>>) -> (JSON<D
     assert_eq!(value.value_or_zero(), Document { name: "doc".into(), count: 3 });
     let wire = value.marshal_msg(Vec::new()).unwrap();
     assert!(value.msgsize() > 0);
-    // the JSON text with the newline Go's Encoder appends
+    // the JSON text with the newline the reference's Encoder appends
     let text = msgpack_bin(&wire);
     assert_eq!(text, b"{\"name\":\"doc\",\"count\":3}\n");
     (value, wire)

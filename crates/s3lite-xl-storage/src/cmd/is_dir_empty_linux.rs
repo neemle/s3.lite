@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/is-dir-empty_linux.go (43 lines)
 #![warn(unused_must_use)]
 use crate::cmd::os_readdir_common::read_dir_n;
 use crate::host::XlStorageHost;

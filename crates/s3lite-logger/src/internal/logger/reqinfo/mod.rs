@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/reqinfo.go (172 lines)
 
 #![warn(unused_must_use)]
 

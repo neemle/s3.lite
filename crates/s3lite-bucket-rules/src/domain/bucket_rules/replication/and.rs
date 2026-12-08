@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/and.go (63 lines)
 #![warn(unused_must_use)]
 use crate::domain::bucket_rules::replication::error::err_clone;
 use crate::domain::bucket_rules::replication::tag::Tag;

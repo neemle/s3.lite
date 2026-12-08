@@ -57,7 +57,7 @@ fn report_failure(&self, error: &Error) {
                 self.refuse(&disk, &error);
                 return;
             }
-            let _ = current_disk.close(); // Go ignores the returned error
+            let _ = current_disk.close();
         }
 
         disk.set_disk_id(&format.erasure.this);
@@ -71,6 +71,6 @@ fn report_failure(&self, error: &Error) {
 
 fn refuse(&self, disk: &Arc<dyn StorageAPI>, error: &Error) {
         print_endpoint_error(self.erasure_sets.deps.host, &self.endpoint, error, false);
-        let _ = disk.close(); // Go ignores the returned error
+        let _ = disk.close();
     }
 }

@@ -1,7 +1,6 @@
 use crate::jwt_v4::EcdsaPublicKey;
 
-/// A verification key as handed to the parser by a key function (Go: `any` holding *rsa.PublicKey,
-/// *ecdsa.PublicKey or ed25519.PublicKey).
+/// A verification key as handed to the parser by a key function.
 #[derive(Clone, Debug)]
 pub enum PublicKey {
     Rsa(rsa::RsaPublicKey),

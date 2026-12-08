@@ -4,7 +4,7 @@
 // Shared helpers for the whole admin_types part-B shim (also used by site_replication.rs, account.rs).
 // ---------------------------------------------------------------------------------------------
 
-/// Defines a Go-style `type X string` as a cheap newtype around `Cow<'static, str>` so that
+/// Defines a reference-style `type X string` as a cheap newtype around `Cow<'static, str>` so that
 /// `pub const Foo: X = X::from_static("..")` works, plus `X::from(&str/String)`, `Display`,
 /// comparisons against `X`, `str`, `&str` and `String`, and use as a HashMap key.
 macro_rules! str_newtype {

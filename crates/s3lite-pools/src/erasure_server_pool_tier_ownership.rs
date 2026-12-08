@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-server-pool-tier-ownership.go (210 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -21,7 +20,6 @@ pub struct TierHistory {
 }
 
 pub fn tier_ownership_unavailable(bucket: &str, object: &str, err: Error) -> Error {
-    // TODO(port): Go wraps both errTierOwnershipUnavailable and InsufficientReadQuorum with %w
     anyhow!(
         "{} for {}/{}: {}: {}",
         TierOwnershipError::TierOwnershipUnavailable,

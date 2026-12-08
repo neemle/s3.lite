@@ -1,4 +1,5 @@
-//! The operations of `Timestamp` with Go's semantics (checked against the Go table in the s3select tests as well).
+//! The operations of `Timestamp` with the reference's semantics (checked against the reference table in the
+//! s3select tests as well).
 use s3lite_time::Timestamp;
 use std::time::Duration;
 

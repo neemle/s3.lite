@@ -56,7 +56,7 @@ fn the_context_header_is_base64_of_a_json_object_of_strings() {
     let parsed = parse_context_header(&headers(&[(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, &b64(&text))])).expect("a valid context").expect("a context");
     assert_eq!(parsed, context_for("bucket", "object"));
 
-    // Two values: the first one wins, as in Go.
+    // Two values: the first one wins.
     let mut two = http::HeaderMap::new();
     two.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, http::HeaderValue::from_str(&b64(&text)).expect("a header value"));
     two.append(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_CONTEXT, http::HeaderValue::from_str("not base64 !").expect("a header value"));

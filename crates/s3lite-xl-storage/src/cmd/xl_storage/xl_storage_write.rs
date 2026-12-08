@@ -133,7 +133,7 @@ pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source
                 xioutil::io_copy_buffer(&mut hw, source, &mut bufp[..])?
             };
 
-            // (Go closes w and returns err on copy failure; w closes on drop here.)
+            // (the reference closes w and returns err on copy failure; w closes on drop here.)
             check_written(written, &target)?;
 
             // Only interested in flushing the size_t not mtime/atime

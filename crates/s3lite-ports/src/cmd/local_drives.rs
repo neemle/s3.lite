@@ -1,11 +1,11 @@
 //! The registry of the drives that are local to this node (`globalLocalDrivesMap`, `globalLocalSetDrives` and their
-//! mutex `globalLocalDrivesMu` of the Go server), as one value that is handed to the code that needs it instead of three
-//! process statics.
+//! mutex `globalLocalDrivesMu` of the reference server), as one value that is handed to the code that needs it instead
+//! of three process statics.
 //!
 //! The map answers "which local drive serves this endpoint" (heal, scanner, MRF, the REST storage server); the set-drive
 //! matrix is what a remote caller reaches through the storage REST API (`pool x set x drive`, distributed mode only).
-//! Updates of the two must be serialised through [`LocalDrives::mu`], the way Go holds `globalLocalDrivesMu`: a
-//! reconnect or a format heal replaces a drive in both. Reads that take one lock only (`snapshot`, `get`) are safe
+//! Updates of the two must be serialised through [`LocalDrives::mu`], the way the reference holds `globalLocalDrivesMu`:
+//! a reconnect or a format heal replaces a drive in both. Reads that take one lock only (`snapshot`, `get`) are safe
 //! without it.
 #![warn(unused_must_use)]
 use crate::ports::storage::StorageAPI;
@@ -44,11 +44,11 @@ impl SetMatrix {
 /// The drives of this node. `Default` is an empty registry (no drive, no set matrix).
 #[derive(Default)]
 pub struct LocalDrives {
-    /// Serialises the updates of `map` and `set_drives` (Go `globalLocalDrivesMu`).
+    /// Serialises the updates of `map` and `set_drives`.
     mu: RwLock<()>,
-    /// Endpoint string -> local drive (Go `globalLocalDrivesMap`).
+    /// Endpoint string -> local drive.
     map: RwLock<HashMap<String, Arc<dyn StorageAPI>>>,
-    /// Pool, set and drive index -> local drive (Go `globalLocalSetDrives`, distributed mode).
+    /// Pool, set and drive index -> local drive (`globalLocalSetDrives`, distributed mode).
     set_drives: RwLock<SetMatrix>,
 }
 
@@ -57,14 +57,14 @@ impl LocalDrives {
         Self::default()
     }
 
-    /// A copy of the registered drives (Go `cloneDrives`), in map order, read under `mu`.
+    /// A copy of the registered drives, in map order, read under `mu`.
     pub fn snapshot(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
         let _guard = self.mu.read();
         self.map.read().values().map(|drive| Some(drive.clone())).collect()
     }
 
-    /// The drive behind `endpoint` for a local caller (Go `getStorageViaEndpoint`): the set matrix when it is
-    /// populated (distributed mode), else the endpoint map. The drive is returned unguarded.
+    /// The drive behind `endpoint` for a local caller: the set matrix when it is populated (distributed
+    /// mode), else the endpoint map. The drive is returned unguarded.
     pub fn via_endpoint(&self, endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
         let _guard = self.mu.read();
         let set_drives = self.set_drives.read();

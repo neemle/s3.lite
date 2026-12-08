@@ -140,7 +140,7 @@ impl Manager {
     }
 
 // IncomingConn will handle an incoming connection.
-    // This should be called with the incoming connection after accept.
-    // Auth is handled internally, as well as disconnecting any connections from the same host.
-    // (remoteAddr is conn.RemoteAddr().String() in Go.)
+    // This should be called with the incoming connection after accept. Auth is handled internally,
+    // as well as disconnecting any connections from the same host. (remoteAddr is
+    // conn.RemoteAddr().String() in the reference.)
 }

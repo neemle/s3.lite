@@ -229,14 +229,13 @@ pub(crate) fn decode_elem(buffer: &[u8]) -> Result<(Elem<'_>, &[u8])> {
 // Filter compiler (RFC 4515 string representation -> RFC 4511 Filter)
 // ------------------------------------------------------------------------------------------------
 
-/// CompileFilter - compiles an LDAP string filter into its BER encoding (go-ldap v3.4.15 filter.go).
+/// CompileFilter - compiles an LDAP string filter into its BER encoding.
 pub fn compile_filter(filter: &str) -> Result<Vec<u8>> {
     if filter.is_empty() || filter.as_bytes()[0] != b'(' {
         return Err(new_error(ERROR_FILTER_COMPILE, "ldap: filter does not start with an '('"));
     }
     let (packet, pos) = compile_filter_expression(filter, 1)?;
     if pos < filter.len() {
-        // Go: filter[pos:] is a byte slice of the string
         return Err(new_error(ERROR_FILTER_COMPILE, format!("ldap: finished compiling filter with extra at end: {}", String::from_utf8_lossy(&filter.as_bytes()[pos..]))));
     }
     Ok(packet)

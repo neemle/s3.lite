@@ -1,5 +1,5 @@
-//! `DefaultEngineHost`, the host of a library user: every value is the pre-start default of the Go static, and the hooks
-//! that need a service report that none is installed.
+//! `DefaultEngineHost`, the host of a library user: every value is the pre-start default of the reference static, and
+//! the hooks that need a service report that none is installed.
 use s3lite_erasure::cmd::{default_byte_pool, new_erasure};
 use s3lite_erasure::env::{StorageOpts, DefaultEngineHost, EngineHost};
 use s3lite_types::cmd::new_endpoint;

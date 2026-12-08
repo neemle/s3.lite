@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/redis.go (382 lines)
 
 #![warn(unused_must_use)]
 

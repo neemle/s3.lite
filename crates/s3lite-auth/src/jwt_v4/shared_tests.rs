@@ -100,8 +100,8 @@ pub(crate) fn every_path_of_the_parser<K: Any>(key_func: fn(&Token) -> Result<K>
 }
 
 // The key function every parser test of this crate uses: the header's "kid" says which key the
-// caller presents, exactly like a golang-jwt keyFunc, so one function answers with a key, with a
-// different key, with its own validation error, and with a plain keystore failure.
+// caller presents, exactly like a reference JWT library keyFunc, so one function answers with a
+// key, with a different key, with its own validation error, and with a plain keystore failure.
 pub(crate) fn byte_key_of_the_token(token: &Token) -> Result<Vec<u8>> {
     match token.header.get("kid").and_then(Value::as_str) {
         Some("mine") => Ok(b"secret".to_vec()),

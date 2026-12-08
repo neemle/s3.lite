@@ -22,7 +22,8 @@ pub(super) fn eval_like_node(&self, record: Option<&dyn Record>, arg: &mut Value
             }
         }
 
-        // the escape character is evaluated and checked, but Go matches with the zero rune whatever it is
+        // the escape character is evaluated and checked, but the reference matches with the zero rune
+        // whatever it is
         let match_result = eval_sql_like(&text, &pattern, RUNE_ZERO)?;
 
         Ok(from_bool(match_result != self.not))

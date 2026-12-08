@@ -46,7 +46,6 @@ async fn look_up_objects(&mut self) {
         // higher-ranked over the item lifetime, which rustc cannot prove for the enclosing Send future.
         let keys: Vec<(usize, String, String)> = self.batch.objects.iter().enumerate().map(|(index, object)| (index, object.object_name.clone(), object.version_id.clone())).collect();
         let this = &*self;
-        // TODO(port): Go uses errgroup.WithNErrs(len(objects)).WithConcurrency(32); emulated with buffer_unordered
         let mut found: Vec<(usize, ObjectLookup)> = futures::stream::iter(keys.into_iter().map(|(index, name, version_id)| async move { (index, this.look_up(&name, version_id).await) })).buffer_unordered(32).collect().await;
         found.sort_by_key(|(index, _)| *index);
         self.errs = found.iter_mut().map(|(_, lookup)| lookup.err.take()).collect();
@@ -101,7 +100,6 @@ fn pools_in_pass(&self, index: usize, primary_pass: bool) -> impl Iterator<Item 
     }
 
 async fn run_pass(&self, batches: &mut [PoolBatch]) {
-        // TODO(port): Go uses errgroup.WithNErrs + group.Go; emulated with join_all
         let results: Vec<(usize, Vec<DeletedObject>, Vec<Option<Error>>)> = futures::future::join_all(self.pools.server_pools.iter().enumerate().filter(|(pool, _)| !batches[*pool].objects.is_empty()).map(|(pool, server_pool)| {
             let objects = &batches[pool].objects;
             let options = self.options.clone();

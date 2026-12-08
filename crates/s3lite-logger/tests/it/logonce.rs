@@ -53,8 +53,8 @@ fn the_console_variant_only_reaches_the_console_target() {
 
 #[test]
 fn the_dedup_key_is_the_leaf_error_within_three_levels() {
-    // chain: top -> mid -> leaf. Go's unwrapErrs only reaches the leaf when the chain is longer than the depth limit;
-    // a chain that ends sooner is keyed by the top error itself (kept as ported).
+    // chain: top -> mid -> leaf. unwrapErrs only reaches the leaf when the chain is longer than the depth limit; a
+    // chain that ends sooner is keyed by the top error itself (kept as ported).
     let short = anyhow!("leaf").context("mid").context("top");
     assert_eq!(logger::unwrap_errs(&short), "top");
     let plain = anyhow!("only");

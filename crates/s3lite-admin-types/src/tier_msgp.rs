@@ -3,21 +3,21 @@ use crate::prelude::Result;
 use s3lite_kernel::domain::kernel::vendor;
 use s3lite_msgp as msgp;
 
-// PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED: the madmin-go module (v3.0.110) is not vendored in
-// go-src. Wire names are the Go field names (equal to the json tag names, so the msgp `tag json` and the plain
-// spelling coincide); zero values and nil pointers follow the `omitempty` json tags (the decoder of Go reads a
-// missing key as the zero value, so a Go reader accepts either spelling; omitting is what clearomitted+omitempty
-// would write).
+// PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED: the madmin module (v3.0.110) is not vendored in
+// the reference tree. Wire names are the field names (equal to the json tag names, so the msgp `tag json` and the
+// plain spelling coincide); zero values and nil pointers follow the `omitempty` json tags (the decoder of the
+// reference reads a missing key as the zero value, so a reference reader accepts either spelling; omitting is what
+// clearomitted+omitempty would write).
 enum TV<'a> {
     Text(&'a str),
     Bool(bool),
     Int(i64),
 }
 
-/// Writes the fields exactly like the msgp generated encoders of madmin-go (v3.0.110): a fixed-size map
+/// Writes the fields exactly like the msgp generated encoders of madmin (v3.0.110): a fixed-size map
 /// holding every field in declaration order, empty strings / false / 0 included (the `omitempty` json tags
-/// do not influence msgp output). A Go reader accepts either spelling, but byte-identical output keeps the
-/// config object identical to what Go writes.
+/// do not influence msgp output). A reference reader accepts either spelling, but byte-identical output
+/// keeps the config object identical to what the reference writes.
 fn tier_write(mut output: Vec<u8>, fields: &[(&str, TV)]) -> Vec<u8> {
     output = msgp::append_map_header(output, fields.len() as u32);
     for (k, value) in fields {
@@ -71,7 +71,8 @@ impl crate::ServicePrincipalAuth {
 impl crate::TierAzure {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = tier_write(Vec::new(), &[("Endpoint", TV::Text(&self.endpoint)), ("AccountName", TV::Text(&self.account_name)), ("AccountKey", TV::Text(&self.account_key)), ("Bucket", TV::Text(&self.bucket)), ("Prefix", TV::Text(&self.prefix)), ("Region", TV::Text(&self.region)), ("StorageClass", TV::Text(&self.storage_class))]);
-        // 7 fields were written with a map header of 7; Go's header says 8 (SPAuth is the last entry)
+        // 7 fields were written with a map header of 7; the reference's header says 8 (SPAuth is the
+        // last entry)
         output[0] = 0x88;
         let mut out = bytes;
         out.extend_from_slice(&output);
@@ -173,7 +174,6 @@ impl crate::TierS3 {
 }
 
 impl crate::TierConfig {
-    /// Go: map of 7, Version, Type (int), Name, then S3, Azure, GCS, s3.lite each a nested map or nil.
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut remaining = bytes;
         remaining = msgp::append_map_header(remaining, 7);
@@ -210,7 +210,6 @@ impl crate::TierConfig {
     }
 
     pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        // Go: clearomitted, so a decode starts from the zero value
         *self = crate::TierConfig::default();
         tier_read(bytes, "TierConfig", &mut |k, rest| match k {
             "Version" => tier_str(&mut self.version, rest, k),

@@ -15,7 +15,7 @@ pub struct Outcome {
     pub stats: Option<String>,
     pub stream_error: Option<(String, String)>,
     pub request_error: Option<(String, String)>,
-    /// the evaluation stopped with the panic of the Go server (no more messages follow)
+    /// the evaluation stopped with the panic of the reference server (no more messages follow)
     pub runtime_fault: Option<String>,
     pub messages: Vec<String>,
 }
@@ -158,7 +158,8 @@ pub fn open(object: &[u8], request: &str) -> s3lite_s3select::internal::s3select
     parsed.open(Box::new(object_reader(object.to_vec()))).expect("the object is opened")
 }
 
-/// Runs a request over `object`, the stream going to `sink`: whether the evaluation ended without a panic of the Go server.
+/// Runs a request over `object`, the stream going to `sink`: whether the evaluation ended without a panic of the reference
+/// server.
 pub async fn run_into(object: &[u8], request: &str, sink: Box<dyn std::io::Write + Send>) -> bool {
     let mut sel = open(object, request);
     let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(sink));
@@ -238,7 +239,7 @@ impl IoCloser for Delayed {
 }
 
 /// Runs a request over an object whose reading waits `delay` once it reached the byte `at`, the stream going to `sink`:
-/// whether the evaluation ended without a panic of the Go server.
+/// whether the evaluation ended without a panic of the reference server.
 pub async fn run_delayed_into(object: &[u8], at: usize, delay: std::time::Duration, request: &str, sink: Box<dyn std::io::Write + Send>) -> bool {
     let parsed = new_s3_select(&mut Cursor::new(request.as_bytes().to_vec())).expect("the request is accepted");
     let data = object.to_vec();

@@ -28,13 +28,13 @@ pub struct Config {
 
 impl Config {
 // UnmarshalXML - decodes XML data.
-    // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
     pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type config Config
         let parsed_config: Config = quick_xml::de::from_str(xml)?;
 
-        // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
+        // The reference validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in
+        // document order.
         for queue in parsed_config.queue_list.iter() {
             queue.validate_elements()?;
         }

@@ -107,7 +107,7 @@ fn parse_nats_ping_interval(setting: &str) -> Result<i64> {
     use s3lite_kernel::domain::kernel::xtime;
 
     match setting.parse() {
-        Ok(nanos) => Ok(nanos), // Legacy configuration wrote Go durations as nanoseconds.
+        Ok(nanos) => Ok(nanos), // Legacy configuration wrote the reference durations as nanoseconds.
         Err(_) => xtime::parse_duration(setting).map(|duration| duration.std_duration().as_nanos() as i64),
     }
 }
@@ -243,8 +243,7 @@ fn es_args_from(target_env: &TargetEnv, transport: &Option<reqwest::Client>) -> 
     Ok(es_args)
 }
 
-// amqp091.ParseURI stand-in.
-// TODO(port): github.com/rabbitmq/amqp091-go ParseURI -- no Rust AMQP crate mapped yet
+// amqp091.ParseURI stand-in. TODO(port): ParseURI -- no Rust AMQP crate mapped yet
 pub(super) fn amqp091_parse_uri(uri: &str) -> Result<target::AmqpURI> {
     let url = url::Url::parse(uri).map_err(anyhow::Error::new)?;
     let default_port = match url.scheme() {

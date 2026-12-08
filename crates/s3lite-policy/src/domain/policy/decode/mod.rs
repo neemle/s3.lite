@@ -1,6 +1,6 @@
-//! JSON decoding of Policy, BucketPolicy and their parts the way Go's encoding/json does it: case-insensitive
-//! field names, null values, the first error reported while decoding goes on, the lenient StringSet and the custom
-//! unmarshalers (see wire_json.rs for the Go version this follows).
+//! JSON decoding of Policy, BucketPolicy and their parts the way encoding/json does it: case-insensitive field
+//! names, null values, the first error reported while decoding goes on, the lenient StringSet and the custom
+//! unmarshalers (see wire_json.rs for the reference version this follows).
 
 mod jr;
 mod document_decoder;

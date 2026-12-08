@@ -167,7 +167,8 @@ impl ReplicationStats {
         qs.xfer_stats = HashMap::new();
         qs.q_stats = self.q_cache.get_site_stats();
         qs.mrf_stats = self.mrf_stats.snapshot();
-        // Go merges the rates of every bucket into variables it shadows, so the total of the node stays empty.
+        // The reference merges the rates of every bucket into variables it shadows, so the total of the node
+        // stays empty.
         qs.xfer_stats.insert(TOTAL.to_string(), new_xfer_stats());
         qs
     }

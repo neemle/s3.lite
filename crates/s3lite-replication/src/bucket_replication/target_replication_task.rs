@@ -284,7 +284,7 @@ impl<'a> TargetReplication<'a> {
         if let Some(throttle) = self.throttle.take() {
             throttle.cancel();
         }
-        let _ = source.close(); // Go ignores the returned error
+        let _ = source.close();
         self.result
     }
 }

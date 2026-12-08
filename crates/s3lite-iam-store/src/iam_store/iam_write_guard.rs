@@ -1,9 +1,9 @@
 use s3lite_ports::cmd::iam_cache::IamCache;
 use crate::iam_store::iam_format_policy_cache::write_cache;
 
-/// Write access to the IAM cache, Go's `store.lock()` / `defer store.unlock()` pair as an RAII guard: `writeMu` is
-/// taken first, then the cache write lock, and both are released on drop (cache first, then `writeMu`), exactly
-/// the order of Go's `lock()`/`unlock()`. `unlockCache`/`relockCache` are Go's temporary `IAMStorageAPI.unlock()` /
+/// Write access to the IAM cache, `store.lock()` / `defer store.unlock()` pair as an RAII guard: `writeMu` is taken
+/// first, then the cache write lock, and both are released on drop (cache first, then `writeMu`), exactly the order
+/// of `lock()`/`unlock()`. `unlockCache`/`relockCache` are the reference's temporary `IAMStorageAPI.unlock()` /
 /// `IAMStorageAPI.lock()` around a storage read that keeps `writeMu` (writers stay serialized, readers proceed).
 pub struct IamWriteGuard<'a> {
     pub(super) cache: Option<parking_lot::RwLockWriteGuard<'a, IamCache>>,

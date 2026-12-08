@@ -9,12 +9,11 @@
 //! in `s3lite-services` (W5), which also installs this crate's environment (`s3lite_services::envs`).
 //!
 //! # Contract tier
-//! Tier 1 for everything that reaches a disk or the wire: the shard file layout (`part.N` files of streaming-bitrot
-//! blocks `HighwayHash256 || data`), the xl.meta erasure fields the quorum code reads, and `format.json` (V1 -> V2 ->
-//! V3
-//! migration included). The Go-ported golden tests of the root crate read volumes written by the Go server through this
-//! crate and must stay green. The Rust API is tier 2: it keeps the Go shape (`&Ctx` first, `anyhow::Result`, Go method
-//! spelling).
+//! Tier 1 for everything that reaches a disk or the wire: the shard file layout (`part.N` files of streaming-bitrot blocks
+//! `HighwayHash256 || data`), the xl.meta erasure fields the quorum code reads, and `format.json` (V1 -> V2 -> V3 migration
+//! included). The reference-ported golden tests of the root crate read volumes written by the reference server through this
+//! crate and must stay green. The Rust API is tier 2: it keeps the reference shape (`&Ctx` first, `anyhow::Result`, the
+//! reference method spelling).
 //!
 //! # Public contract (phase 1: the leaf primitives)
 //! * [`cmd::NewErasure`] / [`cmd::Erasure`]: Reed-Solomon geometry (`EncodeData`, `DecodeDataBlocks`,
@@ -31,14 +30,12 @@
 //!   `FileCorrupt`);
 //!   the other algorithms hash the whole file and are verified against the sum kept in xl.meta. The self tests
 //!   ([`cmd::bitrotSelfTest`], [`cmd::erasureSelfTest`]) abort start-up when a coder or hash produces a wrong value.
-//! * Quorum arithmetic ([`cmd::reduceErrs`], `reduceReadQuorumErrs`, `reduceWriteQuorumErrs`, `commonTime`,
-//!   `commonETag`,
-//!   `commonParity`, `objectQuorumFromMeta`, `findFileInfoInQuorum`, `listOnlineDisks`, ...): pure functions over the
-//!   per-drive answers, with the Go tie-break rules (success wins a tie, the ignored-error list never votes).
-//! * `format.json` ([`cmd::formatErasureV3`] and friends): creation (`newFormatErasureV3`, `initFormatErasure`),
-//!   load and
-//!   save on a drive, quorum selection over all drives, cross-checks, and `formatErasureMigrate` (V1 and V2 files are
-//!   rewritten to V3, the V2 multipart tree is moved to `.minio.sys/tmp/.trash`).
+//! * Quorum arithmetic ([`cmd::reduceErrs`], `reduceReadQuorumErrs`, `reduceWriteQuorumErrs`, `commonTime`, `commonETag`,
+//!   `commonParity`, `objectQuorumFromMeta`, `findFileInfoInQuorum`, `listOnlineDisks`, ...): pure functions over the per-drive
+//!   answers, with the reference tie-break rules (success wins a tie, the ignored-error list never votes).
+//! * `format.json` ([`cmd::formatErasureV3`] and friends): creation (`newFormatErasureV3`, `initFormatErasure`), load and save
+//!   on a drive, quorum selection over all drives, cross-checks, and `formatErasureMigrate` (V1 and V2 files are rewritten to
+//!   V3, the V2 multipart tree is moved to `.<vendor>.sys/tmp/.trash`).
 //!
 //! # Host (what the engine needs from the process)
 //! Statics and services do not move into the crate. [`env::EngineHost`] lists exactly what the engine needs and the
@@ -52,12 +49,12 @@
 //! | storage adapters (engine hooks) | `new_storage_api`, `rename_all` | `initStorageDisksWithErrors`, `formatErasureMigrate` |
 //! | heal service (engine hook) | `save_healing_tracker` | `saveFormatErasure`, `fixFormatErasureV3` |
 //!
-//! The Go sources are `globalDriveConfig` (config), `newStorageAPI` (the local `xlStorage` or the grid storage client:
+//! The reference sources are `globalDriveConfig` (config), `newStorageAPI` (the local `xlStorage` or the grid storage client:
 //! sibling crates of the same rank, so the engine cannot link them), `renameAll` of the drive's reliable rename and
-//! `healingTracker.save`. `globalBytePoolCap` is not a host value: only the engine uses it, so the shared
-//! shard-buffer pool is a value of the object layer (`ObjectLayerDeps::byte_pool` in the services crate) that the coders
-//! carry ([`cmd::Erasure::with_pool`]) and the streaming writers take ([`cmd::ShardIo`]); a bare [`cmd::NewErasure`] has a
-//! small default pool ([`cmd::defaultBytePool`]).
+//! `healingTracker.save`. `globalBytePoolCap` is not a host value: only the engine uses it, so the shared shard-buffer pool is
+//! a value of the object layer (`ObjectLayerDeps::byte_pool` in the services crate) that the coders carry
+//! ([`cmd::Erasure::with_pool`]) and the streaming writers take ([`cmd::ShardIo`]); a bare [`cmd::NewErasure`] has a small
+//! default pool ([`cmd::defaultBytePool`]).
 //!
 //! # Panics
 //! No call panics on bad input from the caller or from a drive: a damaged `format.json`, a nonsense erasure geometry or
@@ -75,7 +72,7 @@ pub(crate) mod support;
 #[cfg(test)]
 mod drive_tests;
 
-// Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
+// IO adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`,
 // `crate::admin_types` paths; these private re-exports resolve them to the lower crates.

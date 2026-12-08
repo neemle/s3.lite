@@ -61,7 +61,7 @@ impl StandardClaims {
         self.access_key = access_key.to_string();
     }
 
-// Valid - implements https://godoc.org/github.com/golang-jwt/jwt#Claims compatible
+// Valid - implements compatible
     // claims interface, additionally validates "accessKey" fields.
     pub fn valid(&self) -> Result<()> {
         self.standard_claims.valid()?;

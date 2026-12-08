@@ -179,8 +179,8 @@ pub(super) async fn drop_one_queued(receiver: &mut mpsc::Receiver<Vec<u8>>, stop
     }
 }
 
-// The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
-// reports it as UnexpectedEof ("early eof").
+// The peer went away between two frames; tokio's read_exact reports it as UnexpectedEof ("early
+// eof").
 pub(crate) fn peer_went_away(err: &Error) -> bool {
     err.chain().any(|cause| {
         s3lite_errkit::find::<_, std::io::Error>(&cause)

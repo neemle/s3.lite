@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-bucket-replication.go (155 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::{
     AppState, MetricDescriptor, MetricName, MetricValues, MetricsCache,

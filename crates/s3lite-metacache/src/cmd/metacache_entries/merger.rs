@@ -61,7 +61,7 @@ impl<'a, 'r> Merger<'a, 'r> {
         }
     }
 
-// selectFrom (closure in Go) reads the next entry from in[idx] into top[idx].
+// selectFrom (closure in the reference) reads the next entry from in[idx] into top[idx].
     pub(super) async fn select_from(&mut self, index: usize) -> Result<()> {
         match self.recv_from(index).await? {
             Some(entry) => self.top[index] = Some(entry),

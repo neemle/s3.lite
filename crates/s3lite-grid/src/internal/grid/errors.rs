@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/errors.go (43 lines)
 #![warn(unused_must_use)]
 
 // Copyright (c) 2015-2023 MinIO, Inc.

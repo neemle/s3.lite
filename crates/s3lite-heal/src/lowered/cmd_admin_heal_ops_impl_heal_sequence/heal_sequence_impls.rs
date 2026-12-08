@@ -79,7 +79,7 @@ pub fn count_healed(&self, heal_type: admin_types::HealItemType) {
     }
 
 // The sequence was stopped from outside: it finishes, and the traversal's end signal is drained so the traversal
-    // go-routine does not leak.
+    // task does not leak.
     pub(crate) fn finish_stopped(self: &Arc<Self>) {
         {
             let mut state = self.mutex.write();
@@ -89,21 +89,18 @@ pub fn count_healed(&self, heal_type: admin_types::HealItemType) {
 
         let sequence = self.clone();
         tokio::spawn(async move {
-            // Eventually the traversal go-routine closes
-            // the channel and returns, so this go-routine
-            // itself will not leak.
+            // Eventually the traversal task closes the channel and returns, so this task itself
+            // will not leak.
             let mut receiver = sequence.traverse_and_heal_done_ch.rx.lock().await;
             let _ = receiver.recv().await;
         });
     }
 
 // healSequenceStart - this is the top-level background heal
-    // routine. It launches another go-routine that actually traverses
-    // on-disk data, checks and heals according to the selected
-    // settings. This go-routine itself, (1) monitors the traversal
-    // routine for completion, and (2) listens for external stop
-    // signals. When either event happens, it sets the finish status for
-    // the heal-sequence.
+    // routine. It launches another task that actually traverses on-disk data, checks and heals
+    // according to the selected settings. This task itself, (1) monitors the traversal routine for
+    // completion, and (2) listens for external stop signals. When either event happens, it sets the
+    // finish status for the heal-sequence.
     pub async fn heal_sequence_start(self: Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
         // Set status as running
         {

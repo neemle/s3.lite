@@ -262,8 +262,8 @@ impl<'a> Decoder<'a> {
     }
 }
 
-/// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found. (Go slices the bytes of the
-/// string where they are, characters cut in two included.)
+/// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found. (the reference slices the
+/// bytes of the string where they are, characters cut in two included.)
 fn proc_inst_param(parameter: &str, text: &str) -> String {
     let parameter = format!("{parameter}=").into_bytes();
     let bytes = text.as_bytes();

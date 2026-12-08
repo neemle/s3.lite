@@ -1,6 +1,6 @@
-//! s3lite-api (rank R8): the inbound layer of the server, i.e. the Go package `cmd` handlers, routers and middleware on
-//! top of the application crate `s3lite-services` (R7). One coarse crate on purpose (owner decision: coarse crates
-//! first); the stems keep their Go names and the layered `cmd` namespace, so the handlers still see the services through
+//! s3lite-api (rank R8): the inbound layer of the server, i.e. the package `cmd` handlers, routers and middleware on top
+//! of the application crate `s3lite-services` (R7). One coarse crate on purpose (owner decision: coarse crates first);
+//! the stems keep their reference names and the layered `cmd` namespace, so the handlers still see the services through
 //! `use super::*`.
 //!
 //! # What lives here (stems of [`cmd`])
@@ -21,12 +21,12 @@
 //! # Contract tier
 //! Tier 1 for everything that reaches the wire: the S3 and admin REST surface (S3 follows the AWS standard), the
 //! storage/peer/lock/bootstrap REST payloads and grid handler ids, the wire-carried error sentinel strings. The Rust API
-//! of the crate is tier 2: it keeps the Go shape (`&Ctx` first, `anyhow::Result`, Go spelling).
+//! of the crate is tier 2: it keeps the reference shape (`&Ctx` first, `anyhow::Result`, the reference spelling).
 //!
 //! # What stays in the root package (the composition root, W7)
 //! A binary-only package with no application logic: the process entry and its start-up glue (`cmd/`: `main`,
 //! `server_main`, `common_main`, `signals`, `server_rlimit`, `server_startup_msg`, the `healthcheck_main` and `fmt_gen`
-//! sub-commands) and `bootstrap/` (the installers `init_all` calls, in Go init order).
+//! sub-commands) and `bootstrap/` (the installers `init_all` calls, in the reference init order).
 //!
 //! # Environment and back edges
 //! No hook towards the root: the api crate compiles on its own; the three symbols it used to reach in the root

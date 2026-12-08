@@ -18,7 +18,7 @@ pub struct MultipartScanSet {
     pub candidates: i64,
     #[serde(rename = "legacyUploads")]
     pub legacy_uploads: i64,
-    #[serde(rename = "oldestLegacy", default)] // TODO(port): omitempty has no effect on time.Time in Go either
+    #[serde(rename = "oldestLegacy", default)]
     pub oldest_legacy: Timestamp,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty", default)]
     pub error: String,

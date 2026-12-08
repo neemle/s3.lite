@@ -1,12 +1,12 @@
-//! [`FileMode`]: a file's type and permission bits in the bit layout of Go's `os.FileMode`.
+//! [`FileMode`]: a file's type and permission bits in the bit layout of `os.FileMode`.
 //!
 //! The layout is a wire format, not a convenience: the storage REST `StatInfo.Mode` field carries these values between
 //! processes, so the numbers below must never change. The type bits sit at the top of the word (`DIR` is bit 31,
 //! `SYMLINK` bit 27, ...), the permission bits at the bottom (`0o777`), which is *different* from the `st_mode` of POSIX
 //! (`S_IFDIR` is `0o040000`). Use [`FileMode::from_metadata`] to convert what `std::fs` reports.
 
-/// Type and permission bits of a file, Go layout (see the module docs). The inner value is public: callers store it in
-/// wire structs and compare raw bits.
+/// Type and permission bits of a file, the reference layout (see the module docs). The inner value is public: callers
+/// store it in wire structs and compare raw bits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FileMode(pub u32);
 

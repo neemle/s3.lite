@@ -8,7 +8,8 @@ use crate::reference_diff::res::Res;
 #[path = "../../../../../tests/vendor_fixture/mod.rs"]
 mod vendor_fixture;
 
-/// The recorded Go documents name the ARNs of the original vendor; the engine under test reads the ones of the active profile.
+/// The recorded the reference documents name the ARNs of the original vendor; the engine under test reads the ones of the
+/// active profile.
 fn in_active_profile(text: String) -> String {
     text.replace(vendor_fixture::expect("arn_prefix"), s3lite_kernel::domain::kernel::vendor::active().arn_prefix())
 }
@@ -84,8 +85,8 @@ pub(super) fn outcome<T>(value: &anyhow::Result<T>) -> String {
     }
 }
 
-/// norm_keys - Go prints the unsupported condition keys of a statement in map iteration order, so the order of the
-/// list inside "unsupported condition keys '[a b c]'" is not part of the comparison.
+/// norm_keys - the reference prints the unsupported condition keys of a statement in map iteration order, so the
+/// order of the list inside "unsupported condition keys '[a b c]'" is not part of the comparison.
 fn norm_keys(message: &str) -> String {
     const HEAD: &str = "unsupported condition keys '[";
     let Some(i) = message.find(HEAD) else { return message.to_string() };
@@ -96,7 +97,7 @@ fn norm_keys(message: &str) -> String {
     format!("{}{}{}", &message[..i + HEAD.len()], keys.join(" "), &rest[j..])
 }
 
-/// expect_one_of - the Rust outcome has to be one of the (list of) Go outcomes.
+/// expect_one_of - the Rust outcome has to be one of the (list of) the reference outcomes.
 pub(super) fn expect_one_of(what: &str, got: &str, want: &Value) -> Res {
     let alts: Vec<&str> = match want {
         Value::Array(first) => first.iter().filter_map(|x| x.as_str()).collect(),
@@ -110,13 +111,13 @@ pub(super) fn expect_one_of(what: &str, got: &str, want: &Value) -> Res {
     Err(format!("{}: rust {:?}, go {:?}", what, got, alts))
 }
 
-/// guard - runs f; Some(result) unless it panics (a Go panic is expected as "panic").
+/// guard - runs f; Some(result) unless it panics (a panic is expected as "panic").
 pub(super) fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(f)).ok()
 }
 
-/// decision - the Rust decision (None = panic) has to be one of the Go outcomes (a bool, "panic", or a list of them).
-/// Where Go panics, Rust may panic or decide (see below).
+/// decision - the Rust decision (None = panic) has to be one of the reference outcomes (a bool, "panic", or a list of
+/// them). Where the reference panics, Rust may panic or decide (see below).
 fn decision(want: &Value, got: Option<bool>, what: &str, i: usize) -> Res {
     let alts: Vec<&Value> = match want {
         Value::Array(array) => array.iter().collect(),
@@ -125,8 +126,9 @@ fn decision(want: &Value, got: Option<bool>, what: &str, i: usize) -> Res {
     let ok = alts.iter().any(|w| match (w, got) {
         (Value::Bool(w), Some(value)) => *w == value,
         (Value::String(part), None) => part == "panic",
-        // Go indexes the first request value of a policy variable and panics on an empty list; the Rust engine
-        // treats an empty list as "no replacement" instead (tests/it/panics.rs), so any decision is acceptable here.
+        // The reference indexes the first request value of a policy variable and panics on an empty list; the Rust
+        // engine treats an empty list as "no replacement" instead (tests/it/panics.rs), so any decision is
+        // acceptable here.
         (Value::String(part), Some(_)) => part == "panic",
         _ => false,
     });

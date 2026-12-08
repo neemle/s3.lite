@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/select.go (782 lines)
 
 #![warn(unused_must_use)]
 

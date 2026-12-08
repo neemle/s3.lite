@@ -1,7 +1,8 @@
 //! The few strconv behaviours participle's messages need: Quote / QuoteRune, ParseInt(s, 0, 64) and ParseFloat(s, 64)
-//! on the digit strings of Int / Float tokens, with Go's error texts.
+//! on the digit strings of Int / Float tokens, with the reference's error texts.
 
-// isPrint - an approximation of unicode.IsPrint (Go's Quote escapes what is not printable)
+// isPrint - an approximation of unicode.IsPrint (the reference's Quote escapes what is not
+// printable)
 fn is_print(character: char) -> bool {
     if character == ' ' {
         return true;

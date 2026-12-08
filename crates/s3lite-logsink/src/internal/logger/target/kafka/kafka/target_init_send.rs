@@ -107,7 +107,7 @@ pub(crate) async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -
         })
     }
 
-// Blocking worker (Go goroutine); run it via spawn_blocking.
+// Blocking worker; run it via spawn_blocking.
     pub fn start_kafka_logger(self: &Arc<Self>) {
         self.drain_logger(self.track_logger_worker());
     }
@@ -229,8 +229,7 @@ pub fn is_online(&self, _ctx: CancellationToken) -> bool {
 
 // Cancel - cancels the target
     pub fn cancel(&self) {
-        // If queuestore is configured, cancel it's context to
-        // stop the replay go-routine.
+        // If queuestore is configured, cancel it's context to stop the replay task.
         if let Some(cancel) = self.store_ctx_cancel.lock().as_ref() {
             cancel.cancel();
         }

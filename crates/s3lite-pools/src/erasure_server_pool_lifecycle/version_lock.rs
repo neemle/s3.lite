@@ -7,9 +7,7 @@ use s3lite_time::Timestamp;
 use crate::erasure_server_pool_lifecycle::drive_metas::DriveMetas;
 use crate::erasure_server_pool_lifecycle::revision_tally::RevisionTally;
 
-// Go stdlib errors: Is
-
-// Go ctx.Err(): the context here is a CancellationToken
+// The reference ctx.Err(): the context here is a CancellationToken
 pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }

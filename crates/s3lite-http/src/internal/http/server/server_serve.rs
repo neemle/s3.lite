@@ -28,7 +28,7 @@ use crate::internal::http::server::Server;
 
 // 1 * humanize.MiByte
 
-// ---- stand-ins for Go's net/http server types ----
+// ---- stand-ins for the reference's net/http server types ----
 
 // http_ErrServerClosed - stand-in for http.ErrServerClosed
 pub(crate) fn http_err_server_closed() -> Error {
@@ -63,7 +63,8 @@ pub(super) async fn serve_conn(config: Arc<ServeCfg>, accepted: AcceptedConn) {
     served.config.state(&served.idle, StateClosed);
 }
 
-// Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
+// The reference prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not
+// `[::ffff:a.b.c.d]`.
 fn peer_text(remote: Option<std::net::SocketAddr>) -> String {
     let Some(address) = remote else { return String::new() };
     match address {
@@ -194,9 +195,8 @@ async fn serve_one(ci: Arc<ConnInfo>, req: hyper::Request<hyper::body::Incoming>
 }
 
 // The connection-state hook of the server: the deadline handle of an HTTP/1 connection (plain or TLS) switches between the strict
-// read limit while it waits for a request and the rolling one while it serves it.
-// Go: a *tls.Conn that negotiated h2 owns its stream deadlines (raw = nil), otherwise the TLS layer's underlying conn is the
-// DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of the deadline handle.
+// read limit while it waits for a request and the rolling one while it serves it. Serve hands HTTP/2 connections' callbacks the
+// TLS state instead of the deadline handle.
 pub(super) fn rearm_read_deadline(connection: &dyn std::any::Any, state: ConnState) {
     let Some(handle) = connection.downcast_ref::<IdleHandle>() else { return };
     match state {

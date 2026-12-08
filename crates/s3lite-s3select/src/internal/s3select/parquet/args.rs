@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/parquet/args.go (43 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::Deserialize;

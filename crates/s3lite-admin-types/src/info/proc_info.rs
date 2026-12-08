@@ -1,4 +1,4 @@
-// madmin-go health.go GetProcInfo on top of gopsutil process (linux):
+// madmin GetProcInfo on top of gopsutil process (linux):
 // /proc/<pid>/{stat,status,statm,io,smaps_rollup,fd}.
 use super::sysroot::sys_path;
 use serde::{Deserialize, Serialize};

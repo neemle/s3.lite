@@ -92,7 +92,6 @@ pub(super) fn check_revision(check: DeleteAllCheck<'_>, file_info: &FileInfo, wr
 
 // Deletes the version on the drives at indexes, concurrently, and returns the failure of each of them.
 // A drive without the version has nothing to delete.
-// TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
 pub(super) async fn delete_version_on_drives(ctx: &Ctx, object: ObjectRef<'_>, file_info: &FileInfo, disks: &[Option<Arc<dyn StorageAPI>>], indexes: &[usize]) -> Vec<Option<Error>> {
     futures::future::join_all(indexes.iter().map(|&index| async move {
         let Some(disk) = &disks[index] else {

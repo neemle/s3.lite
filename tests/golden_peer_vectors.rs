@@ -1,5 +1,6 @@
-//! Peer REST payloads captured from the real Go implementation (DOS-83 oracle): tests/fixtures/reference_oracle/peer_vectors.json is
-//! written by scripts/reference_oracle/programs/zz_oracle_peer_test.go (compiled into package cmd of go-src with `go test -overlay`):
+//! Peer REST payloads captured from the reference implementation (DOS-83 oracle): tests/fixtures/reference_oracle/peer_vectors.json
+//! is written by scripts/reference_oracle/programs/zz_oracle_peer_test.go (compiled into package cmd of the reference tree with `go
+//! test -overlay`):
 //!   * getBandwidthRPC   *bandwidth.BucketBandwidthReport - the generated msgp code writes an EMPTY map (0x80), whatever the report
 //!                       holds, and skips every key it reads;
 //!   * getResourceMetricsRPC / getPeerMetricsRPC  *grid.Array[*MetricV2] - msgp, nil array is msgp nil;
@@ -47,7 +48,8 @@ fn bucket_bandwidth_report_is_the_empty_msgp_map_of_reference() {
     for (name, report) in [("BucketBandwidthReport", &rpt), ("BucketBandwidthReport_empty", &BucketReport::default())] {
         assert_eq!(RoundTripper::marshal_msg(report, Vec::new()).unwrap(), vec_bytes(name), "{}", name);
     }
-    // a Go payload (and a map a future Go writes) decodes without error and leaves the trailing bytes alone
+    // a reference payload (and a map a future the reference writes) decodes without error and leaves the
+    // trailing bytes alone
     let mut dec = BucketReport::default();
     let rest = RoundTripper::unmarshal_msg(&mut dec, &[0x80, 0xc0]).unwrap();
     assert_eq!(rest, &[0xc0]);
@@ -91,7 +93,7 @@ fn array_of_metric_v2_matches_the_reference() {
     assert_eq!(ao.new().marshal_msg(Vec::new()).unwrap(), nil);
 }
 
-/// grid.JSON[realtimeMetrics]: what Go's json.Marshal wrote must read back and write the same JSON text.
+/// grid.JSON[realtimeMetrics]: what json.Marshal wrote must read back and write the same JSON text.
 #[test]
 fn realtime_metrics_json_is_the_reference_text() {
     let reference = String::from_utf8(vec_bytes("realtimeMetrics_json")).unwrap();

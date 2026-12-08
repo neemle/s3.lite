@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/object-api-interface.go (BucketOptions) and its msgp codec (object-api-interface_gen.go): the
 //! options of the ListBuckets / GetBucketInfo calls, moved down from s3lite-ports (W4 grid) because the grid transport
 //! carries it as a payload of the peer S3 client calls.
 #![warn(unused_must_use)]

@@ -1,6 +1,7 @@
 
 // ---------------------------------------------------------------------------
-// The CRC flavours as incremental hashers (Go hash/crc32 and hash/crc64; no counterpart in the sha2 family).
+// The CRC flavours as incremental hashers (the reference hash/crc32 and hash/crc64; no counterpart in the
+// sha2 family).
 // ---------------------------------------------------------------------------
 #[derive(Clone, Copy)]
 pub(crate) enum CrcKind {

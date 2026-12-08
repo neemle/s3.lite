@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/sse-kms.go (259 lines)
 #![warn(unused_must_use)]
 use crate::internal::crypto::error::{SseError, errorf, errorf_w};
 use crate::internal::crypto::header::header_get;

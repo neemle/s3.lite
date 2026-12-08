@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bucket-replication-metrics.go (526 lines)
 
 #![warn(unused_must_use)]
 

@@ -1,4 +1,5 @@
-//! Go package `pkg`: `certs` lives in this crate; the other names are consumed lower crates (private).
+//! The reference package `pkg`: `certs` lives in this crate; the other names are consumed lower crates
+//! (private).
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

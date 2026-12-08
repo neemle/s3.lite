@@ -3,35 +3,34 @@
 //! messages that the clients (`rpc-client`, grid) and the servers (`internode-api`) must agree on bit for bit.
 //!
 //! # Contract tier
-//! Tier 1, frozen inter-node wire contract (owner directive e3280055): every constant below is part of the URL / query
-//! string / handler protocol spoken between nodes (also with the Go build), and the message encodings are byte
-//! compatible with the Go `msgp` generator output. A change needs a version bump of the corresponding `*RESTVersion`
-//! constant and a mixed-cluster test; golden vectors pinning the current values live in `tests/it`.
+//! Tier 1, frozen inter-node wire contract (owner directive e3280055): every constant below is part of the URL / query string /
+//! handler protocol spoken between nodes (also with the reference build), and the message encodings are byte compatible with the
+//! `msgp` generator output. A change needs a version bump of the corresponding `*RESTVersion` constant and a mixed-cluster test;
+//! golden vectors pinning the current values live in `tests/it`.
 //!
 //! # Public contract
-//! Downstream crates import from [`cmd`] (the layered `cmd` namespace; the application crate `s3lite-services` re-exports every stem
-//! with `pub use s3lite_rpc_proto::cmd::<stem>::*;` so the old `crate::cmd::` paths keep resolving). Names keep the Go
-//! spelling.
+//! Downstream crates import from [`cmd`] (the layered `cmd` namespace; the application crate `s3lite-services` re-exports every
+//! stem with `pub use s3lite_rpc_proto::cmd::<stem>::*;` so the old `crate::cmd::` paths keep resolving). Names keep the spelling.
 //!
-//! * [`cmd::storage_rest_common`]: `storageRESTVersion` (`"v63"`, bumped when the storage API changes),
-//!   `storageRESTVersionPrefix` (`"/v63"`), `storageRESTPrefix` (`"/minio/storage"`), the `storageRESTMethod*` route
-//!   suffixes (note that `RenameFile` and `ReadFile` share `"/rfile"` and `DstPath` / `DirPath` share `"dpath"`, as in
-//!   Go), the `storageREST*` query parameter keys, and the namespace scanner messages [`cmd::nsScannerOptions`] and
-//!   [`cmd::nsScannerResp`] (msgp maps with the keys `id`, `m`, `c` and `u`, `f`; nil pointers are msgp nil).
-//! * [`cmd::peer_rest_common`]: `peerRESTVersion` (`"v39"`), `peerRESTVersionPrefix`, `peerRESTPrefix`
-//!   (`"/minio/peer"`), `peerRESTPath` (`"/minio/peer/v39"`), the `peerRESTMethod*` routes, the `peerREST*` query keys
-//!   and `restartUpdateDelay` (250 ms).
+//! * [`cmd::storage_rest_common`]: `storageRESTVersion` (`"v63"`, bumped when the storage API changes), `storageRESTVersionPrefix`
+//!   (`"/v63"`), `storageRESTPrefix` (`"/<vendor>/storage"`), the `storageRESTMethod*` route suffixes (note that `RenameFile` and
+//!   `ReadFile` share `"/rfile"` and `DstPath` / `DirPath` share `"dpath"`), the `storageREST*` query parameter keys, and the
+//!   namespace scanner messages [`cmd::nsScannerOptions`] and [`cmd::nsScannerResp`] (msgp maps with the keys `id`, `m`, `c` and
+//!   `u`, `f`; nil pointers are msgp nil).
+//! * [`cmd::peer_rest_common`]: `peerRESTVersion` (`"v39"`), `peerRESTVersionPrefix`, `peerRESTPrefix` (`"/<vendor>/peer"`),
+//!   `peerRESTPath` (`"/<vendor>/peer/v39"`), the `peerRESTMethod*` routes, the `peerREST*` query keys and `restartUpdateDelay`
+//!   (250 ms).
 //! * [`cmd::lock_rest_server_common`]: the sentinel errors `LockError::Conflict` ("lock conflict"),
 //!   `LockError::NotInitialized` ("lock not initialized") and `LockError::NotFound` ("lock not found"); their texts travel to
 //!   the peer as error strings.
-//! * The scanner messages carry the real `dataUsageCache` / `dataUsageEntry` of `s3lite-types` (nested msgp maps), so the
-//!   on-wire bytes are those of the Go build (pinned by the root's `golden_usage_cache` / `golden_codecs`).
+//! * The scanner messages carry the real `dataUsageCache` / `dataUsageEntry` of `s3lite-types` (nested msgp maps), so the on-wire
+//!   bytes are those of the reference build (pinned by the root's `golden_usage_cache` / `golden_codecs`).
 //!
 //! # Wire behaviour of the scanner messages
-//! `MarshalMsg` writes a fixmap with all keys in struct order (`id`, `m`, `c`; `u`, `f`); `UnmarshalMsg` accepts keys in
-//! any order, ignores unknown keys, leaves absent keys at their previous value and returns the unread tail. Truncated
-//! or corrupt input is an `Err` (never a panic), carrying the field path of the failing key as Go's `msgp.WrappedError`.
-//! The serde derives (`id`, `m`, `c`, `u`, `f` renames) serve the JSON / rmp-serde fallbacks of the grid registry.
+//! `MarshalMsg` writes a fixmap with all keys in struct order (`id`, `m`, `c`; `u`, `f`); `UnmarshalMsg` accepts keys in any order,
+//! ignores unknown keys, leaves absent keys at their previous value and returns the unread tail. Truncated or corrupt input is an
+//! `Err` (never a panic), carrying the field path of the failing key as `msgp.WrappedError`. The serde derives (`id`, `m`, `c`,
+//! `u`, `f` renames) serve the JSON / rmp-serde fallbacks of the grid registry.
 //!
 //! # Panics
 //! The decoders of this crate return `Err` on any malformed input and never panic by themselves; constants cannot

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-marker.go (90 lines)
 #![warn(unused_must_use)]
 use crate::cmd::metacache_set::ListPathOptions;
 use crate::cmd::support::bug_log_if;
@@ -21,8 +20,9 @@ impl ListPathOptions {
         if !marker.contains(&format!("[{LIST_CACHE_TAG}:{MARKER_TAG_VERSION}")) {
             return;
         }
-        // A marker comes from the client: an unterminated or reversed tag (`x[minio_cache:v2`, `a]b[minio_cache:v2`) is
-        // a plain object name, not a cache marker (Go slices out of range there and panics).
+        // A marker comes from the client: an unterminated or reversed tag (`x[<vendor>_cache:v2`,
+        // `a]b[<vendor>_cache:v2`) is a plain object name, not a cache marker (the reference slices out of range there
+        // and panics).
         let (start, end) = match (marker.rfind('['), marker.rfind(']')) {
             (Some(start), Some(end)) if start < end => (start, end),
             _ => return,

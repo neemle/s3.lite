@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/certs.go (114 lines)
 #![warn(unused_must_use)]
 use rustls::pki_types::pem::PemObject as _;
 use crate::internal::config::errors::{
@@ -19,7 +18,7 @@ mod strict_unit_tests;
 /// password protected.
 pub const ENV_CERT_PASSWORD: &str = "S3LITE_CERT_PASSWD";
 
-/// Rust stand-in for Go's `tls.Certificate` (defined in `s3lite-tlskit`).
+/// Rust stand-in for `tls.Certificate` (defined in `s3lite-tlskit`).
 pub use s3lite_tlskit::TlsCertificate;
 
 /// ParsePublicCertFile - parses public cert into its *x509.Certificate equivalent.

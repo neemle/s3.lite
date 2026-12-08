@@ -52,7 +52,7 @@ impl IAMStorageAPI for IAMObjectStore {
 }
 
 impl IAMObjectStore {
-    // objAPI accessor (Go field may be nil)
+    // objAPI accessor (the reference field may be nil)
     pub fn api(&self) -> &dyn ObjectLayer {
         self.obj_api.as_ref().unwrap().as_ref()
     }

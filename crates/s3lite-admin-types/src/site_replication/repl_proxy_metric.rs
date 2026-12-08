@@ -44,7 +44,6 @@ impl ReplProxyMetric {
     }
 }
 
-// Go: `admin_types.ReplProxyMetric(peer.Proxied)` - conversion from the replication package's ProxyMetric.
 impl From<ProxyMetric> for ReplProxyMetric {
     fn from(metric: ProxyMetric) -> Self {
         ReplProxyMetric {

@@ -76,8 +76,8 @@ pub struct Connection {
 
     pub(crate) conn_mu: parking_lot::Mutex<ConnDebug>,
 
-    // Counters and synchronization state, all idle in a new connection. Like the fields of a Go embedded
-    // struct their names are promoted: c.state is c.runtime.state (see the Deref impl).
+    // Counters and synchronization state, all idle in a new connection. Like the fields of a reference
+    // embedded struct their names are promoted: c.state is c.runtime.state (see the Deref impl).
     pub runtime: ConnRuntime,
 }
 

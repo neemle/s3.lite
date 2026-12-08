@@ -1,5 +1,6 @@
-//! The health endpoints (`/minio/health/...`): liveness, readiness and the two cluster probes, as axum handlers. They
-//! answer with a status and the `x-minio-server-status` / quorum headers; an error carries a JSON description.
+//! The health endpoints (`/<vendor>/health/...`): liveness, readiness and the two cluster probes, as axum handlers.
+//! They answer with a status and the `x-<vendor>-server-status` / quorum headers; an error carries a JSON
+//! description.
 use super::rest_kit::{RestReq, json_error, named, set_header, status_reply};
 use super::*;
 use crate::internal::http as xhttp;
@@ -29,7 +30,7 @@ pub fn check_health(buckets: &BucketsState, iam: &IamState, infra: &InfraState) 
     let Some(obj_layer) = infra.object_layer() else {
         return not_ready(UNAVAILABLE);
     };
-    // a nil sys (Go: nil receiver) is not initialized
+    // a nil sys is not initialized
     if !buckets.bucket_metadata_sys.read().as_ref().is_some_and(|sys| sys.initialized()) {
         return not_ready("bucket-metadata-offline");
     }
@@ -121,7 +122,7 @@ async fn dependencies_ready(cfg: HostPorts<'_>, rest_request: &RestReq) -> std::
     }
     let etcd_client = cfg.etcd.etcd_client().clone();
     if let Some(etcd_client) = etcd_client {
-        // Borrowed from https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
+        // Borrowed from
         let ctx = rest_request.ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let res = etcd_client.get("health").await;
         ctx.cancel();

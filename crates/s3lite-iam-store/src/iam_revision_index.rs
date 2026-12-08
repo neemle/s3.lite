@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/iam-revision-index.go (220 lines)
 #![warn(unused_must_use)]
 
 pub use s3lite_types::reloc::iam::{IamParentRevision, IamRevisionIndex, IamRevisionIndexState};

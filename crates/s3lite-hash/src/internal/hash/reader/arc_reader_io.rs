@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use crate::internal::hash::reader::Reader;
 
-/// Shared handle on a `hash.Reader` (Go passes the `*hash.Reader` pointer around and reads through it).
+/// Shared handle on a `hash.Reader` (the reference passes the `*hash.Reader` pointer around and reads
+/// through it).
 pub struct ArcReaderIo(pub Arc<Reader>);
 
 impl std::io::Read for ArcReaderIo {

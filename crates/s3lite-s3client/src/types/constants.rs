@@ -5,9 +5,7 @@ use crate::types::ReplicationStatus;
 // ---------------------------------------------------------------------------------------------
 // Package level knobs.
 
-/// DefaultMaxRetry is the maximum number of attempts of a client that sets no `MaxRetries` (Go: the package
-/// variable `MaxRetry`, which the server lowered to 1 for the whole process; here the server passes `NoRetries`
-/// in the options of every client it creates).
+/// DefaultMaxRetry is the maximum number of attempts of a client that sets no `MaxRetries`.
 pub(crate) const DEFAULT_MAX_RETRY: i32 = 10;
 
 /// NoRetries is the `MaxRetries` of a client whose operations shall be performed only once.

@@ -10,8 +10,8 @@ pub trait ErasureServerPoolsPoolRebalance4 {
     fn start_rebalancing(self: &Arc<Self>);
     // The pools that take part in the rebalance, and have not completed it.
     fn participating_pools(&self) -> Vec<usize>;
-    // StopRebalance signals the rebalance goroutine running on this node (if any)
-    // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
+    // StopRebalance signals the rebalance task running on this node (if any) to stop, using the
+    // context.CancelFunc(s) saved at the time ofStartRebalance.
     fn stop_rebalancing(&self) -> Result<()>;
 }
 
@@ -22,7 +22,7 @@ impl ErasureServerPoolsPoolRebalance4 for ErasureServerPools {
         let error = copy.run(reader).await;
 
         // defer func() { gr.Close(); auditLogRebalance(...) }()
-        let _ = reader.close(); // Go ignores the returned error
+        let _ = reader.close();
         let audit = MovementAudit { api_name: "RebalanceCopyData", bucket: &object_info.bucket, object: &object_info.name, version_id: &object_info.version_id };
         audit_log_rebalance(self.deps.host, ctx, audit, error.as_ref().err()).await;
         error
@@ -63,8 +63,8 @@ impl ErasureServerPoolsPoolRebalance4 for ErasureServerPools {
         }).collect()
     }
 
-    // StopRebalance signals the rebalance goroutine running on this node (if any)
-    // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
+    // StopRebalance signals the rebalance task running on this node (if any) to stop, using the
+    // context.CancelFunc(s) saved at the time ofStartRebalance.
     fn stop_rebalancing(&self) -> Result<()> {
         let guard = self.rebal_meta.write();
         if guard.is_none() {

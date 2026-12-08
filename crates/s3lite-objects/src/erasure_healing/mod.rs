@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-healing.go (1154 lines)
 
 #![warn(unused_must_use)]
 

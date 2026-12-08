@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/lifecycle.go (579 lines)
 
 #![warn(unused_must_use)]
 

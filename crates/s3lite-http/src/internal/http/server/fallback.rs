@@ -26,12 +26,12 @@ where
     tower::util::BoxCloneSyncService::new(service)
 }
 
-/// The fallback that answers `404 page not found` to every request (the reply of Go's `http.NotFoundHandler`).
+/// The fallback that answers `404 page not found` to every request (the reply of `http.NotFoundHandler`).
 pub fn not_found_fallback() -> axum::Router {
     axum::Router::new().fallback(|| async { text_reply(hyper::StatusCode::NOT_FOUND, "404 page not found") })
 }
 
-/// A plain-text error reply the way Go's `http.Error` writes it.
+/// A plain-text error reply the way `http.Error` writes it.
 fn text_reply(status: hyper::StatusCode, message: &str) -> hyper::Response<Body> {
     hyper::Response::builder()
         .status(status)

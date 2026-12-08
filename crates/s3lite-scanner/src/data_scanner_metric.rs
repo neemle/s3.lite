@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-scanner-metric.go (344 lines)
 #![warn(unused_must_use)]
 
 // go:generate stringer -type=scannerMetric -trimprefix=scannerMetric $GOFILE

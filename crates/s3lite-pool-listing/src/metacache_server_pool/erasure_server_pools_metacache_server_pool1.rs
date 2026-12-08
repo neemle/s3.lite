@@ -8,15 +8,12 @@ use std::ops::ControlFlow;
 /// Methods of `ErasureServerPools` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]
 pub trait ErasureServerPoolsMetacacheServerPool1 {
-    // listPath will return the requested entries.
-    // If no more entries are in the listing io.EOF is returned,
-    // otherwise nil or an unexpected error is returned.
-    // The listPathOptions given will be checked and modified internally.
-    // Required important fields are Bucket, Prefix, Separator.
-    // Other important fields are Limit, Marker.
-    // List ID always derived from the Marker.
-    // NOTE: Go returns (entries, err) where entries accompany io.EOF; kept as a tuple.
-    // TODO(port): receiver is &Arc<Self> because background tasks keep using the pools.
+    // listPath will return the requested entries. If no more entries are in the listing io.EOF is
+    // returned, otherwise nil or an unexpected error is returned. The listPathOptions given will be
+    // checked and modified internally. Required important fields are Bucket, Prefix, Separator.
+    // Other important fields are Limit, Marker. List ID always derived from the Marker. NOTE: the
+    // reference returns (entries, err) where entries accompany io.EOF; kept as a tuple. TODO(port):
+    // receiver is &Arc<Self> because background tasks keep using the pools.
     async fn list_path(self: &Arc<Self>, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>);
     // Checks the listing request and fills in what the listing needs from it; `Some(error)` ends the listing at once
     // (the error is what the caller gets, an end of stream for the shortcuts).

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-handlers-pools.go (395 lines)
 
 #![warn(unused_must_use)]
 

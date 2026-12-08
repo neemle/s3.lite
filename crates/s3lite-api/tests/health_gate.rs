@@ -1,8 +1,7 @@
-//! /s3lite/health/* before the object layer exists (DOS-83): Go (cmd/healthcheck-handler.go, observed on the Go binary
-//! with a start that waits for a missing peer) answers
-//!   ready, live          200 with `x-s3lite-server-status: offline` (they only flag it, they do not fail),
-//!   cluster, cluster/read 503 with `x-s3lite-server-status: offline`.
-//! The S3 API answers 503 until the object layer is installed; the two cluster probes are the readiness signal that fails.
+//! /s3lite/health/* before the object layer exists (DOS-83): the reference (, observed on the reference binary with a
+//! start that waits for a missing peer) answers ready, live 200 with `x-s3lite-server-status: offline` (they only flag it,
+//! they do not fail), cluster, cluster/read 503 with `x-s3lite-server-status: offline`. The S3 API answers 503 until the
+//! object layer is installed; the two cluster probes are the readiness signal that fails.
 use axum::body::Body;
 use s3lite_api::cmd::*;
 use tower::ServiceExt;

@@ -9,7 +9,7 @@ pub const VERSION20: u8 = 0x20;
 /// Version10 specifies version 1.0
 pub const VERSION10: u8 = 0x10;
 
-/// AES_GCM specifies the cipher suite AES-GCM with 256 bit keys (Go: sio.AES_256_GCM, a byte).
+/// AES_GCM specifies the cipher suite AES-GCM with 256 bit keys.
 pub const AES_GCM: u8 = 0x00;
 
 /// CHACHA20_POLY1305 specifies the cipher suite ChaCha20Poly1305 with 256 bit keys.
@@ -29,7 +29,7 @@ pub(in super::super) const MAX_ENCRYPTED_SIZE: u64 = MAX_DECRYPTED_SIZE + ((HEAD
 
 pub(in super::super) const FINAL_FLAG: u8 = 0x80;
 
-/// NotAuthentic is returned when the ciphertext is not authentic (also the sio-go name).
+/// NotAuthentic is returned when the ciphertext is not authentic (also the sio name).
 pub const NOT_AUTHENTIC: SioError = SioError("sio: data is not authentic");
 
 pub const ERR_NOT_AUTHENTIC: SioError = SioError("sio: data is not authentic");

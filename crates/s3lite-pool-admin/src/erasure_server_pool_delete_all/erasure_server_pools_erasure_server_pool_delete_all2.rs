@@ -21,7 +21,6 @@ impl ErasureServerPoolsErasureServerPoolDeleteAll2 for ErasureServerPools {
     // what it confirmed in opts.DeleteAllResult, also on an error. A key without
     // versions is a success that removes nothing.
     async fn delete_all_versions(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
-        // TODO(port): Go returns (ObjectInfo{Bucket, Name}, err) on failure; only the error is returned here
         let result = options
             .delete_all_result
             .clone()

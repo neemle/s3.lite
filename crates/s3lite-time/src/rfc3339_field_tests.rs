@@ -1,4 +1,4 @@
-//! Unit tests of the serde adapter for a field that names the Go timestamp form explicitly.
+//! Unit tests of the serde adapter for a field that names the reference timestamp form explicitly.
 
 use crate::Timestamp;
 

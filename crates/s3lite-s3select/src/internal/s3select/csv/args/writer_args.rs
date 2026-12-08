@@ -12,7 +12,8 @@ pub(crate) struct WriterArgs {
     /// QuoteFields is ALWAYS: every field is quoted (otherwise only the fields that need it)
     pub always_quote: bool,
     pub record_delimiter: String,
-    /// None: an empty FieldDelimiter, which makes writing a record fail like the Go server's index out of range
+    /// None: an empty FieldDelimiter, which makes writing a record fail like the reference server's index out
+    /// of range
     pub field_delimiter: Option<char>,
     pub quote_character: char,
     pub quote_escape_character: char,

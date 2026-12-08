@@ -7,8 +7,8 @@ use crate::pkg::workers;
 use s3lite_ctx::Ctx;
 use crate::notification::peer_call::PeerCall;
 
-// A NotificationGroup is a collection of goroutines working on subtasks that are part of
-// the same overall task.
+// A NotificationGroup is a collection of tasks working on subtasks that are part of the same
+// overall task.
 //
 // A zero NotificationGroup is valid and does not cancel on error.
 pub(crate) struct NotificationGroup {
@@ -18,20 +18,20 @@ pub(crate) struct NotificationGroup {
 }
 
 impl NotificationGroup {
-// WithRetries sets the retry count for all function calls from the Go method.
+// WithRetries sets the retry count for all function calls from the method.
     pub(crate) fn with_retries(mut self, retry_count: i32) -> NotificationGroup {
         self.retry_count = retry_count;
         self
     }
 
-// Wait blocks until all function calls from the Go method have returned, then
+// Wait blocks until all function calls from the method have returned, then
     // returns the slice of errors from all function calls.
     pub async fn wait(&self) -> Vec<NotificationPeerErr> {
         self.workers.wait().await;
         std::mem::take(&mut *self.errs.lock())
     }
 
-// Go calls the given function in a new goroutine.
+// The reference calls the given function in a new task.
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().

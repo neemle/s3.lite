@@ -43,8 +43,8 @@ pub(super) fn seal(&mut self, payload: &[u8], last: bool) {
         header[2..4].copy_from_slice(&((payload.len() - 1) as u16).to_le_bytes());
         let mut nonce = [0u8; 12];
         if self.version == VERSION20 {
-            // DARE 2.0 (sio dare.go authEncV20): header[4..16] is a random value whose top bit marks the final
-            // package; the AEAD nonce is that value with the sequence number XOR-ed into its last four bytes (LE).
+            // DARE 2.0: header[4..16] is a random value whose top bit marks the final package; the AEAD nonce is
+            // that value with the sequence number XOR-ed into its last four bytes (LE).
             header[4..16].copy_from_slice(&self.rand);
             if last {
                 header[4] |= FINAL_FLAG;

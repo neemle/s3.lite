@@ -1,5 +1,5 @@
 //! github.com/cosnicolaou/pbzip2/internal/bitstream: bit aligned search for the bzip2 block magic (with the exact
-//! lookup tables of the Go code, collisions included), the trailer search and the bit writer used to merge blocks.
+//! lookup tables of the code, collisions included), the trailer search and the bit writer used to merge blocks.
 //! DOS-83.
 use std::collections::HashMap;
 use std::sync::OnceLock;

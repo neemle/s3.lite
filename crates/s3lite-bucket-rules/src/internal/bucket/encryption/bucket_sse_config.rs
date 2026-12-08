@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/encryption/bucket-sse-config.go (171 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -77,7 +76,8 @@ pub struct Rule {
 pub(crate) const XML_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 /// BucketSSEConfig - represents default bucket encryption configuration
-// XMLName `ServerSideEncryptionConfiguration`: the root element name written to .minio.sys (Go cannot load any other)
+// XMLName `ServerSideEncryptionConfiguration`: the root element name written to .<vendor>.sys (the reference cannot
+// load any other)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "ServerSideEncryptionConfiguration")]
 pub struct BucketSSEConfig {
@@ -146,7 +146,7 @@ impl BucketSSEConfig {
     /// Apply does not overwrite any existing SSE headers. Further, it will
     /// set minimal SSE-KMS headers if autoEncrypt is true and the BucketSSEConfig
     /// is nil.
-    // Go receiver may be nil; Rust: `b` is Option<&Self>.
+    // The reference receiver may be nil; Rust: `b` is Option<&Self>.
     pub fn apply(config: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, options: ApplyOptions) {
         if crypto::requested(headers) {
             return;

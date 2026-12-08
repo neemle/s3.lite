@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/warm-backend.go (159 lines): the WarmBackend port and the probe that checks a tier's privileges.
 //! `newWarmBackend`, which instantiates the concrete tier adapters, stays in the root crate.
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::vendor_ident::error_code;

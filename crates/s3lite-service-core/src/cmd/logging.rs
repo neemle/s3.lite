@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/logging.go (226 lines)
 #![warn(unused_must_use)]
 
 use crate::internal::grid;

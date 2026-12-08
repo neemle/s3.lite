@@ -1,6 +1,7 @@
 //! Golden test for the data-usage cache (DOS-83 M2.1): cmd/testdata/data-usage-v9 is a cache written by
-//! the Go scanner (`dataUsageCache.serializeTo`: version byte + zstd + msgp, including the retired `hts`
-//! key). Decoding must reproduce the Go scanner's expected cache (the sibling .json).
+//! the reference scanner (`dataUsageCache.serializeTo`: version byte + zstd + msgp, including the
+//! retired `hts` key). Decoding must reproduce the reference scanner's expected cache (the sibling
+//! .json).
 #[path = "../../../tests/golden_common/files.rs"]
 mod golden_common;
 
@@ -33,7 +34,8 @@ fn assert_cache_entries(cache: &DataUsageCache) {
     assert_eq!((cold.total_size, cold.num_versions, cold.num_objects), (65536, 1, 1));
 }
 
-/// Re-encoding must read back to the same cache (map order is Go-random, so compare decoded forms).
+/// Re-encoding must read back to the same cache (map order is reference-random, so compare decoded
+/// forms).
 fn assert_cache_reencodes(cache: &DataUsageCache) {
     let mut again = Vec::new();
     cache.serialize_to(&mut again).unwrap();

@@ -1,5 +1,6 @@
-//! Go package `internal`: `event` (targets, target list) and `config::notify` live in this crate; the other
-//! names are the consumed lower crates, visible to the moved files under their old paths and never re-exported.
+//! The reference package `internal`: `event` (targets, target list) and `config::notify` live in this crate;
+//! the other names are the consumed lower crates, visible to the moved files under their old paths and never
+//! re-exported.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

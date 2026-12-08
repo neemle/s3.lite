@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/rebalance-admin.go (113 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
@@ -6,7 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::admin_types;
 
-/// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
+/// `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
 /// math.MinInt64 for NaN and for values outside the int64 range, where a Rust `as` cast saturates (and maps NaN to 0).
 /// Rebalance status shows it as the ETA of a pool that has not moved a byte yet (division by zero bytes).
 pub fn wire_float_to_duration(f: f64) -> i64 {
@@ -16,7 +15,7 @@ pub fn wire_float_to_duration(f: f64) -> i64 {
     f as i64
 }
 
-// NOTE: Go time.Duration is carried as i64 nanoseconds (same JSON wire form).
+// NOTE: time.Duration is carried as i64 nanoseconds (same JSON wire form).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename = "rebalPoolProgress")]
 pub(crate) struct RebalPoolProgress {

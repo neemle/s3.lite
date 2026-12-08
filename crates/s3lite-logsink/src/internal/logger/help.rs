@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/help.go (274 lines)
 #![warn(unused_must_use)]
 use crate::internal::logger::config::{
     AUTH_TOKEN, BATCH_SIZE, CLIENT_CERT, CLIENT_KEY, ENDPOINT, HTTP_TIMEOUT, KAFKA_BROKERS,

@@ -1,5 +1,5 @@
-// Name tables of the Go policy package (v3.16.1), kept as plain source; tests/it/reference_diff.rs compares them with the
-// tables the Go program dumps (tests/fixtures/reference_policy).
+// Name tables of the reference policy package (v3.16.1), kept as plain source; tests/it/reference_diff.rs compares them
+// with the tables the reference program dumps (tests/fixtures/reference_policy).
 use crate::domain::policy::types::{Action, AdminAction};
 // ---- S3 actions
 pub const ABORT_MULTIPART_UPLOAD_ACTION: Action = Action("s3:AbortMultipartUpload");

@@ -1,8 +1,7 @@
-//! PORT OF go-src/cmd/xl-storage-errors.go (141 lines)
 #![warn(unused_must_use)]
 use crate::reloc::misc::is_link_error;
 
-// errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (Go stdlib semantics)
+// errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (standard library semantics)
 fn errno_is(err: &anyhow::Error, errno: i32) -> bool {
     err.chain()
         .any(|error| s3lite_errkit::find::<_, std::io::Error>(&error).is_some_and(|ioe| ioe.raw_os_error() == Some(errno)))

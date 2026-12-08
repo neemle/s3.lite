@@ -1,4 +1,4 @@
-//! Date condition functions (datefunc.go).
+//! Date condition functions.
 use super::timefmt::{format_rfc3339, parse_rfc3339, Rfc3339Time};
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;

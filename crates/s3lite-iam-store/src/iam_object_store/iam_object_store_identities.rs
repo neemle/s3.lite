@@ -62,7 +62,6 @@ impl IAMObjectStore {
         Ok(())
     }
 
-    // NOTE(port): errgroup.WithNErrs + g.Go(closure, index) replaced with join_all over the per-index futures.
     pub async fn load_user_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, users: &[String]) -> (Vec<UserIdentity>, Result<()>) {
         let mut user_identities: Vec<UserIdentity> = vec![UserIdentity::default(); users.len()];
 

@@ -1,6 +1,6 @@
 //! What the engine does when a part of a statement cannot be evaluated, a sink or a source fails, or a request is cut short:
-//! a failing operand in every place an operand can stand, a Go panic wherever the records are sent, errors of the source
-//! and of the XML. One table per object; a failing table lists all of its differing cases at once.
+//! a failing operand in every place an operand can stand, a panic wherever the records are sent, errors of the source and of
+//! the XML. One table per object; a failing table lists all of its differing cases at once.
 use crate::sql_features::{check, Table, CSV_NONE, CSV_USE, JSON_LINES, PEOPLE};
 use crate::support::{request, run, run_failing, CSV_OUT};
 
@@ -37,7 +37,8 @@ async fn a_path_of_the_from_clause_that_cannot_be_followed_fails_the_statement()
     check("from path", "{\"v\":1}\n", JSON_LINES, CSV_OUT, table).await;
 }
 
-/// The output delimiter that is empty is a panic of the Go server at the first record that is written.
+/// The output delimiter that is empty is a panic of the reference server at the first record that is
+/// written.
 const RUNTIME_FAULT_OUT: &str = "<CSV><FieldDelimiter></FieldDelimiter></CSV>";
 const RUNTIME_FAULT: &str = "runtime error: index out of range [0] with length 0";
 

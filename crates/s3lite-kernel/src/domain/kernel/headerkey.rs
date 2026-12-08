@@ -1,4 +1,4 @@
-//! The canonical spelling of an HTTP header name, as Go's `textproto.CanonicalMIMEHeaderKey` writes it.
+//! The canonical spelling of an HTTP header name, as `textproto.CanonicalMIMEHeaderKey` writes it.
 #![warn(unused_must_use)]
 
 /// `textproto.CanonicalMIMEHeaderKey`: the first letter and every letter after a hyphen upper case, the others lower

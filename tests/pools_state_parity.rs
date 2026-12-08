@@ -1,10 +1,10 @@
-//! DOS-83: persistent multi-pool state written by the Go reference and by the Rust port while a decommission of pool 2, a
-//! rebalance and a drive that missed writes were in progress (fixtures cut from a Go reference run).
-//! Both sides must read the files of the other and write the same msgp layout (field names, types, order), because a volume has
-//! to be mountable by either binary after the other one was killed half way.
-//!  * pool_*_decom_p2_killed.bin     .minio.sys/pool.bin: pool 2 (index 1) decommission SIGKILLed with buckets queued;
-//!  * rebalance_*_killed.bin         .minio.sys/rebalance.bin: rebalance SIGKILLed mid bucket;
-//!  * mrf_*_list.bin                 .minio.sys/buckets/.heal/mrf/list.bin: header + queued partial operations;
+//! DOS-83: persistent multi-pool state written by the reference and by the Rust port while a decommission of pool 2,
+//! a rebalance and a drive that missed writes were in progress (fixtures cut from a reference run). Both sides must
+//! read the files of the other and write the same msgp layout (field names, types, order), because a volume has to be mountable
+//! by either binary after the other one was killed half way.
+//!  * pool_*_decom_p2_killed.bin .<vendor>.sys/pool.bin: pool 2 (index 1) decommission SIGKILLed with buckets queued;
+//!  * rebalance_*_killed.bin .<vendor>.sys/rebalance.bin: rebalance SIGKILLed mid bucket;
+//!  * mrf_*_list.bin .<vendor>.sys/buckets/.heal/mrf/list.bin: header + queued partial operations;
 //!  * pool_*_decom_p2_canceled.bin   pool.bin after the admin API canceled the pool 2 decommission half way;
 //!  * rebalance_*_ms_stopped.bin     rebalance.bin of 2 pools x 2 sets, rebalance stopped through the admin API.
 

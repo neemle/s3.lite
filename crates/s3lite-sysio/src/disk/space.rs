@@ -25,8 +25,8 @@ pub struct Info {
 
 impl Info {
     /// The numbers of a `statfs` answer for the volume on device `device`. The arithmetic is the unsigned 64 bit
-    /// arithmetic of Go: it wraps instead of trapping, and the free space of a corrupted file system (XFS can report
-    /// more free than total space) is rejected.
+    /// arithmetic of the reference: it wraps instead of trapping, and the free space of a corrupted file system (XFS
+    /// can report more free than total space) is rejected.
     fn from_statfs(stats: &libc::statfs, device: u64, path: &str) -> Result<Info> {
         let block_size = stats.f_frsize as u64;
         let reserved_blocks = stats.f_bfree.wrapping_sub(stats.f_bavail);

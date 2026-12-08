@@ -1,4 +1,4 @@
-//! The KMS context: a map that marshals to canonical, Go-HTML-safe JSON.
+//! The KMS context: a map that marshals to canonical, HTML-safe JSON.
 use super::*;
 
 fn text(context: &Context) -> String {

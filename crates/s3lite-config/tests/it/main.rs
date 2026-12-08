@@ -1,7 +1,7 @@
 //! Integration tests of s3lite-config: public contract only (`s3lite_config::{internal::config, pkg}`).
 //!
-//! The test types of the Go-diff test live here, at the root of the test crate, because `pkg::quick` names the Go
-//! package of a type from its Rust path (`it::Cfg` is `main.Cfg`).
+//! The test types of the reference-diff test live here, at the root of the test crate, because `pkg::quick` names
+//! the package of a type from its Rust path (`it::Cfg` is `main.Cfg`).
 #![expect(
     clippy::cognitive_complexity,
     reason = "assertion tables: every assert! macro counts as a branch"

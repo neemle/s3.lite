@@ -1,6 +1,6 @@
 //! The gzip FEXTRA field announces its own length (16 bit): the header reader skips it through a fixed buffer, keeps
-//! the io.ReadFull error identities of Go (nothing read = EOF, cut inside = ErrUnexpectedEOF) and still decodes a
-//! stream whose header carries a large extra field.
+//! the io.ReadFull error identities of the reference (nothing read = EOF, cut inside = ErrUnexpectedEOF) and still
+//! decodes a stream whose header carries a large extra field.
 use flate2::{Compression, GzBuilder};
 use super::{gzip_new_reader, CompErr};
 use std::io::{Cursor, Read, Write};

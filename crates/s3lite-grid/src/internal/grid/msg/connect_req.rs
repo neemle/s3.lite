@@ -22,7 +22,7 @@ pub fn op(&self) -> Op {
     }
 }
 
-// Go zero values: time.Time{} -> the unix epoch stand-in (std SystemTime has no Default).
+// zero values: time.Time{} -> the unix epoch stand-in (std SystemTime has no Default).
 impl Default for ConnectReq {
     fn default() -> Self {
         ConnectReq { id: [0u8; 16], host: String::new(), time: SystemTime::UNIX_EPOCH, token: String::new() }

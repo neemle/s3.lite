@@ -1,5 +1,5 @@
 
-/// Type description of a gob value (the Go type, by structure).
+/// Type description of a gob value (the type, by structure).
 #[derive(Clone, Debug)]
 pub(crate) enum Schema {
     Int,

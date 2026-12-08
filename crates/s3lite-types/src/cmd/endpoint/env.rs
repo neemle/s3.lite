@@ -23,7 +23,7 @@ pub struct EndpointCtx<'a> {
     pub is_tls: bool,
     /// `orchestrated`: running under Kubernetes or Docker (hosts that resolve to localhost are retried).
     pub orchestrated: bool,
-    /// A termination signal is waiting in `globalOSSignalCh` (consumes it, like the non-blocking receive of the Go code).
+    /// A termination signal is waiting in `globalOSSignalCh` (consumes it, like the non-blocking receive of the code).
     pub os_signal_pending: &'a dyn Fn() -> bool,
     /// Stores the root-domain IPs of a distributed deployment (`globalDomainIPs`).
     pub set_domain_i_ps: &'a dyn Fn(StringSet),

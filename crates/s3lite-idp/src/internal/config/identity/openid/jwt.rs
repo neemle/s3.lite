@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/openid/jwt.go (283 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::config::identity::openid::jwks::{CryptoPublicKey, JWKS};
@@ -10,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::internal::arn;
 use crate::internal::auth;
-use crate::internal::jwt_v4 as base_claims; // github.com/golang-jwt/jwt/v4
+use crate::internal::jwt_v4 as base_claims;
 use crate::internal::pkg::net as xnet; // pkg/net
 use crate::internal::pkg::policy; // pkg/policy
 
@@ -71,7 +70,8 @@ impl PublicKeys {
 impl Config {
     /// PopulatePublicKey - populates a new publickey from the JWKS URL.
     pub async fn populate_public_key(&self, arn: arn::ARN) -> Result<()> {
-        // Go indexes the map and dereferences the nil result (a panic); an unknown role is an error here.
+        // The reference indexes the map and dereferences the nil result (a panic); an unknown role is an
+        // error here.
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
             Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
@@ -102,7 +102,6 @@ pub fn err_token_expired() -> Error {
 
 pub fn update_claims_expiry(dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
     let exp_str = claims.get("exp");
-    // Go: expStr == "" (interface compared to empty string)
     if let Some(serde_json::Value::String(text)) = exp_str
         && text.is_empty() {
             return Err(err_token_expired());
@@ -179,9 +178,8 @@ pub struct LoginTokens<'a> {
 }
 
 impl Config {
-    // publicKeyOf - the JWKS key (converted to base_claims::PublicKey) the token header names with its kid.
-    // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
-    // behind `any`).
+    // publicKeyOf - the JWKS key (converted to base_claims::PublicKey) the token header names with its kid. The
+    // jwt_v4 verifiers take the concrete key type.
     fn public_key_of(&self, role: &arn::ARN, jwt_token: &base_claims::Token) -> Result<base_claims::PublicKey> {
         let kid = match jwt_token.header.get("kid").and_then(|value| value.as_str()) {
             Some(k) => k.to_string(),

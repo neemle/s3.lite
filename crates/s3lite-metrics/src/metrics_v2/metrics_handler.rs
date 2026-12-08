@@ -61,7 +61,6 @@ pub fn new_srv_cluster_collector(app: &'static AppState, metrics_groups: Vec<Arc
 
 /// Sends one metric, labelled with this server, to the channel; whether it was sent before the context ended.
 pub(super) async fn publish_metric(rt: HostPorts<'_>, channel: mpsc::Sender<MetricV2>, ctx: tokio_util::sync::CancellationToken, mut metric: MetricV2) -> bool {
-    // Go: if m.VariableLabels == nil { make }
     metric.variable_labels.insert(SERVER_NAME.to_string(), rt.node.local_node_name());
     tokio::select! {
         sent = channel.send(metric) => sent.is_ok(),
@@ -87,7 +86,6 @@ where
     Fut: Future<Output = bool>,
 {
     for mg in metrics_groups.iter() {
-        // Go: if mg == nil { continue }
         for metric in mg.get_value().await {
             if !publish(metric).await {
                 return;

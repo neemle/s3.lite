@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/errors.go (147 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::select::CompressionType;
 use crate::prelude::Error;
@@ -99,8 +98,9 @@ pub(crate) fn err_truncated_input(err: Option<Error>) -> S3Error {
     S3Error::new("TruncatedInput", "Object decompression failed. Check that the object is properly compressed using the format specified in the request.", err)
 }
 
-/// A Go runtime panic (index out of range, ...) raised while a select request runs. The Go server recovers it in its
-/// generic handler and answers 500 InternalError; a response stream that was not started yet is replaced by that error.
+/// A reference runtime panic (index out of range, ...) raised while a select request runs. The reference server
+/// recovers it in its generic handler and answers 500 InternalError; a response stream that was not started yet is
+/// replaced by that error.
 #[derive(Debug)]
 pub struct RuntimeFault(pub String);
 

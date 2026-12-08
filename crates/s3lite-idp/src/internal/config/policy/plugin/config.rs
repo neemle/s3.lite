@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/policy/plugin/config.go (250 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -46,7 +45,6 @@ pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
 });
 
 // Args for general purpose policy engine configuration.
-// TODO(port): Transport is http.RoundTripper in Go; mapped to a reqwest client.
 #[derive(Clone, Default)]
 pub struct Args {
     pub url: Option<xnet::URL>,
@@ -67,10 +65,10 @@ pub fn enabled(kvs: &config::KVS) -> bool {
     kvs.get_value(URL) != ""
 }
 
-// buildTransport - the HTTP client of the plugin.
-// Go starts from the server's default `ConnSettings` and overwrites `EnableHTTP2` from the config; the other
-// settings do not back a reqwest client, so the caller does not pass them (cut of the config::policy -> http edge).
-// Like `reqwest::Client::new()` (which every other client of this crate falls back to) it needs a working TLS backend.
+// buildTransport - the HTTP client of the plugin. The reference starts from the server's default `ConnSettings` and
+// overwrites `EnableHTTP2` from the config; the other settings do not back a reqwest client, so the caller does not
+// pass them (cut of the config::policy -> http edge). Like `reqwest::Client::new()` (which every other client of this
+// crate falls back to) it needs a working TLS backend.
 fn build_transport(enable_http2: bool) -> reqwest::Client {
     let mut transport_builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
     if !enable_http2 {
@@ -120,9 +118,8 @@ pub fn new(args: Args) -> Option<AuthZPlugin> {
 }
 
 impl AuthZPlugin {
-    // IsAllowed requires an explicit decision from a successful response.
-    // The timeout also bounds a server that accepts a connection but never replies.
-    // (Go: nil receiver => false; here callers use Option<AuthZPlugin>.)
+    // IsAllowed requires an explicit decision from a successful response. The timeout also bounds a
+    // server that accepts a connection but never replies.
     pub async fn is_allowed(&self, args: policy::Args) -> Result<bool> {
         tokio::time::timeout(AUTHORIZATION_TIMEOUT, self.decide(args))
             .await

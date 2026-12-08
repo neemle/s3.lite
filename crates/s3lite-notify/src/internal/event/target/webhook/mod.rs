@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/webhook.go (316 lines)
 
 #![warn(unused_must_use)]
 

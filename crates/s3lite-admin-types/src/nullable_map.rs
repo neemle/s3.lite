@@ -1,9 +1,9 @@
-//! `WireMap` - a Go map as encoding/json sees it: nil (`null`) is not the same as empty (`{}`).
+//! `WireMap` - a map as encoding/json sees it: nil (`null`) is not the same as empty (`{}`).
 //!
-//! The admin responses are Go structs whose map fields stay nil until the handler `make`s them, so a response built from
-//! a code path that never touched a field prints `null`, one that made it prints `{}`. `WireMap::default()` is the nil map,
-//! `WireMap::make()` the empty non-nil one; mutating through `DerefMut` makes the map (Go panics on a nil-map write, the
-//! port is lenient). Serialization sorts the keys like encoding/json does.
+//! The admin responses are the reference structs whose map fields stay nil until the handler `make`s them, so a response
+//! built from a code path that never touched a field prints `null`, one that made it prints `{}`. `WireMap::default()` is
+//! the nil map, `WireMap::make()` the empty non-nil one; mutating through `DerefMut` makes the map (the reference panics on
+//! a nil-map write, the port is lenient). Serialization sorts the keys like encoding/json does.
 use serde::de::{Deserialize, Deserializer};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use std::collections::HashMap;
@@ -111,7 +111,7 @@ impl<'de, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>> Deserialize<'de>
     }
 }
 
-/// null_if_empty_vec - a Go slice that is only ever appended to is nil (`null`) until the first element: serialize the
+/// null_if_empty_vec - a slice that is only ever appended to is nil (`null`) until the first element: serialize the
 /// empty Vec of such a field as `null`.
 pub fn null_if_empty_vec<T: Serialize, S: Serializer>(value: &Vec<T>, serializer: S) -> Result<S::Ok, S::Error> {
     if value.is_empty() {

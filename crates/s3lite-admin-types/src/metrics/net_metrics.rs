@@ -23,7 +23,8 @@ impl NetMetrics {
         if self.collected_at < other.collected_at {
             self.collected_at = other.collected_at;
         }
-        // Go's Merge only sums the counters: the merged (aggregated) entry has no interface name.
+        // The reference's Merge only sums the counters: the merged (aggregated) entry has no
+        // interface name.
         self.net_stats.add(&other.net_stats);
     }
 }

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/net/net.go (41 lines)
 #![warn(unused_must_use)]
 use crate::internal::net::netdev::NetDevLine;
 use anyhow::anyhow;

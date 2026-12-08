@@ -39,7 +39,6 @@ pub async fn delete_object_from_all_pools(&self, ctx: &Ctx, object: ObjectRef<'_
             if let Err(err) = result
                 && !is_err_object_not_found(&err) && !is_err_version_not_found(&err)
             {
-                // TODO(port): Go returns dobj (Name set) together with derr
                 return Err(err);
             }
         }

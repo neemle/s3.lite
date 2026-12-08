@@ -20,8 +20,9 @@ use crate::internal::event::target::amqp::AMQPTarget;
 #[path = "amqp_uri_tests.rs"]
 mod tests;
 
-/// de_amqp_uri reads the "url" field of a legacy config.json. Go marshals an amqp091.URI as an object (Scheme, Host, Port,
-/// Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also accepted here.
+/// de_amqp_uri reads the "url" field of a legacy config.json. The reference marshals an amqp091.URI as an object (Scheme,
+/// Host, Port, Username, Password, Vhost, ...); the port keeps the URI in its string form (URI.String()), which is also
+/// accepted here.
 pub(crate) fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<AmqpURI, D::Error> {
     #[derive(serde::Deserialize)]
     #[serde(untagged)]

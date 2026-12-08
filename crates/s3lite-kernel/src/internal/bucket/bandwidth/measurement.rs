@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/bandwidth/measurement.go (92 lines)
 #![warn(unused_must_use)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -11,7 +10,7 @@ use std::time::Instant;
 /// betaBucket is the weight used to calculate exponential moving average
 pub const BETA_BUCKET: f64 = 0.1; // Number of averages considered = 1/(1-betaObject)
 
-/// State guarded by bucketMeasurement.lock (Go keeps it as sibling fields).
+/// State guarded by bucketMeasurement.lock (the reference keeps it as sibling fields).
 #[derive(Default)]
 pub(crate) struct BucketMeasurementState {
     pub start_time: Option<Instant>, // Start time for window (None == zero time.Time)

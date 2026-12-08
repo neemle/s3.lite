@@ -1,4 +1,5 @@
-//! The evaluation of lifecycle rules against an object and the expiry actions (they were scanner code of the Go port; the scanner applies them).
+//! The evaluation of lifecycle rules against an object and the expiry actions (they were scanner code of the reference port; the
+//! scanner applies them).
 
 #![warn(unused_must_use)]
 

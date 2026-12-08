@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/notification.go (1632 lines)
 
 #![warn(unused_must_use)]
 

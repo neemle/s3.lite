@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
 #![warn(unused_must_use)]
 use super::*;
 use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};

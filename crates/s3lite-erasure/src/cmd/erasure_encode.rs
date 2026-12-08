@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-encode.go (110 lines)
 #![warn(unused_must_use)]
 use crate::cmd::bitrot_streaming::ShardWriter;
 use crate::cmd::erasure_coding::Erasure;
@@ -104,7 +103,7 @@ impl Erasure {
         let EncodeSink { writers, quorum } = sink;
         let mut writer = self.multi_writer(writers, quorum)?;
         let res = self.encode_blocks(ctx, source, &mut writer, buffer).await;
-        *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
+        *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in the reference
         res
     }
 

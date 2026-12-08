@@ -1,11 +1,11 @@
 //! encoding/json's way of filling a struct, as far as `quick.LoadConfig` shows it (DOS-83): JSON object keys are matched to the
 //! field names case insensitively (an exact match wins), a JSON array is not a struct, and every type mismatch is an
-//! `UnmarshalTypeError` whose text names the Go type: `int`, `string`, `bool`, `float64`, `main.Inner`, `[]string`,
+//! `UnmarshalTypeError` whose text names the type: `int`, `string`, `bool`, `float64`, `main.Inner`, `[]string`,
 //! `map[string]string`.
 //!
-//! serde has no reflection, so the Go type names come from the `Deserializer` calls the visitor makes: `deserialize_i64` is a Go
-//! int, `deserialize_struct(name, ..)` a struct (qualified with the Go package derived from the Rust module path), and for a
-//! slice or map the element type is learned by letting the visitor run against a recording deserializer (`Probe`).
+//! serde has no reflection, so the type names come from the `Deserializer` calls the visitor makes: `deserialize_i64` is a
+//! reference int, `deserialize_struct(name, ..)` a struct (qualified with the package derived from the Rust module path), and
+//! for a slice or map the element type is learned by letting the visitor run against a recording deserializer (`Probe`).
 
 macro_rules! signed_ints {
     ($($method:ident => ($type_name:expr_2021, $primitive:ty)),* $(,)?) => {$(

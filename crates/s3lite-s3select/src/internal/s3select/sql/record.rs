@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/record.go (142 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::value::Value;
 use crate::prelude::Result;
@@ -51,7 +50,7 @@ pub trait Record: std::any::Any + Send {
     // The fields of the record when it comes from JSON input (the only input with a FROM path)
     fn json_kvs(&self) -> Option<&jstream::KVS>;
 
-    // Rust-only helper to emulate Go's `dst.(*T)` type assertions.
+    // Rust-only helper to emulate `dst.(*T)` type assertions.
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any>;
 }
 

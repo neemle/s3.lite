@@ -35,9 +35,8 @@ async fn create_storage(&self) -> bool {
         let xl = match new_xl_storage(self.endpoint.clone(), false, Arc::new(self.host), self.sys_dirs.clone()) {
             Ok(xl) => xl,
             Err(error) => {
-                // if supported errors don't fail, we proceed to
-                // printing message and moving forward.
-                // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
+                // if supported errors don't fail, we proceed to printing message and moving forward. TODO(compile): the reference
+                // also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
                 log_fatal_errs(&error, &self.endpoint, false);
                 return false;
             }

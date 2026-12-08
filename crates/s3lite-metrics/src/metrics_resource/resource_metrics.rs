@@ -79,7 +79,6 @@ pub(super) fn resource_metrics_help(interval: &str) -> HashMap<MetricName, Strin
     interface_help(interval).into_iter().chain(memory_help()).chain(drive_help()).chain(cpu_help()).collect()
 }
 
-// Go: func init()
 pub fn init_metrics_resource(app: &'static AppState) {
     let tele: &'static TeleState = &app.tele;
     let interval = format!("{}s", RESOURCE_METRICS_COLLECTION_INTERVAL.as_secs() as i64);

@@ -1,8 +1,8 @@
-//! S3 Select end to end against what the real Go server answered (DOS-83). tests/fixtures/reference_s3select_e2e/cases.json is made by
-//! the differential probe (SelectObjectContent requests of every shape against the Go oracle: request validation, compressed
-//! garbage of every codec, CSV / JSON options, nested JSON to CSV, HTML escaping, repeated request elements, scan ranges, ...):
-//! the object, the request body and the decoded event stream (or the error response) Go produced. Each request runs through
-//! `NewS3Select` + `Open` + `Evaluate` here, the way the handler runs it, and the answer has to be identical.
+//! S3 Select end to end against what the reference server answered (DOS-83). tests/fixtures/reference_s3select_e2e/cases.json is
+//! made by the differential probe (SelectObjectContent requests of every shape against the reference oracle: request validation,
+//! compressed garbage of every codec, CSV / JSON options, nested JSON to CSV, HTML escaping, repeated request elements, scan
+//! ranges, ...): the object, the request body and the decoded event stream (or the error response) the reference produced. Each
+//! request runs through `NewS3Select` + `Open` + `Evaluate` here, the way the handler runs it, and the answer has to be identical.
 use base64::Engine;
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 const FIXTURE: &str = include_str!("../fixtures/reference_s3select_e2e/cases.json");
 
-// S3SELECT_E2E_FIXTURE=<path>: run another dump of the probe (scripts/gen_go_s3select_e2e.sh with E2E_FILTER=0 keeps the cases that
-// are racy or not ported yet; the names of the differing cases are listed at the end of the failure message)
+// S3SELECT_E2E_FIXTURE=<path>: run another dump of the probe (with E2E_FILTER=0 keeps the cases that are racy or not ported yet;
+// the names of the differing cases are listed at the end of the failure message)
 fn fixture() -> String {
     match std::env::var("S3SELECT_E2E_FIXTURE") {
         Ok(part) => std::fs::read_to_string(part).expect("fixture file"),

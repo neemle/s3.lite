@@ -33,9 +33,8 @@ pub struct AuthNPlugin {
 
 impl AuthNPlugin {
 // Authenticate authenticates the token with the external hook endpoint and
-    // returns a parent user, max expiry duration for the authentication and a set
-    // of claims.
-    // NOTE: Go allows a nil receiver (returns empty AuthNResponse); callers holding
+    // returns a parent user, max expiry duration for the authentication and a set of claims. NOTE:
+    // the reference allows a nil receiver (returns empty AuthNResponse); callers holding
     // Option<Arc<AuthNPlugin>> must handle None the same way.
     pub async fn authenticate(&self, role_arn: arn::ARN, token: &str) -> Result<AuthNResponse> {
         if role_arn != self.role_arn {
@@ -137,7 +136,7 @@ impl AuthNPlugin {
 impl AuthNPlugin {
 pub async fn do_periodic_health_check(&self) {
         let mut ticker = tokio::time::interval(HEALTH_CHECK_INTERVAL);
-        ticker.tick().await; // Go's ticker does not fire immediately
+        ticker.tick().await; // The reference's ticker does not fire immediately
 
         loop {
             tokio::select! {
@@ -160,7 +159,7 @@ pub async fn do_periodic_health_check(&self) {
 
 impl AuthNPlugin {
 // Metrics reports metrics related to plugin service reachability and stats for the last whole minute
-    // NOTE: Go returns empty Metrics for a nil receiver ("not configured"); callers with
+    // NOTE: the reference returns empty Metrics for a nil receiver ("not configured"); callers with
     // Option<Arc<AuthNPlugin>> should use Metrics::default() for None.
     pub fn metrics(&self) -> Metrics {
         let guard = self.service_metrics.mutex.lock();

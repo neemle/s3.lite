@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/amztime/iso8601_time.go (59 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use s3lite_time::Timestamp;
@@ -10,16 +9,15 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// RFC3339 a subset of the ISO8601 timestamp format. e.g 2014-04-29T18:30:38Z
-// Reply date format with millisecond precision.
-// TODO(port): Go layout "2006-01-02T15:04:05.000Z" mapped to chrono format
+// RFC3339 a subset of the ISO8601 timestamp format. e.g 2014-04-29T18:30:38Z Reply date format with
+// millisecond precision.
 pub const ISO8601_TIME_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 // Reply date format with nanosecond precision.
 pub const ISO8601_TIME_FORMAT_LONG: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 
 /// ISO8601Format converts time 't' into ISO8601 time format expected in AWS S3 spec.
 ///
-/// This function is needed to avoid a Go's float64 precision bug, where Go avoids
+/// This function is needed to avoid a reference's float64 precision bug, where the reference avoids
 /// padding the extra '0' before the timezone.
 pub fn iso8601_format(timestamp: Timestamp) -> String {
     // chrono pads the fraction to three digits, so the result always has the full layout width

@@ -250,8 +250,8 @@ pub fn event(ctx: &Ctx, subsystem: &str, message: &str, args: &[&dyn std::fmt::D
     send_log(ctx, entry);
 }
 
-// CriticalIf logs the provided error on the console. It fails the
-// current go-routine by causing a `panic(ErrCritical)`.
+// CriticalIf logs the provided error on the console. It fails the current task by causing a
+// `panic(ErrCritical)`.
 pub fn critical_if(ctx: &Ctx, error: impl AsLogErr, err_kind: &[&str]) {
     critical_if_option(ctx, error.as_log_err(), err_kind);
 }

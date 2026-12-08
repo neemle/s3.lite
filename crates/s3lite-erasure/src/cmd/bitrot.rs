@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bitrot.go (255 lines)
 #![warn(unused_must_use)]
 use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bitrot_reader};
 use crate::cmd::bitrot_whole::new_whole_bitrot_reader;

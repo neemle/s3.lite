@@ -1,12 +1,12 @@
 //! What the inter-node clients ask of their host process (`RpcClientHost`).
 //!
-//! The Go clients read a handful of package-level variables of the server: `globalIsTLS`, `globalInternodeTransport`,
-//! the cached node auth token, `globalDriveConfig` (per-call drive timeout), the two grid managers (`globalGrid`,
-//! `globalLockGrid`), and `globalIsDistErasure`. Statics do not move into a library
-//! crate, so the clients reach them through this trait: the constructors of the clients take an `Arc<dyn RpcClientHost>`
-//! and the client keeps it, so there is no installer and two hosts can live in one process. [`DefaultRpcClientHost`]
-//! has the defaults of a node which has not started yet (no transport, no grid, plain HTTP, 30 s drive timeout), so a
-//! client built before bootstrap fails with an error instead of panicking.
+//! The reference clients read a handful of package-level variables of the server: `globalIsTLS`,
+//! `globalInternodeTransport`, the cached node auth token, `globalDriveConfig` (per-call drive timeout), the two grid
+//! managers (`globalGrid`, `globalLockGrid`), and `globalIsDistErasure`. Statics do not move into a library crate, so
+//! the clients reach them through this trait: the constructors of the clients take an `Arc<dyn RpcClientHost>` and the
+//! client keeps it, so there is no installer and two hosts can live in one process. [`DefaultRpcClientHost`] has the
+//! defaults of a node which has not started yet (no transport, no grid, plain HTTP, 30 s drive timeout), so a client
+//! built before bootstrap fails with an error instead of panicking.
 #![warn(unused_must_use)]
 use crate::internal::grid;
 use crate::internal::http as xhttp;

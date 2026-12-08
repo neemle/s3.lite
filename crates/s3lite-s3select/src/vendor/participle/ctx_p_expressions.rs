@@ -95,7 +95,7 @@ impl<'a> Ctx<'a> {
         self.lit("(").and_then(|_| {
             let star = self.attempt(|ctx| ctx.lit("*")).is_some();
             let expression = self.attempt(super::Ctx::p_expression);
-            // COUNT(* x) counts the rows: Go looks at the star first
+            // COUNT(* x) counts the rows: the reference looks at the star first
             self.lit(")").map(|_| match expression {
                 Some(expression) if !star => FuncExpr::Count(expression, std::cell::RefCell::new(0)),
                 _ => FuncExpr::CountStar(std::cell::RefCell::new(0)),

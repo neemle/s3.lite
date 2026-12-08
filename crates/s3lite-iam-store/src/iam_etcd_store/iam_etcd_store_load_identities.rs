@@ -38,7 +38,8 @@ impl IAMEtcdStore {
             if s3lite_errkit::has(&error, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                 continue;
             }
-            // One damaged temporary credential must not stop the load of every other identity (Go aborts the load here).
+            // One damaged temporary credential must not stop the load of every other identity (the reference aborts the
+            // load here).
             if user_type != STS_USER {
                 return Err(error);
             }

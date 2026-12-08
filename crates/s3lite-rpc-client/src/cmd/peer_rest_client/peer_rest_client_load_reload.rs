@@ -137,7 +137,7 @@ pub(crate) async fn do_trace(&self, ctx: &grid::Ctx, trace_ch: &mpsc::Sender<Vec
             Ok(value) => value,
             Err(_err) => return,
         };
-        // Go ignores the stream error (the stream ends when the connection closes).
+        // The reference ignores the stream error (the stream ends when the connection closes).
         let _ = state.results(|bytes: Vec<u8>| -> Result<()> {
             forward_trace_frame(trace_ch, bytes);
             Ok(())
@@ -166,7 +166,7 @@ pub(crate) async fn do_console_log(&self, ctx: &grid::Ctx, kind: admin_types::Lo
             Ok(value) => value,
             Err(_err) => return,
         };
-        // Go ignores the stream error (the stream ends when the connection closes).
+        // The reference ignores the stream error (the stream ends when the connection closes).
         let _ = state.results(|bytes: grid::Bytes| -> Result<()> {
             forward_log_frame(log_ch, bytes);
             Ok(())

@@ -100,7 +100,8 @@ pub async fn run(&self) -> Result<()> {
 // Start or resume healing of this erasure set.
     pub async fn heal_erasure_set(&self, tracker: HealingTracker) -> Result<HealingTracker> {
         let queued = tracker.queued_buckets.clone();
-        // the heal loop shares the tracker (Go passes *healingTracker); the state it ended with is taken once the heal has returned
+        // the heal loop shares the tracker (the reference passes *healingTracker); the state it ended with is taken once the heal
+        // has returned
         let shared_tracker = Arc::new(SharedHealingTracker::new(tracker, self.pools.deps.app));
         let erasure_set = &self.pools.server_pools[self.endpoint.pool_idx as usize].sets[self.endpoint.set_idx as usize];
         let heal_result = erasure_set.heal_erasure_set(self.ctx, &queued, shared_tracker.clone()).await;

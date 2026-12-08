@@ -46,5 +46,5 @@ pub const PROFILER_MUTEX: ProfilerType = ProfilerType("mutex");
 pub const PROFILER_TRACE: ProfilerType = ProfilerType("trace");
 /// ProfilerThreads represents ThreadCreate profiler type
 pub const PROFILER_THREADS: ProfilerType = ProfilerType("threads");
-/// ProfilerGoroutines represents Goroutine dumps.
+/// PROFILER_TASKS represents Task dumps.
 pub const PROFILER_TASKS: ProfilerType = ProfilerType("goroutines");

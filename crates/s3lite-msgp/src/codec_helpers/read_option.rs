@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::codec_helpers::SetSlot;
 use crate::codec_helpers::FieldDecoder;
 
-/// Reads a Go `map[K]struct{}` into a set type (replacing its content); the empty values are skipped.
+/// Reads a `map[K]struct{}` into a set type (replacing its content); the empty values are skipped.
 pub fn read_set_into<'a, K: Default, S: SetSlot<K>>(
     bytes: &'a [u8],
     slot: &mut S,
@@ -41,7 +41,8 @@ fn read_wrapped_option<'a, T: Default, Holder>(
     Ok(rest)
 }
 
-/// Reads a Go pointer into an option: nil clears it, anything else is read into a fresh value by `read`.
+/// Reads a reference pointer into an option: nil clears it, anything else is read into a fresh value by
+/// `read`.
 pub fn read_option_into<'a, T: Default>(
     bytes: &'a [u8],
     slot: &mut Option<T>,
@@ -80,7 +81,7 @@ pub fn read_some_into<'a, T: Default>(
     Ok(rest)
 }
 
-/// Reads a Go pointer into a box (the pointer is never nil on this side).
+/// Reads a reference pointer into a box (the pointer is never nil on this side).
 pub fn read_box_into<'a, T: Default>(
     bytes: &'a [u8],
     slot: &mut Box<T>,
@@ -92,7 +93,8 @@ pub fn read_box_into<'a, T: Default>(
     Ok(rest)
 }
 
-/// Reads an `allownil` Go slice or map into a [`Nilable`]: nil reads as nil, anything else as a present value.
+/// Reads an `allownil` the reference slice or map into a [`Nilable`]: nil reads as nil, anything else as a
+/// present value.
 pub fn read_nilable_into<'a, T: Default>(
     bytes: &'a [u8],
     slot: &mut Nilable<T>,

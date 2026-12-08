@@ -24,7 +24,8 @@ pub fn new_ns_lock(is_dist_erasure: bool) -> Arc<NsLockMap> {
         is_dist_erasure,
         lock_map: PLMutex::new(HashMap::new()),
     };
-    // (Go leaves lockMap nil for isDistErasure; an empty map is equivalent as it is never used)
+    // (the reference leaves lockMap nil for isDistErasure; an empty map is equivalent as it is
+    // never used)
     Arc::new(ns_mutex)
 }
 
@@ -40,7 +41,7 @@ pub struct NsLock {
 pub struct NsLockMap {
     /// Indicates if namespace is part of a distributed setup.
     pub is_dist_erasure: bool,
-    // lockMap guarded by lockMapMutex (Go keeps them as two fields; merged here)
+    // lockMap guarded by lockMapMutex (the reference keeps them as two fields; merged here)
     pub lock_map: PLMutex<HashMap<String, Arc<NsLock>>>,
 }
 

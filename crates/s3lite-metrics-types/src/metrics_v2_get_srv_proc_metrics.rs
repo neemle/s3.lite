@@ -22,7 +22,7 @@ pub fn collected_labels(dto_metric: &prom::proto::Metric, to_lower_api_labels: b
         .collect()
 }
 
-/// One value per bucket of the histogram, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf").
+/// One value per bucket of the histogram, then the +Inf bucket.
 pub fn histogram_points(histogram: &prom::proto::Histogram) -> Vec<(String, f64)> {
     let mut points: Vec<(String, f64)> = histogram.get_bucket().iter().map(|bucket| (format!("{:.3}", bucket.upper_bound()), bucket.cumulative_count() as f64)).collect();
     points.push(("+Inf".to_string(), histogram.get_sample_count() as f64));

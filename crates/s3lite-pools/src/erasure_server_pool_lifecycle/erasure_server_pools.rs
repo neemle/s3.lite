@@ -12,10 +12,10 @@ pub(super) mod pools_lifecycle_tests;
 
 impl ErasureServerPools {
 // lifecycleEventsAllPools returns the versions of object in all pools,
-    // newest first, and the lifecycle event of each as the scanner evaluates it
-    // on them. A version with copies in several pools, as an interrupted move
-    // leaves it, counts once, and so do other writes of its version ID.
-    // (Go returns ([]ObjectInfo, []lifecycle.Event, error); the error is the Option here.)
+    // newest first, and the lifecycle event of each as the scanner evaluates it on them. A version
+    // with copies in several pools, as an interrupted move leaves it, counts once, and so do other
+    // writes of its version ID. (the reference returns ([]ObjectInfo, []lifecycle.Event, error);
+    // the error is the Option here.)
     pub async fn lifecycle_events_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> (Vec<ObjectInfo>, Vec<lifecycle::Event>, Option<Error>) {
         match self.evaluate_all_pools(ctx, bucket, object).await {
             Ok((versions, events)) => (versions, events, None),
@@ -51,7 +51,6 @@ async fn evaluate_all_pools(&self, ctx: &Ctx, bucket: &str, object: &str) -> Res
 
 // The versions of object in every pool, grouped by version ID, newest first.
     async fn version_copies(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<Vec<PoolObjInfo>>> {
-        // TODO(port): Go uses goroutines + WaitGroup; emulated with join_all
         let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.server_pools.iter().map(|pool| {
             let set = pool.get_hashed_set(object);
             async move {

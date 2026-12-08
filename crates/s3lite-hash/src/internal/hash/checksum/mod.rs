@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/hash/checksum.go (813 lines)
 
 #![warn(unused_must_use)]
 

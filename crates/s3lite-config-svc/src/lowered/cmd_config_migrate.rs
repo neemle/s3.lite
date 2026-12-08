@@ -112,10 +112,9 @@ impl LegacyConfigReader<'_> {
             return Ok(LegacyConfig::Current(current));
         }
 
-        // Read older `.minio.sys/config/config.json`, if not
-        // possible just fail.
-        // Go's encoding/json reads `null` into a map/slice/pointer as its zero value (old releases wrote nil
-        // maps as null); serde would reject it, so drop the nulls before decoding.
+        // Read older `.<vendor>.sys/config/config.json`, if not possible just fail. encoding/json reads
+        // `null` into a map/slice/pointer as its zero value (old releases wrote nil maps as null); serde
+        // would reject it, so drop the nulls before decoding.
         let parsed = serde_json::from_slice::<serde_json::Value>(&data).and_then(|mut json| {
             strip_json_nulls(&mut json);
             serde_json::from_value::<ServerConfigV33>(json)
@@ -184,7 +183,6 @@ pub fn migrate_to_current_config(old_config: &ServerConfigV33) -> Result<config:
     Ok(current)
 }
 
-/// Go ignores the returned error of every notify target kind but MySQL and PostgreSQL.
 pub fn migrate_notify_queues(old_config: &ServerConfigV33, current: &mut config::Config) -> Result<()> {
     let notify_targets = &old_config.notify;
     for (name, args) in &notify_targets.amqp {

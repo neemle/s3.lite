@@ -345,7 +345,7 @@ async fn losing_the_staged_metadata_before_commit_preserves_the_committed_versio
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn write_metadata_over_a_corrupt_xl_meta_starts_a_fresh_one() {
-    // Pinned (Go parity): an xl.meta that fails to load is replaced, not repaired: the versions it held are gone.
+    // Pinned: an xl.meta that fails to load is replaced, not repaired: the versions it held are gone.
     let test_drive = drive("corruptwrite").await;
     let test_new_v4 = Uuid::new_v4().to_string();
     write(&test_drive, "obj", version("obj", &test_new_v4, 1_700_000_100)).await;

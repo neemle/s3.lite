@@ -8,8 +8,6 @@ use crate::erasure_server_pool_decom::pool_order::{log_save_failure, pool_order_
 use crate::erasure_server_pool_decom::constants::{POOL_META_FORMAT, POOL_META_NAME, POOL_META_VERSION, POOL_META_VERSION_V1};
 use crate::erasure_server_pool_decom::pool_meta_corrupt::PoolMetaCorrupt;
 
-// Go stdlib errors: Is, As
-
 
 
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/and.go (105 lines)
 #![warn(unused_must_use)]
 use crate::internal::bucket::lifecycle::error::{
     XmlDecoder, XmlEncoder, XmlMarshaler, XmlName, XmlStartElement, XmlUnmarshaler, errorf,

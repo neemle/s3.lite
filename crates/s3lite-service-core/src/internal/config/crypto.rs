@@ -1,10 +1,9 @@
-//! PORT OF go-src/internal/config/crypto.go (175 lines)
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
 use std::io::Read;
 use crate::internal::kms;
-// TODO(port): github.com/secure-io/sio-go (DARE stream cipher) has no mapping yet; assumed crate::sio
+// TODO(port): (DARE stream cipher) has no mapping yet; assumed crate::sio
 use crate::sio;
 
 /// The version of the format of an encrypted config.

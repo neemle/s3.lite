@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/ilm/ilm.go (83 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::ilm::help::{
     ENV_ILM_EXPIRATION_WORKERS, ENV_ILM_TRANSITION_WORKERS, EXPIRATION_WORKERS, TRANSITION_WORKERS,

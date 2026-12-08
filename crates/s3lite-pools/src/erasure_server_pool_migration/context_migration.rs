@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use crate::erasure_server_pool_migration::drive_reading::DriveReading;
 use crate::erasure_server_pool_migration::meta_cache_entry_callback::MetaCacheEntryCallback;
 
-// Go ctx.Err(): the context here is a CancellationToken
+// The reference ctx.Err(): the context here is a CancellationToken
 pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
         Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
@@ -56,8 +56,8 @@ pub fn migration_object_metadata(object_info: &ObjectInfo) -> HashMap<String, St
 }
 
 // The options of the listing of a bucket (below a path) that hands the entries to the workers of a data movement.
-// The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback), so the
-// walk only ends after every entry it found has been taken by a worker.
+// The callback blocks the lister until a worker ticket is available, so the walk only ends after every entry it
+// found has been taken by a worker.
 pub fn data_movement_listing(disks: Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, path: &str, listing_quorum: i32, callback: MetaCacheEntryCallback) -> ListPathRawOptions {
     // How to resolve partial results.
     let mut resolver = MetadataResolutionParams {

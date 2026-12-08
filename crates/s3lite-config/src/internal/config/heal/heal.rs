@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/heal/heal.go (188 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -18,11 +17,11 @@ pub(crate) const ENV_SLEEP: &str = "S3LITE_HEAL_MAX_SLEEP";
 pub(crate) const ENV_IO_COUNT: &str = "S3LITE_HEAL_MAX_IO";
 pub(crate) const ENV_DRIVE_WORKERS: &str = "S3LITE_HEAL_DRIVE_WORKERS";
 
-// Cached value from Bitrot field (Go: anonymous struct)
+// Cached value from Bitrot field
 #[derive(Clone, Debug, Default)]
 pub struct ConfigCache {
-    // -1: bitrot enabled, 0: bitrot disabled, > 0: bitrot cycle
-    // TODO(port): Go time.Duration is signed; kept as signed nanoseconds (i64) here since -1 is a sentinel.
+    // -1: bitrot enabled, 0: bitrot disabled, > 0: bitrot cycle TODO(port): time.Duration is signed; kept
+    // as signed nanoseconds (i64) here since -1 is a sentinel.
     pub bitrot_cycle: i64,
 }
 
@@ -106,7 +105,7 @@ pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::
 
 pub(crate) const MINIMUM_BITROT_CYCLE_IN_MONTHS: i64 = 1;
 
-// Returns signed nanoseconds (Go time.Duration), -1 on error.
+// Returns signed nanoseconds, -1 on error.
 pub fn parse_bitrot_config(text: &str) -> Result<i64> {
     // Try to parse as a boolean
     if let Ok(enabled) = config::parse_bool(text) {

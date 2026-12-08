@@ -19,11 +19,9 @@ pub trait ErasureObjectsErasureMultipart4 {
     // newMultipartUpload - wrapper for initializing a new multipart
     // request; returns a unique upload id.
     //
-    // Internally this function creates 'uploads.json' associated for the
-    // incoming object at
-    // '.minio.sys/multipart/bucket/object/uploads.json' on all the
-    // disks. `uploads.json` carries metadata regarding on-going multipart
-    // operation(s) on the object.
+    // Internally this function creates 'uploads.json' associated for the incoming object at
+    // '.<vendor>.sys/multipart/bucket/object/uploads.json' on all the disks. `uploads.json` carries
+    // metadata regarding on-going multipart operation(s) on the object.
     async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<NewMultipartUploadResult>;
     async fn start_upload(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<NewMultipartUploadResult>;
     /// A new upload ID, and the directory of the upload.

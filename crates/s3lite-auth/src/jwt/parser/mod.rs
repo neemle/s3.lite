@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/jwt/parser.go (526 lines)
 
 #![warn(unused_must_use)]
 

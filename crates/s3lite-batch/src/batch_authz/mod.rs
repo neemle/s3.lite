@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-authz.go (1045 lines)
 
 #![warn(unused_must_use)]
 

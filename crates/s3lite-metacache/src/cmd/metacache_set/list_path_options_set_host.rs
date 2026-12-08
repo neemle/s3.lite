@@ -176,8 +176,8 @@ impl ListPathOptions {
 
 // findFirstPart will find the part with 0 being the first that corresponds to the marker in the options.
     // io.ErrUnexpectedEOF is returned if the place containing the marker hasn't been scanned yet.
-    // io.EOF indicates the marker is beyond the end of the stream and does not exist.
-    // NOTE: returns (int, error) tuple like Go.
+    // io.EOF indicates the marker is beyond the end of the stream and does not exist. NOTE: returns
+    // (int, error) tuple.
     pub fn find_first_part(&self, file_info: &FileInfo) -> (i32, Option<Error>) {
         let mut search = self.marker.clone();
         if search == "" {
@@ -195,7 +195,6 @@ impl ListPathOptions {
                 self.debugln(&[&"no match in metadata, waiting"]);
                 return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
             };
-            // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
             if let Ok(block) = serde_json::from_str::<MetacacheBlock>(json) {
                 temporary = block;
             }

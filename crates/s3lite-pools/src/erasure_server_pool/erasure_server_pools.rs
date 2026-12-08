@@ -29,7 +29,8 @@ pub struct ErasureServerPools {
     // The shared handles of this object layer (drives, lock timeouts, shard buffer pool).
     pub deps: Arc<ObjectLayerDeps>,
 
-    // Rust-only: back-reference so that `&self` methods can obtain the Arc (Go has *erasureServerPools).
+    // Rust-only: back-reference so that `&self` methods can obtain the Arc (the reference has
+    // *erasureServerPools).
     pub self_ref: std::sync::Weak<ErasureServerPools>,
 
     // The administration of the pools (decommission, rebalance, heal of fresh drives), installed by the crate that runs it.

@@ -99,7 +99,7 @@ pub(super) async fn list_path_raw_inner(ctx: &Ctx, options: ListPathRawOptions) 
     ret
 }
 
-// fallback (closure in Go) grabs an online fallback disk after a storage error.
+// fallback (closure in the reference) grabs an online fallback disk after a storage error.
 fn fallback(fds: &FallbackDisks, err: &Option<Error>) -> Option<Arc<dyn StorageAPI>> {
     // Either no more disks for fallback or
     // not a storage error.

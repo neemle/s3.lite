@@ -116,7 +116,7 @@ pub struct ListPathOptions {
 }
 
 impl std::fmt::Display for ListPathOptions {
-    // stand-in for Go's %#v
+    // stand-in for the reference's %#v
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,

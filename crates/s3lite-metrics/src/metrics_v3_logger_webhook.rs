@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-logger-webhook.go (59 lines)
 #![warn(unused_must_use)]
 
 use crate::cmd::{MetricDescriptor, MetricValues, MetricsCache, new_counter_md, new_gauge_md};

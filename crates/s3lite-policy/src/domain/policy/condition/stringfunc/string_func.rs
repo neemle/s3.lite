@@ -21,8 +21,8 @@ use crate::domain::policy::condition::stringfunc::flags::Flags;
 use crate::domain::policy::condition::stringfunc::constants::{BINARY, EQ, EQ_IGNORE_CASE, NE, NE_IGNORE_CASE};
 use crate::domain::policy::condition::stringfunc::quantum::Quantum;
 
-/// substitute - replaces the policy variables (${aws:username}, ${jwt:sub}, ...) of a condition value with the first
-/// request value of the key; empty values are not supported for policy variables (Go indexes `rvalues[0]` and panics on an empty list;
+/// substitute - replaces the policy variables (${aws:username}, ${jwt:sub}, ...) of a condition value with the first request value
+/// of the key; empty values are not supported for policy variables (the reference indexes `rvalues[0]` and panics on an empty list;
 /// here an empty list means no replacement).
 pub(crate) fn substitute(text: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut text = text.to_string();
@@ -217,7 +217,7 @@ fn read_padding(source: &[u8], mut si: usize, j: usize) -> std::result::Result<(
     Ok((si, (si < source.len()).then_some(si)))
 }
 
-/// read_quantum - Go's decodeQuantum up to the conversion: the symbols of the next quantum (StdEncoding, padded).
+/// read_quantum - decodeQuantum up to the conversion: the symbols of the next quantum (StdEncoding, padded).
 fn read_quantum(source: &[u8], mut si: usize) -> std::result::Result<Quantum, usize> {
     let mut quantum = Quantum { dbuf: [0; 4], dlen: 4, si, trailing: None };
     let mut j = 0usize;
@@ -243,7 +243,8 @@ fn read_quantum(source: &[u8], mut si: usize) -> std::result::Result<Quantum, us
     Ok(quantum)
 }
 
-/// decode_quantum - Go's (*Encoding).decodeQuantum for StdEncoding (padding, not strict): appends up to 3 bytes.
+/// decode_quantum - the reference's (*Encoding).decodeQuantum for StdEncoding (padding, not strict): appends up
+/// to 3 bytes.
 fn decode_quantum(source: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Result<usize, usize> {
     let quantum = read_quantum(source, si)?;
     if quantum.dlen == 0 {

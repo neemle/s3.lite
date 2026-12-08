@@ -25,7 +25,6 @@ impl SiteReplicationSys {
 pub async fn start_heal_routine(self: Arc<Self>, replication: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
-            // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
@@ -124,7 +123,7 @@ pub async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
             };
             let info = self.compute_site_replication_status(replication, obj_api, options).await?;
 
-            let _ = self.heal_bucket(obj_api, &bucket, &info).await; // Go ignores the returned error
+            let _ = self.heal_bucket(obj_api, &bucket, &info).await;
 
             if time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.deleted < bucket_info.created) {
                 self.heal_live_bucket(obj_api, &bucket, &info, &mut ilm_expiry_cfg_healed).await;
@@ -138,13 +137,13 @@ pub async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
     pub(super) async fn heal_live_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, ilm_expiry_cfg_healed: &mut bool) {
         self.heal_bucket_configs(obj_api, bucket, info).await;
         if !*ilm_expiry_cfg_healed {
-            let _ = self.heal_ilm_expiry_config(obj_api, info).await; // Go ignores the returned error
+            let _ = self.heal_ilm_expiry_config(obj_api, info).await;
             *ilm_expiry_cfg_healed = true;
         }
         self.heal_bucket_ilm_expiry_when_replicated(obj_api, bucket, info).await;
     }
 
-/// Heals the configurations of a live bucket; the errors are ignored, as the Go code does.
+/// Heals the configurations of a live bucket; the errors are ignored.
     pub(super) async fn heal_bucket_configs(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) {
         let options = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
         let _ = self.heal_versioning_metadata(obj_api, bucket, info).await;
@@ -160,7 +159,7 @@ pub async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
 pub(super) async fn heal_bucket_ilm_expiry_when_replicated(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) {
         let (state, ok) = self.state_snapshot();
         if ok && ilm_expiry_replication_enabled(&state.peers) {
-            let _ = self.heal_bucket_ilm_expiry(obj_api, bucket, info).await; // Go ignores the returned error
+            let _ = self.heal_bucket_ilm_expiry(obj_api, bucket, info).await;
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Tiering port. Replaces Go `WarmBackend` (cmd/warm-backend.go).
+//! Tiering port. Replaces `WarmBackend`.
 use crate::cmd::warm_backend::{RemoteVersionID, WarmBackendGetOpts};
 use crate::prelude::Result;
 use async_trait::async_trait;

@@ -2,7 +2,8 @@
 use super::Config;
 use parking_lot::RwLock as PLRwLock;
 
-// NOTE: Go keeps `mu sync.RWMutex` next to `cfg`; here cfg is additionally wrapped for interior mutability.
+// NOTE: the reference keeps `mu sync.RWMutex` next to `cfg`; here cfg is additionally wrapped for interior
+// mutability.
 pub struct IlmConfig {
     pub mu: PLRwLock<()>,
     pub cfg: PLRwLock<Config>,

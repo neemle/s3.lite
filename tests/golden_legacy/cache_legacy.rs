@@ -153,7 +153,6 @@ fn legacy_usage_cache_v2_v3_v4_migrate_with_computed_compaction() {
         let file = zstd_file(ver, &cache_bytes(mk(1000, 30, &["b"]), mk(10, 3, &[])));
         let data_usage_cache = load(&file);
         check_common(&data_usage_cache);
-        // Go: Compacted = len(Children) == 0 && key != Info.Name
         assert!(!data_usage_cache.cache["/"].compacted, "v{ver} root");
         assert!(data_usage_cache.cache["b"].compacted, "v{ver} leaf");
         // no versions in these formats
@@ -163,7 +162,8 @@ fn legacy_usage_cache_v2_v3_v4_migrate_with_computed_compaction() {
 
 #[test]
 fn legacy_usage_cache_v5_drops_versions_and_recomputes_compaction() {
-    // V5 entries carry Versions and Compacted, the Go migration copies neither (it recomputes Compacted)
+    // V5 entries carry Versions and Compacted, the reference migration copies neither (it recomputes
+    // Compacted)
     let file = zstd_file(5, &cache_bytes(tuple_v5_v6(1000, 30, 99, &["b"], true), tuple_v5_v6(10, 3, 99, &[], false)));
     let data_usage_cache = load(&file);
     check_common(&data_usage_cache);
@@ -207,8 +207,9 @@ fn legacy_usage_cache_v7_merges_the_v1_histogram() {
     assert_eq!(data_usage_cache.cache.len(), 2);
     let root = &data_usage_cache.cache["/"];
     assert_eq!((root.size, root.objects, root.versions), (1000, 30, 31));
-    // Go mergeV1: the intervals common to both histograms are added; the V1 interval 1024B-1MB maps to the
-    // new BETWEEN_1024B_AND_1_MB slot (index 5), the four sub-intervals of the new histogram stay empty
+    // The reference mergeV1: the intervals common to both histograms are added; the V1 interval 1024B-1MB
+    // maps to the new BETWEEN_1024B_AND_1_MB slot (index 5), the four sub-intervals of the new histogram
+    // stay empty
     assert_eq!(root.obj_sizes.0.to_vec(), vec![1, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7]);
     assert!(data_usage_cache.cache["b"].compacted && !root.compacted);
 }
@@ -237,7 +238,8 @@ fn legacy_usage_cache_rejects_bad_input_without_panicking() {
     }
 }
 
-/// the delete marker as Go marshals it with a nil MetaSys: map of 2 {ID bin16, MTime int64}
+/// the delete marker as the reference marshals it with a nil MetaSys: map of 2 {ID bin16, MTime
+/// int64}
 pub(super) fn dm_bytes() -> Vec<u8> {
     cat(&[&map(2), &str_("ID"), &bin(&VID), &str_("MTime"), &i64_(MOD_NS)])
 }

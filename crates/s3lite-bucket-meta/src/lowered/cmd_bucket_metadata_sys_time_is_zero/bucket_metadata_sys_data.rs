@@ -2,7 +2,6 @@ use crate::cmd::BucketMetadata;
 use std::collections::HashMap;
 
 // BucketMetadataSysData is the state guarded by the embedded sync.RWMutex of BucketMetadataSys.
-// TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
 #[derive(Default)]
 pub struct BucketMetadataSysData {
     pub initialized: bool,

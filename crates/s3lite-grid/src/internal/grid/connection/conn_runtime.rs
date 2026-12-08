@@ -39,7 +39,7 @@ pub struct ConnRuntime {
 
     // For testing only
 
-    // weak self reference (Go has pointer identity for free)
+    // weak self reference (the reference has pointer identity for free)
     pub me: std::sync::Weak<Connection>,
 }
 

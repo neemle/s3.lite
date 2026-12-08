@@ -1,5 +1,5 @@
-//! Header values the way the handlers read and write them: a value is any byte sequence on the wire and a Go string in the
-//! code (`s3lite_msgp::GoStringFromBytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
+//! Header values the way the handlers read and write them: a value is any byte sequence on the wire and a string in the code
+//! (`s3lite_msgp::GoStringFromBytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
 //! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
 use http::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;
@@ -34,8 +34,9 @@ pub fn add(headers: &mut HeaderMap, name: impl AsRef<str>, value: impl AsRef<str
     }
 }
 
-/// The headers as Go's `http.Header` held them: names in their canonical spelling (`X-Amz-Meta-Key`), one entry per name with
-/// all its values as Go strings. For the code that matches or reports the names themselves (condition keys, user metadata).
+/// The headers as `http.Header` held them: names in their canonical spelling (`X-Amz-Meta-Key`), one entry per name with all
+/// its values as the reference strings. For the code that matches or reports the names themselves (condition keys, user
+/// metadata).
 pub type WireMap = HashMap<String, Vec<String>>;
 
 /// The headers as a [`WireMap`].
@@ -67,8 +68,8 @@ pub fn wire_remove(map: &mut WireMap, name: &str) {
     map.remove(&canonical_key(name));
 }
 
-/// The spelling of a header name in Go's `textproto.CanonicalMIMEHeaderKey`: `Content-Type`, `X-Amz-Meta-Key` (a name with a
-/// byte a header cannot hold is returned as it is).
+/// The spelling of a header name in `textproto.CanonicalMIMEHeaderKey`: `Content-Type`, `X-Amz-Meta-Key` (a name with a byte
+/// a header cannot hold is returned as it is).
 pub fn canonical_key(text: &str) -> String {
     let token = |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte);
     if !text.bytes().all(token) {

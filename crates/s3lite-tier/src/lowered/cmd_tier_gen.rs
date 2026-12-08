@@ -6,8 +6,7 @@ use s3lite_msgp as msgp;
 use std::collections::HashMap;
 use anyhow::Result;
 use crate::cmd::TierConfigMgr;
-// PORTED(msgp): TierConfigMgr (Go: map of 1, `Tiers map[string]admin_types.TierConfig`; the lock, driver cache and
-// last reload time are `msg:"-"`). The Go methods take no lock themselves; the callers (Bytes, Reload) hold it.
+// PORTED(msgp): TierConfigMgr. The methods take no lock themselves; the callers (Bytes, Reload) hold it.
 impl TierConfigMgr {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
@@ -16,7 +15,7 @@ impl TierConfigMgr {
         msgp::append_map_of(output, tiers.iter(), |output, name| Ok(msgp::append_string(output, name)), |output, tier| tier.marshal_msg(output))
     }
 
-    /// UnmarshalMsg implements msgp.Unmarshaler. The map is replaced (Go: clear + fill) when the message carries it.
+    /// UnmarshalMsg implements msgp.Unmarshaler. The map is replaced when the message carries it.
     pub fn unmarshal_msg<'a>(&self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let mut wire = TierConfigsOnWire::default();
         let (rest, seen) = msgp::read_map_fields_masked(&mut wire, bytes, TIER_CONFIGS_FIELDS)?;

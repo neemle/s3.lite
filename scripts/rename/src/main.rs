@@ -1,4 +1,4 @@
-//! rename-tool: the naming codemod of s3.lite (Go names -> native Rust names).
+//! rename-tool: the naming codemod of s3.lite (the reference names -> native Rust names).
 //!
 //!   rename-tool run --root <repo> --oracle <cargo-json-lines> --out <report dir> [--overrides <file>] [--dry]
 //!

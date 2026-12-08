@@ -92,7 +92,6 @@ fn bucket_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
     ]
 }
 
-// Go: func init()
 pub fn init_metrics_v2(app: &'static AppState) {
     let tele: &'static TeleState = &app.tele;
     let cluster_groups = cluster_metrics_groups(app);

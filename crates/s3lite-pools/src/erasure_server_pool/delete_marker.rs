@@ -40,7 +40,8 @@ pub(super) async fn assemble_with_default_parity(ctx: &Ctx, endpoint_server_pool
 // The error of a read that found a delete marker as the latest version, which carries the marker as well.
 pub(super) fn delete_marker_read_error(object: ObjectRef<'_>, requested_version_id: &str, marker: ObjectInfo) -> Error {
     let reason = if requested_version_id.is_empty() {
-        // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
+        // The reference returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the
+        // error
         to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[object.bucket, object.object])
     } else {
         // Make sure to return object info to provide extra information.

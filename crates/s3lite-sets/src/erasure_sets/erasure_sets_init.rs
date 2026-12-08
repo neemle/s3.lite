@@ -48,7 +48,7 @@ pub(super) fn set_drive_count(&self) -> usize {
         let disk = self.storage_disks[set_index * self.set_drive_count() + drive_index].clone()?;
         if disk.is_local() & deps.node.is_dist_erasure() {
             let local_disk = deps.drives.at(DrivePos { pool: self.pool_index, set: set_index, drive: drive_index })?;
-            let _ = disk.close(); // Go ignores the returned error
+            let _ = disk.close();
             return Some(local_disk);
         }
         Some(disk)

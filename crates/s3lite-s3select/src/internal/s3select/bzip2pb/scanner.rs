@@ -1,6 +1,6 @@
-//! github.com/cosnicolaou/pbzip2 scanner.go: splits a bzip2 stream into compressed blocks by searching the (bit
-//! aligned) block magic in a window of 930720 bytes, validates the stream header and recognises the trailers of the
-//! streams in between. DOS-83.
+//! github.com/cosnicolaou/pbzip2 splits a bzip2 stream into compressed blocks by searching the (bit aligned) block
+//! magic in a window of 930720 bytes, validates the stream header and recognises the trailers of the streams in
+//! between. DOS-83.
 use super::bitstream::{self, BLOCK_MAGIC, EOS_MAGIC, FILE_MAGIC};
 use std::io::Read;
 

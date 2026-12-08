@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/kes.go (273 lines)
 #![warn(unused_must_use)]
 use crate::internal::kms::conn::DEK;
 use crate::internal::kms::errors::{
@@ -28,7 +27,7 @@ use std::sync::Arc;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use super::Error; // kms::Error (shadows prelude::Error)
-use crate::kes_client::kes; // kms-go/kes
+use crate::kes_client::kes; // kms/kes
 use super::conn::Conn;
 use crate::internal::admin_types;
 
@@ -204,7 +203,7 @@ impl Conn for KesConn {
                 if s3lite_errkit::find::<_, kes::Error>(&err).is_some_and(|api_error| api_error.status == i32::from(http::StatusCode::NOT_IMPLEMENTED.as_u16())) {
                     return Err(ERR_NOT_SUPPORTED.into());
                 }
-                // Go falls through and returns (nil mac, nil error) here.
+                // The reference falls through and returns (nil mac, nil error) here.
                 Vec::new()
             }
         };

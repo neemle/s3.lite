@@ -26,7 +26,8 @@ use crate::internal::s3select::csv::reader::constants::{CSV_SPLIT_SIZE, MAX_CHAR
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// ---- stand-ins for Go's io / bufio -------------------------------------------------------------
+// ---- stand-ins for the reference's io / bufio
+// -------------------------------------------------------------
 // io.EOF is std::io::ErrorKind::UnexpectedEof (same convention as ioutil::io_ReadFull).
 
 /// io.EOF

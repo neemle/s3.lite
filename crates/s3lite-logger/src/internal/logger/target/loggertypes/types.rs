@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/target/loggertypes/types.go (43 lines)
 #![warn(unused_must_use)]
 
 // TargetType indicates type of the target e.g. console, http, kafka
@@ -14,7 +13,8 @@ pub const TARGET_HTTP: TargetType = TargetType(2);
 pub const TARGET_KAFKA: TargetType = TargetType(3);
 
 impl TargetType {
-    // The name of the type without the `Target` prefix (Go's stringer output); unknown values print their number.
+    // The name of the type without the `Target` prefix (the reference's stringer output); unknown values print
+    // their number.
     pub fn string(&self) -> String {
         match *self {
             TARGET_CONSOLE => "Console".to_string(),

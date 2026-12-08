@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-handlers-idp-ldap.go (659 lines)
 
 #![warn(unused_must_use)]
 

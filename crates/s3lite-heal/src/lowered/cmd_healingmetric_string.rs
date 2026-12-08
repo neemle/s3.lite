@@ -7,8 +7,8 @@ pub(crate) const _HEALING_METRIC_NAME: &str = "BucketObjectCheckAbandonedParts";
 
 pub(crate) const _HEALING_METRIC_INDEX: [u8; 4] = [0, 6, 12, 31];
 
-// func (i healingMetric) String() string
-// NOTE(port): healingMetric is defined in erasure-healing.go; assumed to be Copy and castable `as i64`.
+// func (i healingMetric) String() string NOTE(port): healingMetric is defined; assumed to be Copy and
+// castable `as i64`.
 pub fn healing_metric_string(i: HealingMetric) -> String {
     let i = i as i64;
     let index = (i - 0) as i64;

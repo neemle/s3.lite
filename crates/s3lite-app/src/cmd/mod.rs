@@ -1,6 +1,6 @@
-//! The process entry of the composition root: the Go files of package `cmd` that start and configure the server
+//! The process entry of the composition root: the reference files of package `cmd` that start and configure the server
 //! (`main`, `server_main`, `common_main`, `signals`, the rlimit and start-up banner helpers and the two CLI
-//! sub-commands). Everything else of the Go package lives in `s3lite-services` (application) and `s3lite-api` (inbound).
+//! sub-commands). Everything else of the package lives in `s3lite-services` (application) and `s3lite-api` (inbound).
 #![warn(unused_must_use)]
 
 // Names of the library crates the entry files use (private `use`: visible to the child modules through their

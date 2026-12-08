@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-replicate.go (184 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_time::Timestamp;
@@ -14,7 +13,7 @@ use crate::pkg::xtime;
 // replicate:
 //   # source of the objects to be replicated
 //   source:
-//     type: "minio"
+//     type: "<vendor>"
 //     bucket: "testbucket"
 //     prefix: "spark/"
 //
@@ -38,13 +37,13 @@ use crate::pkg::xtime;
 //
 //   # target where the objects must be replicated
 //   target:
-//     type: "minio"
+//     type: "<vendor>"
 //     bucket: "testbucket1"
 //     endpoint: "https://play.min.io"
 //     path: "on"
 //     credentials:
-//       accessKey: "minioadmin"
-//       secretKey: "minioadmin"
+//       accessKey: "<vendor>admin"
+//       secretKey: "<vendor>admin"
 //       sessionToken: ""
 
 // BatchReplicateFilter holds all the filters currently supported for batch replication

@@ -1,5 +1,6 @@
-//! Panic paths: a close hook that panics reaches the caller (like in Go, nothing shields the caller) but never
-//! leaves shared state held or poisoned; the unknown-role cases that used to panic now return errors.
+//! Panic paths: a close hook that panics reaches the caller (like in the reference, nothing shields the
+//! caller) but never leaves shared state held or poisoned; the unknown-role cases that used to panic now
+//! return errors.
 use crate::common::{cfg, clean, client};
 use crate::http::{HttpServer, Resp};
 use crate::idp::Idp;

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 pub enum BatchError {
     #[error("invalid batch job manifest")]
     InvalidBatchJobManifest,
-    /// Go `errors.New(..)` sentinels: SentinelErr matches by message through errors::Is, also after the error was re-wrapped
+    /// `errors.New(..)` sentinels: SentinelErr matches by message through errors::Is, also after the error was re-wrapped
     /// from a borrowed copy (a plain unit struct would only match while it is still the original typed value).
     #[error("no such job")]
     NoSuchJob,
@@ -45,10 +45,10 @@ impl std::fmt::Display for BatchReplicationJobError {
 
 impl std::error::Error for BatchReplicationJobError {}
 
-// Go embeds admin_types.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones (encoding/json keeps
-// only the outermost field of a name), so the wire object is errors, hosts, by_disk, final (embedded, field order of
-// the struct), then the outer aggregated and by_host. serde `flatten` would write `aggregated` twice and refuse to
-// read it back.
+// The reference embeds admin_types.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones
+// (encoding/json keeps only the outermost field of a name), so the wire object is errors, hosts, by_disk, final
+// (embedded, field order of the struct), then the outer aggregated and by_host. serde `flatten` would write `aggregated`
+// twice and refuse to read it back.
 #[derive(Clone, Default)]
 pub struct RealtimeMetrics {
     pub realtime_metrics: admin_types::RealtimeMetrics,
@@ -87,7 +87,6 @@ impl RealtimeMetrics {
     pub fn legacy(&self) -> admin_types::RealtimeMetrics {
         let mut legacy = self.realtime_metrics.clone();
         legacy.aggregated = self.aggregated.legacy();
-        // Go: if metrics.ByHost != nil
         if !self.by_host.is_empty() {
             legacy.by_host = self.by_host.iter().map(|(host, groups)| (host.clone(), groups.legacy())).collect();
         }
@@ -133,7 +132,7 @@ struct RealtimeMetricsOut<'a> {
     by_host: &'a HashMap<String, RealtimeMetricGroups>,
 }
 
-// Go decodes `null` into a nil slice / map, so every member is optional here.
+// The reference decodes `null` into a nil slice / map, so every member is optional here.
 #[derive(Deserialize, Default)]
 #[serde(rename = "realtimeMetricsIn")]
 struct RealtimeMetricsIn {

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/config.go (441 lines)
 
 #![warn(unused_must_use)]
 

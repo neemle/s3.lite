@@ -9,8 +9,8 @@ use crate::internal::s3select::jstream::decoder::KVS;
 use crate::internal::s3select::jstream::decoder::Decoder;
 use crate::internal::s3select::jstream::decoder::DecoderCore;
 
-/// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way Go does
-/// (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
+/// goMarshalValue appends the encoding/json encoding of v: float64 numbers are printed the way the
+/// reference does (`1`, not serde_json's `1.0`), everything else is delegated to serde_json.
 pub(crate) fn wire_marshal_value(value: &serde_json::Value, out: &mut Vec<u8>) {
     match value {
         serde_json::Value::String(state) => wire_marshal_string(state, out),

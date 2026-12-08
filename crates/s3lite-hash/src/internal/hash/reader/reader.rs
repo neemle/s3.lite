@@ -19,9 +19,9 @@ use crate::internal::hash::reader::ERR_INVALID_CHECKSUM;
 // are not empty then it will check whether the computed
 // match the reference values.
 //
-// Go shares the `*Reader` between goroutines and mutates it through the pointer. Here the mutable state lives in
-// `ReaderState` behind a mutex, so a shared `Arc<Reader>` is read and configured through `&self` methods; the lock is
-// only ever held across plain synchronous reads (never across an `.await`).
+// The reference shares the `*Reader` between tasks and mutates it through the pointer. Here the mutable state lives
+// in `ReaderState` behind a mutex, so a shared `Arc<Reader>` is read and configured through `&self` methods; the lock
+// is only ever held across plain synchronous reads (never across an `.await`).
 pub struct Reader {
     pub(super) size: i64,
     pub(super) actual_size: i64,
@@ -171,7 +171,8 @@ impl Reader {
     }
 
 // io.Reader.Read through the shared pointer: the reader state is locked for the duration of the (plain,
-    // synchronous) read, which serializes concurrent users the way callers of Go's *Reader are expected to.
+    // synchronous) read, which serializes concurrent users the way callers of the reference's *Reader are
+    // expected to.
     pub fn read_shared(&self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let mut guard = self.state.lock();
         guard.read(buffer)

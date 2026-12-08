@@ -41,7 +41,7 @@ where
     U: for<'a> Fn(&mut T, &'a [u8]) -> Result<&'a [u8], E>,
 {
     let reference = vec_bytes(name);
-    // 1. decode what Go wrote, re-encode
+    // 1. decode what the reference wrote, re-encode
     let mut dec = T::default();
     let rest = unmarshal(&mut dec, &reference).unwrap_or_else(|error| panic!("{}: decode of Go bytes failed: {:#}", name, error));
     assert!(rest.is_empty(), "{}: {} trailing bytes after decode", name, rest.len());

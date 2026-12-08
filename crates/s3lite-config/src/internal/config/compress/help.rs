@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/compress/help.go (61 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::compress::compress::{ALLOW_ENCRYPTED, DEFAULT_KVS, EXTENSIONS, MIME_TYPES};
 use crate::internal::config;

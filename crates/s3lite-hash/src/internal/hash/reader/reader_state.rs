@@ -34,7 +34,8 @@ pub(crate) struct ReaderState {
     pub server_side_hasher: Option<Box<dyn DynDigest + Send>>,
     pub server_side_checksum_result: Option<Checksum>,
 
-    // http.Header is a shared map in Go: the chunked reader fills it while the body is consumed, after AddChecksum ran.
+    // http.Header is a shared map in the reference: the chunked reader fills it while the body is consumed, after
+    // AddChecksum ran.
     pub trailer: Option<std::sync::Arc<std::sync::Mutex<http::HeaderMap>>>,
 
     pub sha256: Option<Box<dyn DynDigest + Send>>,

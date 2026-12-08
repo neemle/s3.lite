@@ -1,4 +1,4 @@
-//! KeyName: the name of a condition key (keyname.go).
+//! KeyName: the name of a condition key.
 use crate::domain::policy::condition::key::{Key, new_key};
 use crate::domain::policy::condition::keynames_gen::{ALL_SUPPORTED_KEYS, COMMON_KEYS};
 use std::fmt;
@@ -55,7 +55,8 @@ impl KeyName {
         self.0.to_string()
     }
 
-    /// IsValid - the name is one of AllSupportedKeys (keys are valid, a bare name is not checked in Go; kept as helper).
+    /// IsValid - the name is one of AllSupportedKeys (keys are valid, a bare name is not checked in the reference; kept
+    /// as helper).
     pub fn is_valid(&self) -> bool {
         ALL_SUPPORTED_KEYS.iter().any(|k| k == self)
     }

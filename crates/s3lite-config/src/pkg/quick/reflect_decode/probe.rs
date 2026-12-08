@@ -6,7 +6,7 @@ use crate::pkg::quick::reflect_decode::kind_type::container_type;
 use crate::pkg::quick::reflect_decode::probe_seq::ProbeSeq;
 use crate::pkg::quick::reflect_decode::probe_map::ProbeMap;
 
-/// The recording deserializer: whatever a visitor asks for is written down as a Go type name, and the call fails.
+/// The recording deserializer: whatever a visitor asks for is written down as a type name, and the call fails.
 pub(super) struct Probe<'a> {
     pub(super) out: &'a RefCell<String>,
     pub(super) names: &'a Names,

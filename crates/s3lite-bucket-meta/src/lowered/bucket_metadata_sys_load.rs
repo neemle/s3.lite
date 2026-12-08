@@ -75,7 +75,6 @@ impl BucketMetadataSys {
     // concurrently load bucket metadata to speed up loading bucket metadata.
     pub async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
         let obj_api = self.obj_api.read().clone().unwrap();
-        // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results = futures::future::join_all(buckets.iter().map(|bucket| self.load_staggered(ctx, &obj_api, bucket))).await;
 
         let mut loaded: Vec<(&String, BucketMetadata)> = Vec::new();
@@ -91,8 +90,8 @@ impl BucketMetadataSys {
             }
         }
 
-        // Hold lock here to update in-memory map at once,
-        // instead of serializing the Go routines.
+        // Hold lock here to update in-memory map at once, instead of serializing the reference
+        // routines.
         {
             let mut sys = self.rw_mutex.write();
             for bucket in failed {
@@ -225,7 +224,7 @@ impl BucketMetadataSys {
         }
 
         if self.host.node.is_dist_erasure() {
-            // Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
+            // The reference uses `go sys.refreshBucketsMetadataLoop(ctx)`
             spawn_metadata_refresh(self.clone(), ctx.clone());
         }
     }

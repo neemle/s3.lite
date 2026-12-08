@@ -89,7 +89,7 @@ async fn verifying_a_part_that_cannot_be_opened_for_a_reason_unknown_to_the_driv
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_cleanup_of_abandoned_data_writes_the_xl_meta_of_an_object_with_inline_data_back() {
-    // Pinned (Go parity): the stale inline entries are dropped from a copy and the bytes that were read are written back.
+    // Pinned: the stale inline entries are dropped from a copy and the bytes that were read are written back.
     let drive = bucket_drive("abandonedinline").await;
     let mut inline = inline_version("obj", &Uuid::new_v4().to_string());
     inline.set_inline_data();

@@ -18,7 +18,7 @@ impl AsyncRead for CloseNotifier {
         let polled = Pin::new(&mut self.rc).poll_read(cx, buffer);
         match &polled {
             Poll::Ready(Ok(())) => {
-                // io.EOF is also an error in Go terms
+                // io.EOF is also an error in the reference terms
                 if buffer.filled().len() == before && buffer.remaining() > 0
                     && let Some(done) = self.done.take() {
                         done.cancel(); // xioutil.SafeClose(c.done)

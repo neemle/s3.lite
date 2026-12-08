@@ -1,6 +1,6 @@
-//! The signed `time.Duration` of the port (s3lite_time::SignedDuration) against the real Go `time` package (DOS-83).
-//! crates/s3lite-time/tests/fixtures/reference_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/reference_duration/gen/main.go): what
-//! time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
+//! The signed `time.Duration` of the port (s3lite_time::SignedDuration) against the real `time` package (DOS-83).
+//! crates/s3lite-time/tests/fixtures/reference_duration/cases.json is produced by the generator (tests/fixtures/reference_duration/gen/main.go):
+//! what time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
 use serde_json::Value;
@@ -12,7 +12,7 @@ fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap()
 }
 
-// the IEEE bits in hex, like the Go driver prints them
+// the IEEE bits in hex, like the reference driver prints them
 fn wire_float(x: f64) -> String {
     format!("{:x}", x.to_bits())
 }

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/handlers/proxy.go (488 lines)
 
 #![warn(unused_must_use)]
 

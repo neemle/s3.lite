@@ -153,8 +153,8 @@ fn retention_follows_age_state_and_the_pinned_error_rule() {
     done.last_handout = ago(16 * 60);
     assert!(!keep(&done));
 
-    // pinned (same in Go): the "remove failed listings after 5 minutes" rule is inverted. A finished failed cache that was
-    // updated within five minutes is dropped at once, and one older than five minutes is kept.
+    // pinned (same in the reference): the "remove failed listings after 5 minutes" rule is inverted. A finished failed
+    // cache that was updated within five minutes is dropped at once, and one older than five minutes is kept.
     let mut failed = started("i", "b");
     failed.status = SCAN_STATE_ERROR;
     failed.ended = ago(1);

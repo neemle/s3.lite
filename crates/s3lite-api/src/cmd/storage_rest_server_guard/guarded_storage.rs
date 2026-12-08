@@ -8,14 +8,13 @@ use crate::cmd::storage_rest_server_guard::guard_paths::{guard_erasure_params, g
 // guardedStorage rejects filesystem paths that arrive from an internode
 // payload and would resolve outside the volume they name.
 //
-// Why here and not in each handler: the global HTTP middleware validates only
-// r.URL.Path and r.Form (query arguments), and r.Form is never populated from
-// a request body. Paths carried in a msgpack body, or in a grid RPC frame on
-// the long-lived /minio/grid/v1 websocket, therefore reach xlStorage
-// unvalidated. Every storage-REST and grid handler obtains its StorageAPI from
-// storageRESTServer.getStorage(), so wrapping that one call covers all of them
-// at once, sees the nested struct fields a per-handler check tends to miss,
-// and cannot drift out of sync as handlers are added.
+// Why here and not in each handler: the global HTTP middleware validates only r.URL.Path and r.Form
+// (query arguments), and r.Form is never populated from a request body. Paths carried in a msgpack
+// body, or in a grid RPC frame on the long-lived /<vendor>/grid/v1 websocket, therefore reach
+// xlStorage unvalidated. Every storage-REST and grid handler obtains its StorageAPI from
+// storageRESTServer.getStorage(), so wrapping that one call covers all of them at once, sees the
+// nested struct fields a per-handler check tends to miss, and cannot drift out of sync as handlers
+// are added.
 //
 // Scope, deliberately narrow:
 //
@@ -207,7 +206,7 @@ pub async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<
     }
 }
 
-// Go struct embedding: promoted StorageAPI methods (DiskInfo, GetDiskID, MakeVol, ...)
+// The reference struct embedding: promoted StorageAPI methods (DiskInfo, GetDiskID, MakeVol, ...)
 // resolve through Deref to the wrapped StorageAPI.
 impl std::ops::Deref for GuardedStorage {
     type Target = Arc<dyn StorageAPI>;

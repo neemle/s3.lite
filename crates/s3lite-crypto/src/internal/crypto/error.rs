@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/error.go (102 lines)
 #![warn(unused_must_use)]
 use std::sync::Arc;
 
@@ -11,9 +10,9 @@ pub struct Error {
     cause: Option<Arc<dyn std::error::Error + Send + Sync>>,
 }
 
-// Errorf - formats according to a format specifier and returns
-// the string as a value that satisfies error of type crypto.Error
-// (Go takes a format + args; here the caller passes the already formatted string.)
+// Errorf - formats according to a format specifier and returns the string as a value that satisfies
+// error of type crypto.Error (the reference takes a format + args; here the caller passes the
+// already formatted string.)
 pub fn errorf(message: String) -> Error {
     Error { msg: message, cause: None }
 }

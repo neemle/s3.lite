@@ -5,12 +5,10 @@ use crate::erasure_server_pool_locks::ns_lock_request::NsLockRequest;
 use crate::erasure_server_pool_locks::held::Held;
 use crate::erasure_server_pool_locks::ns_lock_acquisition::NsLockAcquisition;
 
-// Go stdlib errors: Is, As
 
 
 
-
-// Go ctx.Err(): the context here is a CancellationToken
+// The reference ctx.Err(): the context here is a CancellationToken
 pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }

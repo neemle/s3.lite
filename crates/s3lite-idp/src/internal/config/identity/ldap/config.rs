@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/ldap/config.go (363 lines)
 #![warn(unused_must_use)]
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -89,7 +88,6 @@ impl Config {
     /// bucketing only; the allowlist governing aws:SourceIp and the audit client
     /// address lives in internal/handlers.
     pub fn is_sts_trusted_proxy(&self, peer_ip: &str) -> bool {
-        // Go: if l == nil { return false }
         self.sts_trusted_proxies.includes(peer_ip)
     }
 }

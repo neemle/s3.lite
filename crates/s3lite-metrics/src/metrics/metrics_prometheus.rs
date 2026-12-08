@@ -18,7 +18,7 @@ use s3lite_auth::auth;
 use s3lite_policy::domain::policy;
 use crate::metrics::constants::{BUCKET_NAMESPACE, HEAL_METRICS_NAMESPACE, INTER_NODE_NAMESPACE, S3_NAMESPACE, SRV_VERSION_INFO};
 
-// Go `func init()` of metrics.go. TODO(port): must be called once at startup.
+// TODO(port): must be called once at startup.
 pub fn init_metrics(app: &'static AppState) {
     // The default registry is process-wide: a process that boots a server again (a test) registers once.
     static REGISTERED: std::sync::Once = std::sync::Once::new();

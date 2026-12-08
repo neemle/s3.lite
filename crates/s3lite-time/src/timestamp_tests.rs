@@ -1,5 +1,5 @@
-//! Unit tests of `Timestamp`: Go's zero time, the text forms Go writes, the arithmetic counted from the zero
-//! time, and the conversions to chrono, std and back.
+//! Unit tests of `Timestamp`: the reference's zero time, the text forms the reference writes, the arithmetic
+//! counted from the zero time, and the conversions to chrono, std and back.
 
 use super::{Timestamp, ZERO_TIME_UNIX};
 use chrono::{Duration as CDuration, Datelike as _, Timelike as _};

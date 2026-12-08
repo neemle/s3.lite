@@ -1,5 +1,5 @@
-//! Unit tests of the server cipher lists: the strict Go list, the backward-compatible extension of it,
-//! and the IANA ids each suite is named by on the wire.
+//! Unit tests of the server cipher lists: the strict the reference list, the backward-compatible
+//! extension of it, and the IANA ids each suite is named by on the wire.
 
 use super::{tls_ciphers, tls_ciphers_backward_compatible};
 

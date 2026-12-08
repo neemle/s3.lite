@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/iam-object-store.go (956 lines)
 
 #![warn(unused_must_use)]
 

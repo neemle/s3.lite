@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/filter.go (270 lines)
 #![warn(unused_must_use)]
 use crate::internal::bucket::lifecycle::and::And;
 use crate::internal::bucket::lifecycle::error::{
@@ -192,7 +191,8 @@ impl Filter {
     }
 
     /// The tags an object has to carry to satisfy the filter.
-    // NB: Go's value receiver never persisted cachedTags either; the cache is rebuilt locally.
+    // NB: the reference's value receiver never persisted cachedTags either; the cache is rebuilt
+    // locally.
     fn required_tags(&self) -> HashMap<String, String> {
         if let Some(cached) = &self.cached_tags {
             return cached.clone();

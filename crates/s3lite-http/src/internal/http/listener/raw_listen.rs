@@ -24,7 +24,7 @@ pub(crate) fn new_socket(address: std::net::SocketAddr) -> std::io::Result<tokio
 }
 
 pub(crate) async fn net_listen_config_listen(control: &ControlFn, network: &str, address: &str) -> Result<tokio::net::TcpListener> {
-    // Go's net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
+    // net.Listen treats an empty host (":9000") as the wildcard address (dual-stack when IPv6 is
     // available); the system resolver rejects an empty host, so spell the wildcards out.
     let addrs: Vec<std::net::SocketAddr> = match address.strip_prefix(':').map(str::parse::<u16>) {
         Some(Ok(port)) => vec![

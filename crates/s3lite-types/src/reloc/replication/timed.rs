@@ -56,7 +56,7 @@ impl Default for ReplicationLastHour {
 impl ReplicationLastHour {
     /// Merge data of two ReplicationLastHour structure
     pub fn merge(&self, other: &ReplicationLastHour) -> ReplicationLastHour {
-        // value receivers in Go: work on copies
+        // value receivers in the reference: work on copies
         let mut replication_last_hour = self.clone();
         let mut other = other.clone();
         let mut merged = ReplicationLastHour::default();

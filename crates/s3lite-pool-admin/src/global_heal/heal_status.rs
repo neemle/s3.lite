@@ -86,7 +86,8 @@ pub(super) fn heal_in_pool(erasure_objects: &ErasureObjects, object_layer: &Arc<
     Arc::new(move |ctx: Ctx, bucket: String, object: String, version_id: String, options: admin_types::HealOpts| {
         let (erasure_objects, pools) = (erasure_objects.clone(), pools.clone());
         async move {
-            // only the success result is used here (as in Go, where the result of a failed heal is ignored)
+            // only the success result is used here (as in the reference, where the result of a failed heal
+            // is ignored)
             match pools.heal_object_in_pool(&ctx, &erasure_objects, HealTarget { object: ObjectRef::new(&bucket, &object), version_id: &version_id }, options).await {
                 (_, Some(error)) => Err(error),
                 (healed, None) => Ok(healed),

@@ -1,4 +1,4 @@
-//! Principal (principal.go).
+//! Principal.
 use crate::domain::policy::wire_json::marshal_string;
 use crate::domain::kernel::{set, wildcard};
 

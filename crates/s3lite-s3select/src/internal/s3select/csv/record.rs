@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/csv/record.go (148 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -19,7 +18,8 @@ use crate::vendor::csvparser as csv; // csvparser
 /// Record - is a CSV record.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Record {
-    // columnNames / nameIndexMap are shared with the Reader (slices/maps in Go); Arc + make_mut here.
+    // columnNames / nameIndexMap are shared with the Reader (slices/maps in the reference); Arc +
+    // make_mut here.
     pub column_names: Arc<Vec<String>>,
     pub csv_record: Vec<String>,
     pub name_index_map: Arc<HashMap<String, i64>>,
@@ -32,7 +32,7 @@ impl sql::Record for Record {
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Box<dyn sql::Record> {
         Arc::make_mut(&mut self.column_names).push(name.to_string());
         self.csv_record.push(value.csv_string());
-        // Go returns r itself.
+        // The reference returns r itself.
         self
     }
 

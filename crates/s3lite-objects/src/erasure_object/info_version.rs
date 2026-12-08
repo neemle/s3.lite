@@ -164,7 +164,8 @@ fn version_file_info(xl: &XlMetaV2, object: ObjectRef<'_>, version_id: &str, rea
     Ok(file_info)
 }
 
-// NOTE(port): Go mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice is returned.
+// NOTE(port): the reference mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice
+// is returned.
 pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, read_data: bool, incl_free_versions: bool) -> Vec<FileInfo> {
     let metadata_array = load_xl_metas(raw_file_infos, errs);
     let mut file_infos = vec![FileInfo::default(); raw_file_infos.len()];

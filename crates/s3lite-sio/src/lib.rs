@@ -1,9 +1,8 @@
-//! s3lite-sio: the DARE 1.0 / 2.0 stream encryption format (plus the small subset of
-//! secure-io/sio-go, `Algorithm` / `Stream`, used for KMS-managed config encryption). Rank R0: the crate
-//! depends on no other s3lite crate.
+//! s3lite-sio: the DARE 1.0 / 2.0 stream encryption format (plus the small subset of secure-io/sio, `Algorithm` / `Stream`, used
+//! for KMS-managed config encryption). Rank R0: the crate depends on no other s3lite crate.
 //!
-//! The bytes this crate writes are an **on-disk and on-wire format (contract tier 1)**: they must stay
-//! bit-identical to the Go implementation. They are pinned by the golden vectors in `src/tests.rs`.
+//! The bytes this crate writes are an **on-disk and on-wire format (contract tier 1)**: they must stay bit-identical to the
+//! reference implementation. They are pinned by the golden vectors in `src/tests.rs`.
 //!
 //! # DARE 2.0 package layout (all integers little endian)
 //!
@@ -30,7 +29,7 @@
 //! | Sizes | [`encrypted_size`], [`decrypted_size`] (exact ciphertext/plaintext length conversion, `ERR_*_TOO_LARGE` / [`ERR_PAYLOAD_TOO_SHORT`]) |
 //! | One shot | [`encrypt`], [`decrypt`] (reader to writer), [`decrypt_buffer`] (slice to `Vec`, destination via [`DstBuffer`]) |
 //! | Adapters | [`encrypt_reader`], [`decrypt_reader`]: sync `Read` always, tokio `AsyncRead` when the wrapped value is async; [`decrypt_writer`]: tokio `AsyncWrite`, finished with `shutdown().await` (decryption verifies completeness there). The output type is chosen by the caller through [`FromDare`] (the concrete [`DareReader`] or `Box<dyn Read + Send>`, `Box<dyn AsyncRead + Send + Unpin>`, `Box<dyn AsyncWrite + Send + Unpin>`) |
-//! | sio-go STREAM | [`Algorithm`] ([`AES_256_GCM`], [`CHA_CHA20_POLY1305`]; serde as its name), [`Algorithm::stream`] -> [`Stream`] -> [`StreamReader`] (16 KiB fragments, [`DEFAULT_BUF_SIZE`]) |
+//! | sio STREAM | [`Algorithm`] ([`AES_256_GCM`], [`CHA_CHA20_POLY1305`]; serde as its name), [`Algorithm::stream`] -> [`Stream`] -> [`StreamReader`] (16 KiB fragments, [`DEFAULT_BUF_SIZE`]) |
 //! | Hardware probe | [`sioutil::native_aes`] (decides the default cipher suite order) |
 //!
 //! Semantics worth knowing: decryption is strict. A package with a wrong version, cipher, sequence number,
@@ -39,7 +38,8 @@
 //! decrypts to an empty plaintext.
 //!
 //! Internals (`AEAD`, `EncCore`, `DecCore`, `Core`) are `pub(crate)` and not part of the contract.
-// The Go-derived public names (`Version20`, `EncryptReader`, `AES_256_GCM`, ...) are the contract.
+// The reference-derived public names (`Version20`, `EncryptReader`, `AES_256_GCM`, ...) are the
+// contract.
 
 #![warn(unused_must_use)]
 

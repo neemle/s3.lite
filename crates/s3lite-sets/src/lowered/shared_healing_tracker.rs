@@ -15,9 +15,10 @@ use anyhow::Result;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 
-// Go shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it under `mu`.
-// sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes `&self`, and no
-// lock is ever held across an await point (update/save marshal under the lock and write to the disk afterwards).
+// The reference shares one *healingTracker between the heal loop and its workers (`healErasureSet`) and mutates it
+// under `mu`. sharedHealingTracker is that shared pointer: the tracker sits behind a lock, every method takes
+// `&self`, and no lock is ever held across an await point (update/save marshal under the lock and write to the disk
+// afterwards).
 pub struct SharedHealingTracker {
     pub inner: parking_lot::RwLock<HealingTracker>,
     // the state the tracker publishes its status to and looks up its pool location in

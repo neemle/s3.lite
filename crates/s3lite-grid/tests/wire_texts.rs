@@ -1,4 +1,5 @@
-//! The texts of the grid errors that peers exchange as plain strings stay frozen (a Go node compares them).
+//! The texts of the grid errors that peers exchange as plain strings stay frozen (a reference node compares
+//! them).
 use s3lite_errkit::WireCode;
 use s3lite_grid::internal::grid::{GridCtxError, MuxProtoError};
 

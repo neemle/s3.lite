@@ -1,8 +1,8 @@
 //! s3lite-pool-admin (rank R7): Administration of the server pools in the background: decommission and rebalance of pools, the healing of drives and sets, the heal of fresh drives
 //!
-//! Peeled off the core by the hub-ports work (DOS-101..106): the stems moved here keep their Go-port layout and find the
-//! names of the core `cmd` namespace through the environment below; the core reaches this crate only through the traits of
-//! `s3lite-ports::hubs` (installed in the process state by the composition root).
+//! Peeled off the core by the hub-ports work (DOS-101..106): the stems moved here keep their port layout and find the names of the
+//! core `cmd` namespace through the environment below; the core reaches this crate only through the traits of `s3lite-ports::hubs`
+//! (installed in the process state by the composition root).
 #![warn(unused_must_use)]
 #![recursion_limit = "256"]
 

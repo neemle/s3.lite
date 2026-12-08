@@ -18,7 +18,7 @@ impl<'a> Decoder<'a> {
         }
     }
 
-    /// unmarshal into a Go string.
+    /// unmarshal into a string.
     pub(crate) fn decode_string(&mut self) -> Result<String> {
         let data = self.decode_text()?;
         Ok(String::from_utf8_lossy(&data).into_owned())

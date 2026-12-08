@@ -1,8 +1,7 @@
 //! Request machinery of the S3 client: URL building, signing, sending, retry timer,
 //! error response decoding and bucket location (region) discovery.
 //!
-//! Mirrors `api.go` (`newRequest`, `executeMethod`, `makeTargetURL`), `retry.go`,
-//! `api-error-response.go` and `bucket-cache.go` of S3 client v7.
+//! Mirrors (`newRequest`, `executeMethod`, `makeTargetURL`),, and of S3 client v7.
 
 #![warn(unused_must_use)]
 

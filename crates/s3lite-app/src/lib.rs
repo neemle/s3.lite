@@ -1,5 +1,3 @@
-//! PORT OF go-src/main.go -- the composition root: install the adapters, build the runtime, run the server.
-//!
 //! The root package (`s3lite`) is a trivial binary that calls [`main`] and ends the process with the status it returns;
 //! everything that wires the process together lives here, at the top rank (R9): the process entry (`cmd`: CLI,
 //! `serverMain`, `commonMain`, signals), the installers of the library crates' environments (`bootstrap`) and nothing else.
@@ -16,7 +14,6 @@ pub use s3lite_services::cmd::restart_process;
 /// is the command line (the program name first), `restart` starts the process again when the admin API asks for a restart.
 /// Returns the exit status of the process.
 pub fn main(arguments: Vec<String>, restart: RestartFn) -> std::io::Result<i32> {
-    // Go: package inits (incl. `_ "internal/init"`) run before main; here they install the adapters and envs of the crates.
     // The one process state: built here, leaked for the life of the process and handed down (there is no accessor).
     let app: &'static s3lite_api::cmd::AppState = Box::leak(Box::new(s3lite_api::cmd::AppState::new()));
     bootstrap::init_all(app);

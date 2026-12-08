@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use crate::cmd::xl_storage_format_v1::ChecksumInfo;
 
 /// ErasureInfo holds erasure coding and bitrot related information.
-// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
+// json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ErasureInfo {

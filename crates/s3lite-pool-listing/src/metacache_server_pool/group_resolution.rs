@@ -42,7 +42,7 @@ fn read_quorum_error(&self) -> Error {
         Ok(())
     }
 
-// read (closure in Go): the answer of a set, read once.
+// read (closure in the reference): the answer of a set, read once.
     async fn read(&mut self, set: &Arc<ErasureObjects>) -> Result<ListedFile> {
         let key = Arc::as_ptr(set) as usize;
         if let Some(result) = self.reads.get(&key) {
@@ -101,8 +101,8 @@ async fn read_group(&mut self, group: &[MetaCacheEntry], lock: &LockContext) -> 
     }
 
 // All FileInfo values above are owned decoded results. Encoding and merge
-    // allocation happen after RUnlock, as do all stream sends and cache RPCs.
-    // encode (closure in Go)
+    // allocation happen after RUnlock, as do all stream sends and cache RPCs. encode (closure in
+    // the reference)
     fn encode(&self, file_info: FileInfo) -> Result<Option<MetaCacheEntry>> {
         let (xl_meta, metadata) = XlMetaV2::encode_file_info(self.pools.deps.xl.xl_meta_settings(), file_info)
             .map_err(|_| self.read_quorum_error())?;

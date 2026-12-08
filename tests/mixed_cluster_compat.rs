@@ -1,5 +1,6 @@
-//! Rules that a MIXED Go/Rust cluster depends on (DOS-83); found by running a Go node next to a Rust node
-//! (scripts/mixed_cluster_smoke.sh). Each one is a 1:1 behaviour of go-src that the port had wrong.
+//! Rules that a MIXED reference/Rust cluster depends on (DOS-83); found by running a reference node next
+//! to a Rust node (scripts/mixed_cluster_smoke.sh). Each one is a 1:1 behaviour of the reference tree
+//! that the port had wrong.
 use s3lite_api::cmd::*;
 use s3lite_api::pkg::ellipses;
 
@@ -7,10 +8,10 @@ fn expand(arg: &str) -> Vec<String> {
     ellipses::find_ellipses_patterns(arg).unwrap().expand().into_iter().map(|test_expand| test_expand.join("")).collect()
 }
 
-/// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (pkg ellipses.argExpander appends the
-/// outer label last). The order is the drive order of the erasure set, i.e. the `sets` / `this` indexes of
-/// format.json: observed in a format.json written by the Go binary on a 2 node x 2 drive cluster (node1/data1, node2/data1,
-/// node1/data2, node2/data2). With the opposite order a Rust node refuses its drives ("unexpected drive ordering").
+/// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (pkg ellipses.argExpander appends the outer label
+/// last). The order is the drive order of the erasure set, i.e. the `sets` / `this` indexes of format.json: observed in a
+/// format.json written by the reference binary on a 2 node x 2 drive cluster (node1/data1, node2/data1, node1/data2,
+/// node2/data2). With the opposite order a Rust node refuses its drives ("unexpected drive ordering").
 #[test]
 fn ellipses_expand_order_is_reference_order() {
     assert_eq!(
@@ -49,7 +50,8 @@ fn bootstrap_declared_checksum_env() {
     assert!(SKIP_ENVS.contains(BOOTSTRAP_REFERENCE_CHECKSUM_ENV));
 }
 
-/// Go compares the checksum first, then the endpoint count, the command lines and the environment.
+/// The reference compares the checksum first, then the endpoint count, the command lines and the
+/// environment.
 #[test]
 fn bootstrap_diff_order_and_messages() {
     let server_system_config = ServerSystemConfig { n_endpoints: 4, cmd_lines: vec!["http://node{1...2}/data{1...2}".into()], srv_env: Default::default(), checksum: "aa".into() };

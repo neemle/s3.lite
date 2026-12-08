@@ -22,10 +22,10 @@ impl ObjectInfo {
 // ToLifecycleOpts returns lifecycle.ObjectOpts value for oi.
     pub fn to_lifecycle_opts(&self) -> lifecycle::ObjectOpts {
         let object_info = self;
-        // A time that was never set is Go's zero time.Time (the default Time), which is what the lifecycle package
-        // tests with IsZero. ObjectInfo.RestoreExpires is unset for every object that was not restored from a tier
-        // and the latest version has no SuccessorModTime. Read as real times (when the default was the unix
-        // epoch), an unset RestoreExpires made Lifecycle.eval emit
+        // A time that was never set is the reference's zero time.Time (the default Time), which is what the
+        // lifecycle package tests with IsZero. ObjectInfo.RestoreExpires is unset for every object that was not
+        // restored from a tier and the latest version has no SuccessorModTime. Read as real times (when the
+        // default was the unix epoch), an unset RestoreExpires made Lifecycle.eval emit
         // DeleteRestored(Version)Action for every version, whatever the rules said (DOS-83: the scanner emptied
         // buckets that had a lifecycle configuration).
         lifecycle::ObjectOpts {
@@ -107,7 +107,7 @@ impl ObjectInfo {
         if scheme == COMPRESSION_ALGORITHM_V1 || scheme == COMPRESSION_ALGORITHM_V2 {
             return Ok(true);
         }
-        // returns (true, error) in Go
+        // returns (true, error) in the reference
         Err(anyhow::anyhow!("unknown compression scheme: {}", scheme))
     }
 

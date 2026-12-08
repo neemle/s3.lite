@@ -1,4 +1,4 @@
-//! A bounded in-memory byte pipe between a writing and a reading thread (Go: `internal/ringbuffer` in blocking mode).
+//! A bounded in-memory byte pipe between a writing and a reading thread.
 //!
 //! The writer blocks while the buffer is full, the reader blocks while it is empty. Closing the buffer ends the
 //! stream: with `EOF` the reader still drains what is buffered, with any other error it fails at once and the data

@@ -1,9 +1,9 @@
-//! Go `net.LookupSRV` (DOS-83: LDAP `srv_record_name`).
+//! `net.LookupSRV` (DOS-83: LDAP `srv_record_name`).
 //!
-//! A small DNS client over UDP (TCP when the answer is truncated) that follows Go's pure resolver where it is visible:
-//! resolv.conf (nameserver / search / domain / options ndots timeout attempts), `dnsConfig.nameList` search order,
-//! RFC 2782 ordering (priority, then a weighted shuffle within a priority), the `DNSError` text
-//! (`lookup <name> on <server>: <reason>`) and the target validation of `Resolver.LookupSRV`.
+//! A small DNS client over UDP (TCP when the answer is truncated) that follows the reference's pure resolver where it
+//! is visible: resolv.conf (nameserver / search / domain / options ndots timeout attempts), `dnsConfig.nameList`
+//! search order, RFC 2782 ordering (priority, then a weighted shuffle within a priority), the `DNSError` text (`lookup
+//! <name> on <server>: <reason>`) and the target validation of `Resolver.LookupSRV`.
 
 #![warn(unused_must_use)]
 

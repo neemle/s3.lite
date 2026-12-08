@@ -50,7 +50,6 @@ pub(super) async fn run(mut self) -> Result<ObjectInfo> {
 async fn delete_from_primary(&self) -> Result<ObjectInfo> {
         let primary = &self.copies[0];
         let result = self.pools.server_pools[primary.index].delete_object(self.ctx, self.object.bucket, self.object.object, self.options.clone()).await;
-        // TODO(port): Go sets Name/replicationDecision even when err != nil
         result.map(|mut object_info| {
             object_info.name = decode_dir_object(self.object.object);
             object_info.replication_decision = self.options.delete_replication.replicate_decision_str.clone();

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/httprange.go (197 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::cmd::object_api_errors::InvalidRange;
@@ -24,7 +23,7 @@ pub struct HTTPRangeSpec {
     pub end: i64,
 }
 
-// NOTE(port): Go methods have a *HTTPRangeSpec receiver that may be nil; here they are
+// NOTE(port): the reference methods have a *HTTPRangeSpec receiver that may be nil; here they are
 // implemented on Option<HTTPRangeSpec> (nil == None) via this trait.
 pub trait HTTPRangeSpecMethods {
     fn get_length(&self, resource_size: i64) -> Result<i64>;

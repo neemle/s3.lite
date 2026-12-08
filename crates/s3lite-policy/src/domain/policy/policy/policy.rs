@@ -111,7 +111,7 @@ impl Policy {
         merge_all_policies([self.clone(), input.clone()])
     }
 
-/// MarshalJSON - encodes the policy like Go's json.Marshal(Policy).
+/// MarshalJSON - encodes the policy like json.Marshal(Policy).
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = String::new();
         self.marshal(&mut out).map_err(|error| anyhow!("{}", error))?;

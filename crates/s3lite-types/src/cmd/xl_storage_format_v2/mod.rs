@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage-format-v2.go (2389 lines)
 
 #![warn(unused_must_use)]
 

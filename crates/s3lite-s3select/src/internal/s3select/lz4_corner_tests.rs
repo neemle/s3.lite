@@ -1,5 +1,6 @@
-//! The LZ4 frame reader on the frames the Go test vectors do not have: every kind of damage of a descriptor, a block and a
-//! frame, block sizes, legacy frames and their trailer, the dictionary window of dependent blocks, the errors of the source.
+//! The LZ4 frame reader on the frames the reference test vectors do not have: every kind of damage of a descriptor, a block
+//! and a frame, block sizes, legacy frames and their trailer, the dictionary window of dependent blocks, the errors of the
+//! source.
 use super::codec_robustness_tests::{lz4_decode, lz4_frame, Lz4Block, Lz4Options, LZ4_LEGACY_MAGIC, LZ4_MAGIC};
 use super::lz4frame::checksum_zero;
 use super::Lz4Reader;

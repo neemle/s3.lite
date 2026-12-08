@@ -1,5 +1,6 @@
 //! The msgp codecs of the replication statistics the nodes exchange: a populated sample of every shape, and the
-//! readers of what Go writes for a pointer that is absent (nil) or a field this version does not know.
+//! readers of what the reference writes for a pointer that is absent (nil) or a field this version does not
+//! know.
 use crate::cmd::bucket_stats::{
     BucketReplicationStat, BucketReplicationStats, BucketStats, BucketStatsMap, LARGE, RMetricName,
     ReplQNodeStats, ReplicationLatency, ReplicationQueueStats, SMALL,

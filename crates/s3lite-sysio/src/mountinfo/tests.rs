@@ -69,7 +69,6 @@ fn submounts_are_reported_with_every_location() {
 
 #[test]
 fn the_mount_point_itself_is_compared_literally_like_in_reference() {
-    // Go: `if mount.Path != path`, so a trailing slash on the export path makes its own mount look foreign.
     let error = table(MOUNTS).check_cross_mounts("/mnt/data/sub/").unwrap_err();
     assert!(error.to_string().contains("[/mnt/data/sub]"), "{error}");
 }

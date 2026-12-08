@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/scanner/help.go (48 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::scanner::scanner::{DEFAULT_KVS, EXCESS_FOLDERS, EXCESS_VERSIONS, SPEED};
 use crate::internal::config;

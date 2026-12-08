@@ -1,4 +1,4 @@
-//! The types of values by name, and the values that Go formats in its own way.
+//! The types of values by name, and the values that the reference formats in its own way.
 use super::*;
 
 #[test]

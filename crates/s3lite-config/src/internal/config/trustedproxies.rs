@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/trustedproxies.go (104 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::config::errorf;
 use crate::prelude::Result;

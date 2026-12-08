@@ -1,9 +1,9 @@
-//! The boot sequence of the server (`serverMain` of the Go port) as explicit stages. `build` runs S1-S14 (logger,
-//! environment and command line, self tests, KMS, root credentials, service shells, grids, the HTTP listener) and
-//! returns an [`AppRunner`]; `AppRunner::run` runs S15-S21 (object layer, quorum, config, IAM,
-//! background services, the internal S3 client). The stage numbers are those
-//! of the AppState design (spec node ad933013): the order is the Go order, it encodes real constraints (the HTTP listener
-//! is up before the object layer exists; services are shells until `Init(objAPI)`).
+//! The boot sequence of the server (`serverMain` of the reference port) as explicit stages. `build` runs S1-S14 (logger,
+//! environment and command line, self tests, KMS, root credentials, service shells, grids, the HTTP listener) and returns an
+//! [`AppRunner`]; `AppRunner::run` runs S15-S21 (object layer, quorum, config, IAM, background services, the internal S3
+//! client). The stage numbers are those of the AppState design (spec node ad933013): the order is the reference order, it
+//! encodes real constraints (the HTTP listener is up before the object layer exists; services are shells until
+//! `Init(objAPI)`).
 //!
 //! Every stage takes the process state explicitly ([`App`]); nothing below `main` reaches for a process-wide accessor. A stage
 //! that cannot go on returns a [`BootError`]; the stages never end the process.

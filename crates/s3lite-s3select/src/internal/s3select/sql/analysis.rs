@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/analysis.go (343 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::aggregation::Aggregate;
 use crate::internal::s3select::sql::parser::{
@@ -276,7 +275,7 @@ fn analyze_substring(substring: &SubstringFunc, select: &Select) -> QProp {
     result.combine(substring.expr.analyze(select));
     result.combine(substring.start.analyze(select));
     if substring.from_form {
-        // Go analyzes the string again where it should analyze the FOR argument
+        // The reference analyzes the string again where it should analyze the FOR argument
         if substring.length.is_some() {
             result.combine(substring.expr.analyze(select));
         }

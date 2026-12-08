@@ -13,7 +13,7 @@ pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -
             return Ok(value);
         }
 
-        let _ = infer_type_for_arith_op(&mut value); // Go ignores the returned error
+        let _ = infer_type_for_arith_op(&mut value);
         value.negate();
         if value.is_numeric() {
             return Ok(value);

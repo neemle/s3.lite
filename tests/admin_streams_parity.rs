@@ -1,6 +1,6 @@
-//! Admin stream / peer metrics / healthinfo shapes against the Go binary (DOS-83, found with
-//! .check/tls/*: Go and Rust nodes next to each other, raw wire captures and grid payloads).
-//! The fixtures under tests/fixtures/reference_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
+//! Admin stream / peer metrics / healthinfo shapes against the reference binary (DOS-83, found with .check/tls/*: the
+//! reference and Rust nodes next to each other, raw wire captures and grid payloads). The fixtures under
+//! tests/fixtures/reference_oracle were written by the reference oracle binary (2 node cluster, plain HTTP).
 use serde_json::Value;
 use s3lite_api::cmd::RealtimeMetrics;
 use s3lite_admin_types as admin_types;
@@ -58,9 +58,9 @@ fn first_diff(reference_value: &Value, other_value: &Value, path: &str) -> Optio
     }
 }
 
-/// grid.JSON[realtimeMetrics] / the admin `metrics` stream: Go's outer `aggregated` and `by_host` shadow the embedded
-/// ones, and the keys come in struct order. Rust used to write `aggregated` twice and then fail to read it back
-/// ("duplicate field `aggregated`") when a Rust node merged the answer of a Rust peer.
+/// grid.JSON[realtimeMetrics] / the admin `metrics` stream: the reference's outer `aggregated` and `by_host` shadow
+/// the embedded ones, and the keys come in struct order. Rust used to write `aggregated` twice and then fail to read
+/// it back ("duplicate field `aggregated`") when a Rust node merged the answer of a Rust peer.
 #[test]
 fn realtime_metrics_round_trip_a_reference_payload() {
     let metrics: RealtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
@@ -79,7 +79,7 @@ fn realtime_metrics_round_trip_a_reference_payload() {
     assert_eq!(serde_json::to_string(&again).unwrap(), out);
 }
 
-/// Go sends `null` for nil slices / maps: all of them must decode.
+/// The reference sends `null` for nil slices / maps: all of them must decode.
 #[test]
 fn realtime_metrics_null_members_decode() {
     let metrics: RealtimeMetrics =
@@ -87,7 +87,8 @@ fn realtime_metrics_null_members_decode() {
     assert!(metrics.realtime_metrics.hosts.is_empty() && metrics.by_host.is_empty());
 }
 
-/// TraceInfo.http.*.body is a Go []byte: a base64 string, not an array of numbers; header maps are written key sorted.
+/// TraceInfo.http.*.body is a reference []byte: a base64 string, not an array of numbers; header maps are written key
+/// sorted.
 #[test]
 fn trace_info_body_is_base64_and_headers_sorted() {
     let mut trace_info = admin_types::TraceInfo::default();
@@ -135,8 +136,9 @@ fn reference_sys(name: &str) -> Value {
     serde_json::from_str::<Value>(SYS).unwrap()[name][0].clone()
 }
 
-/// Keys the Go node wrote that this node must write too, ignoring those Go leaves out when the value is zero
-/// (`omitempty`) and that depend on the machine (a process in the foreground, an ancestor).
+/// Keys the reference node wrote that this node must write too, ignoring those the reference leaves out when
+/// the value is zero (`omitempty`) and that depend on the machine (a process in the foreground, an
+/// ancestor).
 fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
     let (reference, rs) = (keyset(&reference_sys(name)), keyset(&rust));
     let missing: Vec<_> = reference.difference(&rs).filter(|k| !optional.iter().any(|difference| k.ends_with(difference))).collect();
@@ -144,7 +146,8 @@ fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
     assert!(missing.is_empty() && extra.is_empty(), "{name}: missing {missing:?} extra {extra:?}");
 }
 
-/// admin_types.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
+/// admin_types.GetProcInfo: every key of the reference output (gopsutil process structs, mem_maps summed, status as a
+/// name).
 #[test]
 fn healthinfo_procinfo_has_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_proc_info(&(), "node1:9000"));
@@ -159,7 +162,7 @@ fn healthinfo_procinfo_has_the_reference_shape() {
 fn healthinfo_sysconfig_services_errors_have_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_sys_config(&(), "node1:9000"));
     let json = serde_json::to_string(&runtime).unwrap();
-    // keys sorted like Go's map encoding
+    // keys sorted like the reference's map encoding
     let pos: Vec<_> = ["proc-cmdline", "rlimit-max", "thp-config", "time-info"].iter().map(|k| json.find(k)).collect();
     assert!(pos.iter().all(std::option::Option::is_some) && pos.windows(2).all(|w| w[0] < w[1]), "{}", json);
     let value = serde_json::to_value(&runtime).unwrap();
@@ -172,7 +175,8 @@ fn healthinfo_sysconfig_services_errors_have_the_reference_shape() {
     assert!(keyset(&se).is_subset(&allowed));
 }
 
-/// Partition keeps Go's key order and has `mount_fs_type` (statfs type name) instead of an invented `name`.
+/// Partition keeps the reference's key order and has `mount_fs_type` (statfs type name) instead of an
+/// invented `name`.
 #[test]
 fn healthinfo_partitions_have_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_partitions(&(), "node1:9000"));
@@ -184,7 +188,8 @@ fn healthinfo_partitions_have_the_reference_shape() {
         assert!(got.contains(k), "{k} in {got:?}");
     }
     assert!(!got.contains("$.name"));
-    // the Go order: device, major, minor, [model, revision], mountpoint, fs_type, mount_options, mount_fs_type, space_*
+    // the reference order: device, major, minor, [model, revision], mountpoint, fs_type, mount_options, mount_fs_type,
+    // space_*
     let mounted_json = serde_json::to_string(mounted).unwrap();
     let order: Vec<_> = ["device", "major", "minor", "mountpoint", "fs_type", "mount_options", "mount_fs_type"]
         .iter()
@@ -194,7 +199,7 @@ fn healthinfo_partitions_have_the_reference_shape() {
 }
 
 /// NetInfo has `settings` (ethtool rings / channels), not invented mtu / addrs / flags; an interface that cannot be
-/// asked reports Go's `Error getting driver info for <if>: <errno>`.
+/// asked reports `Error getting driver info for <if>: <errno>`.
 #[test]
 fn healthinfo_netinfo_reports_ethtool_errors_like_the_reference() {
     let n = admin_types::get_net_info("node1:9000", "does-not-exist0");
@@ -205,7 +210,8 @@ fn healthinfo_netinfo_reports_ethtool_errors_like_the_reference() {
     assert_eq!(keyset(&value), ["$.addr", "$.error", "$.interface"].iter().map(std::string::ToString::to_string).collect());
 }
 
-/// DiskMetric / OSMetrics / ScannerMetrics / NetDevLine write Go's json keys (`last_minute`, `rx_bytes` ...).
+/// DiskMetric / OSMetrics / ScannerMetrics / NetDevLine write the reference's json keys (`last_minute`,
+/// `rx_bytes` ...).
 #[test]
 fn metrics_structs_use_the_reference_json_names() {
     let metrics: RealtimeMetrics = serde_json::from_str(METRICS).unwrap();
@@ -221,8 +227,9 @@ fn metrics_structs_use_the_reference_json_names() {
 }
 
 
-/// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
-/// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's s3.lite.config).
+/// The reference appends to a nil slice: an object speedtest result without server results carries
+/// `"servers":null`, and a nil `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's
+/// s3.lite.config).
 #[test]
 fn reference_nil_slices_are_written_as_null() {
     let stats = admin_types::SpeedTestStats::default();

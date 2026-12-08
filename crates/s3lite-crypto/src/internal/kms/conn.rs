@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/conn.go (167 lines)
 #![warn(unused_must_use)]
 use crate::internal::kms::kms::{CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 use crate::prelude::Result;

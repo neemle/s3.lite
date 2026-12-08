@@ -2,14 +2,14 @@ use crate::jwt_v4::signing_method::{padded_rs, strip_leading_zeros};
 
 // ---- Public key container -------------------------------------------------------------------
 
-/// ECDSA public key (Go: *ecdsa.PublicKey) on one of the curves golang-jwt can verify.
+/// ECDSA public key on one of the curves the reference JWT library can verify.
 #[derive(Clone)]
 pub enum EcdsaPublicKey {
     P256(p256::ecdsa::VerifyingKey),
     P384(p384::ecdsa::VerifyingKey),
     P521(p521::ecdsa::VerifyingKey),
     /// A key whose point is not on the curve or whose curve is not supported (P-224): every
-    /// verification fails like Go's ecdsa.Verify returning false.
+    /// verification fails like ecdsa.Verify returning false.
     Invalid,
 }
 
@@ -59,7 +59,7 @@ fn field_size(&self) -> usize {
         }
     }
 
-/// verify_prehash checks (r, s) over an already hashed message like Go's ecdsa.Verify; false on any failure
+/// verify_prehash checks (r, s) over an already hashed message like ecdsa.Verify; false on any failure
     /// (an invalid key, or an r or s that does not fit the curve).
     pub(super) fn verify_prehash(&self, hashed: &[u8], r_component: &[u8], s_component: &[u8]) -> bool {
         use p256::ecdsa::signature::hazmat::PrehashVerifier;

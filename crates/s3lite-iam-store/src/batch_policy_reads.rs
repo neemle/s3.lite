@@ -19,8 +19,8 @@ impl BatchPolicySnapshot {
         fn_(ctx.clone()).await
     }
 
-    // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
-    // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
+    // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded mappings into
+    // it under that read lock, as in the reference (the mapping maps are concurrent maps).
     pub fn cache(&self) -> &IamCache {
         &self.cache
     }

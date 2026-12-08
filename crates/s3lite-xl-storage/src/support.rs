@@ -1,6 +1,7 @@
 //! Small helpers the drive stems used to take from sibling stems of the root `cmd` namespace: context-cancelled test,
-//! the subsystem log wrappers, the scanner-channel and format-file helpers and the lifetime erasure of the Go-shaped
-//! `WalkDir` parameter. Crate-private; the stems find them through the private `use` lines of [`crate::cmd`].
+//! the subsystem log wrappers, the scanner-channel and format-file helpers and the lifetime erasure of the
+//! reference-shaped `WalkDir` parameter. Crate-private; the stems find them through the private `use` lines of
+//! [`crate::cmd`].
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use s3lite_types::cmd::storage_errors::os_err_to_file_err;
@@ -46,9 +47,9 @@ pub(crate) fn read_format_file(
     s3lite_kernel::internal::ioutil::read_file_with_file_info(&path)
 }
 
-// Lifetime erasure for the Box<dyn ..> parameter of the inherent WalkDir (Go has no borrow checker here). The callee
-// only
-// uses the box for the duration of the awaited call. (The remote drive of the root crate carries the same helper.)
+// Lifetime erasure for the Box<dyn ..> parameter of the inherent WalkDir (the reference has no borrow checker here).
+// The callee only uses the box for the duration of the awaited call. (The remote drive of the root crate carries the
+// same helper.)
 pub(crate) fn erase_writer_lifetime<'a>(
     w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send),
 ) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {

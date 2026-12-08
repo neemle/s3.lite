@@ -43,22 +43,25 @@ pub struct Ident {
 }
 
 impl Ident {
-    /// `x-{name}-{rest}` (lower-case header or metadata key); `rest` is the original text after `x-minio-`.
+    /// `x-{name}-{rest}` (lower-case header or metadata key); `rest` is the original text after
+    /// `x-<vendor>-`.
     pub const fn header(rest: &'static str) -> Self {
         Self::new(Form::Header, rest)
     }
 
-    /// `X-{Title}-{rest}` (header-canonical spelling); `rest` is the original text after `X-Minio-`.
+    /// `X-{Title}-{rest}` (header-canonical spelling); `rest` is the original text after
+    /// `X-<Vendor>-`.
     pub const fn header_canonical(rest: &'static str) -> Self {
         Self::new(Form::HeaderCanonical, rest)
     }
 
-    /// `X-Amz-Meta-{Title}-{rest}` (user-metadata key); `rest` is the original text after `X-Amz-Meta-Minio-`.
+    /// `X-Amz-Meta-{Title}-{rest}` (user-metadata key); `rest` is the original text after
+    /// `X-Amz-Meta-<Vendor>-`.
     pub const fn amz_meta(rest: &'static str) -> Self {
         Self::new(Form::AmzMeta, rest)
     }
 
-    /// `X{Title}{rest}` (error code); `rest` is the original text after `XMinio`.
+    /// `X{Title}{rest}` (error code); `rest` is the original text after `X<Vendor>`.
     pub const fn error_code(rest: &'static str) -> Self {
         Self::new(Form::ErrorCode, rest)
     }

@@ -1,7 +1,7 @@
 //! s3client/pkg/encrypt -- server side encryption descriptors.
 //!
-//! Go models `ServerSide` as an interface; call sites compare (`!=`), clone and store it in
-//! `Option<ServerSide>`, so it is a closed enum here.
+//! The reference models `ServerSide` as an interface; call sites compare (`!=`), clone and store it
+//! in `Option<ServerSide>`, so it is a closed enum here.
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -75,7 +75,7 @@ pub fn new_sse() -> ServerSide {
 
 // NewSSEKMS returns a new server-side-encryption using SSE-KMS and the provided Key Id and context.
 pub fn new_ssekms(key_id: &str, context: Option<HashMap<String, String>>) -> ServerSide {
-    // Go marshals a map with sorted keys.
+    // The reference marshals a map with sorted keys.
     let encoded = context.map(|context| {
         let sorted: std::collections::BTreeMap<String, serde_json::Value> = context.into_iter().map(|(name, value)| (name, serde_json::Value::String(value))).collect();
         base64::engine::general_purpose::STANDARD.encode(serde_json::Value::Object(sorted.into_iter().collect()).to_string())

@@ -36,7 +36,7 @@ pub const HEAL_MRF_META_VERSION_V1: u16 = 1;
 /// related to the global background MRF.
 pub struct MrfState {
     pub op_ch: tokio::sync::mpsc::Sender<PartialOperation>,
-    // receiving half of opCh (Go channels are shared; Rust splits them)
+    // receiving half of opCh (the reference channels are shared; Rust splits them)
     pub op_ch_rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<PartialOperation>>,
 
     pub closed: AtomicI32,
@@ -44,7 +44,7 @@ pub struct MrfState {
     // sync.WaitGroup: outstanding addPartialOp calls
     pub wg: AtomicI64,
     // Cancelled by shutdown(): wakes healRoutine, which would otherwise hold opChRx while waiting for the next
-    // item (Go: close(opCh) wakes the receiver) and block shutdown's own access to the queue.
+    // item and block shutdown's own access to the queue.
     pub quit: tokio_util::sync::CancellationToken,
 }
 
@@ -101,7 +101,6 @@ pub fn is_temporary_operation(operation: &PartialOperation, meta_bucket: &str) -
 /// Heals what a queued operation names: a bucket, or an object (or the listed versions of it).
 pub(crate) async fn heal_operation(background_heal: &Arc<AllHealState>, operation: &PartialOperation) {
     let scan = if operation.bitrot_scan { admin_types::HEAL_DEEP_SCAN } else { admin_types::HEAL_NORMAL_SCAN };
-    // Go ignores the returned errors
     if operation.object.is_empty() {
         let _ = heal_bucket(background_heal, &operation.bucket, scan).await;
     } else if operation.versions.is_empty() {
@@ -115,7 +114,6 @@ pub(crate) async fn heal_operation(background_heal: &Arc<AllHealState>, operatio
 
 impl MrfState {
     /// Add a partial S3 operation (put/delete) when one or more disks are offline.
-    // TODO(port): Go handles a nil *mrfState receiver (`if m == nil`); callers should pass Option<&mrfState>.
     pub fn add_partial_op(&self, op: PartialOperation) {
         if self.closed.load(Ordering::SeqCst) == 1 {
             return;
@@ -132,8 +130,8 @@ impl MrfState {
         let _ = self.op_ch.try_send(op);
     }
 
-    /// The queued operations, serialised as a drive keeps them (Go streams through an io.Pipe fed by a goroutine; here the
-    /// whole stream is serialised into memory and handed over as a reader).
+    /// The queued operations, serialised as a drive keeps them (the reference streams through an io.Pipe fed by a task;
+    /// here the whole stream is serialised into memory and handed over as a reader).
     pub async fn serialise_queue(&self) -> std::io::Cursor<Vec<u8>> {
         let mut buffer: Vec<u8> = Vec::new();
         // Initialize MRF meta header.

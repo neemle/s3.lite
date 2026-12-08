@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/api/help.go (120 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::api::api::{
     API_CLUSTER_DEADLINE, API_CORS_ALLOW_ORIGIN, API_DELETE_CLEANUP_INTERVAL, API_LIST_QUORUM,

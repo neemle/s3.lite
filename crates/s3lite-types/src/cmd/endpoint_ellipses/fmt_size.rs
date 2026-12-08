@@ -11,7 +11,7 @@ use crate::cmd::endpoint_ellipses::EndpointsList;
 // This file implements and supports ellipses pattern for
 // `s3lite server` command line arguments.
 
-// helpers for Go's fmt %s / %d on slices ("[a b c]")
+// helpers for the reference's fmt %s / %d on slices ("[a b c]")
 pub(super) fn fmt_slice_s(values: &[String]) -> String {
     format!("[{}]", values.join(" "))
 }

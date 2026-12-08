@@ -9,7 +9,7 @@ pub fn install_crypto_provider() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
-// connection.go shouldConnect for (local, remote)
+// shouldConnect for (local, remote)
 pub fn should_connect(local: &str, remote: &str) -> bool {
     let forward = xxhash_rust::xxh3::xxh3_64(format!("{local}{remote}").as_bytes());
     let backward = xxhash_rust::xxh3::xxh3_64(format!("{remote}{local}").as_bytes());

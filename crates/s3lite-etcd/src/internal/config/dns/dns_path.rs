@@ -1,10 +1,11 @@
-//! PORT OF go-src/internal/config/dns/dns_path.go (57 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::dns::etcd_dns::ETCD_PATH_SEPARATOR;
 
-// ---- helpers standing in for Go stdlib / github.com/miekg/dns (not present in Cargo.toml) ----
+// ---- helpers standing in for standard library / github.com/miekg/dns (not present in Cargo.toml)
+// ----
 
-// Go path.Clean of an absolute path: empty and `.` segments go, `..` removes the segment before it (at the root it goes nowhere).
+// The reference path.Clean of an absolute path: empty and `.` segments go, `..` removes the segment before it (at the root it
+// goes nowhere).
 fn clean_absolute_path(path: &str) -> String {
     let mut segments: Vec<&str> = Vec::new();
     for segment in path.split('/') {

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/peer-rest-common.go (84 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;

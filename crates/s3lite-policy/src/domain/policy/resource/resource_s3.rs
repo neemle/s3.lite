@@ -55,8 +55,8 @@ pub(in super::super) fn is_table_resource_string(text: &str) -> bool {
 }
 
 /// substitute_variables - the ${key} replacement of Resource.Match: only the CommonKeys are replaced, with the
-/// first request value of the key when it is non-empty (Go indexes `rvalues[0]` and panics on an empty list;
-/// here an empty list means no replacement).
+/// first request value of the key when it is non-empty (the reference indexes `rvalues[0]` and panics on an
+/// empty list; here an empty list means no replacement).
 pub(super) fn substitute_variables(pattern: &str, index: usize, values: &HashMap<String, Vec<String>>) -> String {
     let mut pat: Vec<u8> = Vec::with_capacity(pattern.len());
     pat.extend_from_slice(&pattern.as_bytes()[..index]);

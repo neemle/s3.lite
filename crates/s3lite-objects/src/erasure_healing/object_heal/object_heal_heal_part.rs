@@ -57,9 +57,8 @@ pub(super) async fn heal_part(&self, ctx: &Ctx, plan: &mut HealPlan, part_index:
         let (readers, prefer) = self.part_readers(plan, part_index, till_offset);
         let mut writers = self.part_writers(plan, part.number, till_offset);
 
-        // Heal each part. erasure.Heal() will write the healed
-        // part to .minio.sys/tmp/uuid/ which needs to be renamed
-        // later to the final location.
+        // Heal each part. erasure.Heal() will write the healed part to .<vendor>.sys/tmp/uuid/
+        // which needs to be renamed later to the final location.
         let heal_result = plan.erasure.heal(ctx, &mut writers, readers.clone(), &ReadPlan { total_length: part.size, prefer: &prefer }).await;
         let mut readers: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|reader| reader.and_then(|shared| Arc::try_unwrap(shared).ok()).map(tokio::sync::Mutex::into_inner)).collect();
         close_bitrot_readers(&mut readers).await;
@@ -110,7 +109,6 @@ pub(super) fn part_readers(&self, plan: &HealPlan, part_index: usize, till_offse
             } else {
                 let mut buffer = grid::get_byte_buffer_cap(plan.erasure.shard_file_size(plan.latest_meta.size) as usize + 64);
                 buffer.clear();
-                // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
                 let shared = Arc::new(std::sync::Mutex::new(buffer));
                 plan.inline_buffers[index] = Some(shared.clone());
                 new_streaming_bitrot_writer_buffer(shared, plan.erasure.shard_size())

@@ -88,8 +88,8 @@ pub(super) fn decode_stat_infos(reader: &mut MsgpReader) -> Result<Vec<StatInfo>
     Ok(stat)
 }
 
-// Lifetime erasure for the Box<dyn ..> parameters of the inherent WalkDir/CreateFile (Go has no borrow
-// checker here). The callee only uses the box for the duration of the awaited call.
+// Lifetime erasure for the Box<dyn ..> parameters of the inherent WalkDir/CreateFile (the reference
+// has no borrow checker here). The callee only uses the box for the duration of the awaited call.
 pub(crate) fn erase_writer_lifetime<'a>(w: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Box<dyn tokio::io::AsyncWrite + Unpin + Send> {
     let boxed: Box<dyn tokio::io::AsyncWrite + Unpin + Send + 'a> = Box::new(w);
     // SAFETY(port): see above.

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/storage-errors.go (192 lines)
 #![warn(unused_must_use)]
 use crate::cmd::subsys_log::storage_log_if;
 use crate::cmd::xl_storage_errors::{

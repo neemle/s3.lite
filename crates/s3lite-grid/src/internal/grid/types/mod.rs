@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/types.go (712 lines)
 
 #![warn(unused_must_use)]
 
@@ -25,9 +24,8 @@ macro_rules! impl_round_tripper_serde {
     )*};
 }
 
-// Payload types with a faithful msgp codec (the ports of the *_gen.go bodies, see msgp_gen.py): the inherent
-// MarshalMsg / UnmarshalMsg are used, so the bytes are what Go writes for these types. Msgsize is only a capacity
-// hint (the codecs do not port it).
+// Payload types with a faithful msgp codec: the inherent MarshalMsg / UnmarshalMsg are used, so the bytes are
+// what the reference writes for these types. Msgsize is only a capacity hint (the codecs do not port it).
 #[macro_export]
 macro_rules! impl_round_tripper_msgp {
     ($($t:ty),* $(,)?) => {$(
@@ -102,10 +100,10 @@ impl_round_tripper_msgp!(
     s3lite_metacache::cmd::ListPathOptions,
 );
 
-// Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2)
-// structs of primitives, which rmp-serde writes and reads under the same keys as the Go codec (readable by Go: the
+// Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2) structs
+// of primitives, which rmp-serde writes and reads under the same keys as the codec (readable by the reference: the
 // decoder ignores order and missing keys); realtimeMetrics and BucketBandwidthReport embed admin_types / bandwidth types
-// that still use serde and are not Go compatible (fine between Rust nodes).
+// that still use serde and are not the reference compatible (fine between Rust nodes).
 impl_round_tripper_serde!(
     crate::internal::dsync::LockArgs,
     crate::internal::dsync::LockResp,

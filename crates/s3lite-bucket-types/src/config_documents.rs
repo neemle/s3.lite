@@ -30,16 +30,16 @@ pub async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_f
     let buffer = match s3lite_rt::io::read_all(&mut reader).await {
         Ok(data) => data,
         Err(err) => {
-            let _ = reader.close(); // Go ignores the returned error
+            let _ = reader.close();
             return Err(err.into());
         }
     };
     if buffer.is_empty() {
-        let _ = reader.close(); // Go ignores the returned error
+        let _ = reader.close();
         return Err(anyhow::Error::new(ConfigError::NotFound));
     }
     let oi = reader.obj_info.clone();
-    let _ = reader.close(); // Go ignores the returned error
+    let _ = reader.close();
     Ok((buffer, oi))
 }
 

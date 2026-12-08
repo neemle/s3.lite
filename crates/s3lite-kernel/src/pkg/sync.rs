@@ -7,9 +7,9 @@ mod tests;
 
 /// errgroup - pkg/sync/errgroup
 ///
-/// A Group collects the errors of N concurrently running tasks, one slot per task
-/// index. `Go` accepts a future (`async move { .. }`), a plain closure returning
-/// `Result<()>` or a closure returning such a future. Must be used inside a tokio runtime.
+/// A Group collects the errors of N concurrently running tasks, one slot per task index. `the
+/// reference` accepts a future (`async move { .. }`), a plain closure returning `Result<()>` or a
+/// closure returning such a future. Must be used inside a tokio runtime.
 pub mod errgroup {
     use anyhow::anyhow;
 use crate::prelude::{Error, Result};
@@ -20,7 +20,7 @@ use crate::prelude::{Error, Result};
     pub struct ClosureMarker;
     pub struct AsyncClosureMarker;
 
-    /// Anything that can be run by Group::Go.
+    /// Anything that can be run by Group::the reference.
     pub trait GroupTask<M>: Send + 'static {
         fn run(self) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>>;
     }
@@ -58,8 +58,8 @@ use crate::prelude::{Error, Result};
         }
     }
 
-    /// A Group is a collection of goroutines (tokio tasks) working on subtasks that are
-    /// part of the same overall task. A zero Group is valid and does not cancel on error.
+    /// A Group is a collection of tasks (tokio tasks) working on subtasks that are part of the same
+    /// overall task. A zero Group is valid and does not cancel on error.
     pub struct Group {
         errs: std::sync::Arc<parking_lot::Mutex<Vec<Option<Error>>>>,
         tasks: parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>,
@@ -95,8 +95,8 @@ use crate::prelude::{Error, Result};
             self
         }
 
-        /// Wait blocks until all function calls from the Go method have returned, then
-        /// returns the errors collected, one slot per index.
+        /// Wait blocks until all function calls from the method have returned, then returns the
+        /// errors collected, one slot per index.
         pub async fn wait(&self) -> Vec<Option<Error>> {
             let handles: Vec<tokio::task::JoinHandle<()>> = std::mem::take(&mut *self.tasks.lock());
             for handle in handles {
@@ -111,7 +111,7 @@ use crate::prelude::{Error, Result};
             std::mem::replace(&mut *guard, fresh)
         }
 
-        /// Go calls the given function in a new tokio task. The error (if any) is stored
+        /// The reference calls the given function in a new tokio task. The error (if any) is stored
         /// at errs[index].
         pub fn spawn<M, T: GroupTask<M>>(&self, f: T, index: usize) {
             let errs = self.errs.clone();

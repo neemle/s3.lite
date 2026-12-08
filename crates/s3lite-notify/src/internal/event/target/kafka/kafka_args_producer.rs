@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-// anonymous struct in Go: Producer struct {...} `json:"producer"`
+// anonymous struct in the reference: Producer struct {...} `json:"producer"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct KafkaArgsProducer {
     #[serde(rename = "compression")]

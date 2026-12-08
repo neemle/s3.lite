@@ -2,8 +2,8 @@ use s3lite_urlkit as url;
 use crate::s3_client as s3c;
 
 // BucketTargetSys::isOffline/markOffline take `&url::Url` (the url crate) and isOffline takes `self: &Arc<Self>`; the
-// nilable global derefs to the bare value, so give the global forwarding methods (Go: globalBucketTargetSys.isOffline(ep))
-// accepting any of the URL types used in the port.
+// nilable global derefs to the bare value, so give the global forwarding methods accepting any of the URL types used in
+// the port.
 pub trait AsStdUrl {
     fn as_std_url(&self) -> ::url::Url;
 }

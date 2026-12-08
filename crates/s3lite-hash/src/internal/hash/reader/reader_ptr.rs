@@ -2,7 +2,8 @@ use std::sync::Arc;
 use crate::internal::hash::reader::Reader;
 use crate::internal::hash::reader::ArcReaderIo;
 
-/// Method forwards on the nilable `*hash.Reader` (`Option<Arc<Reader>>`), as Go calls them through the pointer.
+/// Method forwards on the nilable `*hash.Reader` (`Option<Arc<Reader>>`), as the reference calls them through
+/// the pointer.
 pub trait ReaderPtr {
     fn size(&self) -> i64;
     fn actual_size(&self) -> i64;

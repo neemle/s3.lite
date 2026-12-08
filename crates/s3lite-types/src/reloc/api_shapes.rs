@@ -1,6 +1,6 @@
 //! R4 (W3): the XML list shapes of the S3 listing responses (`Bucket`, `Object`, `Owner`, `Metadata`) and the response
-//! MIME constants. They were part of `cmd::api_response` (Go `cmd/api-response.go`); that stem re-exports this module
-//! (`pub use s3lite_types::reloc::api_shapes::*;`) so every `crate::cmd::Bucket` path keeps resolving.
+//! MIME constants. They were part of `cmd::api_response`; that stem re-exports this module (`pub use
+//! s3lite_types::reloc::api_shapes::*;`) so every `crate::cmd::Bucket` path keeps resolving.
 //!
 //! The serde attributes are unchanged: the element order and names are the S3 wire format (golden_xml pins them).
 #![warn(unused_must_use)]
@@ -78,7 +78,6 @@ impl Serialize for Metadata {
     }
 }
 
-// Go: *Metadata with `omitempty` is skipped when nil, and Metadata.MarshalXML writes nothing when it has no items.
 fn metadata_absent(metadata: &Option<Metadata>) -> bool {
     metadata.as_ref().map(|metadata| metadata.items.is_empty()).unwrap_or(true)
 }

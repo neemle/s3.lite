@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/user-provider-utils.go (141 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::pathjoin::get_key_separator;
 use super::*;
@@ -10,9 +9,6 @@ use s3lite_ctx::Ctx;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// "context", "strings"
-// "madmin-go/v3"
-// "internal/auth"
 use crate::internal::auth;
 use crate::admin_types;
 

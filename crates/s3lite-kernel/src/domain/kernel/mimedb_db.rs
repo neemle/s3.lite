@@ -1,5 +1,5 @@
-//! DB of pkg/mimedb (generated from pkg/ v3.16.1 mimedb/db.go, 1203 entries, imported from
-//! the NodeJS mime-db project under MIT license).
+//! DB of pkg/mimedb (generated from pkg/ v3.16.1, 1203 entries, imported from the NodeJS mime-db
+//! project under MIT license).
 
 /// (extension, content type, compressible)
 pub(crate) static DB: &[(&str, &str, bool)] = &[

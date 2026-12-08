@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/store/batch.go (140 lines)
 #![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use crate::internal::store::store::{Logger, Store};
@@ -15,7 +14,7 @@ pub(crate) const DEFAULT_COMMIT_TIMEOUT: Duration = Duration::from_secs(30);
 
 // Batch represents an ordered batch
 pub struct Batch<I> {
-    // items is guarded by the embedded sync.Mutex in Go
+    // items is guarded by the embedded sync.Mutex in the reference
     items: parking_lot::Mutex<Vec<I>>,
     limit: u32,
     store: Option<Arc<dyn Store<I>>>,
@@ -59,7 +58,8 @@ impl<I: Clone + Send + 'static> Batch<I> {
     }
 
     fn commit(&self, items: &mut Vec<I>) -> Result<()> {
-        // a batch without a store is memory only: nothing to persist (Go dereferences the nil store and panics)
+        // a batch without a store is memory only: nothing to persist (the reference dereferences the nil store
+        // and panics)
         let Some(store) = &self.store else { return Ok(()) };
         match items.len() {
             0 => return Ok(()),
@@ -92,7 +92,7 @@ impl<I: Clone + Send + 'static> Batch<I> {
         }
     }
 
-    // Close commits the pending items and quits the goroutines
+    // Close commits the pending items and quits the tasks
     pub fn close(&self) -> Result<()> {
         let commit_result = self.commit_pending();
         // defer close(b.quitCh)
@@ -117,7 +117,7 @@ pub fn new_batch<I: Clone + Send + 'static>(mut config: BatchConfig<I>) -> Arc<B
         let batch = batch.clone();
         let commit_timeout = config.commit_timeout;
         let log = config.log;
-        // goroutine
+        // task
         std::thread::spawn(move || batch.run_committer(quit_rx, commit_timeout, log));
     }
     batch

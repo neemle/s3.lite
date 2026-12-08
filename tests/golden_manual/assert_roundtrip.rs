@@ -106,7 +106,8 @@ fn assert_warm_tier_decodes(encoded: &[u8]) {
 }
 
 fn assert_wire_spelled_tier_config_decodes() {
-    // A Go writer that spells every key (no omitempty), including nil pointers, decodes the same
+    // A reference writer that spells every key (no omitempty), including nil pointers, decodes the
+    // same
     let full = cat(&[
         &[0x81], &msgp_str("Tiers"), &[0x81], &msgp_str("COLD"),
         &[0x87], &msgp_str("Version"), &msgp_str("v1"), &msgp_str("Type"), &[0x02], &msgp_str("Name"), &msgp_str("COLD"),
@@ -202,7 +203,8 @@ fn reference_string_bytes_roundtrip_for_any_bytes() {
 
 #[test]
 fn non_utf8_user_metadata_survives_xl_meta() {
-    // xl.meta written by Go with a MetaUser value that is not UTF-8 (a Go string holds any bytes)
+    // xl.meta written by the reference with a MetaUser value that is not UTF-8 (a string holds any
+    // bytes)
     let raw: &[u8] = &[b'a', 0xff, 0xfe, b'z', 0xc3];
     let mut xl_meta_v2_object = XlMetaV2Object::default();
     xl_meta_v2_object.meta_user.insert("x-amz-meta-bin".to_string(), msgp::wire_string_from_bytes(raw));
@@ -220,7 +222,7 @@ fn non_utf8_user_metadata_survives_xl_meta() {
     if let Ok(file_info) = file_info {
         assert_eq!(&msgp::wire_string_to_bytes(&file_info.metadata["x-amz-meta-bin"])[..], raw);
     }
-    // the signature hashes the Go bytes, not the escaped spelling
+    // the signature hashes the reference bytes, not the escaped spelling
     let h1 = back.header();
     let mut other = XlMetaV2Version::default();
     other.unmarshal_msg(&encoded).unwrap();
@@ -230,16 +232,16 @@ fn non_utf8_user_metadata_survives_xl_meta() {
 #[test]
 fn unset_time_reads_like_the_reference_zero_time() {
     use chrono::TimeZone;
-    // JSON: an unset value is Go's zero time, year 1, and year 1 reads back as unset
+    // JSON: an unset value is the reference's zero time, year 1, and year 1 reads back as unset
     assert_eq!(serde_json::to_string(&TimeField::default()).unwrap(), r#"{"t":"0001-01-01T00:00:00Z"}"#);
     let back: TimeField = serde_json::from_str(r#"{"t":"0001-01-01T00:00:00Z"}"#).unwrap();
     assert_eq!(back, TimeField::default());
-    // a real time uses Go's RFC3339Nano spelling (no trailing zeros of the fraction)
+    // a real time uses the reference's RFC3339Nano spelling (no trailing zeros of the fraction)
     let w = TimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20.12Z"}"#);
     let w = TimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
-    // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
+    // only year 1 is zero: the unix epoch and the 1970 sentinel of xl.meta v0 are real times
     assert!(msgp::time_is_wire_zero(&Timestamp::default()));
     assert!(!msgp::time_is_wire_zero(&Timestamp::epoch()));
     assert!(!msgp::time_is_wire_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));

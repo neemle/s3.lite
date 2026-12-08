@@ -1,9 +1,9 @@
-//! s3lite-xmlio: the XML bytes of the S3 REST responses and of the bucket configs stored in `.minio.sys`.
+//! s3lite-xmlio: the XML bytes of the S3 REST responses and of the bucket configs stored in `.<vendor>.sys`.
 //!
-//! The S3 wire form is the byte form of Go's `encoding/xml` (golden_xml pins it): `<X></X>` for empty elements and
-//! `&#34;` `&#39;` `&#x9;` `&#xA;` `&#xD;` escapes. quick-xml serde writes `<X/>` and `&quot;`, so [`marshal`] rewrites its
-//! output once (module `wire_style`). The read side is quick-xml serde as it is; [`decode_first`] reads the first element of
-//! a stream like `xml.Decoder.Decode` does and [`root_name`] is the root element check of `XMLName`.
+//! The S3 wire form is the byte form of `encoding/xml` (golden_xml pins it): `<X></X>` for empty elements and `&#34;`
+//! `&#39;` `&#x9;` `&#xA;` `&#xD;` escapes. quick-xml serde writes `<X/>` and `&quot;`, so [`marshal`] rewrites its output
+//! once (module `wire_style`). The read side is quick-xml serde as it is; [`decode_first`] reads the first element of a
+//! stream like `xml.Decoder.Decode` does and [`root_name`] is the root element check of `XMLName`.
 mod wire_style;
 mod read;
 
@@ -35,7 +35,7 @@ impl std::fmt::Display for SyntaxError {
 
 impl std::error::Error for SyntaxError {}
 
-/// The XML encoding of `v` in Go's byte form.
+/// The XML encoding of `v` in the reference's byte form.
 pub fn marshal<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
     let xml = quick_xml::se::to_string(value).map_err(|error| anyhow!("xml: {}", error))?;
     Ok(wire_style::restyle(&xml).into_bytes())

@@ -1,11 +1,13 @@
-//! Shared helpers for the golden-corpus tests (DOS-83 M2.1): locating the Go fixtures that ship in
-//! go-src, extracting the .tgz / .zip / .zst / .gz archives into a temp dir and walking trees.
+//! Shared helpers for the golden-corpus tests (DOS-83 M2.1): locating the reference fixtures that
+//! ship in the reference tree, extracting the .tgz / .zip / .zst / .gz archives into a temp dir and
+//! walking trees.
 #![allow(dead_code)]
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// reference_src returns the directory that carries the Go-produced golden fixtures (copied from the reference source).
+/// reference_src returns the directory that carries the reference-produced golden fixtures (copied from the reference
+/// source).
 // The fixtures live in the root package; a workspace member (crates/<name>) that shares this module finds them two levels up.
 fn fixtures_root() -> PathBuf {
     let path_buf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

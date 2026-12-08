@@ -1,4 +1,4 @@
-//! Go package `internal/logger/target`. `loggertypes` comes from crate `s3lite-logger`; the sinks live here.
+//! `loggertypes` comes from crate `s3lite-logger`; the sinks live here.
 #![warn(unused_must_use)]
 
 pub use s3lite_logger::internal::logger::target::loggertypes;

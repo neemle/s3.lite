@@ -84,8 +84,8 @@ pub struct BatchJobSubmitter {
     pub binding: Vec<u8>,
 }
 
-// The same methods for the other pointer shapes Go call sites hold: *batchJobSubmitter held as a
-// value, behind an Arc, or as an optional Arc (nil-able field).
+// The same methods for the other pointer shapes the reference call sites hold: *batchJobSubmitter
+// held as a value, behind an Arc, or as an optional Arc (nil-able field).
 impl BatchJobSubmitterPtr for BatchJobSubmitter {
     fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();

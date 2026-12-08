@@ -1,5 +1,4 @@
-//! Locking ports. Replace Go `dsync.NetLocker` (internal/dsync/rpc-client-interface.go) and `RWLocker`
-//! (cmd/namespace-lock.go).
+//! Locking ports. Replace `dsync.NetLocker` and `RWLocker`.
 pub use s3lite_types::reloc::locking::NsObjects;
 use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_types::reloc::locking::LockContext;

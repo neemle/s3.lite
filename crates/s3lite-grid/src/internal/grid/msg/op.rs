@@ -18,9 +18,6 @@ use serde::{Deserialize, Serialize};
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Op is operation type.
-//
-//go:generate msgp -unexported -file=$GOFILE
-//go:generate stringer -type=Op -output=msg_string.go -trimprefix=Op $GOFILE
 
 // Op is operation type messages.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, Serialize, Deserialize)]

@@ -29,7 +29,7 @@ impl WsWriter {
         const BIT0: u8 = 0x80;
 
         let bytes = &mut self.tmp[..];
-        bytes.fill(0); // (Go keeps tmp between calls; header bytes are always fully re-assigned below)
+        bytes.fill(0); // (the reference keeps tmp between calls; header bytes are always fully re-assigned below)
         bytes[0] |= u8::from(f.header.fin) * BIT0;
         bytes[0] |= f.header.rsv << 4;
         bytes[0] |= f.header.op_code.0;

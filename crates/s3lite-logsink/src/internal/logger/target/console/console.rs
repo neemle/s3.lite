@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/target/console/console.go (160 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
@@ -94,7 +93,6 @@ fn format_tags(e_trace: &log::Trace) -> String {
     }
     let mut tags: Vec<String> = Vec::new();
     for (key, value) in e_trace.variables.iter().filter(|(_, value)| *value != "") {
-        // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
         tags.push(match value {
             serde_json::Value::String(sv) => format!("{key}={sv:?}"),
             other => format!("{key}={other}"),

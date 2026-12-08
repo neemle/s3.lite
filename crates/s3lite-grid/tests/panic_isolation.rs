@@ -1,8 +1,9 @@
 //! A panicking grid handler must not take the node down (DOS-79, grid half of the former tests/panic_isolation.rs).
 //!
-//! Go recovers a handler panic: the call is answered with an error and the connection keeps serving. These tests run a
-//! real two-node grid over TCP (`SetupTestGrid`), register single and stream handlers that panic on request, and
-//! require that the caller sees the panic as an error answer and that later calls on the same connection still work.
+//! The reference recovers a handler panic: the call is answered with an error and the connection keeps serving. These
+//! tests run a real two-node grid over TCP (`SetupTestGrid`), register single and stream handlers that panic on
+//! request, and require that the caller sees the panic as an error answer and that later calls on the same connection
+//! still work.
 use futures::future::BoxFuture;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::*;

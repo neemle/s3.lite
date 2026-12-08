@@ -1,8 +1,6 @@
 use std::time::Duration;
 use crate::internal::grid::connection::State;
 
-// MANUAL go:generate stringer -type=State -output=state_string.go -trimprefix=State $GOFILE
-
 // StateUnconnected is the initial state of a connection.
 // When the first message is sent it will attempt to connect.
 pub(crate) const STATE_UNCONNECTED: State = 0;

@@ -77,7 +77,8 @@ pub struct HealSequenceStatus {
 
 // structure to hold state of all heal sequences in server memory
 pub struct AllHealState {
-    // Go embeds a sync.RWMutex next to the fields; the guarded fields are folded into the lock here.
+    // The reference embeds a sync.RWMutex next to the fields; the guarded fields are folded into the
+    // lock here.
     pub rw_mutex: RWMutex<AllHealStateData>,
 }
 

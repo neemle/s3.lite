@@ -1,6 +1,6 @@
 //! RFC 2047 encoded words for non-ASCII user metadata response headers (x-amz-meta-*): the B and Q encodings with the
-//! splitting rules of Go's mime package, over the raw bytes of the stored value. The words are the wire bytes the Go
-//! server sends (pinned by `golden_xml::mime_encoded_words`), so this stays an in-tree encoder.
+//! splitting rules of the reference's mime package, over the raw bytes of the stored value. The words are the wire
+//! bytes the reference server sends (pinned by `golden_xml::mime_encoded_words`), so this stays an in-tree encoder.
 #![warn(unused_must_use)]
 
 /// A WordEncoder is an RFC 2047 encoded-word encoder.
@@ -17,8 +17,8 @@ const MAX_CONTENT_LEN: usize = MAX_ENCODED_WORD_LEN - "=?UTF-8?q?".len() - "?=".
 
 impl WordEncoder {
 
-    /// EncodeBytes is Encode for a Go string that may hold bytes that are not UTF-8 (user metadata read from disk or from
-    /// the wire): invalid bytes are encoded one by one, like Go's `utf8.DecodeRuneInString` reports them.
+    /// EncodeBytes is Encode for a string that may hold bytes that are not UTF-8 (user metadata read from disk or from
+    /// the wire): invalid bytes are encoded one by one, like `utf8.DecodeRuneInString` reports them.
     pub fn encode_bytes(&self, charset: &str, s: &[u8]) -> String {
         if !needs_encoding(s) {
             return String::from_utf8_lossy(s).into_owned();
@@ -26,9 +26,9 @@ impl WordEncoder {
         self.encode_word(charset, s)
     }
 
-    /// EncodeGoStr is Encode for a String that carries the bytes of a Go string: bytes that are not UTF-8 are escaped as
+    /// EncodeGoStr is Encode for a String that carries the bytes of a string: bytes that are not UTF-8 are escaped as
     /// U+FDD0 followed by U+F700+byte (a genuine U+FDD0 is doubled), see msgp::GoStringFromBytes. The words are built over
-    /// the original bytes, like Go encodes the raw string.
+    /// the original bytes, like the reference encodes the raw string.
     pub fn encode_wire_str(&self, charset: &str, text: &str) -> String {
         self.encode_bytes(charset, &wire_string_bytes(text))
     }
@@ -64,7 +64,7 @@ impl WordEncoder {
         self.open_word(buffer, charset);
     }
 
-    // bEncode encodes s using base64 encoding and writes it to buf (Go mime.WordEncoder.bEncode).
+    // bEncode encodes s using base64 encoding and writes it to buf.
     fn b_encode(&self, buffer: &mut String, charset: &str, s: &[u8]) {
         use base64::Engine;
         let enc = base64::engine::general_purpose::STANDARD;

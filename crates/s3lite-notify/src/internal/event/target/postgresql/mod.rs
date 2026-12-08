@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/postgresql.go (504 lines)
 
 #![warn(unused_must_use)]
 

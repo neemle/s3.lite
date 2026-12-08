@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/secret-key.go (312 lines)
 
 #![warn(unused_must_use)]
 

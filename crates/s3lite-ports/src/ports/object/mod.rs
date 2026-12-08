@@ -1,4 +1,4 @@
-//! Object-layer port. Replaces Go `ObjectLayer` (cmd/object-api-interface.go).
+//! Object-layer port. Replaces `ObjectLayer`.
 
 mod object_ref;
 mod bucket_prefix;

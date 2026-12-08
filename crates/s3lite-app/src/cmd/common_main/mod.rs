@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/common-main.go (1140 lines)
 
 #![warn(unused_must_use)]
 

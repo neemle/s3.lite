@@ -11,7 +11,8 @@ use crate::jwt::parser::parse_unverified_map_claims;
 use crate::jwt::parser::StandardClaims;
 use crate::jwt::parser::MapClaims;
 
-/// init - Go's package init(): builds the buffer pool and the signer table (both are built on first use otherwise).
+/// init - the reference's package init(): builds the buffer pool and the signer table (both are built on first use
+/// otherwise).
 pub fn init() {
     LazyLock::force(&BASE64_BUF_POOL);
     LazyLock::force(&HMAC_SIGNERS);

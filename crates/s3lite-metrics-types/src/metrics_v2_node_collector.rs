@@ -122,7 +122,8 @@ pub struct MetricsGroupOpts {
     pub depend_global_notification_sys: bool,
     pub depend_global_kms: bool,
     pub bucket_only: bool,
-    /// Kept for the msgp codec (the Go wire type has the field); nothing depends on a lambda target list any more.
+    /// Kept for the msgp codec (the reference wire type has the field); nothing depends on a lambda target list
+    /// any more.
     pub depend_global_lambda_target_list: bool,
     pub depend_global_iam_sys: bool,
     pub depend_global_lock_server: bool,

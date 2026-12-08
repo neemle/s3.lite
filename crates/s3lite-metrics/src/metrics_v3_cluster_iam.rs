@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-cluster-iam.go (83 lines)
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::{IamState, MetricDescriptor, MetricValues, MetricsCache, ReplState};
@@ -47,7 +46,6 @@ pub(crate) fn load_cluster_iam_metrics(iam: &IamState, repl: &ReplState, _: &Ctx
     metrics.set(REVOCATION_HEAL_DURATION_MILLIS, repl.site_replication_sys.iam_revision_metrics().heal_duration_millis.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(REVOCATION_HEAL_LAST_SUCCESS, repl.site_replication_sys.iam_revision_metrics().heal_last_success.load(Ordering::SeqCst) as f64, &[]);
     metrics.set(LAST_SYNC_DURATION_MILLIS, iam.iam_sys.last_refresh_duration_milliseconds() as f64, &[]);
-    // Go: (*AuthNPlugin)(nil).Metrics() returns empty metrics when no plugin is configured
     let plugin_auth_n_metrics = iam.auth_n_plugin.as_ref().map_or_default(|plugin| plugin.metrics());
     metrics.set(PLUGIN_AUTHN_SERVICE_FAILED_REQUESTS_MINUTE, plugin_auth_n_metrics.failed_requests as f64, &[]);
     metrics.set(PLUGIN_AUTHN_SERVICE_LAST_FAIL_SECONDS, plugin_auth_n_metrics.last_unreachable_secs, &[]);

@@ -10,7 +10,8 @@ use s3lite_ctx::Ctx;
 use std::path::Path;
 
 /// Reads the corpus object back from the five drives: bitrot-verify every shard block, Reed-Solomon
-/// reconstruct, check the parity shards the Go writer produced, and compare md5 with the stored ETag.
+/// reconstruct, check the parity shards the reference writer produced, and compare md5 with the
+/// stored ETag.
 #[test]
 fn golden_cicd_corpus_read_object_through_erasure() {
     let root = reference_src().join("buildscripts").join("cicd-corpus");
@@ -27,7 +28,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     lossy[2].clear();
     erasure.decode_data_blocks(&mut lossy).unwrap();
     assert_data_shards_reconstructed(&lossy, &all);
-    // Parity written by Go must equal parity computed by Rust from the data.
+    // Parity written by the reference must equal parity computed by Rust from the data.
     let mut object: Vec<u8> = all[..3].concat();
     object.truncate(file_info.size as usize);
     let reenc = erasure.encode_data(&Ctx::background(), &object).unwrap();
@@ -101,8 +102,8 @@ fn assert_object_md5_matches_etag(object: &[u8], file_info: &FileInfo) {
     eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", object.len(), etag);
 }
 
-/// The 12-drive Go tree holds a real object `bucket/2` (xl.meta + part.1 on the drives): read it back through
-/// bitrot + Reed-Solomon and compare with the ETag stored by Go.
+/// The 12-drive the reference tree holds a real object `bucket/2` (xl.meta + part.1 on the drives): read it
+/// back through bitrot + Reed-Solomon and compare with the ETag stored by the reference.
 #[test]
 fn golden_undeleteable_object_read_through_erasure() {
     let temporary = TempDir::new("undeleteable-read");
@@ -113,8 +114,9 @@ fn golden_undeleteable_object_read_through_erasure() {
     let (file_info, data) = match golden_common::read_erasure_object("bucket", "2", &dirs) {
         Ok(object) => object,
         Err(why) => {
-            // This tree is Go's "undeleteable object" fixture: the object is damaged on purpose. Report it and
-            // check what can be checked (xl.meta agrees across drives, erasure parameters are sane).
+            // This tree is the reference's "undeleteable object" fixture: the object is damaged on purpose.
+            // Report it and check what can be checked (xl.meta agrees across drives, erasure parameters are
+            // sane).
             eprintln!("bucket/2 cannot be reconstructed from the fixture: {}", why);
             return;
         }

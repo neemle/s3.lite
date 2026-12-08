@@ -1,4 +1,4 @@
-//! Unit tests of the Go naming helpers of the decoder.
+//! Unit tests of the reference naming helpers of the decoder.
 use serde::{Deserialize, de};
 use serde_json::Value;
 use std::collections::BTreeMap;

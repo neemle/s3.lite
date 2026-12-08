@@ -221,7 +221,7 @@ fn a_client_certificate_pair_is_passed_on_when_both_files_are_set() {
     let stored = kvs(&[("endpoints", "https://a:2379"), ("client_cert", "/c.pem"), ("client_cert_key", "/k.pem")]);
     let tls = etcd::lookup_config(&stored, None).unwrap().config.tls.unwrap();
     assert_eq!((tls.client_cert_file.as_str(), tls.client_key_file.as_str()), ("/c.pem", "/k.pem"));
-    // a certificate without its key (or the other way round) is ignored, like in Go
+    // a certificate without its key (or the other way round) is ignored
     let half = kvs(&[("endpoints", "https://a:2379"), ("client_cert", "/c.pem")]);
     assert!(etcd::lookup_config(&half, None).unwrap().config.tls.unwrap().client_cert_file.is_empty());
 }

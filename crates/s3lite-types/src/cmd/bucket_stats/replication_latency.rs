@@ -24,7 +24,7 @@ impl ReplicationLatency {
 /// Get upload latency of each object size range
     pub fn get_upload_latency(&self) -> HashMap<String, u64> {
         let mut ret: HashMap<String, u64> = HashMap::new();
-        let mut hist = self.upload_histogram; // value receiver in Go: work on a copy
+        let mut hist = self.upload_histogram; // value receiver in the reference: work on a copy
         let avg = hist.get_avg_data();
         for (k, value) in avg.iter().enumerate() {
             // Convert nanoseconds to milliseconds

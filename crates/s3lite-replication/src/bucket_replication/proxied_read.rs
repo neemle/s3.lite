@@ -31,7 +31,7 @@ impl ProxiedRead<'_> {
             }
         }
         let object_for_close = object.clone();
-        let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = object_for_close.close(); }); // Go ignores the returned error
+        let close_reader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = object_for_close.close(); });
         let ranged = self.range.is_some();
         // one error path for both: the reader that cannot be made and the size of the whole object that is not told
         let wrapped = wrap_reader(Box::new(object), &headers, vec![close_reader]);

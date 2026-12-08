@@ -1,5 +1,5 @@
-//! The two strconv conversions encoding/xml applies to element text (`copyValue`): ParseBool and ParseUint(s, 10, 64), with Go's
-//! error texts, and the strconv.Quote those texts use.
+//! The two strconv conversions encoding/xml applies to element text (`copyValue`): ParseBool and ParseUint(s, 10, 64), with the
+//! reference's error texts, and the strconv.Quote those texts use.
 use anyhow::{anyhow, Result};
 
 /// strconv.Quote of a string.

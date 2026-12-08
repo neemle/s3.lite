@@ -19,7 +19,6 @@ fn legacy_layouts_written_by_old_releases() {
 }
 
 /// format.json in the V1 layout (built from the real V3 file of the volume) migrates to V2
-/// (Go: formatErasureMigrateV1ToV2; Go's migration does not carry the deployment id over)
 fn check_legacy_format_migration(vol: &Vol) {
     for drive in &vol.drives {
         let raw = read(&drive.join(compat_sys_volume()).join("format.json"));
@@ -57,7 +56,8 @@ fn check_legacy_object_lock_files(vol: &Vol) {
     let mut lk = BucketMetadata::default();
     lk.name = "locked-legacy".to_string();
     let mut configs = std::collections::HashMap::new();
-    // (both files present: Go iterates a map, so which of them wins is random there as well; apply separately)
+    // (both files present: the reference iterates a map, so which of them wins is random there as well; apply
+    // separately)
     configs.insert("object-lock.xml".to_string(), must_read(vol, "buckets/locked-legacy/object-lock.xml"));
     lk.apply_legacy_configs(&configs);
     let mut lk2 = BucketMetadata::default();
@@ -105,7 +105,8 @@ fn check_legacy_encrypted_identity(vol: &Vol) {
 /// legacy config.json (serverConfigV33)
 fn check_legacy_server_config(vol: &Vol) {
     let raw = must_read(vol, "config/config.json");
-    // (Go writes nil maps as null; the loader strips nulls before decoding like encoding/json ignores them)
+    // (the reference writes nil maps as null; the loader strips nulls before decoding like encoding/json
+    // ignores them)
     let mut jv: Value = serde_json::from_slice(&raw).unwrap();
     strip_json_nulls(&mut jv);
     let config: ServerConfigV33 = serde_json::from_value(jv).expect("serverConfigV33");

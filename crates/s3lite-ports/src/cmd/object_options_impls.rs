@@ -39,7 +39,7 @@ impl ObjectOptions {
 }
 
 impl TransitionOptions {
-    // isZero is Go's `Transition == TransitionOptions{}`.
+    // isZero is `Transition == TransitionOptions{}`.
     pub fn is_zero(&self) -> bool {
         self.status.is_empty()
             && self.tier.is_empty()

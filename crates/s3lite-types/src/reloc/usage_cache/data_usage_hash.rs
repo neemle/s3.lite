@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-// Go stdlib errors: Is / Join
- // Go path: Clean
- // github.com/dustin/go-humanize
+ // The reference path: Clean humanize
 
 
 //msgp:clearomitted

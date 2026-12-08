@@ -82,9 +82,9 @@ pub fn stored_form(oi: &ObjectInfo, options: &ObjectOptions) -> Result<(bool, bo
 // assumed that clean up functions do not panic (otherwise, they may
 // not all run!).
 //
-// Go returns (fn, off, length, err).
-// NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
-// callable on the Option (nil-receiver semantics of Go).
+// The reference returns (fn, off, length, err). NOTE: `rs` is Option<HTTPRangeSpec>; the
+// HTTPRangeSpec methods are assumed callable on the Option (nil-receiver semantics of the
+// reference).
 pub async fn new_get_object_reader(
     config: HostPorts<'static>,
     mut rs: Option<HTTPRangeSpec>,

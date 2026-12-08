@@ -60,8 +60,9 @@ impl SigningMethod for SigningMethodECDSA {
         };
         let hashed = self.hash.sum(signing_string.as_bytes());
         refuse_short_digest(ecdsa_key, &hashed)?;
-        // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check). A digest that
-        // is long enough always signs; if signing failed nonetheless the signature is empty and the length check below refuses it.
+        // r || s, each left padded to the curve size (the curve must match the method, like the reference's CurveBits check). A
+        // digest that is long enough always signs; if signing failed nonetheless the signature is empty and the length check below
+        // refuses it.
         let raw: Vec<u8> = match ecdsa_key {
             EcdsaPrivateKey::P256(k) => {
                 k.sign_prehash(&hashed).map(|signal: p256::ecdsa::Signature| signal.to_bytes().to_vec()).unwrap_or_default()

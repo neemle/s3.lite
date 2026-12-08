@@ -21,7 +21,8 @@ pub fn time_is_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 
-// ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
+// ---- more local helpers for standard library bits (errors.Unwrap, encoding/xml, time.IsZero, net/url
+// Host) ----
 pub fn xml_marshal<T: Serialize>(value: &T) -> Result<Vec<u8>> {
     Ok(quick_xml::se::to_string(value)?.into_bytes())
 }

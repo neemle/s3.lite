@@ -1,4 +1,4 @@
-//! `*s3c.Object`: the body of a GET response as a reader (api-get-object.go).
+//! `*s3c.Object`: the body of a GET response as a reader.
 #![warn(unused_must_use)]
 use crate::vendor_names;
 use anyhow::anyhow;

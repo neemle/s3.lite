@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use std::sync::LazyLock;
 
-/// What the audit log needs to know about the response of a request (Go `mcontext.TraceCtxt.ResponseRecorder`).
+/// What the audit log needs to know about the response of a request.
 #[derive(Debug, Clone)]
 pub struct ResponseInfo {
     pub status_code: u16,
@@ -25,9 +25,8 @@ pub(crate) type FactReader = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
 /// The readers the root installs with [`SetHttpHooks`].
 #[derive(Clone)]
 pub struct HttpHooks {
-    /// Go `xhttp.GlobalDeploymentID`.
     pub deployment_id: FactReader,
-    /// Go `xhttp.GlobalSrvVersion` (sent by the http log sink).
+    /// `xhttp.GlobalSrvVersion` (sent by the http log sink).
     pub server_version: FactReader,
 }
 

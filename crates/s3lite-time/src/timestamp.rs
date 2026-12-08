@@ -1,18 +1,18 @@
-//! `Timestamp`: Go's `time.Timestamp` value semantics on top of chrono.
+//! `Timestamp`: `time.Timestamp` value semantics on top of chrono.
 //!
-//! Go's zero `time.Timestamp{}` is 0001-01-01T00:00:00Z (year 1) and `IsZero()` is true for that value only; the
-//! Unix epoch is an ordinary instant. chrono's `DateTime<Utc>` defaults to the epoch and cannot be given another
-//! `Default`, so `Timestamp` is a transparent newtype whose `Default` is Go's zero time. Reads go through `Deref`
-//! (`t.timestamp()`, `t.year()`, ...), the single conversion boundary with chrono/std is `From`/`Into`
-//! (`Timestamp::from(chrono_dt)`, `chrono_dt.into()`, `*t` / `t.0` back) and `SystemTime`.
+//! The reference's zero `time.Timestamp{}` is 0001-01-01T00:00:00Z (year 1) and `IsZero()` is true for that value
+//! only; the Unix epoch is an ordinary instant. chrono's `DateTime<Utc>` defaults to the epoch and cannot be
+//! given another `Default`, so `Timestamp` is a transparent newtype whose `Default` is the reference's zero time.
+//! Reads go through `Deref` (`t.timestamp()`, `t.year()`, ...), the single conversion boundary with chrono/std is
+//! `From`/`Into` (`Timestamp::from(chrono_dt)`, `chrono_dt.into()`, `*t` / `t.0` back) and `SystemTime`.
 //!
-//! Serde writes and reads Go's `json.Marshal` spelling (RFC 3339 with the fraction's trailing zeros trimmed,
-//! the zero time as `0001-01-01T00:00:00Z`).
+//! Serde writes and reads `json.Marshal` spelling (RFC 3339 with the fraction's trailing zeros trimmed, the zero
+//! time as `0001-01-01T00:00:00Z`).
 use chrono::{DateTime, Datelike as _, Duration as CDuration, TimeZone, Utc};
 use std::ops::{Add, AddAssign, Deref, Sub, SubAssign};
 use std::time::Duration;
 
-/// Seconds between the unix epoch and Go's zero time (0001-01-01T00:00:00Z).
+/// Seconds between the unix epoch and the reference's zero time (0001-01-01T00:00:00Z).
 pub const ZERO_TIME_UNIX: i64 = -62135596800;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -23,7 +23,7 @@ impl Timestamp {
     pub fn now() -> Timestamp {
         Timestamp(Utc::now())
     }
-    /// Go's `time.RFC3339Nano` in UTC (a fraction only when non-zero, no trailing zeros).
+    /// `time.RFC3339Nano` in UTC (a fraction only when non-zero, no trailing zeros).
     pub fn to_rfc3339_nano(&self) -> String {
         let seconds = self.0.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let nanos = self.0.timestamp_subsec_nanos();
@@ -33,11 +33,11 @@ impl Timestamp {
         let fraction = format!("{nanos:09}");
         format!("{}.{}Z", &seconds[..seconds.len() - 1], fraction.trim_end_matches('0'))
     }
-    /// Go's `time.Timestamp{}`.
+    /// `time.Timestamp{}`.
     pub fn zero() -> Timestamp {
         Timestamp(Utc.timestamp_opt(ZERO_TIME_UNIX, 0).single().unwrap_or_default())
     }
-    /// The Unix epoch (1970-01-01T00:00:00Z), a real instant (Go `time.Unix(0, 0)`).
+    /// The Unix epoch (1970-01-01T00:00:00Z), a real instant.
     pub fn epoch() -> Timestamp {
         Timestamp(DateTime::<Utc>::default())
     }
@@ -65,12 +65,12 @@ impl Timestamp {
         self.0.timestamp()
     }
     /// The instant `sec` seconds and `nsec` nanoseconds after the Unix epoch; `nsec` may lie outside `0..1e9` (it carries
-    /// into the seconds, like Go's `time.Unix`). Out of range values give the zero time.
+    /// into the seconds, like `time.Unix`). Out of range values give the zero time.
     pub fn from_secs_nanos(sec: i64, nsec: i64) -> Timestamp {
         let secs = sec.saturating_add(nsec.div_euclid(1_000_000_000));
         Timestamp::from_unix(secs, nsec.rem_euclid(1_000_000_000) as u32).unwrap_or_default()
     }
-    /// Time elapsed since this instant (zero if it lies in the future; saturates at about 292 years like Go).
+    /// Time elapsed since this instant (zero if it lies in the future; saturates at about 292 years).
     pub fn elapsed(&self) -> Duration {
         Timestamp::now().saturating_duration_since(*self)
     }
@@ -78,12 +78,12 @@ impl Timestamp {
     pub fn until_now(&self) -> Duration {
         self.saturating_duration_since(Timestamp::now())
     }
-    /// `self - earlier`, zero when `earlier` is later; saturates at `i64::MAX` nanoseconds (about 292 years) like Go's `Sub`.
+    /// `self - earlier`, zero when `earlier` is later; saturates at `i64::MAX` nanoseconds (about 292 years) like `Sub`.
     pub fn saturating_duration_since(&self, earlier: impl Into<Timestamp>) -> Duration {
         let nanos = (self.nanos() - earlier.into().nanos()).clamp(0, i64::MAX as i128);
         Duration::from_nanos(nanos as u64)
     }
-    /// Rounds down to a multiple of `d` counted from the zero time (year 1), not from the Unix epoch, like Go's `Truncate`.
+    /// Rounds down to a multiple of `d` counted from the zero time (year 1), not from the Unix epoch, like `Truncate`.
     pub fn truncate(&self, unit: Duration) -> Timestamp {
         let unit_nanos = unit.as_nanos() as i128;
         if unit_nanos == 0 {
@@ -92,7 +92,7 @@ impl Timestamp {
         let n = self.nanos() - ZERO_TIME_UNIX as i128 * 1_000_000_000;
         Timestamp::from_nanos(n - n.rem_euclid(unit_nanos) + ZERO_TIME_UNIX as i128 * 1_000_000_000)
     }
-    /// Rounds to the nearest multiple of `d` counted from the zero time (halves round up), like Go's `Round`.
+    /// Rounds to the nearest multiple of `d` counted from the zero time (halves round up), like `Round`.
     pub fn round(&self, unit: Duration) -> Timestamp {
         let unit_nanos = unit.as_nanos() as i128;
         if unit_nanos == 0 {
@@ -103,7 +103,7 @@ impl Timestamp {
         let remainder = n.rem_euclid(unit_nanos);
         Timestamp::from_nanos(if remainder + remainder < unit_nanos { n - remainder + z } else { n + unit_nanos - remainder + z })
     }
-    /// Go's `AddDate`: the year, month and day are advanced and out-of-range days carry into the next month.
+    /// `AddDate`: the year, month and day are advanced and out-of-range days carry into the next month.
     pub fn add_date(&self, years: i64, months: i64, days: i64) -> Timestamp {
         let total = (self.0.year() as i64 + years) * 12 + self.0.month0() as i64 + months;
         let (y, month) = (total.div_euclid(12) as i32, total.rem_euclid(12) as u32 + 1);
@@ -111,11 +111,11 @@ impl Timestamp {
         let date = first + CDuration::days(self.0.day() as i64 - 1 + days);
         Timestamp(Utc.from_utc_datetime(&date.and_time(self.0.time())))
     }
-    /// `YYYY-MM-DDTHH:MM:SSZ` (Go's `time.RFC3339` of a UTC time).
+    /// `YYYY-MM-DDTHH:MM:SSZ` (`time.RFC3339` of a UTC time).
     pub fn to_rfc3339_secs(&self) -> String {
         self.0.format("%Y-%m-%dT%H:%M:%SZ").to_string()
     }
-    /// `Mon, 02 Jan 2006 15:04:05 GMT` (Go's `http.TimeFormat`).
+    /// `Mon, 02 Jan 2006 15:04:05 GMT`.
     pub fn to_http_date(&self) -> String {
         self.0.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
     }
@@ -132,7 +132,8 @@ impl Timestamp {
         let parsed = chrono::NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%SZ")?;
         Self::exact(Timestamp(Utc.from_utc_datetime(&parsed)), text, Timestamp::to_iso8601_basic)
     }
-    // chrono accepts short fields ("2006011"): the text must be what the layout prints, like Go's strict parse.
+    // chrono accepts short fields ("2006011"): the text must be what the layout prints, like the reference's
+    // strict parse.
     fn exact(timestamp: Timestamp, text: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
         match print(&timestamp) == text {
             true => Ok(timestamp),
@@ -145,7 +146,7 @@ impl Timestamp {
     fn from_nanos(n: i128) -> Timestamp {
         Timestamp::from_secs_nanos(n.div_euclid(1_000_000_000) as i64, n.rem_euclid(1_000_000_000) as i64)
     }
-    /// Nanoseconds since the Unix epoch; wraps outside 1678..2262 like Go's `UnixNano`.
+    /// Nanoseconds since the Unix epoch; wraps outside 1678..2262 like `UnixNano`.
     pub fn unix_nanos(&self) -> i64 {
         self.0.timestamp().wrapping_mul(1_000_000_000).wrapping_add(self.0.timestamp_subsec_nanos() as i64)
     }
@@ -251,7 +252,7 @@ impl serde::Serialize for Timestamp {
 
 impl<'de> serde::Deserialize<'de> for Timestamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Timestamp, D::Error> {
-        // Go's UnmarshalJSON treats `null` as a no-op: the value stays the zero time.
+        // The reference's UnmarshalJSON treats `null` as a no-op: the value stays the zero time.
         let Some(text) = <Option<String> as serde::Deserialize>::deserialize(deserializer)? else {
             return Ok(Timestamp::zero());
         };

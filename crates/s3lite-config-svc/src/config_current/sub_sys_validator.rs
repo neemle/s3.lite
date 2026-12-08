@@ -92,7 +92,7 @@ pub(super) fn validate_ldap(&self) -> Result<()> {
         }
         if ldap_config.enabled() {
             let mut connection = (port.open)(&ldap_config.ldap)?;
-            let _ = connection.close(); // Go ignores the returned error
+            let _ = connection.close();
         }
         Ok(())
     }

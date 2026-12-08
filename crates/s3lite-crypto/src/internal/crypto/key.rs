@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/key.go (181 lines)
 #![warn(unused_must_use)]
 use hmac::KeyInit as _;
 use rand::TryRng as _;
@@ -11,7 +10,7 @@ use crate::prelude::Result;
 use crate::sio;
 use crate::internal::logger;
 use hmac::{Hmac, Mac};
-use sha2::Sha256; // Go: internal/hash/sha256 (drop-in sha256)
+use sha2::Sha256;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -20,7 +19,7 @@ pub(crate) fn hmac_sha256(key: &[u8]) -> HmacSha256 {
     HmacSha256::new_from_slice(key).expect("HMAC accepts keys of any length")
 }
 
-// Go's path.Join + path.Clean (not provided by the Rust std lib).
+// path.Join + path.Clean (not provided by the Rust std lib).
 pub fn path_join(element: &[&str]) -> String {
     let joined: Vec<&str> = element.iter().copied().filter(|part| !part.is_empty()).collect();
     if joined.is_empty() {

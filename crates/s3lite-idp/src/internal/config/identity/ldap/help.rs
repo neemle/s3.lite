@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/ldap/help.go (118 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::identity::ldap::config::{
     DEFAULT_KVS, GROUP_SEARCH_BASE_DN, GROUP_SEARCH_FILTER, LOOKUP_BIND_DN, LOOKUP_BIND_PASSWORD,

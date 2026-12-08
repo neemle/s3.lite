@@ -52,7 +52,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
     Ok(3)
 }
 
-// decodeString: remove leading and trailing spaces and unescape (go-ldap v3.4.15).
+// decodeString: remove leading and trailing spaces and unescape (ldap v3.4.15).
 pub(super) fn decode_string(str_: &str) -> Result<String> {
     let characters: Vec<char> = trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
@@ -76,7 +76,7 @@ pub(super) fn set_value(text: &str) -> Result<String> {
     }
 }
 
-/// ParseDN returns a distinguishedName or an error (go-ldap v3.4.15, RFC 4514).
+/// ParseDN returns a distinguishedName or an error (ldap v3.4.15, RFC 4514).
 pub fn parse_dn(str_: &str) -> Result<DN> {
     if str_.trim_matches(|character: char| character.is_whitespace()).is_empty() {
         return Ok(DN::default());
@@ -107,7 +107,7 @@ pub(crate) fn insecure_tls_config() -> Arc<rustls::ClientConfig> {
 }
 
 fn default_tls_config() -> Arc<rustls::ClientConfig> {
-    // system trust store (Go: nil tls.Config.RootCAs)
+    // system trust store
     tls_config_from_certificates(rustls_native_certs::load_native_certs().certs)
 }
 

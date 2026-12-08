@@ -134,7 +134,6 @@ impl AdminAPIHandlers {
 /// An imported user must not be the root credential, a temporary credential or a service account, and a new one
     /// has no spaces at the begin and the end of its access key.
     pub(super) async fn check_imported_user(&self, call: &AdminCall, access_key: &str) -> std::result::Result<(), AdminErr> {
-        // TODO(port): Go passes the (nil) shadowed `err` to importErrorWithAPIErr
         let nil_err = "<nil>";
         // Not allowed to add a user with same access key as root credential
         if access_key == self.app.iam.active_cred.read().access_key {

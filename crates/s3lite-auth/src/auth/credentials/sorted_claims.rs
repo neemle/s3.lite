@@ -5,7 +5,8 @@ use crate::auth::credentials::constants::{ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN
 use crate::auth::credentials::credentials_key::{is_access_key_valid, is_secret_key_valid, time_sentinel};
 use crate::auth::credentials::Credentials;
 
-// sortedClaims - the claims with the keys of every object in sorted order (Go marshals maps that way, MapClaims included)
+// sortedClaims - the claims with the keys of every object in sorted order (the reference marshals maps that way,
+// MapClaims included)
 pub(super) fn sorted_claims(claims: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
     fn sort_value(value: &serde_json::Value) -> serde_json::Value {
         match value {

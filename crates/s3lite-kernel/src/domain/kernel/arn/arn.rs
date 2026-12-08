@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/arn/arn.go (133 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::domain::kernel::vendor::active;

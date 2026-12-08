@@ -9,7 +9,7 @@ pub(super) fn earliest_event(mut events: Vec<Event>, now: Timestamp) -> Event {
     if events.is_empty() {
         return Event { action: NONE_ACTION, ..Default::default() };
     }
-    // slices.SortFunc (Go uses insertion sort for n <= 12, replicated here since the
+    // slices.SortFunc (the reference uses insertion sort for n <= 12, replicated here since the
     // comparator is not a strict total order and Rust's sort_by may panic on that)
     for i in 1..events.len() {
         let mut j = i;

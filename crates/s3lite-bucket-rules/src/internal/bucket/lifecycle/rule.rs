@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/rule.go (194 lines)
 #![warn(unused_must_use)]
 use crate::internal::bucket::lifecycle::delmarker_expiration::DelMarkerExpiration;
 use crate::internal::bucket::lifecycle::error::{

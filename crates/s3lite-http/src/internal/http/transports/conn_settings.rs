@@ -48,8 +48,7 @@ pub fn get_default_transport(&self, mut max_idle_conns_per_host: i32) -> Transpo
             get_client_certificate: None,
         };
 
-        // For more details about various values used here refer
-        // https://golang.org/pkg/net/http/#Transport documentation
+        // For more details about various values used here
         let tr = Transport {
             proxy_from_environment: true,
             dial_context: Some(dial_context),
@@ -61,33 +60,11 @@ pub fn get_default_transport(&self, mut max_idle_conns_per_host: i32) -> Transpo
             tls_handshake_timeout: Duration::from_secs(10),
             tls_client_config: Some(Box::new(tls_client_config)),
             force_attempt_http2: self.enable_http2,
-            // Go net/http automatically unzip if content-type is
-            // gzip disable this feature, as we are always interested
-            // in raw stream.
+            // The reference net/http automatically unzip if content-type is gzip disable this
+            // feature, as we are always interested in raw stream.
             disable_compression: true,
             ..Default::default()
         };
-
-        // https://github.com/golang/go/issues/23559
-        // https://github.com/golang/go/issues/42534
-        // https://github.com/golang/go/issues/43989
-        // https://github.com/golang/go/issues/33425
-        // https://github.com/golang/go/issues/29246
-        // if tlsConfig != nil {
-        // 	trhttp2, _ := http2.ConfigureTransports(tr)
-        // 	if trhttp2 != nil {
-        // 		// ReadIdleTimeout is the timeout after which a health check using ping
-        // 		// frame will be carried out if no frame is received on the
-        // 		// connection. 5 minutes is sufficient time for any idle connection.
-        // 		trhttp2.ReadIdleTimeout = 5 * time.Minute
-        // 		// PingTimeout is the timeout after which the connection will be closed
-        // 		// if a response to Ping is not received.
-        // 		trhttp2.PingTimeout = dialTimeout
-        // 		// DisableCompression, if true, prevents the Transport from
-        // 		// requesting compression with an "Accept-Encoding: gzip"
-        // 		trhttp2.DisableCompression = true
-        // 	}
-        // }
 
         tr
     }

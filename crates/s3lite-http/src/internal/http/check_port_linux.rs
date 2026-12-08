@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/http/check_port_linux.go (58 lines)
 #![warn(unused_must_use)]
 use crate::internal::http::dial_dnscache::net_join_host_port;
 use crate::internal::http::dial_linux::syscall_setsockopt_string;
@@ -26,7 +25,7 @@ fn bind_to_interface(socket: socket2::Socket, interface: &str) -> socket2::Socke
 // Note: The check method tries to listen on given port and closes it.
 // It is possible to have a disconnected client in this tiny window of time.
 pub fn check_port_availability(host: &str, port: &str, options: TCPOptions) -> Result<()> {
-    // Go's net.Listen treats an empty host as the wildcard address; std's resolver rejects it.
+    // net.Listen treats an empty host as the wildcard address; std's resolver rejects it.
     let address = net_join_host_port(if host.is_empty() { "0.0.0.0" } else { host }, port);
     let addr = first_address(&|| address.to_socket_addrs().map(Iterator::collect))?;
     // As we are able to listen on this network, the port is not in use: the socket is closed again on return.

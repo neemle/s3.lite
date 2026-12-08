@@ -1,5 +1,5 @@
-//! Go package `internal`: only `internal/grid` lives here. The other names are private seams (technique E1 of the
-//! workspace split) that let the moved files keep their `crate::internal::..` paths.
+//! The reference package `internal`: only `internal/grid` lives here. The other names are private seams
+//! (technique E1 of the workspace split) that let the moved files keep their `crate::internal::..` paths.
 pub mod grid;
 
 pub(crate) use s3lite_dsync as dsync;

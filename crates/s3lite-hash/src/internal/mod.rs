@@ -1,4 +1,4 @@
-//! Go package `internal` (the hash subset).
+//! The reference package `internal` (the hash subset).
 pub mod etag;
 pub mod hash;
 pub mod headers;

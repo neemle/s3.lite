@@ -1,7 +1,7 @@
 
-// ReqField is a ReqInfo field that Go assigns in place through the shared *ReqInfo
-// (`logger.GetReqInfo(ctx).BucketName = ...`). The value sits behind a lock: read it with
-// get() (a copy) or read() (a guard), assign it with set().
+// ReqField is a ReqInfo field that the reference assigns in place through the shared *ReqInfo
+// (`logger.GetReqInfo(ctx).BucketName = ...`). The value sits behind a lock: read it with get() (a
+// copy) or read() (a guard), assign it with set().
 pub struct ReqField<T>(pub(super) parking_lot::RwLock<T>);
 
 impl<T> ReqField<T> {

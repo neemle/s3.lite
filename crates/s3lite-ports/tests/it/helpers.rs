@@ -40,7 +40,8 @@ fn a_storage_trait_object_displays_as_its_string() {
 
 #[test]
 fn the_by_concrete_type_hooks_default_to_not_that_type() {
-    // Go type assertions `disk.(*xlStorageDiskIDCheck)` / `store.(iamStorageWatcher)`: a plain implementer answers None
+    // The reference type assertions `disk.(*xlStorageDiskIDCheck)` / `store.(iamStorageWatcher)`: a plain implementer
+    // answers None
     let state = Arc::new(FakeStorage::new("d"));
     assert!(state.as_any_arc().is_none());
     let iam = Arc::new(FakeIamStore::new());

@@ -19,9 +19,8 @@ pub(super) async fn heal(&self, bucket: String, entry: MetaCacheEntry, scan_mode
         if entry.is_dir() {
             return Ok(());
         }
-        // We might land at .metacache, .trash, .multipart
-        // no need to heal them skip, only when bucket
-        // is '.minio.sys'
+        // We might land at .metacache, .trash, .multipart no need to heal them skip, only when
+        // bucket is '.<vendor>.sys'
         if bucket == self.pools.sys().meta() && ["buckets/*/.metacache/*", "tmp/*", "multipart/*", "tmp-old/*"].iter().any(|pattern| wildcard::match_(pattern, &entry.name)) {
             return Ok(());
         }

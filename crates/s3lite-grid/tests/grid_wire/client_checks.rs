@@ -11,7 +11,7 @@ fn client_checks_the_server_reply() {
     // wrong accept value
     let bad = reply.replace("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "AAAAAAAAAAAAAAAAAAAAAAAAAAA=");
     assert!(ws_check_response(&ws_parse_response_head(bad.as_bytes()).unwrap(), key).is_err());
-    // 403 from a failed auth (manager.go Handler) is surfaced with its status
+    // 403 from a failed auth is surfaced with its status
     let denied = ws_parse_response_head(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0").unwrap();
     assert_eq!(ws_check_response(&denied, key).unwrap_err().to_string(), "unexpected HTTP response status: 403");
     // 426 from a failed upgrade
@@ -20,13 +20,13 @@ fn client_checks_the_server_reply() {
 }
 
 // ---------------------------------------------------------------------------
-// connection.go shouldConnect: exactly one side of a pair initiates, deterministic from the two names
+// shouldConnect: exactly one side of a pair initiates, deterministic from the two names
 // ---------------------------------------------------------------------------
 
 #[test]
 fn should_connect_is_antisymmetric_and_xxh3_of_concatenation() {
-    // The rule (connection.go shouldConnect): h0 = xxh3(local+remote), h1 = xxh3(remote+local), connect when h0 < h1.
-    // The reverse pair sees the two hashes swapped, so exactly one side initiates.
+    // The rule: h0 = xxh3(local+remote), h1 = xxh3(remote+local), connect when h0 < h1. The reverse pair sees the two
+    // hashes swapped, so exactly one side initiates.
     for (first_host, second_host) in [("http://node1:9000", "http://node2:9000"), ("a", "b"), ("http://10.0.0.1:9000", "http://10.0.0.2:9000")] {
         let h0 = xxhash_rust::xxh3::xxh3_64(format!("{first_host}{second_host}").as_bytes());
         let h1 = xxhash_rust::xxh3::xxh3_64(format!("{second_host}{first_host}").as_bytes());

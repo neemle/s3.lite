@@ -58,10 +58,9 @@ pub async fn start(self: Arc<Self>, mut payload_rx: mpsc::Receiver<Option<BytesB
         // closes `doneCh` to indicate to caller to also exit.
         //
         // 2. If caller (Evaluate()) has an error, it sends an error
-        // message and waits for this go-routine to quit in
-        // FinishWithError()
+        // message and waits for this task to quit in FinishWithError()
         //
-        // 3. If caller is done, it waits for this go-routine to exit
+        // 3. If caller is done, it waits for this task to exit
         // in Finish()
 
         let mut quit_flag = false;
@@ -203,7 +202,7 @@ pub(crate) fn flush_records(&self) -> bool {
         self.fin_bytes_processed.store(bytes_processed, Ordering::SeqCst);
         // close(writer.payloadCh); the writer may have quit already
         let _ = self.payload_ch.send(None).await;
-        // Wait until the `start` go-routine is done.
+        // Wait until the `start` task is done.
         self.done_ch.cancelled().await;
         Ok(())
     }
@@ -216,7 +215,7 @@ pub(crate) async fn finish_with_error(&self, error_code: &str, error_message: &s
                 Err(anyhow!("messageWriter is done"))
             }
             _r = self.err_ch.send(message) => {
-                // Wait until the `start` go-routine is done.
+                // Wait until the `start` task is done.
                 self.done_ch.cancelled().await;
                 Ok(())
             }

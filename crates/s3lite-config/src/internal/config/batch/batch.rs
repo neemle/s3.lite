@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/batch/batch.go (160 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};

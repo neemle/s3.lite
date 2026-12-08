@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/muxclient.go (662 lines)
 
 #![warn(unused_must_use)]
 

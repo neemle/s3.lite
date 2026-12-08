@@ -38,7 +38,7 @@ impl<T: From<Timestamp>> FromWire<Timestamp> for T {
     }
 }
 
-/// A Go `time.Duration` travels as signed nanoseconds; a negative span reads as zero in a `std` duration.
+/// A `time.Duration` travels as signed nanoseconds; a negative span reads as zero in a `std` duration.
 impl FromWire<i64> for std::time::Duration {
     fn from_wire(wire: i64) -> Self {
         std::time::Duration::from_nanos(wire.max(0) as u64)

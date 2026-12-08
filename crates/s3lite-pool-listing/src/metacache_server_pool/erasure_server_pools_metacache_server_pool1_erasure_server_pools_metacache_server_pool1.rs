@@ -11,15 +11,12 @@ use crate::metacache_server_pool::erasure_server_pools_metacache_server_pool1::E
 use crate::metacache_server_pool::mark_cache::mark_cache_unused;
 
 impl ErasureServerPoolsMetacacheServerPool1 for ErasureServerPools {
-    // listPath will return the requested entries.
-    // If no more entries are in the listing io.EOF is returned,
-    // otherwise nil or an unexpected error is returned.
-    // The listPathOptions given will be checked and modified internally.
-    // Required important fields are Bucket, Prefix, Separator.
-    // Other important fields are Limit, Marker.
-    // List ID always derived from the Marker.
-    // NOTE: Go returns (entries, err) where entries accompany io.EOF; kept as a tuple.
-    // TODO(port): receiver is &Arc<Self> because background tasks keep using the pools.
+    // listPath will return the requested entries. If no more entries are in the listing io.EOF is
+    // returned, otherwise nil or an unexpected error is returned. The listPathOptions given will be
+    // checked and modified internally. Required important fields are Bucket, Prefix, Separator.
+    // Other important fields are Limit, Marker. List ID always derived from the Marker. NOTE: the
+    // reference returns (entries, err) where entries accompany io.EOF; kept as a tuple. TODO(port):
+    // receiver is &Arc<Self> because background tasks keep using the pools.
     async fn list_path(self: &Arc<Self>, ctx: &Ctx, options: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let mut entries = MetaCacheEntriesSorted::default();
         if let Some(early_end) = self.settle_list_options(ctx, options).await {

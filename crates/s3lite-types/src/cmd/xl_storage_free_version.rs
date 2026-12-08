@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage-free-version.go (110 lines)
 #![warn(unused_must_use)]
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::xl_storage_format_v2::{

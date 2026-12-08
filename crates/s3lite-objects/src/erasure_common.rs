@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-common.go (84 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;

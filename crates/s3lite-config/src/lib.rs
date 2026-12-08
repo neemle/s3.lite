@@ -13,9 +13,9 @@
 //! variable names are.
 //!
 //! ## `internal::config`: the model
-//! * [`KV`](internal::config::KV), [`KVS`](internal::config::KVS) (ordered key/value list, `Get`, `Set`, `Lookup`,
-//!   `Delete`, `Keys`, `String` in the `k=v k2="two words"` text form; JSON `[{"key","value"}]`, an empty list is
-//!   `null` like Go's nil slice) and [`Config`](internal::config::Config) (`sub-system -> target -> KVS`).
+//! * [`KV`](internal::config::KV), [`KVS`](internal::config::KVS) (ordered key/value list, `Get`, `Set`, `Lookup`, `Delete`,
+//!   `Keys`, `String` in the `k=v k2="two words"` text form; JSON `[{"key","value"}]`, an empty list is `null` like the reference's
+//!   nil slice) and [`Config`](internal::config::Config) (`sub-system -> target -> KVS`).
 //! * Parsing and printing: `SetKVS` (the config set text, quoting, implicit `enable=on`, non-optional keys),
 //!   `DelKVS`, `ReadConfig`, `DelFrom`, `GetSubSys`, `ParseConfigTargetID`, `Merge`/`MergeWith` (defaults,
 //!   renamed sub-systems, deleted keys), `New`, `Clone`, `RedactSensitiveInfo`, `GetSubsysInfo` with
@@ -38,8 +38,8 @@
 //! `compress` owns `SetCompressionConfig`.
 //!
 //! ## `pkg`
-//! * [`quick`](pkg::quick): the legacy `config.json` of the server, read from disk or from etcd (`LoadConfig`,
-//!   `ConfigStore`): Go-style decode errors, the highlighted line of a JSON syntax error, a required string `version`.
+//! * [`quick`](pkg::quick): the legacy `config.json` of the server, read from disk or from etcd (`LoadConfig`, `ConfigStore`):
+//!   reference-style decode errors, the highlighted line of a JSON syntax error, a required string `version`.
 //! * [`console`](pkg::console): the printing helpers of the command line (`Printf`, `Println`, `Debugf`, `Debugf_`,
 //!   `Debugln`, `SetDebugColor`); debug lines go to stderr, colored only on a terminal.
 //!
@@ -57,10 +57,10 @@
 //!   `s3lite-admin-types`). The public names are `config::Default`, `config::SubSystems`, ... as before.
 //!
 //! # Global state
-//! The registries named above, the console debug color, and the storage-class log hook. (The Go
-//! per-sub-system locks `configLock`, `configMu`, ... and `siteLK` guarded no data of their own; `Update` takes
-//! `&mut self`, so the borrow rules replace them and they are gone.) None of it is reachable from another crate except
-//! through the items named here. Tests that read the environment hold `s3lite_kernel::pkg::env::LockSetEnv()`.
+//! The registries named above, the console debug color, and the storage-class log hook. (The reference per-sub-system locks
+//! `configLock`, `configMu`, ... and `siteLK` guarded no data of their own; `Update` takes `&mut self`, so the borrow rules replace
+//! them and they are gone.) None of it is reachable from another crate except through the items named here. Tests that read the
+//! environment hold `s3lite_kernel::pkg::env::LockSetEnv()`.
 //!
 //! # Known behaviours kept from the ported code
 //! The deprecated scanner settings (`delay`, `max_wait`, `cycle`) are validated but the speed preset that follows

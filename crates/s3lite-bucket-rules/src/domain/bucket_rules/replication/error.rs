@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/error.go (45 lines)
 #![warn(unused_must_use)]
 
 /// Error is the generic type for any error happening during tag
@@ -11,7 +10,6 @@ pub struct Error {
 /// Errorf - formats according to a format specifier and returns
 /// the string as a value that satisfies error of type tagging.Error
 pub fn errorf(message: String) -> anyhow::Error {
-    // TODO(port): Go takes (format, a...); callers pass an already formatted String
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", message)) })
 }
 

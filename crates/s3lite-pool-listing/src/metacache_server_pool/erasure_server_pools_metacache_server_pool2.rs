@@ -11,9 +11,9 @@ use crate::metacache_server_pool::set_listing_errors::SetListingErrors;
 pub trait ErasureServerPoolsMetacacheServerPool2 {
     // Recovers a complete same-name group (see resolveListingGroup).
     async fn resolve_listing_group_inner(&self, ctx: &Ctx, bucket: &str, group: &mut [MetaCacheEntry]) -> Result<Option<MetaCacheEntry>>;
-    // One task per set (Go: one goroutine per set). The set listing blocks its thread while it reads the drive pipes
-    // (`s3lite_rt::blocking`); polled in the merger's own task it left the merger parked on a wake-up that was never
-    // delivered, so a listing over two or more sets hung until the client gave up.
+    // One task per set. The set listing blocks its thread while it reads the drive pipes (`s3lite_rt::blocking`);
+    // polled in the merger's own task it left the merger parked on a wake-up that was never delivered, so a listing
+    // over two or more sets hung until the client gave up.
     fn spawn_set_listings(&self, list_ctx: &Ctx, options: &ListPathOptions, outcomes: &Arc<SetListingErrors>) -> (Vec<Receiver<MetaCacheEntry>>, Vec<tokio::task::JoinHandle<()>>);
     // listMerged will list across all sets and return a merged results stream.
     // The result channel is closed when no more results are expected.
@@ -30,9 +30,9 @@ impl ErasureServerPoolsMetacacheServerPool2 for ErasureServerPools {
         GroupResolution::new(self, bucket, first.name.clone()).resolve(ctx, group).await
     }
 
-    // One task per set (Go: one goroutine per set). The set listing blocks its thread while it reads the drive pipes
-    // (`s3lite_rt::blocking`); polled in the merger's own task it left the merger parked on a wake-up that was never
-    // delivered, so a listing over two or more sets hung until the client gave up.
+    // One task per set. The set listing blocks its thread while it reads the drive pipes (`s3lite_rt::blocking`);
+    // polled in the merger's own task it left the merger parked on a wake-up that was never delivered, so a listing
+    // over two or more sets hung until the client gave up.
     fn spawn_set_listings(&self, list_ctx: &Ctx, options: &ListPathOptions, outcomes: &Arc<SetListingErrors>) -> (Vec<Receiver<MetaCacheEntry>>, Vec<tokio::task::JoinHandle<()>>) {
         let mut inputs: Vec<Receiver<MetaCacheEntry>> = Vec::new();
         let mut set_tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();

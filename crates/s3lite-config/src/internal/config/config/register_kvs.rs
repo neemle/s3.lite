@@ -13,9 +13,8 @@ use crate::internal::config::config::KVS;
 use crate::internal::config::config::Config;
 use crate::internal::config::config::Site;
 
-/// Error creates an error message and wraps
-/// it with the error type specified in the type parameter
-/// (Go's `format string, vals ...any`: pass the already formatted string)
+/// Error creates an error message and wraps it with the error type specified in the type parameter
+/// (`format string, vals ...any`: pass the already formatted string)
 pub fn error<T: ErrorConfig>(message: String) -> T {
     let mut pt = T::default();
     pt.set_msg(message);
@@ -48,8 +47,8 @@ pub fn register_help_deprecated_sub_sys(help_deprecated_kv_map: HashMap<String, 
     HELP_DEPRECATED_SUB_SYS_MAP.write().extend(help_deprecated_kv_map);
 }
 
-/// Go marshals an empty (nil) KVS as `null`, e.g. `"_": null` for `cache`, `credentials`, `heal` in the config
-/// and in the healthinfo config; do the same so that both binaries write the same JSON.
+/// The reference marshals an empty (nil) KVS as `null`, e.g. `"_": null` for `cache`, `credentials`, `heal` in
+/// the config and in the healthinfo config; do the same so that both binaries write the same JSON.
 pub(super) fn kvs_to_json<S: serde::Serializer>(kvs: &[KV], serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if kvs.is_empty() {
         return serializer.serialize_none();
@@ -57,8 +56,8 @@ pub(super) fn kvs_to_json<S: serde::Serializer>(kvs: &[KV], serializer: S) -> st
     serializer.collect_seq(kvs)
 }
 
-/// Go marshals a nil KVS as `null` (config.json written by Go has `"_": null` for subsystems without
-/// defaults); read it as an empty list.
+/// The reference marshals a nil KVS as `null` (config.json written by the reference has `"_": null`
+/// for subsystems without defaults); read it as an empty list.
 pub(super) fn kvs_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<KV>, D::Error> {
     use serde::Deserialize;
     Option::<Vec<KV>>::deserialize(deserializer).map(Option::unwrap_or_default)

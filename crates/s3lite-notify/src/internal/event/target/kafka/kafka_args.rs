@@ -9,8 +9,8 @@ use crate::internal::event::target::kafka::KafkaArgsTLS;
 use crate::internal::event::target::kafka::KafkaArgsSASL;
 use crate::internal::event::target::kafka::KafkaArgsProducer;
 
-// KafkaArgs - Kafka target arguments.
-// Go json leaves a missing or null key at its zero value (the pre-KV config.json holds "brokers":null)
+// KafkaArgs - Kafka target arguments. The reference json leaves a missing or null key at its zero
+// value (the pre-KV config.json holds "brokers":null)
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KafkaArgs {

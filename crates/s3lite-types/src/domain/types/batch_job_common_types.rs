@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-job-common-types.go (290 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
@@ -91,7 +90,7 @@ pub struct BatchJobNotification {
     pub token: String,
 }
 
-/// serde helper of a Go `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
+/// serde helper of a `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
 /// integer (nanoseconds); JSON carries the integer.
 pub mod nanos_duration_ns {
     use serde::{Deserialize, Deserializer, Serializer};

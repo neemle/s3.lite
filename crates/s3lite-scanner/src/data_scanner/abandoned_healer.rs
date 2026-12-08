@@ -84,7 +84,6 @@ pub(super) fn debug(&self, message: std::fmt::Arguments<'_>) {
     /// won't proceed for objects.
     async fn prepare_bucket(&self, bucket: &str) {
         if bucket != self.resolver.lock().bucket {
-            // Go ignores the returned error here.
             let _ = self.sequence.queue_heal_task(HealSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HEAL_ITEM_BUCKET).await;
         }
         self.resolver.lock().bucket = bucket.to_string();

@@ -1,13 +1,13 @@
-//! Native S2 block encoder (stand-in for klauspost/compress/s2 encode_go.go).
+//! Native S2 block encoder.
 //!
-//! The output is a valid S2 block that every Go decoder accepts. It is not byte-identical with the Go encoder (the Go
-//! encoders are hash-table heuristics whose output is not part of any on-disk contract: ETags and checksums are
+//! The output is a valid S2 block that every reference decoder accepts. It is not byte-identical with the encoder
+//! (the encoders are hash-table heuristics whose output is not part of any on-disk contract: ETags and checksums are
 //! computed over the plain data), but it uses the same S2 extensions: repeat codes, copy offsets up to 4GiB, and the
 //! same literal, copy and repeat byte layouts.
 
-/// Inputs shorter than this are only ever emitted as literals (Go: minNonLiteralBlockSize).
+/// Inputs shorter than this are only ever emitted as literals.
 const MIN_NON_LITERAL_BLOCK_SIZE: usize = 32;
-/// Number of trailing input bytes never used as the start of a match (Go: inputMargin).
+/// Number of trailing input bytes never used as the start of a match.
 const INPUT_MARGIN: usize = 8;
 
 const TAG_LITERAL: u8 = 0x00;

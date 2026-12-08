@@ -56,8 +56,8 @@ pub(crate) fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value
 
     infer_types_for_cmp(&mut v1, &mut v2)?;
 
-    // Go returns the first value here whatever the values are (at least one is numeric, or not both are): the
-    // comparison that follows in Go is never reached.
+    // The reference returns the first value here whatever the values are (at least one is numeric, or not
+    // both are): the comparison that follows in the reference is never reached.
     Ok(v1)
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn upper_case(value: &mut Value) -> Result<Box<Value>> {
 
 pub(crate) fn handle_date_add(record: Option<&dyn Record>, func: &DateAddFunc, table_alias: &str) -> Result<Box<Value>> {
     let mut quantity = func.quantity.eval_node(record, table_alias)?;
-    let _ = infer_type_for_arith_op(&mut quantity); // Go ignores the returned error
+    let _ = infer_type_for_arith_op(&mut quantity);
     let Some(qty) = quantity.to_float() else {
         return Err(anyhow!("QUANTITY must be a numeric argument to DATE_ADD()"));
     };
@@ -136,7 +136,7 @@ pub(crate) fn handle_sql_substring(record: Option<&dyn Record>, func: &Substring
 
     // Evaluate the FROM argument
     let mut v2 = func.start.eval_node(record, table_alias)?;
-    let _ = infer_type_for_arith_op(&mut v2); // Go ignores the returned error
+    let _ = infer_type_for_arith_op(&mut v2);
     let Some(start_idx) = v2.to_int() else {
         let error = anyhow!("Incorrect type for start index argument in SUBSTRING");
         return Err(err_incorrect_sql_function_argument_type(error).into());
@@ -150,7 +150,7 @@ pub(crate) fn handle_sql_substring(record: Option<&dyn Record>, func: &Substring
 // evalSubstringLength evaluates the optional FOR argument of SUBSTRING.
 fn eval_substring_length(record: Option<&dyn Record>, arg3: &Operand, table_alias: &str) -> Result<i64> {
     let mut v3 = arg3.eval_node(record, table_alias)?;
-    let _ = infer_type_for_arith_op(&mut v3); // Go ignores the returned error
+    let _ = infer_type_for_arith_op(&mut v3);
     let Some(length) = v3.to_int() else {
         let error = anyhow!("Incorrect type for length argument in SUBSTRING");
         return Err(err_incorrect_sql_function_argument_type(error).into());

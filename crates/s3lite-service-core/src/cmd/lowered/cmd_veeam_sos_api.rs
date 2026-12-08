@@ -124,7 +124,7 @@ pub struct SystemInfo {
     pub protocol_version: String,
     #[serde(rename = "ModelName")]
     pub model_name: String,
-    #[serde(rename = "ProtocolCapabilities")] // sic: tagged `mxl:` in the Go source
+    #[serde(rename = "ProtocolCapabilities")] // sic: tagged `mxl:` in the reference source
     pub protocol_capabilities: SystemInfoProtocolCapabilities,
     #[serde(rename = "APIEndpoints", skip_serializing_if = "Option::is_none")]
     pub api_endpoints: Option<ApiEndpoints>,
@@ -172,7 +172,7 @@ pub struct VeeamHost<'a> {
 pub async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, object: ObjRef<'_>, options: ObjectOptions) -> Result<ObjectInfo> {
     match veeam_sosapi_get_object(host, ctx, object, None, options).await {
         Ok(mut gr) => {
-            let _ = gr.close(); // Go ignores the returned error
+            let _ = gr.close();
             Ok(gr.obj_info.clone())
         }
         Err(error) => Err(error),

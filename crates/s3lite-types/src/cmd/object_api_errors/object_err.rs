@@ -35,8 +35,8 @@ use crate::cmd::object_api_errors::MultipartChecksumError;
 use crate::cmd::object_api_errors::PreConditionFailed;
 use crate::cmd::object_api_errors::ReplicationPermissionCheck;
 
-// ---- porting helpers (no Go counterpart) ----
-// anyhow::Error -> &dyn std::error::Error, used for Go's `Unwrap() error`.
+// ---- porting helpers ----
+// anyhow::Error -> &dyn std::error::Error, used for `Unwrap() error`.
 pub(super) fn anyhow_source(error: &Error) -> &(dyn std::error::Error + 'static) {
     let source: &(dyn std::error::Error + Send + Sync + 'static) = error.as_ref();
     source

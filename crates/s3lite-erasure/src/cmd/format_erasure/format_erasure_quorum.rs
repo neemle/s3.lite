@@ -78,7 +78,7 @@ pub fn close_storage_disks(storage_disks: &[Option<Arc<dyn StorageAPI>>]) {
         .map(|disk| {
             let disk = disk.clone();
             std::thread::spawn(move || {
-                let _ = disk.close(); // Go ignores the returned error
+                let _ = disk.close();
             })
         })
         .collect();

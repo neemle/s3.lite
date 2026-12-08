@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/connection.go (1851 lines)
 
 #![warn(unused_must_use)]
 

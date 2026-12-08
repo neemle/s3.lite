@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/os-reliable.go (259 lines)
 #![warn(unused_must_use)]
 use crate::support::file_err;
 use crate::cmd::os_instrumented::{lstat, open_file, open_file_direct_io, remove_all, rename};

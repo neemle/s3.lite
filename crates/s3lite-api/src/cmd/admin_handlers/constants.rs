@@ -3,23 +3,7 @@ use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use crate::prelude::*;
 use std::sync::LazyLock;
 
-// Go stdlib errors: Is / As / Join
-
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
-
- // time.ParseDuration / Round
- // io.CopyN / io.EOF
- // context.WithCancel / WithTimeout / Background
- // os.FileMode
- // net/url
- // github.com/klauspost/compress/zip
- // github.com/dustin/go-humanize
- // github.com/zeebo/xxh3
- // github.com/secure-io/sio-go
- // hash/crc32
- // path
- // path/filepath
- // runtime
 
 
 
@@ -94,6 +78,5 @@ pub(crate) static HEALTH_DATA_TYPE_SRV_INFO: Ident = Ident::name("info");
 /// 4 - drive prefix (starting with /)
 /// 5 - number sequence for drives
 /// 6 - drive suffix
-// TODO(port): Go RE2 pattern; `...` in the Go regex is three any-chars
 pub(super) static POOL_ARGUMENT: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"([^\s^{]*)(\{\d+...\d+\})?([^\s^{^/]*)(/[^\s^{]*)(\{\d+...\d+\})?([^\s]*)").unwrap());

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/context.go (259 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
@@ -87,7 +86,7 @@ impl Context {
     }
 }
 
-// Adapted from Go stdlib.
+// Adapted from standard library.
 
 pub(crate) static HEX_TABLE: &str = "0123456789abcdef";
 

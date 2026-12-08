@@ -1,10 +1,10 @@
-//! XML / JSON fidelity against Go (DOS-83, spec node "XML fidelity with Go encoding/xml").
+//! XML / JSON fidelity against the reference (DOS-83, spec node "XML fidelity with encoding/xml").
 //!
-//! tests/fixtures/reference_xml/reference_xml.json is produced by scripts/reference_oracle/programs/zz_oracle_xml_test.go (compiled into package cmd of
-//! go-src with `go test -overlay`, see scripts/gen_go_oracle.sh): for every bucket-config type stored in `.minio.sys` it holds the
-//! client document ("in") and the bytes Go's `xml.Marshal` writes after parsing it ("out"); for the S3 response types it
-//! holds the bytes of `encodeResponse` / `encodeResponseList` for a fixed value. Each test parses the same input (or builds the
-//! same value) with the Rust port, runs the same marshalling step the Rust handler runs and compares the bytes exactly.
+//! tests/fixtures/reference_xml/reference_xml.json is produced by scripts/reference_oracle/programs/zz_oracle_xml_test.go (compiled
+//! into package cmd of the reference tree): for every bucket-config type stored in `.<vendor>.sys` it holds
+//! the client document ("in") and the bytes `xml.Marshal` writes after parsing it ("out"); for the S3 response types it holds the
+//! bytes of `encodeResponse` / `encodeResponseList` for a fixed value. Each test parses the same input (or builds the same value)
+//! with the Rust port, runs the same marshalling step the Rust handler runs and compares the bytes exactly.
 #[path = "vendor_fixture/mod.rs"]
 mod vendor_fixture;
 use s3lite_api::cmd::*;
@@ -278,7 +278,7 @@ fn mime_encoded_words() {
 
 #[test]
 fn every_fixture_is_covered() {
-    // names of fixtures consumed above; a new Go case without a Rust test fails here
+    // names of fixtures consumed above; a new the reference case without a Rust test fails here
     let covered = [
         "versioning_enabled", "versioning_suspended", "versioning_excluded", "versioning_none", "versioning_zero", "sse_aes256", "sse_kms", "lock_days", "lock_years",
         "lock_norule", "retention", "legalhold", "legalhold_off_nons", "lc_prefix_days", "lc_and_date", "lc_tag_transition", "lc_legacy_prefix_dm", "lc_delmarker_all",

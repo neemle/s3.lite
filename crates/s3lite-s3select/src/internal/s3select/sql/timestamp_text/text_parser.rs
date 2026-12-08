@@ -81,7 +81,8 @@ fn read(&mut self, part: Part) -> Result<()> {
         Ok(decimal(number))
     }
 
-/// `.ddd` or `,ddd` (any number of digits) when a digit follows the separator; Go reads it even when the layout has
+/// `.ddd` or `,ddd` (any number of digits) when a digit follows the separator; the reference reads it even when the
+/// layout has
     /// no fractional seconds.
     fn read_fraction(&mut self) {
         let bytes = self.rest.as_bytes();

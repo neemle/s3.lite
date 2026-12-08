@@ -1,4 +1,4 @@
-//! Go package `types` (the vocabulary files of `domain::types`).
+//! The reference package `types` (the vocabulary files of `domain::types`).
 #![warn(unused_must_use)]
 pub mod last_minute;
 pub use last_minute::*;

@@ -1,33 +1,30 @@
-//! PORT OF go-src/internal/config/identity/openid/rsa-sha3_contrib.go (51 lines)
 #![warn(unused_must_use)]
 use std::sync::Arc;
-use crate::internal::jwt_v4 as jwt; // github.com/golang-jwt/jwt/v4
+use crate::internal::jwt_v4 as jwt;
 
-// Needed for SHA3 to work - See: https://golang.org/src/crypto/crypto.go?s=1034:1288
-// (golang.org/x/crypto/sha3 -> sha3 crate)
+// Needed for SHA3 to work.
 
 // Specific instances for RS256 and company
 pub static SIGNING_METHOD_RS3256: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
 pub static SIGNING_METHOD_RS3384: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
 pub static SIGNING_METHOD_RS3512: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
 
-// TODO(port): call at startup (Go init())
 pub fn init() {
     // RS3256
     let method = Arc::new(jwt::SigningMethodRSA { name: "RS3256".to_string(), hash: jwt::crypto::SHA3_256 });
-    let _ = SIGNING_METHOD_RS3256.set(method.clone()); // Go ignores the returned error
+    let _ = SIGNING_METHOD_RS3256.set(method.clone());
     let m2 = method.clone();
     jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3384
     let method = Arc::new(jwt::SigningMethodRSA { name: "RS3384".to_string(), hash: jwt::crypto::SHA3_384 });
-    let _ = SIGNING_METHOD_RS3384.set(method.clone()); // Go ignores the returned error
+    let _ = SIGNING_METHOD_RS3384.set(method.clone());
     let m2 = method.clone();
     jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3512
     let method = Arc::new(jwt::SigningMethodRSA { name: "RS3512".to_string(), hash: jwt::crypto::SHA3_512 });
-    let _ = SIGNING_METHOD_RS3512.set(method.clone()); // Go ignores the returned error
+    let _ = SIGNING_METHOD_RS3512.set(method.clone());
     let m2 = method.clone();
     jwt::register_signing_method(&method.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 }

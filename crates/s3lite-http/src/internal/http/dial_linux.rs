@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/http/dial_linux.go (134 lines)
 #![warn(unused_must_use)]
 use crate::internal::http::dial_dnscache::{Conn, NetDialer, net_split_host_port};
 use crate::internal::http::listener::{ControlFn, IdleConn, RawConn, TCPOptions};
@@ -49,7 +48,7 @@ pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, text: &st
     Ok(())
 }
 
-/// Sets a socket option; a failure is ignored like in the Go original.
+/// Sets a socket option; a failure is ignored like in the reference original.
 fn set_option(fd: i32, level: i32, option: i32, value: i32) {
     let _ = syscall_setsockopt_int(fd, level, option, value);
 }

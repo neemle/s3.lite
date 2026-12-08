@@ -5,9 +5,9 @@
 //! # Public contract
 //!
 //! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
-//! (`pub use s3lite_etcd::pkg::etcd;`, `pub use s3lite_etcd::internal::config::{dns, etcd};`,
-//! `pub use s3lite_etcd::cmd::*;`). Item names keep the spelling of the ported Go packages; fallible functions return
-//! `anyhow::Result`; error texts are not a wire contract, the stored keys and values are.
+//! (`pub use s3lite_etcd::pkg::etcd;`, `pub use s3lite_etcd::internal::config::{dns, etcd};`, `pub use s3lite_etcd::cmd::*;`). Item
+//! names keep the spelling of the ported the reference packages; fallible functions return `anyhow::Result`; error texts are not a
+//! wire contract, the stored keys and values are.
 //!
 //! ## `client` (the etcd client)
 //! `EtcdClient` is `etcd-client` (gRPC) behind the operations the server uses: `get`, `get_prefix` (optionally keys
@@ -48,7 +48,7 @@
 //! them: `defaultContextTimeout` (30 s), `etcdLogIf` / `etcdLogOnceIf` (the `etcd` log subsystem),
 //! `ConfigError::NotFound`, `options`.
 //!
-//! ## Known quirks kept for Go parity (pinned by tests)
+//! ## Known quirks kept for the reference parity (pinned by tests)
 //! * `parseEndpoints` rejects `http` after `https` but accepts `https` after `http`.
 //! * The operator token's `exp` is `15 * time.Minute` in nanoseconds used as a unix time, i.e. it never expires.
 //! * A certificate or key alone (without its partner) is ignored.

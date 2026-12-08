@@ -7,16 +7,16 @@
 //!
 //! # Public contract
 //! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
-//! (`pub use s3lite_crypto::internal::{crypto, kms}; pub use s3lite_crypto::kes_client;`). Names keep the spelling of the
-//! ported Go packages.
+//! (`pub use s3lite_crypto::internal::{crypto, kms}; pub use s3lite_crypto::kes_client;`). Names keep the spelling of the ported
+//! the reference packages.
 //!
-//! ## `internal::crypto` (Go `internal/crypto`)
-//! * **Key sealing**: [`GenerateKey`](internal::crypto::GenerateKey) (an `ObjectKey` = HMAC-SHA256 of the external key
-//!   over a label and 32 random bytes), `GenerateIV`, `ObjectKey::{Seal, Unseal, DerivePartKey, SealETag,
-//!   UnsealETag}`. `Seal` binds the key to the external key, an IV, the domain (`"SSE-C"`, `"SSE-S3"`, `"SSE-KMS"`) and
-//!   the canonical `bucket/object` path (Go `path.Join` semantics, `path_Join`/`path_Clean`); the sealed form is the
-//!   64 byte DARE 2.0 package of [`SealedKey`](internal::crypto::SealedKey). Algorithm names: `SealAlgorithm`
-//!   (`DAREv2-HMAC-SHA256`) for new objects, `InsecureSealAlgorithm` (`DARE-SHA256`, DARE 1.0, unseal only).
+//! ## `internal::crypto`
+//! * **Key sealing**: [`GenerateKey`](internal::crypto::GenerateKey) (an `ObjectKey` = HMAC-SHA256 of the external key over a
+//!   label and 32 random bytes), `GenerateIV`, `ObjectKey::{Seal, Unseal, DerivePartKey, SealETag, UnsealETag}`. `Seal` binds
+//!   the key to the external key, an IV, the domain (`"SSE-C"`, `"SSE-S3"`, `"SSE-KMS"`) and the canonical `bucket/object` path
+//!   (`path.Join` semantics, `path_Join`/`path_Clean`); the sealed form is the 64 byte DARE 2.0 package of
+//!   [`SealedKey`](internal::crypto::SealedKey). Algorithm names: `SealAlgorithm` (`DAREv2-HMAC-SHA256`) for new objects,
+//!   `InsecureSealAlgorithm` (`DARE-SHA256`, DARE 1.0, unseal only).
 //! * **SSE types**: the singletons `S3`, `S3KMS`, `SSEC`, `SSECopy` implement `Type` (`String`, `IsRequested`,
 //!   `IsEncrypted`) and own the header parsing (`ParseHTTP`) and the metadata mapping (`CreateMetadata`,
 //!   `ParseMetadata`, `UnsealObjectKey`). `IsRequested`/`Requested` classify request headers, `IsEncrypted` stored
@@ -28,7 +28,7 @@
 //!   `TLSCiphersBackwardCompatible` are re-exports of `s3lite_tlskit` (they moved down so that etcd,
 //!   idp and the HTTP transports do not need this crate).
 //!
-//! ## `internal::kms` (Go `internal/kms`)
+//! ## `internal::kms`
 //! * [`KMS`](internal::kms::KMS) wraps one connection (`conn`, also exported as the public trait
 //!   [`Kms`](internal::kms::Kms)) and adds the default key, request metrics (`Metrics`: ok / defined error /
 //!   failure counters and a cumulative latency histogram) and the `Name == ""` -> default key rule. Requests:
@@ -39,9 +39,9 @@
 //! * Implementations: `NewBuiltin` / `ParseSecretKey` (static key, `<name>:<base64 32 bytes>`), the KES client
 //!   (`kesConn` over `kes_client::kes`) and `NewStub` (tests; fixed data key, echoing `Decrypt`).
 //!   A downstream crate may implement `Kms` and build a `KMS` around it.
-//! * `Context::MarshalText` is the canonical JSON of the associated data (sorted keys, Go HTML-safe escaping); the
-//!   bytes are authenticated by the KMS, so they are an on-disk contract. `DEK` has a text form (`keyid`, optional
-//!   `version`, base64 `ciphertext`).
+//! * `Context::MarshalText` is the canonical JSON of the associated data (sorted keys, the reference HTML-safe escaping); the
+//!   bytes are authenticated by the KMS, so they are an on-disk contract. `DEK` has a text form (`keyid`, optional `version`,
+//!   base64 `ciphertext`).
 //! * **Configuration** (`IsPresent`, `Connect(ctx, ConnectionOptions)`): exactly one of the KMS families may be set,
 //!   otherwise `IsPresent` returns an error naming the conflict or the missing variable (the s3.lite KMS variables
 //!   `S3LITE_KMS_SERVER`, `S3LITE_KMS_ENCLAVE`, `S3LITE_KMS_SSE_KEY`, `S3LITE_KMS_API_KEY` are refused: there is no client
@@ -53,9 +53,9 @@
 //!   disables replicating key IDs (`ReplicateKeyID`, read once). `Connect` spawns a keep-alive task for KES that
 //!   stops when the passed token is cancelled, and watches a KES client certificate file (SIGHUP / 15 min).
 //!
-//! ## `kes_client` (Go `kms-go`)
-//! `kes`: the KES REST client (`NewClient`, `ParseAPIKey`, `GenerateCertificate` for API keys, `Version`, `Status`,
-//! `CreateKey`, `ListKeys`, `GenerateKey`, `Decrypt`, ...; errors are `kes::Error` with the Go messages).
+//! ## `kes_client`
+//! `kes`: the KES REST client (`NewClient`, `ParseAPIKey`, `GenerateCertificate` for API keys, `Version`, `Status`, `CreateKey`,
+//! `ListKeys`, `GenerateKey`, `Decrypt`, ...; errors are `kes::Error` with the reference messages).
 //!
 //! # What the root must install
 //! Nothing. The crate has no hooks. Fatal conditions are reported through `logger::CriticalIf` with
@@ -71,7 +71,7 @@
 //! it only on read) or with exactly one of key ID / sealed data key. A panic in a `Kms` implementation unwinds through
 //! the `KMS` wrapper to the caller; the wrapper holds no lock across the call, so it stays usable.
 //!
-//! # On-disk formats (bit compatible with the Go server)
+//! # On-disk formats (bit compatible with the reference server)
 //! Metadata keys (`MetaIV`, `MetaAlgorithm`, `MetaSealedKey*`, `MetaKeyID`, `MetaDataEncryptionKey`, `MetaContext`,
 //! `MetaMultipart`), the sealed key layout, the sealed ETag (`SSE-etag` HMAC key over DARE), the builtin KMS data key
 //! ciphertext (AES-256-GCM or ChaCha20-Poly1305 with an HMAC/HChaCha20 derived key, IV and nonce appended; legacy JSON

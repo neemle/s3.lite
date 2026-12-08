@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/site-replication-metrics.go (288 lines)
 #![warn(unused_must_use)]
 #[cfg(test)]
 use super::*;

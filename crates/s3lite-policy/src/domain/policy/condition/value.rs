@@ -1,4 +1,4 @@
-//! Value and ValueSet (value.go, valueset.go).
+//! Value and ValueSet.
 use anyhow::anyhow;
 use crate::domain::policy::condition::decode;
 use crate::domain::policy::condition::key::Key;

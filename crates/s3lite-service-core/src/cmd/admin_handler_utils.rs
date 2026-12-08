@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-handler-utils.go (263 lines)
 #![warn(unused_must_use)]
 use crate::cmd::ErrorCodeMapExt;
 use s3lite_types::reloc::api_errors::APIError;
@@ -9,7 +8,7 @@ use crate::cmd::to_api_error;
 use s3lite_ctx::Ctx;
 use s3lite_policy::domain::policy;
 
-// Go variadic `actions ...policy.AdminAction`: accept a single action or an array.
+// The reference variadic `actions ...policy.AdminAction`: accept a single action or an array.
 pub trait IntoAdminActions {
     fn into_actions(self) -> Vec<policy::AdminAction>;
 }

@@ -1,7 +1,7 @@
 use crate::*;
 
 /// ReplicationWorkerOperation is a shared interface of replication operations.
-// as_any() added to emulate Go's type switch on the interface value.
+// as_any() added to emulate the reference's type switch on the interface value.
 pub trait ReplicationWorkerOperation: Send + Sync {
     fn to_mrf_entry(&self) -> MRFReplicateEntry;
     fn as_any(&self) -> &dyn std::any::Any;

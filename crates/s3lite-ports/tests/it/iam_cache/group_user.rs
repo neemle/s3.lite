@@ -229,8 +229,8 @@ async fn ldap_users_resolve_through_the_sts_mapping_only() {
 
 #[test]
 fn a_cache_without_a_revision_index_does_not_panic_on_a_lookup() {
-    // Go calls mappingAllowed on a nil *iamRevisionIndex, which answers from the mapping alone; the port used to
-    // unwrap the missing index and panic for any cache that was not populated through a store.
+    // The reference calls mappingAllowed on a nil *iamRevisionIndex, which answers from the mapping alone; the
+    // port used to unwrap the missing index and panic for any cache that was not populated through a store.
     let iam_cache = new_iam_cache();
     iam_cache.iam_user_policy_map.insert("alice".to_string(), new_mapped_policy("readonly"));
     let (mp, ok) = iam_cache.cached_mapped_policy("alice", REG_USER, false);

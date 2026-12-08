@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/api-headers.go (277 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::cmd::AppState;
@@ -209,20 +208,17 @@ fn user_defined_header(key: &str, value: &str) -> Option<(String, String)> {
 // boundaries to fit RFC 2047's 75-character limit, ensuring HTTP parser
 // compatibility.
 //
-// However, this splitting increases header size and can introduce errors, unlike Go's
-// mime package in s3.lite, which correctly encodes strings with fixed B/Q encodings,
-// avoiding S3's heuristic-driven issues.
+// However, this splitting increases header size and can introduce errors, unlike the reference's mime package in
+// s3.lite, which correctly encodes strings with fixed B/Q encodings, avoiding S3's heuristic-driven issues.
 //
-// For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs,
-// report encoding bugs to AWS, and use ASCII-only metadata to ensure reliable S3 API
-// compatibility.
-// `value` holds Go string bytes: bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the
-// encoder is given the String and works on the original bytes (EncodeGoStr), not on the escape characters.
+// For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs, report encoding bugs to AWS,
+// and use ASCII-only metadata to ensure reliable S3 API compatibility. `value` holds the reference string bytes:
+// bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the encoder is given the String
+// and works on the original bytes (EncodeGoStr), not on the escape characters.
 fn mime_encode_metadata_value(value: &str) -> String {
     if !needs_mime_encoding(value) {
         return value.to_string();
     }
-    // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
     if value.contains(|character: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(character)) {
         B_ENCODING.encode_wire_str("UTF-8", value)
     } else {

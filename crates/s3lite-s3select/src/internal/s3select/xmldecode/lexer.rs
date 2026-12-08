@@ -187,7 +187,8 @@ impl<'a> Decoder<'a> {
         Some(())
     }
 
-    // An entity reference (the '&' is already read). Appends its replacement text to buf, or fails with Go's message.
+    // An entity reference (the '&' is already read). Appends its replacement text to buf, or fails with the
+    // reference's message.
     fn entity(&mut self) -> bool {
         let before = self.buf.len();
         self.buf.push(b'&');

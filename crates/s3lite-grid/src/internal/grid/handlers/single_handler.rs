@@ -93,7 +93,6 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
 // Register a handler for a Req -> Resp roundtrip.
     // Requests are automatically recycled.
     pub fn register_handler(&self, manager: &Manager, handle: Arc<dyn Fn(&mut Req) -> (Resp, Option<RemoteErr>) + Send + Sync>, subroute: &[&str]) -> Result<()> {
-        // (Go: h.newReq == nil / h.newResp == nil checks; always set in Rust)
         let handler = self.clone();
         manager.register_single_handler(self.id, Arc::new(move |payload: Vec<u8>| handler.serve(&handle, payload)), subroute)
     }

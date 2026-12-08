@@ -1,8 +1,8 @@
 //! `ObjectLayerDeps`: what the erasure object layer is built from, and `ObjectLayerParts`: what building it produces.
 //!
-//! The Go constructor `newErasureServerPools` published its result itself: it set the process object layer, the leader
-//! lock, the shard buffer pool and the local drive map, so the order of those writes was part of the boot sequence and
-//! nothing could build a second, independent object layer. Here the constructor reads its shared handles from an
+//! The reference constructor `newErasureServerPools` published its result itself: it set the process object layer, the
+//! leader lock, the shard buffer pool and the local drive map, so the order of those writes was part of the boot sequence
+//! and nothing could build a second, independent object layer. Here the constructor reads its shared handles from an
 //! explicit [`ObjectLayerDeps`] and hands back an [`ObjectLayerParts`]; the composition code ([`ObjectLayerParts::install`])
 //! is the only place that publishes them.
 #![warn(unused_must_use)]

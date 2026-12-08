@@ -44,7 +44,7 @@ pub fn default_credentials_of(vendor: &s3lite_kernel::domain::kernel::vendor::Ve
     }
 }
 
-/// Go zero time.Time{} (0001-01-01T00:00:00Z)
+/// zero time.Time{} (0001-01-01T00:00:00Z)
 pub fn zero_time() -> Timestamp {
     // 62135596800 seconds before the Unix epoch
     Timestamp(chrono::DateTime::<Utc>::UNIX_EPOCH - chrono::TimeDelta::seconds(62_135_596_800))
@@ -239,8 +239,8 @@ pub fn create_new_credentials_with_metadata(
     Ok(cred)
 }
 
-/// expiration_time - the instant of a Unix expiry; one beyond the calendar range is not representable (Go's
-/// time.Unix would wrap) and rejected.
+/// expiration_time - the instant of a Unix expiry; one beyond the calendar range is not representable
+/// (time.Unix would wrap) and rejected.
 fn expiration_time(expiry: i64) -> Result<Timestamp> {
     Utc.timestamp_opt(expiry, 0)
         .single()

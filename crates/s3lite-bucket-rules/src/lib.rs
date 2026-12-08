@@ -8,12 +8,12 @@
 //!
 //! # Public contract
 //! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
-//! (`pub use s3lite_bucket_rules::domain::bucket_rules;`, `pub use s3lite_bucket_rules::internal::bucket::{..};`,
-//! `pub use s3lite_bucket_rules::internal::event::*;`). Names keep the spelling of the ported Go packages. Documents
-//! follow the AWS S3 XML formats; the XML written by `Serialize` / `MarshalXML` is what the bucket metadata files on
-//! disk contain, so element names and order are an on-disk contract.
+//! (`pub use s3lite_bucket_rules::domain::bucket_rules;`, `pub use s3lite_bucket_rules::internal::bucket::{..};`, `pub use
+//! s3lite_bucket_rules::internal::event::*;`). Names keep the spelling of the ported the reference packages. Documents follow
+//! the AWS S3 XML formats; the XML written by `Serialize` / `MarshalXML` is what the bucket metadata files on disk contain, so
+//! element names and order are an on-disk contract.
 //!
-//! ## `internal::bucket::lifecycle` (Go `internal/bucket/lifecycle`)
+//! ## `internal::bucket::lifecycle`
 //! * **Parsing**: [`ParseLifecycleConfig`](internal::bucket::lifecycle::ParseLifecycleConfig) reads a
 //!   `LifecycleConfiguration` (or `BucketLifecycleConfiguration`) document; `ParseLifecycleConfigWithID` also gives
 //!   rules without an `ID` a generated one; the retired `AccessTierQuota` element is skipped. `MarshalXMLBytes` /
@@ -40,10 +40,10 @@
 //!
 //! ## `domain::bucket_rules::replication`, `versioning`, `cors`
 //! * `replication::ParseConfig` reads `ReplicationConfiguration` (default `ReplicaModifications` = Enabled, default
-//!   `DeleteReplication` = Disabled); `Config::Validate(bucket, same_target)` checks the rule count (1..=1000),
-//!   unique priorities, filters, destination ARNs (`arn:minio:replication:` targets or the legacy `arn:aws:s3:::` form
-//!   that needs `Role`) and the delete-marker / existing-object settings. `FilterActionableRules`, `Replicate`,
-//!   `FilterTargetArns`, `HasActiveRules`, `HasExistingObjectReplication` select rules for an `ObjectOpts`.
+//!   `DeleteReplication` = Disabled); `Config::Validate(bucket, same_target)` checks the rule count (1..=1000), unique
+//!   priorities, filters, destination ARNs (`arn:<vendor>:replication:` targets or the legacy `arn:aws:s3:::` form that needs
+//!   `Role`) and the delete-marker / existing-object settings. `FilterActionableRules`, `Replicate`, `FilterTargetArns`,
+//!   `HasActiveRules`, `HasExistingObjectReplication` select rules for an `ObjectOpts`.
 //! * `versioning::ParseConfig` reads `VersioningConfiguration` (`Enabled` / `Suspended` only, at most 10
 //!   `ExcludedPrefixes` and only while enabled, `ExcludeFolders`); `PrefixEnabled`, `PrefixSuspended` and `Versioned`
 //!   answer per object name.
@@ -65,7 +65,7 @@
 //! ## `internal::event` (the rules half; the targets and the target list are in the notify layer)
 //! * [`Name`](internal::event::Name): the S3 event names with `String` / `ParseName` (`s3:ObjectCreated:Put`, ...),
 //!   abbreviations (`ObjectCreatedAll`, ...) that `Expand` to their members, and `Mask` (one bit per single name).
-//! * [`ARN`](internal::event::ARN) (`arn:minio:sqs:<region>:<id>:<type>`, `parseARN`) and
+//! * [`ARN`](internal::event::ARN) (`arn:<vendor>:sqs:<region>:<id>:<type>`, `parseARN`) and
 //!   [`TargetID`](internal::event::TargetID) (`<id>:<name>`, `parseTargetID`), `TargetIDSet`.
 //! * `Rules` / `RulesMap` / `NewRulesMap`: patterns from prefix and suffix filters (`NewPattern`) mapped to target
 //!   sets, keyed by event name; `Match(event, object)` returns the targets to notify.

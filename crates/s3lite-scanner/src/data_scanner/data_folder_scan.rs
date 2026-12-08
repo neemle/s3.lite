@@ -73,7 +73,8 @@ pub(crate) struct DataFolderScan {
 }
 
 impl DataFolderScan {
-/// Scans the bucket of the cache on the drive. Go returns (dataUsageCache, error); here the cache is always returned
+/// Scans the bucket of the cache on the drive. The reference returns (dataUsageCache, error); here the cache is
+/// always returned
     /// alongside the result.
     pub async fn run(self, ctx: &Ctx) -> (DataUsageCache, Result<()>) {
         if matches!(self.cache.info.name.as_str(), "" | DATA_USAGE_ROOT) {

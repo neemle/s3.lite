@@ -4,7 +4,7 @@
 pub struct LcEventSrc(pub u8);
 
 impl LcEventSrc {
-/// The name of the source (the stringer table of the Go type); an unknown number is spelled `lcEventSrc(n)`.
+/// The name of the source (the stringer table of the type); an unknown number is spelled `lcEventSrc(n)`.
     pub fn string(&self) -> String {
         let name = match self.0 {
             0 => "None",

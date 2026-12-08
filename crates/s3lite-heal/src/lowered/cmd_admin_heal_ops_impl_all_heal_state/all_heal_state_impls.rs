@@ -202,9 +202,9 @@ pub async fn stop_heal_sequence(&self, runtime: HostPorts<'_>, path: &str) -> (V
 
         let client_token = Self::client_token_for(runtime, &sequence);
 
-        // For background heal do nothing, do not spawn an unnecessary goroutine.
+        // For background heal do nothing, do not spawn an unnecessary task.
         if sequence.client_token != BG_HEALING_UUID {
-            // Launch top-level background heal go-routine
+            // Launch top-level background heal task
             let sequence = sequence.clone();
             tokio::spawn(async move { sequence.heal_sequence_start(obj_api).await });
         }

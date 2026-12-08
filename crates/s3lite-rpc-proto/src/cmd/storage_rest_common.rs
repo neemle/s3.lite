@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/storage-rest-common.go (85 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/endpoint.go (1262 lines)
 
 #![warn(unused_must_use)]
 

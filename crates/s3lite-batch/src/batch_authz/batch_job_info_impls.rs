@@ -12,7 +12,6 @@ use crate::batch_authz::constants::ERR_BATCH_JOB_SECTIONS;
 
 impl BatchJobInfo {
 // refuse ends the job for its submitter.
-    // TODO(port): batchJobInfo is shared via Arc in batch-expire.go; field writes need interior mutability
     pub fn refuse(&mut self, err: &Error) {
         let _g = self.mu.write();
         if self.failure_reason.is_empty() {

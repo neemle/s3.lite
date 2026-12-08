@@ -26,7 +26,7 @@ pub const USER_DN_LOOKUP_ERROR: ResultKind = ResultKind("User DN Lookup Error");
 pub const GROUP_MEMBERSHIPS_LOOKUP_ERROR: ResultKind = ResultKind("Group Memberships Lookup Error");
 
 // ---------------------------------------------------------------------------------------------
-// Validation (validation.go)
+// Validation
 // ---------------------------------------------------------------------------------------------
 
 pub(super) static VALID_ATTRIBUTE_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[a-zA-Z][a-zA-Z0-9-]*$").unwrap());

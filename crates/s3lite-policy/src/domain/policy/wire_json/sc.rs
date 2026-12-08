@@ -155,7 +155,7 @@ fn number_exponent(&mut self) -> SR<()> {
         Ok('\u{FFFD}')
     }
 
-/// string - after the opening quote; the unquoted text (invalid UTF-8 becomes U+FFFD per byte, like Go).
+/// string - after the opening quote; the unquoted text (invalid UTF-8 becomes U+FFFD per byte).
     fn string(&mut self) -> SR<String> {
         let mut out: Vec<u8> = Vec::new();
         loop {

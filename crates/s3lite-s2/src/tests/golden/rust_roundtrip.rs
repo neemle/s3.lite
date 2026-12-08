@@ -81,10 +81,10 @@ fn rust_writer_matches_reference_semantics() {
     let mut ix = s2::Index::default();
     ix.load(&idx).unwrap();
     assert_eq!(ix.total_compressed, out.len() as i64);
-    // block size bounds follow Go (>= 4KiB, <= 4MiB) and are reported on first use
+    // block size bounds follow the reference (>= 4KiB, <= 4MiB) and are reported on first use
     let mut w = s2::new_writer(Sink::default(), vec![s2::writer_block_size(1024)]);
     assert!(block_on(w.write_from(b"x")).is_err());
-    // empty stream writes nothing, like Go
+    // empty stream writes nothing
     let (out, _) = rust_compress(&[], vec![s2::writer_better_compression()], 1);
     assert!(out.is_empty());
 }
@@ -114,7 +114,7 @@ fn rust_blocks_roundtrip() {
 
 #[test]
 fn queue_store_block_roundtrip_with_reference_block() {
-    // internal/store/queuestore.go: os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
+    // os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
     let case = manifest().cases.into_iter().find(|case| case.name == "block_encode_text100").unwrap();
     assert_eq!(s2::decode_value(&read(&case.file)).unwrap(), case.plain.bytes());
 }

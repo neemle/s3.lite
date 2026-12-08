@@ -1,9 +1,10 @@
-//! Rust-only: Go style TLS error texts and the Go behaviour for plain HTTP on a TLS port.
+//! Rust-only: the reference style TLS error texts and the reference behaviour for plain HTTP on a TLS port.
 //!
-//! rustls reports a rejected certificate as `invalid peer certificate: UnknownIssuer`, Go (crypto/tls + crypto/x509) as
-//! `tls: failed to verify certificate: x509: certificate signed by unknown authority`. Operators grep the logs for the
-//! Go text and a mixed Go/Rust cluster has to show the same errors, so `goVerifier` wraps the webpki verifier and
-//! renames what it rejects, and `goTlsConnectError` turns the handshake io::Error of a client into the Go error.
+//! rustls reports a rejected certificate as `invalid peer certificate: UnknownIssuer`, the reference (crypto/tls +
+//! crypto/x509) as `tls: failed to verify certificate: x509: certificate signed by unknown authority`. Operators grep
+//! the logs for the reference text and a mixed reference/Rust cluster has to show the same errors, so `goVerifier`
+//! wraps the webpki verifier and renames what it rejects, and `goTlsConnectError` turns the handshake io::Error of a
+//! client into the reference error.
 #![warn(unused_must_use)]
 use super::Conn;
 use anyhow::{anyhow, bail, Result};
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
-// CertificateVerificationError - Go's *tls.CertificateVerificationError.
+// CertificateVerificationError - the reference's *tls.CertificateVerificationError.
 #[derive(Debug, Clone)]
 pub struct CertificateVerificationError(pub String);
 
@@ -27,7 +28,8 @@ impl std::fmt::Display for CertificateVerificationError {
 
 impl std::error::Error for CertificateVerificationError {}
 
-// goVerifier - the webpki server verifier; a rejected certificate carries the text of Go's crypto/x509.
+// goVerifier - the webpki server verifier; a rejected certificate carries the text of the reference's
+// crypto/x509.
 #[derive(Debug)]
 pub(crate) struct WireVerifier {
     pub inner: Arc<dyn ServerCertVerifier>,
@@ -159,7 +161,8 @@ fn wire_alert(alert: &AlertDescription) -> String {
     format!("remote error: tls: {}", alert_text)
 }
 
-// goErrType - the Go %T of an error that is logged with its type, e.g. "(*tls.CertificateVerificationError)".
+// goErrType - the reference %T of an error that is logged with its type, e.g.
+// "(*tls.CertificateVerificationError)".
 pub fn wire_err_type(error: &anyhow::Error) -> String {
     if error.downcast_ref::<CertificateVerificationError>().is_some() {
         return "*tls.CertificateVerificationError".to_string();
@@ -194,7 +197,8 @@ pub fn wire_dial_error(address: &str, error: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(std::io::Error::new(kind, format!("dial tcp {}: {}", address, why)))
 }
 
-// goTlsConnectError - the error of a failed client handshake, as Go's crypto/tls words it.
+// goTlsConnectError - the error of a failed client handshake, as the reference's crypto/tls words
+// it.
 pub fn wire_tls_connect_error(error: std::io::Error) -> anyhow::Error {
     let tls = error.get_ref().and_then(|i| i.downcast_ref::<TlsError>());
     match tls {

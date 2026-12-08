@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/grid.go (243 lines)
 #![warn(unused_must_use)]
 use crate::internal::grid::connection::{
     ContextDialer, DEFAULT_DIAL_TIMEOUT, MAX_DEADLINE, READ_BUFFER_SIZE, WRITE_BUFFER_SIZE, wsutil,
@@ -51,7 +50,8 @@ pub const CLIENT_PING_INTERVAL: Duration = Duration::from_secs(15);
 // Used if no deadline is provided on context.
 pub const DEFAULT_SINGLE_REQUEST_TIMEOUT: Duration = Duration::from_mins(1);
 
-// The byte buffer pool lives in s3lite-types (the type stems use it too); these are its Go names.
+// The byte buffer pool lives in s3lite-types (the type stems use it too); these are its reference
+// names.
 pub use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer, BIGGER_BUF_MAX, BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE};
 
 // readAllInto reads from r and appends to b until an error or EOF and returns the data it read.
@@ -197,8 +197,9 @@ pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls
             to_dial = to_dial.replacen("https://", "wss://", 1);
             to_dial += &route_path;
 
-            // dialer := ws.DefaultDialer; ReadBufferSize / WriteBufferSize are the sizes of Go's bufio buffers (the
-            // frame reader / writer here are unbuffered), Timeout = defaultDialTimeout, NetDial = dial, TLSConfig = tls.
+            // dialer := ws.DefaultDialer; ReadBufferSize / WriteBufferSize are the sizes of the reference's bufio
+            // buffers (the frame reader / writer here are unbuffered), Timeout = defaultDialTimeout, NetDial = dial,
+            // TLSConfig = tls.
             let _read_buffer_size = READ_BUFFER_SIZE;
             let _write_buffer_size = WRITE_BUFFER_SIZE;
             let header: Vec<(String, String)> = vec![

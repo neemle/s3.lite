@@ -29,7 +29,6 @@ impl EndpointSet {
     // this function also intelligently decides on what will
     // be the right set size etc.
     pub fn get_value(&self) -> Vec<Vec<String>> {
-        // Go: value receiver, so getEndpoints() caches into a copy only.
         let mut endpoint_set = self.clone();
         let mut sets: Vec<Vec<String>> = Vec::new();
         let mut k: u64 = 0;

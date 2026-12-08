@@ -38,11 +38,10 @@ pub trait PeerRESTClientRoot {
     async fn get_sr_metrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary>;
     // SignalService - sends signal to peer nodes.
     async fn signal_service(&self, signal: ServiceSignal, sub_sys: &str, dry_run: bool, exec_at: Option<&Timestamp>) -> Result<()>;
-    // GetMetacacheListing - get a new or existing metacache.
-    // client is None for the local node (Go: nil receiver).
+    // GetMetacacheListing - get a new or existing metacache. client is None for the local node.
     async fn get_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, o: ListPathOptions) -> Result<Metacache>;
     // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
-    // client is None for the local node (Go: nil receiver).
+    // client is None for the local node.
     async fn update_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, m: Metacache) -> Result<Metacache>;
     async fn get_resource_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
     async fn get_peer_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;

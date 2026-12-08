@@ -212,7 +212,7 @@ pub const COMMIT_INFO: MetricName = Cow::Borrowed("commit_info");
 
 pub const VERSION_INFO: MetricName = Cow::Borrowed("version_info");
 
-// untyped string constants in Go (converted to MetricName on use)
+// untyped string constants in the reference (converted to MetricName on use)
 pub const SIZE_DISTRIBUTION: MetricName = Cow::Borrowed("size_distribution");
 
 pub const VERSION_DISTRIBUTION: MetricName = Cow::Borrowed("version_distribution");

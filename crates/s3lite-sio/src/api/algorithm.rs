@@ -7,12 +7,12 @@ use crate::format::{
 use crate::api::Stream;
 
 // ---------------------------------------------------------------------------------------------
-// secure-io/sio-go subset: Algorithm / Stream (STREAM construction, used for KMS-managed config encryption)
+// secure-io/sio subset: Algorithm / Stream (STREAM construction, used for KMS-managed config encryption)
 //
-// Layout verified against secure-io/sio-go v0.3.1 (sio.go / reader.go): AEAD nonce = nonce(8) || seqnum(4, little
-// endian); seqnum 0 is spent on the associated-data tag `tag = AEAD.Seal(nil, nonce||0, nil, associatedData)`, data
-// fragments are numbered from 1; every fragment is sealed with AD = flag || tag where flag is 0x00, or 0x80 for the
-// final fragment; fragments hold 16 KiB (a full final fragment is possible: end of input is found by look-ahead).
+// Layout verified against secure-io/sio v0.3.1: AEAD nonce = nonce(8) || seqnum(4, little endian); seqnum 0 is
+// spent on the associated-data tag `tag = AEAD.Seal(nil, nonce||0, nil, associatedData)`, data fragments are
+// numbered from 1; every fragment is sealed with AD = flag || tag where flag is 0x00, or 0x80 for the final
+// fragment; fragments hold 16 KiB (a full final fragment is possible: end of input is found by look-ahead).
 
 /// Algorithm is a supported STREAM AEAD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

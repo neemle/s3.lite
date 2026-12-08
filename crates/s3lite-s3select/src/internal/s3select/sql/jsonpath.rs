@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/jsonpath.go (129 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::parser::JSONPathElement;
 use anyhow::anyhow;
@@ -7,7 +6,7 @@ use std::sync::Arc;
 
 use crate::internal::s3select::jstream;
 
-// Sentinel errors: Go `var errX = errors.New(..)` -> fn returning a fresh anyhow error.
+// Sentinel errors: `var errX = errors.New(..)` -> fn returning a fresh anyhow error.
 pub(crate) fn err_key_lookup() -> Error { anyhow!("Cannot look up key in non-object value") }
 pub(crate) fn err_index_lookup() -> Error { anyhow!("Cannot look up array index in non-array value") }
 pub(crate) fn err_wildcard_object_lookup() -> Error { anyhow!("Object wildcard used on non-object value") }

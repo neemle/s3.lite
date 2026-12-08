@@ -49,7 +49,7 @@ pub(crate) async fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
     }
 
 // endStream writes the end of stream marker and hands the buffered data to the output (blocks are only cut when
-    // full or on close, exactly like the Go s2 writer).
+    // full or on close, exactly like the reference s2 writer).
     pub(super) async fn end_stream(&mut self) -> Result<()> {
         self.write_bool(false).await?;
         self.drain().await

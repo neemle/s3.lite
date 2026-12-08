@@ -1,4 +1,4 @@
-//! Golden table of the result-code names (RFC 4511 appendix A plus the go-ldap client-side codes).
+//! Golden table of the result-code names (RFC 4511 appendix A plus the ldap client-side codes).
 
 pub const NAMES: &[(u16, &str)] = &[
     (0, "Success"),

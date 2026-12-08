@@ -32,7 +32,7 @@
 //!   [`ringbuffer`](domain::kernel::ringbuffer) (bounded blocking byte pipe),
 //!   [`dynamic_timeouts`](domain::kernel::dynamic_timeouts) (adaptive timeouts), [`randreader`](domain::kernel::randreader)
 //!   (infinite pseudo-random reader).
-//! * `Timestamp` and the Go-syntax durations live in `s3lite-time` (R0).
+//! * `Timestamp` and the reference-syntax durations live in `s3lite-time` (R0).
 //!
 //! ## `internal`
 //! * [`ioutil`](internal::ioutil): the `io` stand-ins (`IoCloser`, `IoReadCloser`, `IoWriter`,
@@ -57,7 +57,7 @@
 //! * [`env`](pkg::env): environment lookup with `env://` / `env+tls://` remote values (`Get`, `GetInt`,
 //!   `LookupEnv`, `List`, global on/off switch, root CA registration).
 //! * [`os`](pkg::os): `IsNotExist`, `IsTimeout` over `anyhow` chains.
-//! * [`sync`](pkg::sync): `errgroup` (`WithNErrs`, `Go`, `Wait`; tasks run on tokio, panics become errors).
+//! * [`sync`](pkg::sync): `errgroup` (`WithNErrs`, `the reference`, `Wait`; tasks run on tokio, panics become errors).
 //!
 //! # Global state
 //! The only process-wide state is: the color switch (`color::TurnOn/TurnOff`), the environment switch and

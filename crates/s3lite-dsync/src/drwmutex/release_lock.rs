@@ -121,7 +121,7 @@ pub(super) async fn lock_on_snapshot(
     // Combined timeout for the lock attempt.
     let (ctx, _cancel) = with_timeout(ctx, ds.timeouts.acquire);
 
-    // Create channel of results (Go: buffered channel of size equal to total number of nodes).
+    // Create channel of results.
     let mut receiver = broadcast_lock(rest_clnts, &args, attempt.req.is_read_lock);
 
     let locks_failed = collect_grants(&ctx, &mut receiver, locks, rest_clnts.len(), attempt.tolerance).await;

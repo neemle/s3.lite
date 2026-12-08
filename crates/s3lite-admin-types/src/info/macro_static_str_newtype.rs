@@ -7,7 +7,7 @@ use super::super::misc::TargetIDStatus;
 // small helpers
 // ---------------------------------------------------------------------------
 
-/// A `Copy` string-valued enum (Go: `type X string` with constants).
+/// A `Copy` string-valued enum.
 macro_rules! static_str_newtype {
     ($name:ident, [$($known:expr_2021),*]) => {
         #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -84,7 +84,7 @@ macro_rules! impl_node_info {
     };
 }
 
-/// Go time.Duration as integer nanoseconds.
+/// time.Duration as integer nanoseconds.
 pub(crate) mod dur_ns {
     use serde::Deserialize;
 use std::time::Duration as StdDuration;
@@ -96,7 +96,7 @@ use std::time::Duration as StdDuration;
     }
 }
 
-/// Go []time.Duration as integer nanoseconds.
+/// The reference []time.Duration as integer nanoseconds.
 pub(super) mod dur_ns_vec {
     use serde::Deserialize;
 use std::time::Duration as StdDuration;
@@ -143,7 +143,7 @@ pub const ITEM_ONLINE: ItemState = ItemState("online");
 // Backend types
 // ---------------------------------------------------------------------------
 
-/// BackendType - represents different backend types (Go: `type BackendType int`).
+/// BackendType - represents different backend types.
 pub type BackendType = i32;
 
 // Enum for different backend types.

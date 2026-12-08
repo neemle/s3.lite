@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/typed-errors.go (133 lines)
 #![warn(unused_must_use)]
 
 // IamError - failures of the IAM sub-system (users, groups, policies, service accounts).

@@ -30,13 +30,13 @@ pub struct TargetList {
     // sync.RWMutex (embedded) guards targets
     pub targets: PlRwLock<HashMap<TargetID, Arc<dyn Target>>>,
     pub(crate) queue: tokio::sync::mpsc::Sender<AsyncEvent>,
-    // receiving half of `queue` (Go channel is both); taken by the send workers
+    // receiving half of `queue` (the reference channel is both); taken by the send workers
     pub(crate) queue_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<AsyncEvent>>>,
     pub ctx: CancellationToken,
 
     pub stat_lock: PlRwLock<()>,
     pub(crate) target_stats: PlRwLock<HashMap<TargetID, TargetStatSnapshot>>,
-    // the send workers are started once per list (Go: the `startOnce sync.Once` field)
+    // the send workers are started once per list
     pub start_once: std::sync::Once,
 }
 
@@ -116,7 +116,6 @@ impl TargetList {
 
 impl TargetList {
 // Targets - list all targets
-    // (Go: nil-receiver safe; use Option<&TargetList> via TargetsOpt if needed)
     pub fn targets(&self) -> Vec<Arc<dyn Target>> {
         let registry = self.targets.read();
 
@@ -223,7 +222,6 @@ pub(crate) fn send_async(&self, event: Event, target_i_dset: TargetIDSet) {
     }
 
 // Stats returns stats for targets.
-    // (Go: nil-receiver returns empty Stats; callers hold Option<&TargetList>)
     pub fn stats(&self) -> Stats {
         let mut snapshot = Stats::default();
         snapshot.current_send_calls = self.current_send_calls.load(Ordering::SeqCst);

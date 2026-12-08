@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/notify/config.go (69 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

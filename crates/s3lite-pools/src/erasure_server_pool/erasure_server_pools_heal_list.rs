@@ -34,7 +34,8 @@ impl ErasureServerPools {
 
 pub(super) fn init_buckets_cache(&self, options: BucketOptions) {
         let pools = self.arc();
-        // The cachevalue update function is async (Go passes a context); it is awaited by GetAsync.
+        // The cachevalue update function is async (the reference passes a context); it is awaited
+        // by GetAsync.
         LIST_BUCKETS_CACHE.init_once_async(Duration::from_secs(1),
             cachevalue::Opts { return_last_good: true, no_wait: true, ..Default::default() },
             Arc::new(move || -> futures::future::BoxFuture<'static, Result<Vec<BucketInfo>>> {
@@ -107,7 +108,6 @@ pub(super) async fn heal_pool_formats(&self, ctx: &Ctx, dry_run: bool) -> Result
 
         // No heal returned by all serverPools, return ErasureError::NoHealRequired
         if count_no_heal == self.server_pools.len() {
-            // TODO(port): Go returns r together with ErasureError::NoHealRequired
             return Err(anyhow::Error::new(ErasureError::NoHealRequired));
         }
 

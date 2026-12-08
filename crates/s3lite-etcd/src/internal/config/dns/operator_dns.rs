@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/dns/operator_dns.go (240 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::dns::etcd_dns::DnsError;
 use crate::internal::config::dns::store::{ErrBucketConflict, ErrInvalidBucketName, Store};
@@ -52,8 +51,8 @@ impl OperatorDNS {
 
     fn endpoint_url(&self, bucket: &str, del: bool) -> Result<url::Url> {
         let mut url = url::Url::parse(&self.endpoint)?;
-        // q := u.Query(); q.Add(..); u.RawQuery = q.Encode()
-        // Go's Encode() sorts by key; "bucket" < "delete" so appending preserves order for the new keys.
+        // q := u.Query(); q.Add(..); u.RawQuery = q.Encode() the reference's Encode() sorts by key;
+        // "bucket" < "delete" so appending preserves order for the new keys.
         let mut pairs: Vec<(String, String)> = url.query_pairs().map(|(k, value)| (k.into_owned(), value.into_owned())).collect();
         pairs.push(("bucket".to_string(), bucket.to_string()));
         pairs.push(("delete".to_string(), del.to_string()));
@@ -209,11 +208,9 @@ pub fn new_operator_dns_with(builder: reqwest::ClientBuilder, endpoint: &str, se
         setter(&mut args);
     }
     // Proxy: http.ProxyFromEnvironment (reqwest default), DialContext timeout 3s / keepalive 5s,
-    // ResponseHeaderTimeout/TLSHandshakeTimeout/ExpectContinueTimeout 3s,
-    // Go net/http automatically unzip if content-type is
-    // gzip disable this feature, as we are always interested
-    // in raw stream.
-    // TODO(port): ResponseHeaderTimeout, TLSHandshakeTimeout, ExpectContinueTimeout and DisableCompression have no direct reqwest equivalent here
+    // ResponseHeaderTimeout/TLSHandshakeTimeout/ExpectContinueTimeout 3s, the reference net/http automatically unzip if
+    // content-type is gzip disable this feature, as we are always interested in raw stream. TODO(port): ResponseHeaderTimeout,
+    // TLSHandshakeTimeout, ExpectContinueTimeout and DisableCompression have no direct reqwest equivalent here
     let mut builder = builder
         .connect_timeout(Duration::from_secs(3))
         .tcp_keepalive(Duration::from_secs(5));

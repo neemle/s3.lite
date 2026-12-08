@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/store/queuestore.go (350 lines)
 #![warn(unused_must_use)]
 use crate::internal::store::store::{Key, Store, parse_key};
 use anyhow::anyhow;
@@ -24,7 +23,7 @@ pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
 
 // QueueStore - Filestore for persisting items.
 pub struct QueueStore<I> {
-    // sync.RWMutex embedded in Go; here it wraps the entries map it protects.
+    // sync.RWMutex embedded in the reference; here it wraps the entries map it protects.
     entries: parking_lot::RwLock<HashMap<String, i64>>, // key -> modtime as unix nano
     entry_limit: u64,
     directory: String,
@@ -161,7 +160,8 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
 
     // Get - gets an item from the store.
     fn get_value(&self, key: &Key) -> Result<I> {
-        // a file without any value (e.g. only blanks) is an error, Go would index out of range here
+        // a file without any value (e.g. only blanks) is an error, the reference would index out of
+        // range here
         self.get_multiple(key)?.into_iter().next().ok_or_else(|| anyhow!("no item in store entry {}", key.string()))
     }
 

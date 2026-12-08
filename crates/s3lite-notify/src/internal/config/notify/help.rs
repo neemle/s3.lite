@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/notify/help.go (740 lines)
 #![warn(unused_must_use)]
 
 use std::sync::LazyLock;
@@ -24,7 +23,8 @@ enum Visibility {
 }
 use Visibility::{Plain, Secret, Sensitive};
 
-// Helper standing in for the Go composite literal `config.HelpKV{Key:..., Description:..., Optional:..., Type:..., Sensitive:..., Secret:...}`.
+// Helper standing in for the reference composite literal `config.HelpKV{Key:..., Description:..., Optional:..., Type:...,
+// Sensitive:..., Secret:...}`.
 fn hkv(key: &str, description: &str, optional: bool, type_: &str, visibility: Visibility) -> HelpKV {
     HelpKV {
         key: key.to_string(),

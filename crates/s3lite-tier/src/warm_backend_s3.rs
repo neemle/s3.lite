@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/warm-backend-s3.go (182 lines)
 #![warn(unused_must_use)]
 use super::*;
 use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};

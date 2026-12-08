@@ -1,5 +1,5 @@
-//! upstream #241: a replayed or stale bucket create must not resurrect a bucket that was deleted on this site.
-//! The receiving site compares the create time with the deletion tombstone (`.minio.sys/buckets/.deleted/<bucket>`).
+//! upstream #241: a replayed or stale bucket create must not resurrect a bucket that was deleted on this site. The
+//! receiving site compares the create time with the deletion tombstone (`.<vendor>.sys/buckets/.deleted/<bucket>`).
 use s3lite_services::cmd::*;
 use s3lite_time::Timestamp;
 

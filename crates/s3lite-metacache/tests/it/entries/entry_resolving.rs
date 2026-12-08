@@ -117,7 +117,7 @@ fn resolving_a_disagreement_keeps_the_versions_that_reach_the_quorum() {
 #[test]
 fn resolving_a_group_without_any_readable_entry_is_not_a_crash() {
     // Real bug (fixed): with quorum 0 and no directory and no decodable entry `selected` stayed null and the function
-    // dereferenced it (undefined behaviour; Go panics with a nil pointer dereference).
+    // dereferenced it (undefined behaviour; the reference panics with a nil pointer dereference).
     let blank = || MetaCacheEntry::default();
     let (got, ok) = es(vec![blank(), blank()]).resolve(&mut params(1, 0));
     assert!(!ok && got.is_none(), "all slots empty");

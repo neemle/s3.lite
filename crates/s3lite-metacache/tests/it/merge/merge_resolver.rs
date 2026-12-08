@@ -96,8 +96,9 @@ async fn an_object_wins_over_a_directory_of_the_same_name() {
 
 #[tokio::test]
 async fn a_directory_on_a_lower_drive_index_is_listed_after_the_object_pinned() {
-    // pinned (same in the Go source): when the directory comes first the object replaces it as "best", but the directory
-    // entry stays on its input and is emitted next, because "a/" sorts after "a". The result depends on the drive order.
+    // pinned (same in the reference source): when the directory comes first the object replaces it as "best", but the
+    // directory entry stays on its input and is emitted next, because "a/" sorts after "a". The result depends on the
+    // drive order.
     let (out, result) = run(vec![vec![dir("a/")], vec![live("a")]], 1).await;
     result.unwrap();
     assert_eq!(names(&out), ["a", "a/"]);

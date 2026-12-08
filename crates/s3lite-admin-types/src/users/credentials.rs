@@ -16,7 +16,7 @@ pub struct Credentials {
     #[serde(rename = "sessionToken", skip_serializing_if = "String::is_empty")]
     pub session_token: String,
     // The unix epoch is a real value (the "never expires" sentinel of the server, `timeSentinel`) and is sent as is; only
-    // a Credentials that was never filled in carries Go's zero time (year 1).
+    // a Credentials that was never filled in carries the reference's zero time (year 1).
     #[serde(rename = "expiration")]
     pub expiration: Timestamp,
 }

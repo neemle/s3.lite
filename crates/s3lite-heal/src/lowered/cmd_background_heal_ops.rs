@@ -41,7 +41,7 @@ pub struct HealResult {
 // healRoutine receives heal tasks, to heal buckets, objects and format.json
 pub struct HealRoutine {
     pub tasks: tokio::sync::mpsc::Sender<HealTask>,
-    // receiving half of `tasks` (a Go chan is both); shared by all workers
+    // receiving half of `tasks` (a reference chan is both); shared by all workers
     pub tasks_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<HealTask>>>,
     pub workers: usize,
 }
@@ -174,7 +174,7 @@ pub fn new_heal_routine() -> HealRoutine {
         workers = 4;
     }
 
-    // unbuffered Go channel approximated by a capacity-1 mpsc channel
+    // unbuffered reference channel approximated by a capacity-1 mpsc channel
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     HealRoutine {
         tasks: sender,

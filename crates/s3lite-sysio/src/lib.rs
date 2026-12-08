@@ -17,8 +17,8 @@
 //! * [`mountinfo`]: [`mountinfo::check_cross_device`] refuses an export path that has sub-mounts in `/proc/mounts`.
 //! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `remove`,
 //!   `remove_all`, `open_file` with the [`fsops::oflag`] bits, `close`, `read_at`), raw `io::Error`.
-//! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of Go's `os.FileMode`
-//!   (a wire format: `StatInfo.Mode`).
+//! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of `os.FileMode` (a wire format:
+//!   `StatInfo.Mode`).
 //! * [`sys`]: [`sys::get_max_open_file_limit`] / [`sys::set_max_open_file_limit`] (`(soft, hard)` pairs),
 //!   [`sys::get_max_memory_limit`] and [`sys::get_max_threads`].
 //!

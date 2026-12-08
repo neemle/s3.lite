@@ -19,7 +19,8 @@ impl ErasureServerPools {
         options.check_precond_fn = None;
         let mut copies: Vec<PoolObjInfo> = Vec::new();
         for (index, pool) in self.server_pools.iter().enumerate() {
-            // Go's GetObjectInfo returns the ObjectInfo of a delete marker together with the error
+            // The reference's GetObjectInfo returns the ObjectInfo of a delete marker together with
+            // the error
             let (object_info, err) = match pool.get_object_info(ctx, bucket, object, options.clone()).await {
                 Ok(object_info) => (object_info, None),
                 Err(err) => (object_info_of_err(&err).unwrap_or_default(), Some(err)),
@@ -163,15 +164,13 @@ impl ErasureServerPools {
     }
 
 // removeMovedVersions retires only the source versions in the walker's
-    // snapshot. A concurrent delete can create a new marker in the source pool;
-    // deleting the whole prefix would remove that marker and expose moved data.
-    // Versions in expired were not moved because ILM deletes them. They must stay
-    // in the source until the ordinary expiry path has deleted them: that path
-    // owns replication state and tier cleanup, and it re-evaluates the current
-    // lifecycle rule. A migration cleanup must never turn an asynchronous ILM
-    // decision into an unconditional physical purge. It returns how many source
-    // versions were removed, including versions deleted by ILM before cleanup.
-    // (Go returns (int, error) and the count is meaningful with an error too; Result<usize> drops it on error.)
+    // snapshot. A concurrent delete can create a new marker in the source pool; deleting the whole prefix would
+    // remove that marker and expose moved data. Versions in expired were not moved because ILM deletes them.
+    // They must stay in the source until the ordinary expiry path has deleted them: that path owns replication
+    // state and tier cleanup, and it re-evaluates the current lifecycle rule. A migration cleanup must never
+    // turn an asynchronous ILM decision into an unconditional physical purge. It returns how many source
+    // versions were removed, including versions deleted by ILM before cleanup. (the reference returns (int,
+    // error) and the count is meaningful with an error too; Result<usize> drops it on error.)
     pub async fn remove_moved_versions(&self, ctx: &Ctx, moved: MovedVersions<'_>, expired: &[MigrationExpiredVersion]) -> Result<usize> {
         let error = self.retire_moved_versions(ctx, moved, expired).await.err();
         let removed = self.count_absent_migration_versions(ctx, moved).await;
@@ -257,10 +256,10 @@ pub(super) async fn retire_version(&self, ctx: &Ctx, moved: MovedVersions<'_>, e
 
 impl ErasureServerPools {
 // Healing also commits object metadata. Both queued healing and drive healing
-    // must use the same namespace as pooled writes, rather than racing them under
-    // a destination set's independent namespace.
-    // Like Go, the result travels together with the error: a failed heal still reports which
-    // bucket/object/version it was about (the admin heal items are built from it).
+    // must use the same namespace as pooled writes, rather than racing them under a destination
+    // set's independent namespace. Like the reference, the result travels together with the error:
+    // a failed heal still reports which bucket/object/version it was about (the admin heal items
+    // are built from it).
     pub async fn heal_object_in_pool(&self, ctx: &Ctx, erasure_objects: &ErasureObjects, target: HealTarget<'_>, options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let HealTarget { object: ObjectRef { bucket, object }, version_id } = target;
         let mut options = options;

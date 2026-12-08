@@ -235,7 +235,7 @@ pub fn get_http_metrics(app: &'static AppState, options: MetricsGroupOpts) -> Ar
         metrics_group_opts: options,
         ..Default::default()
     };
-    // Go closure reads mg.metricsGroupOpts.bucketOnly
+    // The reference closure reads mg.metricsGroupOpts.bucketOnly
     let bucket_only = options.bucket_only;
     group.register_read(app, move |_ctx: Ctx| async move {
         if bucket_only { bucket_http_metrics(tele) } else { server_http_metrics(tele) }

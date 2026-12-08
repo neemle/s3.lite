@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-bucket-handlers.go (1301 lines)
 
 #![warn(unused_must_use)]
 

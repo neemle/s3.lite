@@ -172,8 +172,8 @@ pub fn spawn_fresh_disk_healing(ctx: Ctx, erasure_server_pools: Arc<ErasureServe
 //  1. Only the concerned erasure set will be listed and healed
 //  2. Only the node hosting the disk is responsible to perform the heal
 pub async fn monitor_local_disks_and_heal(ctx: &Ctx, erasure_server_pools: &ErasureServerPools) {
-    // Perform automatic disk healing when a disk is replaced locally.
-    // (Go timer Reset after each fire == sleep per loop iteration)
+    // Perform automatic disk healing when a disk is replaced locally. (the reference timer Reset
+    // after each fire == sleep per loop iteration)
     loop {
         tokio::select! {
             _ = ctx.cancelled() => {

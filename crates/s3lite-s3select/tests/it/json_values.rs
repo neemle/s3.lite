@@ -1,4 +1,4 @@
-//! Values of JSON documents the readers have to get right or to refuse the way the Go decoder does: every escape, numbers,
+//! Values of JSON documents the readers have to get right or to refuse the way the decoder does: every escape, numbers,
 //! literals, the characters an error names, strings longer than the buffer of the decoder, what is cut.
 use crate::support::{request, run, CSV_OUT};
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/target/kafka/kafka.go (406 lines)
 
 #![warn(unused_must_use)]
 

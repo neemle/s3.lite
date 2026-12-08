@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::perf::Timings;
 use crate::perf::sorted_durations::SortedDurations;
 
-/// TimeDurations is a list of durations (Go: `type TimeDurations []time.Duration`).
+/// TimeDurations is a list of durations.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TimeDurations(pub Vec<StdDuration>);
 
@@ -57,7 +57,7 @@ impl TimeDurations {
             return Timings::default();
         }
         let sorted = SortedDurations::new(self.0.clone());
-        let nanos = |duration: StdDuration| -> u64 { duration.as_nanos() as u64 }; // Go: uint64(time.Duration), i.e. nanoseconds
+        let nanos = |duration: StdDuration| -> u64 { duration.as_nanos() as u64 };
 
         let avg = sorted.average();
         let stddev = sorted.standard_deviation(avg);

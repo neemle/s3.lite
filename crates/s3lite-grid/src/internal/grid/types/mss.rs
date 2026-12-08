@@ -16,7 +16,6 @@ pub struct MSS(pub Option<HashMap<String, String>>);
 impl MSS {
 // Get returns the value for the given key.
     pub fn get_value(&self, key: &str) -> String {
-        // TODO(port): Go handles a nil *MSS receiver; callers use Option<&MSS> if needed.
         match &self.0 {
             None => String::new(),
             Some(values) => values.get(key).cloned().unwrap_or_default(),

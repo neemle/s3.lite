@@ -7,7 +7,7 @@ use rustls::pki_types::CertificateDer;
 // x509.CertPool stand-in (DER encoded certificates)
 // -------------------------------------------------------------------------------------------
 
-/// CertPool is the stand-in for Go's `*x509.CertPool`: a list of DER encoded certificates.
+/// CertPool is the stand-in for `*x509.CertPool`: a list of DER encoded certificates.
 #[derive(Clone, Default, Debug)]
 pub struct CertPool(pub Vec<Vec<u8>>);
 

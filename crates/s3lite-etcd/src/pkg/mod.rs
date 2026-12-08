@@ -1,4 +1,4 @@
-//! Go package `pkg`: the consumed kernel modules `net` and `env` (private).
+//! The reference package `pkg`: the consumed kernel modules `net` and `env` (private).
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

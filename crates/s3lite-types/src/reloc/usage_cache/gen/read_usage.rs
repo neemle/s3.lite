@@ -55,13 +55,15 @@ pub(super) fn read_uint64_array<'a>(arr: &mut [u64], bytes: &'a [u8], name: &str
     Ok(bytes)
 }
 
-// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
+// ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the reference) =====
 
-// PORTED(msgp): dataUsageEntryV2 .. dataUsageEntryV7 and dataUsageCacheV2 .. dataUsageCacheV7. Go generates only the
-// decoders for these legacy types (`msgp:encode ignore`, `msgp:marshal ignore`), used by dataUsageCache.deserialize
-// to migrate caches written by older servers. V2..V6 entries are tuples (arrays), V7 is a map with short keys.
+// PORTED(msgp): dataUsageEntryV2 .. dataUsageEntryV7 and dataUsageCacheV2 .. dataUsageCacheV7. The reference
+// generates only the decoders for these legacy types (`msgp:encode ignore`, `msgp:marshal ignore`), used by
+// dataUsageCache.deserialize to migrate caches written by older servers. V2..V6 entries are tuples (arrays), V7 is a
+// map with short keys.
 
-/// dataUsageHashMap.UnmarshalMsg: a map[string]struct{} that Go writes as an array of its keys.
+/// dataUsageHashMap.UnmarshalMsg: a map[string]struct{} that the reference writes as an array of
+/// its keys.
 pub(super) fn usage_read_children(bytes: &[u8]) -> Result<(DataUsageHashMap, &[u8])> {
     let (n, mut bytes) = msgp::wrap(msgp::read_array_header_bytes(bytes), &["Children"])?;
     let mut data_usage_hash_map = DataUsageHashMap::new();

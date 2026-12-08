@@ -17,7 +17,6 @@ pub struct ErasureSets {
     pub erasure_disks_mu: RWMutex<()>,
 
     // Re-ordered list of disks per set.
-    // TODO(port): protected by erasureDisksMu in Go; interior RwLock here so &self methods can mutate
     pub erasure_disks: RWMutex<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>,
 
     // Distributed locker clients.
@@ -51,7 +50,6 @@ pub struct ErasureSets {
     pub deps: Arc<ObjectLayerDeps>,
 }
 
-// Go: *erasureSets is passed as an objectIO (GetObjectNInfo/PutObject), e.g. to load and save rebalance metadata.
 #[async_trait::async_trait]
 impl ObjectIO for ErasureSets {
     fn store_sys_dirs(&self) -> &SysDirs {

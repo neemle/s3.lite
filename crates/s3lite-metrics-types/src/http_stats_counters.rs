@@ -19,7 +19,7 @@ impl HTTPStats {
     }
 
     pub fn inc_s3_requests_incoming(&self) {
-        // Golang automatically resets to zero if this overflows
+        // The reference automatically resets to zero if this overflows
         self.s3_requests_incoming.fetch_add(1, Ordering::SeqCst);
     }
 

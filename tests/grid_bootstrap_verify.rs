@@ -1,5 +1,5 @@
-//! Bootstrap verification (cmd/bootstrap-peer-server.go): identical binaries match, mixed ones are refused. Split from
-//! grid_transport.rs when the transport moved into s3lite-grid: `ServerSystemConfig` is a type of the root crate.
+//! Bootstrap verification: identical binaries match, mixed ones are refused. Split from grid_transport.rs when the
+//! transport moved into s3lite-grid: `ServerSystemConfig` is a type of the root crate.
 
 #[test]
 fn bootstrap_diff_accepts_identical_and_rejects_mixed_binaries() {

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/storage-rest-client.go (973 lines)
 
 #![warn(unused_must_use)]
 

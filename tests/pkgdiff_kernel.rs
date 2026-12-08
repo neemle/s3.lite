@@ -1,9 +1,8 @@
 //! Differential tests of the pkg shims (DOS-83 shim fidelity audit). The kernel parts (wildcard, net, ellipses,
 //! mimedb, xtime, env) moved to crates/s3lite-kernel/tests/it/reference_diff.rs, the LDAP ones to crates/s3lite-ldap/tests/it/reference_diff.rs.
 //!
-//! The fixtures under tests/fixtures/reference_pkgdiff/ are produced by small Go programs that import the REAL module
-//! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
-//! (seeded) set of inputs; the Rust shims must give the same answers.
+//! The fixtures under tests/fixtures/reference_pkgdiff/ are produced by small reference programs that import the REAL module
+//! and print the results for a fixed (seeded) set of inputs; the Rust shims must give the same answers.
 use serde_json::Value;
 
 fn fixture(text: &str) -> Value {

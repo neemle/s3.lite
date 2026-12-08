@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-// Arguments to debugMsg (Go: ...any)
+// Arguments to debugMsg
 #[derive(Clone)]
 pub enum DebugArg {
     Duration(Duration),

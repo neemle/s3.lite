@@ -1,12 +1,11 @@
-//! PORT OF go-src/internal/http/close.go (44 lines)
 #![warn(unused_must_use)]
 use crate::internal::ioutil as xioutil;
 
 // DrainBody close non nil response with any response Body.
 // convenient wrapper to drain any remaining data on response body.
 //
-// Subsequently this allows golang http RoundTripper
-// to reuse the same connection for future requests.
+// Subsequently this allows the reference http RoundTripper to reuse the same connection for future
+// requests.
 pub fn drain_body(resp_body: Option<Box<dyn xioutil::IoReadCloser>>) {
     // Callers should close resp.Body when done reading from it.
     // If resp.Body is not closed, the Client's underlying RoundTripper

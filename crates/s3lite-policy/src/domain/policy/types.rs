@@ -1,5 +1,5 @@
-//! policy.Error, ID, Effect, the string-typed Action newtypes and the small Go helpers (path.Clean,
-//! http.CanonicalHeaderKey) the policy engine needs.
+//! policy.Error, ID, Effect, the string-typed Action newtypes and the small reference helpers
+//! (path.Clean, http.CanonicalHeaderKey) the policy engine needs.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -58,7 +58,7 @@ fn pop_parent_segment(out: &mut Vec<&str>, rooted: bool) {
     }
 }
 
-/// path_clean - Go path.Clean.
+/// path_clean - the reference path.Clean.
 pub(super) fn path_clean(path: &str) -> String {
     if path.is_empty() {
         return ".".to_string();
@@ -91,7 +91,7 @@ fn is_token_byte(byte: u8) -> bool {
         )
 }
 
-/// canonical_header_key - Go net/http.CanonicalHeaderKey.
+/// canonical_header_key - the reference net/http.CanonicalHeaderKey.
 pub(super) fn canonical_header_key(text: &str) -> String {
     if !text.bytes().all(is_token_byte) {
         return text.to_string();
@@ -253,7 +253,8 @@ impl From<&str> for Effect {
 str_newtype!(Action);
 str_newtype!(AdminAction);
 
-/// KMSAction - KMS actions.  The Go constants are untyped and are accepted both as KMSAction and AdminAction.
+/// KMSAction - KMS actions. The reference constants are untyped and are accepted both as KMSAction and
+/// AdminAction.
 pub type KMSAction = AdminAction;
 
 impl From<AdminAction> for Action {

@@ -1,4 +1,4 @@
-//! Layered `cmd` namespace of this crate (technique E3 of the workspace split plan): the Go package `cmd` is one
+//! Layered `cmd` namespace of this crate (technique E3 of the workspace split plan): the package `cmd` is one
 //! namespace, so the moved stems keep their `use super::*;` and find the names of the lower crates here, exactly as
 //! they found them in the monolith.
 #![warn(unused_must_use)]

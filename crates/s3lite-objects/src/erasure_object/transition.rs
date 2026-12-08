@@ -113,8 +113,6 @@ async fn fetch(&self) -> Result<(FileInfo, Vec<FileInfo>, DiskSet)> {
 
 // Streams the object from the drives to the tier; returns the version id on the remote tier.
     async fn upload(&self, file_info: &FileInfo, meta_arr: Vec<FileInfo>, online_disks: DiskSet, destination: &str) -> Result<String> {
-        // TODO(port): Go uses xioutil.WaitPipe (io.Pipe + WaitGroup); here an async in-memory duplex stream
-        // carries the data and the writer task is joined to emulate the wait group.
         let (pipe_reader, mut pipe_writer) = tokio::io::duplex(64 * 1024);
         let reader_task = {
             let erasure_objects = self.erasure_objects.clone();
@@ -136,8 +134,6 @@ async fn fetch(&self) -> Result<(FileInfo, Vec<FileInfo>, DiskSet)> {
             Ok(Ok(())) => None,
             Err(join_error) => Some(anyhow!("{join_error}")),
         };
-        // Go: pw.CloseWithError(err) hands the read error to the tier PUT; the in-memory stream of the port only
-        // reports EOF, so the writer error (the cause) wins over the resulting short-read error of the PUT.
         match read_error {
             Some(error) => Err(error),
             None => uploaded.map(|version| version.to_string()),

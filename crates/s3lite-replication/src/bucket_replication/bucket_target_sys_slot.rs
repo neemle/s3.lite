@@ -1,8 +1,8 @@
 use crate::*;
 use crate::bucket_replication::as_std_url::AsStdUrl;
 
-/// Go-style `globalBucketTargetSys.isOffline(url)` on the (possibly unset) slot: an unset slot reports online.
-/// (`Svc` lives in `s3lite-state`, so the methods are a trait here instead of inherent ones.)
+/// reference-style `globalBucketTargetSys.isOffline(url)` on the (possibly unset) slot: an unset slot reports
+/// online. (`Svc` lives in `s3lite-state`, so the methods are a trait here instead of inherent ones.)
 pub trait BucketTargetSysSlot {
     fn is_offline<U: AsStdUrl>(&self, endpoint: &U) -> bool;
     fn mark_offline<U: AsStdUrl>(&self, endpoint: &U);

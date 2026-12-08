@@ -16,8 +16,9 @@ use crate::bucket_replication::pool_sizing::PoolSizing;
 use crate::bucket_replication::repl_worker_rx::ReplWorkerRx;
 
 /// ReplicationPool describes replication pool
-// Rust shape notes: Go channels are tokio mpsc (Sender kept in the field, shared Receiver behind an async Mutex
-// when several workers consume it); fields guarded by `mu` / atomics in Go use interior mutability here.
+// Rust shape notes: the reference channels are tokio mpsc (Sender kept in the field, shared Receiver behind an
+// async Mutex when several workers consume it); fields guarded by `mu` / atomics in the reference use interior
+// mutability here.
 pub struct ReplicationPool {
     /// The pool itself, for the narrow ports that take `&self` and spawn routines that own the pool.
     pub me: std::sync::Weak<ReplicationPool>,

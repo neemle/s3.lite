@@ -36,7 +36,6 @@ use crate::ports::object::ListUploadsArgs;
 // ObjectLayer implements primitives for object API layer.
 #[async_trait]
 pub trait ObjectLayer: Send + Sync {
-    // TODO(port): not in Go; needed for `objAPI.(*erasureServerPools)` type assertions
     fn as_any(&self) -> &dyn std::any::Any;
 
     // The system directory of this deployment (the volume that holds format.json, config, buckets, multipart, tmp).
@@ -190,7 +189,7 @@ pub trait ObjectLayer: Send + Sync {
         object: ObjectRef<'_>,
         version_id: &str,
         options: admin_types::HealOpts,
-    ) -> (admin_types::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
+    ) -> (admin_types::HealResultItem, Option<Error>); // like the reference, the result accompanies a failure (bucket/object of the item)
     async fn heal_objects(
         &self,
         ctx: &Ctx,

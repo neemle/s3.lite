@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use crate::internal::http::listener::IdleState;
 
-// IdleHandle - what net/http hands to ConnState callbacks as net.Conn (the *deadlineconn.DeadlineConn in Go).
+// IdleHandle - what net/http hands to ConnState callbacks as net.Conn (the *deadlineconn.DeadlineConn in the
+// reference).
 #[derive(Clone)]
 pub struct IdleHandle(pub(super) Arc<IdleState>);
 

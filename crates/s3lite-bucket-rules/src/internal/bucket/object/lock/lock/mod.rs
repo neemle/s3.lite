@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/object/lock/lock.go (620 lines)
 
 #![warn(unused_must_use)]
 

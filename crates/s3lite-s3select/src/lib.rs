@@ -21,11 +21,11 @@
 //!    re-opened object segment reader), applies the scan range, wraps the decompressor for `CompressionType`
 //!    (`NONE`, `GZIP`, `BZIP2`, `ZSTD`, `LZ4`, `S2`, `SNAPPY`) and builds the record reader of the input format. The
 //!    result is one run of the request, a [`internal::s3select::S3Select`].
-//! 3. `S3Select::evaluate` evaluates the statement for every record and writes the event stream to a
-//!    [`internal::ResponseSink`] (any `std::io::Write`). Errors that occur after the first byte are reported **in the stream** (an `error` message
-//!    with `:error-code` / `:error-message`, no `Stats`), never as `Err`; the only `Err` is a [`internal::s3select::RuntimeFault`],
-//!    the port of a Go runtime panic (index out of range in the CSV output quote handling), which the caller answers
-//!    with a 500 before the stream started.
+//! 3. `S3Select::evaluate` evaluates the statement for every record and writes the event stream to a [`internal::ResponseSink`]
+//!    (any `std::io::Write`). Errors that occur after the first byte are reported **in the stream** (an `error` message with
+//!    `:error-code` / `:error-message`, no `Stats`), never as `Err`; the only `Err` is a [`internal::s3select::RuntimeFault`], the
+//!    port of a reference runtime panic (index out of range in the CSV output quote handling), which the caller answers with a 500
+//!    before the stream started.
 //! 4. `S3Select::close` closes the object.
 //!
 //! ## Formats
@@ -38,26 +38,24 @@
 //!
 //! ## SQL subset
 //!
-//! `SELECT` list (`*`, columns, `alias.path`, `s._1` positional columns, `CAST`, arithmetic, `COALESCE`,
-//! `NULLIF`), `FROM S3Object[ alias]` with JSON path suffixes (`.a.b`, `[0]`, `[*]`), `WHERE` (comparison,
-//! `AND` / `OR` / `NOT`, `IN`, `BETWEEN`, `LIKE ... ESCAPE`, `IS [NOT] NULL / MISSING`), aggregates `COUNT`, `SUM`,
-//! `AVG`, `MIN`, `MAX`, `LIMIT`, string functions (`SUBSTRING`, `TRIM`, `CHAR_LENGTH`, `LOWER`, `UPPER`) and `UTCNOW`.
-//! `TO_TIMESTAMP`, `TO_STRING`, `DATE_ADD`, `DATE_DIFF` and `EXTRACT` parse but are answered with the `InvalidQuery`
-//! error "Function is not yet implemented", as the Go server does; `CAST AS DECIMAL` fails at run time. No `JOIN`,
-//! `GROUP BY` or `ORDER BY`. The grammar is the participle grammar of the Go server (`vendor::participle` is its
-//! lexer and parser engine); `sql::ParseSelectStatement` is the parser entry point. The verdict, the error code
-//! and the error text of 2791 queries are pinned against the Go parser (`tests/it/sql_diff.rs`).
-//! The parser is recursive, so nesting is bounded: more than 32 levels of `(` / `[` (sub-expressions, function calls,
-//! lists) or 200 consecutive `NOT`s is a `ParseSelectFailure` ("expression is nested too deeply"), where the Go
-//! server would parse on; without the bound ~100 levels aborted the process with a stack overflow.
+//! `SELECT` list (`*`, columns, `alias.path`, `s._1` positional columns, `CAST`, arithmetic, `COALESCE`, `NULLIF`), `FROM S3Object[
+//! alias]` with JSON path suffixes (`.a.b`, `[0]`, `[*]`), `WHERE` (comparison, `AND` / `OR` / `NOT`, `IN`, `BETWEEN`, `LIKE ...
+//! ESCAPE`, `IS [NOT] NULL / MISSING`), aggregates `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `LIMIT`, string functions (`SUBSTRING`,
+//! `TRIM`, `CHAR_LENGTH`, `LOWER`, `UPPER`) and `UTCNOW`. `TO_TIMESTAMP`, `TO_STRING`, `DATE_ADD`, `DATE_DIFF` and `EXTRACT` parse
+//! but are answered with the `InvalidQuery` error "Function is not yet implemented"; `CAST AS DECIMAL` fails at run time. No
+//! `JOIN`, `GROUP BY` or `ORDER BY`. The grammar is the participle grammar of the reference server (`vendor::participle` is its
+//! lexer and parser engine); `sql::ParseSelectStatement` is the parser entry point. The verdict, the error code and the error text
+//! of 2791 queries are pinned against the reference parser (`tests/it/sql_diff.rs`). The parser is recursive, so nesting is
+//! bounded: more than 32 levels of `(` / `[` (sub-expressions, function calls, lists) or 200 consecutive `NOT`s is a
+//! `ParseSelectFailure` ("expression is nested too deeply"), where the reference server would parse on; without the bound ~100
+//! levels aborted the process with a stack overflow.
 //!
 //! ## Wire rules
 //!
-//! The event-stream framing (prelude, header encoding, CRC-32), the event names, the XML `Stats` / `Progress`
-//! documents and the S3 error codes are AWS standards. `tests/it/e2e_reference.rs` pins the answers of 2224 requests
-//! (all formats, compressions, error paths) against what the Go server produced. Records are flushed in
-//! batches of up to 100 rows (1 row for aggregates); one output record may not exceed 1 MiB
-//! (`OverMaxRecordSize`).
+//! The event-stream framing (prelude, header encoding, CRC-32), the event names, the XML `Stats` / `Progress` documents and the S3
+//! error codes are AWS standards. `tests/it/e2e_reference.rs` pins the answers of 2224 requests (all formats, compressions, error
+//! paths) against what the reference server produced. Records are flushed in batches of up to 100 rows (1 row for aggregates); one
+//! output record may not exceed 1 MiB (`OverMaxRecordSize`).
 //!
 //! # Hooks, global state and panics
 //!

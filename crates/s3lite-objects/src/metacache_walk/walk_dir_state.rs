@@ -27,7 +27,7 @@ pub(super) fn legacy_fs_of(fs_type: &str) -> bool {
     fs_type != XFS && fs_type != EXT4
 }
 
-// walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in Go's xlStorage.WalkDir.
+// walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in xlStorage.WalkDir.
 pub struct WalkDirState<'a> {
     pub(super) storage: &'a XlStorage,
     pub(super) ctx: &'a Ctx,
@@ -116,7 +116,6 @@ pub(super) async fn out_send(&self, entry: MetaCacheEntry) -> Result<()> {
                 Err(walk_ctx_err(self.ctx))
             }
             sent = self.out.send(entry) => {
-                // TODO(port): Go would block until ctx is done when the reader is gone.
                 sent.map_err(|_| anyhow!("metacache stream closed"))
             }
         }

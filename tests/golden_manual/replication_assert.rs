@@ -30,7 +30,7 @@ fn msgp_timestamp(secs: i64, ns: u32) -> Vec<u8> {
     out
 }
 
-/// Go's zero time.Time{}: year 1
+/// The reference's zero time.Time{}: year 1
 fn zero_t() -> Vec<u8> {
     msgp_timestamp(-62135596800, 0)
 }
@@ -108,7 +108,7 @@ fn scalar_aliases() {
     let mut z: BackendType = 0;
     assert!(backend_type_unmarshal_msg(&mut z, &test_backend_type_marshal_msg).unwrap().is_empty());
     assert_eq!(z, 2);
-    // Go AppendInt writes a positive value with the signed markers
+    // The reference AppendInt writes a positive value with the signed markers
     assert_eq!(backend_type_marshal_msg(&300, Vec::new()).unwrap(), vec![0xd1, 0x01, 0x2c]);
     assert_eq!(scan_status_marshal_msg(&3, Vec::new()).unwrap(), vec![0x03]);
     assert_eq!(walk_versions_sort_order_marshal_msg(&200, Vec::new()).unwrap(), vec![0xcc, 200]);
@@ -117,7 +117,8 @@ fn scalar_aliases() {
 
 #[test]
 fn bucket_stats_inline_layout() {
-    // BucketStats: the Go generator writes QueueStats (ReplicationQueueStats) inline as map{Nodes, Uptime}
+    // BucketStats: the reference generator writes QueueStats (ReplicationQueueStats) inline as map{Nodes,
+    // Uptime}
     let state = BucketStats::default();
     let got = state.marshal_msg(Vec::new()).unwrap();
     let want = cat(&[

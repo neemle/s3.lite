@@ -102,7 +102,7 @@ impl HealingTracker {
 
         // a tracker of strings, numbers and times always serializes
         let bytes = serde_json::to_vec_pretty(self).unwrap_or_default();
-        let _ = writer.write_all(&bytes); // Go ignores the returned error
+        let _ = writer.write_all(&bytes);
     }
 
     // toHealingDisk converts the information to admin_types.HealingDisk

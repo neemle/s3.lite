@@ -1,4 +1,4 @@
-//! The pluggable HTTP transport of a client (Go: `Options.Transport`, a `http.RoundTripper`).
+//! The pluggable HTTP transport of a client.
 //!
 //! The client sends through reqwest. A custom `RoundTripper` is honoured by converting each built reqwest request into
 //! an `http::Request` with a streamed body, handing it to the transport and turning the streamed `http::Response` back

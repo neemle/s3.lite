@@ -20,7 +20,7 @@ use s3lite_hash::internal::hash;
 use s3lite_s3client::pkg::encrypt;
 use crate::object_api_options::replication_source::ReplicationSource;
 
-// helper for Go's time.Parse(time.RFC3339[Nano], s)
+// helper for time.Parse(time.RFC3339[Nano], s)
 pub fn parse_rfc3339(text: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(text)?.with_timezone(&Utc)))
 }
@@ -46,7 +46,7 @@ pub async fn del_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
     // `get_opts` read the versioning of the bucket for the prefix (`versioned`); a delete takes the suspension of the
     // bucket as a whole. Objects matching prefixes should not leave delete markers, dramatically reduces namespace
     // pollution while keeping the benefits of replication, make sure to apply version suspension only at bucket level
-    // instead. A configuration that cannot be read fails the request there, as in Go (`CriticalIf`).
+    // instead. A configuration that cannot be read fails the request there, as in the reference (`CriticalIf`).
     options.version_suspended = buckets.bucket_versioning_sys.suspended(bucket).await;
     // For directory objects, delete `null` version permanently.
     if is_dir_object(object) && options.version_id.is_empty() {

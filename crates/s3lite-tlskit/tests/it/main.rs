@@ -1,6 +1,6 @@
 //! Integration tests of s3lite-tlskit: public contract only. Fixtures (PEM, 10 years) are in `tests/fixtures`:
 //! `root.pem` -> `inter.pem` -> `client.pem` (O=Acme, client authentication, SANs), a self-signed `serveronly.pem`
-//! (server authentication only), and the Go TLS fixtures `ca1`/`ca2` with `valid`, `expired` and `ca2leaf`.
+//! (server authentication only), and the reference TLS fixtures `ca1`/`ca2` with `valid`, `expired` and `ca2leaf`.
 mod cert;
 mod ciphers_config;
 mod peer;

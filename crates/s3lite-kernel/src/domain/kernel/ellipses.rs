@@ -103,7 +103,6 @@ pub fn arg_expander(lbls: &[Vec<String>]) -> Vec<Vec<String>> {
         return lbls[0].iter().map(|label| vec![label.clone()]).collect();
     }
     let mut out: Vec<Vec<String>> = Vec::new();
-    // Go: for each label of the first list, expand the rest and append the label AFTER the rest's labels.
     for lbl in lbls[0].iter() {
         let rest = arg_expander(&lbls[1..]);
         for rest_labels in rest {

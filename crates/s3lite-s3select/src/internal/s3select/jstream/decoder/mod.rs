@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/jstream/decoder.go (675 lines)
 
 #![warn(unused_must_use)]
 

@@ -79,7 +79,7 @@ impl DecryptBlocksReader {
 
         self.part_index += 1;
         if self.part_index == self.parts.len() {
-            return Ok(unread_len); // Go: return n1, io.EOF
+            return Ok(unread_len);
         }
 
         let count = self.parts[self.part_index].number;
@@ -96,11 +96,12 @@ impl DecryptBlocksReader {
 }
 
 impl Read for DecryptBlocksReader {
-    // Go returns len(p) because sio's DecryptReader always fills p; the Rust sio reader may return short reads
-    // (e.g. at a DARE package boundary), so report the number of bytes actually produced.
+    // The reference returns len(p) because sio's DecryptReader always fills p; the Rust sio reader may return
+    // short reads (e.g. at a DARE package boundary), so report the number of bytes actually produced.
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         if self.part_index >= self.parts.len() {
-            // (Go would index out of range; after EOF has been returned we keep returning EOF)
+            // (the reference would index out of range; after EOF has been returned we keep
+            // returning EOF)
             return Ok(0);
         }
         let dec_part_size = sio::decrypted_size(self.parts[self.part_index].size as u64).unwrap_or_default();

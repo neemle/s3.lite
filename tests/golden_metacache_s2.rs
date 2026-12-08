@@ -1,6 +1,6 @@
-//! The persisted listing stream (cmd/metacache-stream.go) is an S2 stream of msgp elements. This reads the
-//! Go-written golden stream (go-src/cmd/testdata/metacache.s2), rewrites it with the Rust writer and checks
-//! that the Rust output is a real S2 stream (S2sTwO identifier, readable again entry for entry).
+//! The persisted listing stream is an S2 stream of msgp elements. This reads the reference-written golden
+//! stream, rewrites it with the Rust writer and checks that the Rust output is a real S2 stream (S2sTwO
+//! identifier, readable again entry for entry).
 mod golden_common;
 
 use golden_common::{read, testdata};

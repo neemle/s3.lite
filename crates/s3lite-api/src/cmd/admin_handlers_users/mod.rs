@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-handlers-users.go (3103 lines)
 
 #![warn(unused_must_use)]
 
@@ -6,18 +5,6 @@
 //
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
-
-// "bytes", "context", "encoding/json", "errors", "fmt", "io", "maps", "net/http", "os", "slices",
-// "sort", "strconv", "strings", "time", "unicode/utf8"
-// "github.com/klauspost/compress/zip"
-// "madmin-go/v3"
-// "internal/auth"
-// "internal/config/dns"
-// "internal/logger"
-// "mux"
-// xldap "pkg/ldap"
-// "pkg/policy"
-// "github.com/puzpuzpuz/xsync/v3"
 
 
 

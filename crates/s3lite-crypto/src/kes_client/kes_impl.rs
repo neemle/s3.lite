@@ -1,5 +1,5 @@
-//! Implementation of the KES client wire protocol (kms-go/kes): mTLS HTTP client,
-//! API key certificate generation (self-signed Ed25519) and the JSON request / response helpers.
+//! Implementation of the KES client wire protocol: mTLS HTTP client, API key certificate generation
+//! (self-signed Ed25519) and the JSON request / response helpers.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use anyhow::{anyhow, Result};

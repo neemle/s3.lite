@@ -1,10 +1,9 @@
-//! The gzip reader of S3 Select (github.com/klauspost/pgzip as used by progress.go): the header is read eagerly by
-//! `NewReader`, so a bad header (`ErrHeader`) or an input that ends inside it is known before the first record. The
-//! members of a multi-member file are read by the read-ahead goroutine of pgzip, here run on demand: the data is cut
-//! into blocks of 1 MiB, at most 4 blocks are outstanding, and a block that ends with an error other than
-//! io.ErrUnexpectedEOF reaches the reader without its data (Read drops `read.b` of an error message). The deflate
-//! stream is decoded by `flate::Inflate`, a port of klauspost/compress/flate, so the offsets of "flate: corrupt input"
-//! are Go's. DOS-83.
+//! The gzip reader of S3 Select: the header is read eagerly by `NewReader`, so a bad header (`ErrHeader`) or an input
+//! that ends inside it is known before the first record. The members of a multi-member file are read by the read-ahead
+//! task of pgzip, here run on demand: the data is cut into blocks of 1 MiB, at most 4 blocks are outstanding, and a
+//! block that ends with an error other than io.ErrUnexpectedEOF reaches the reader without its data (Read drops
+//! `read.b` of an error message). The deflate stream is decoded by `flate::Inflate`, a port of
+//! klauspost/compress/flate, so the offsets of "flate: corrupt input" are the reference's. DOS-83.
 use super::comperr::CompErr;
 use super::flate::{read_full as flate_read_full, Br, FErr, Inflate};
 use std::collections::VecDeque;
@@ -103,7 +102,7 @@ impl<'a> HeaderReader<'a> {
     }
 }
 
-// what the read-ahead goroutine sends: a block and the error that ended it (io.EOF at the end of the stream)
+// what the read-ahead task sends: a block and the error that ended it (io.EOF at the end of the stream)
 struct Msg {
     data: Vec<u8>,
     err: Option<CompErr>,
@@ -114,7 +113,7 @@ pub(crate) struct GzipReader {
     reader: Br,
     dec: Inflate,
     crc: flate2::Crc,
-    // the goroutine: false once it sent its last message
+    // the task: false once it sent its last message
     running: bool,
     queue: VecDeque<Msg>,
     current: Vec<u8>,
@@ -145,8 +144,8 @@ pub(crate) fn gzip_new_reader(reader: Box<dyn Read + Send>) -> Result<GzipReader
 }
 
 impl GzipReader {
-    // the end of a member's deflate data: trailer check, then the next member's header (the end of the goroutine's
-    // loop body)
+    // the end of a member's deflate data: trailer check, then the next member's header (the end of the task's loop
+    // body)
     fn member_end(&mut self) -> Option<CompErr> {
         let mut tail = [0u8; 8];
         if let Err(error) = HeaderReader::new(&mut self.reader).read_full(&mut tail) {
@@ -167,8 +166,8 @@ impl GzipReader {
         }
     }
 
-    // io.ReadFull(decomp, buf) with the special cases of the goroutine for io.ErrUnexpectedEOF, then the trailer at the
-    // end of a member (a member that goes on with another one carries no error)
+    // io.ReadFull(decomp, buf) with the special cases of the task for io.ErrUnexpectedEOF, then the trailer at the end
+    // of a member (a member that goes on with another one carries no error)
     fn fill_block(&mut self) -> Msg {
         let mut buffer = vec![0u8; BLOCK_SIZE];
         let (n, mut error) = self.dec.read_full(&mut self.reader, &mut buffer);
@@ -189,7 +188,7 @@ impl GzipReader {
         Msg { data: buffer, err: error }
     }
 
-    // the goroutine's loop up to the next message (an empty block without error is not sent)
+    // the task's loop up to the next message (an empty block without error is not sent)
     fn produce(&mut self) {
         loop {
             let message = self.fill_block();
@@ -204,14 +203,14 @@ impl GzipReader {
         }
     }
 
-    // the goroutine runs ahead while a block buffer is free
+    // the task runs ahead while a block buffer is free
     fn run_ahead(&mut self) {
         while self.running && self.queue.len() + usize::from(self.holding) < BLOCKS {
             self.produce();
         }
     }
 
-    // the next message of the goroutine becomes the current block (an error message ends the reader, its data is
+    // the next message of the task becomes the current block (an error message ends the reader, its data is
     // dropped)
     fn next_message(&mut self) -> Result<(), CompErr> {
         self.run_ahead();

@@ -10,7 +10,7 @@ use crate::bucket_targets::bucket_target_sys::BucketTargetSys;
 use crate::bucket_targets::target_health::TargetHealth;
 use crate::bucket_targets::health_client::HealthClient;
 
-// helper: Go's url.URL.Host (host[:port])
+// helper: url.URL.Host (host[:port])
 pub fn url_host(endpoint: &url::Url) -> String {
     match (endpoint.host_str(), endpoint.port()) {
         (Some(host), Some(port)) => format!("{host}:{port}"),

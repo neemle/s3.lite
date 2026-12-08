@@ -16,7 +16,7 @@ pub struct MetacacheReader {
 }
 
 impl MetacacheReader {
-// creator (closure in Go): read and verify the stream version.
+// creator (closure in the reference): read and verify the stream version.
     pub(super) fn run_creator(&mut self) -> Result<()> {
         let byte = self.mr.read_byte()?;
         match byte {

@@ -1,7 +1,7 @@
-//! Go package `internal/logger`. The facade, registry, audit and request-info core live in crate `s3lite-logger`, the
-//! sinks (console, http, kafka, test) and their configuration (`config`, `help`, `legacy`, `targets`) in crate
-//! `s3lite-logsink`; `s3lite_logsink::internal::logger` re-exports the core, so this one glob keeps every old path
-//! (`logger::LogIf`, `logger::target::http::New`, `logger::Config`, ...) alive.
+//! The facade, registry, audit and request-info core live in crate `s3lite-logger`, the sinks (console, http, kafka, test)
+//! and their configuration (`config`, `help`, `legacy`, `targets`) in crate `s3lite-logsink`;
+//! `s3lite_logsink::internal::logger` re-exports the core, so this one glob keeps every old path (`logger::LogIf`,
+//! `logger::target::http::New`, `logger::Config`, ...) alive.
 //!
 //! The audit entry points (`AuditLog`, `AuditLogWith`) take the request head and the response headers of the call; they are
 //! adapters over the core's `AuditLogWith`.

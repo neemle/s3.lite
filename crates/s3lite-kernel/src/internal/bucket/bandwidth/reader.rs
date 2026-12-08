@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/bandwidth/reader.go (107 lines)
 #![warn(unused_must_use)]
 use crate::internal::bucket::bandwidth::monitor::{BucketThrottle, Monitor, rate};
 #[cfg(test)]

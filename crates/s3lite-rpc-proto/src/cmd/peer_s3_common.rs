@@ -1,4 +1,4 @@
-//! Query keys of the peer S3 (bucket) grid calls (Go `peer-s3-server.go`), shared by the server and `s3lite-rpc-client`.
+//! Query keys of the peer S3 (bucket) grid calls, shared by the server and `s3lite-rpc-client`.
 #![warn(unused_must_use)]
 
 pub const PEER_S3_BUCKET: &str = "bucket";

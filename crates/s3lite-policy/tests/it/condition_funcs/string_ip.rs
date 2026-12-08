@@ -68,7 +68,7 @@ fn string_not_equals_and_ignore_case() {
     let nic = func(new_string_not_equals_ignore_case_func("", user(), &owned(&["Alice"])));
     assert!(!ev(&nic, &[("username", &["ALICE"])]));
     assert!(ev(&nic, &[("username", &["bob"])]));
-    // Go's simple lower casing: U+0130 maps to a plain 'i'
+    // The reference's simple lower casing: U+0130 maps to a plain 'i'
     let dotted = func(new_string_equals_ignore_case_func("", user(), &owned(&["\u{130}"])));
     assert!(ev(&dotted, &[("username", &["i"])]));
 }
@@ -158,7 +158,7 @@ fn binary_equals_compares_decoded_values() {
     assert_eq!(f.to_map()[&user()], strs(&["aGVsbG8="]));
     assert_eq!(rejected(new_binary_equals_func("", user(), &owned(&["aGVsbG8*"]))), "illegal base64 data at input byte 7");
     assert!(parse_binary_equals_func(user(), &strs(&["aGk="]), "").is_ok());
-    // bytes that are not UTF-8 become replacement characters, like a Go string conversion
+    // bytes that are not UTF-8 become replacement characters, like a string conversion
     let raw = func(new_binary_equals_func("", user(), &owned(&["/w=="])));
     assert!(ev(&raw, &[("username", &["\u{FFFD}"])]));
 }

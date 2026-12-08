@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/json/record.go (208 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;
@@ -49,7 +48,7 @@ impl sql::Record for Record {
     /// Set - sets the value for a column name.
     fn set(mut self: Box<Self>, name: &str, value: Box<sql::Value>) -> Box<dyn sql::Record> {
         let Some(value) = sql_to_json_value(&value) else {
-            // Go returns r itself.
+            // The reference returns r itself.
             return self;
         };
 
@@ -121,8 +120,8 @@ fn bytes_to_json(bytes: &[u8]) -> serde_json::Value {
     if !bytes.starts_with(b"{") && !bytes.starts_with(b"[") {
         return text();
     }
-    // v = RawJSON(b)
-    // TODO(port): RawJSON is kept verbatim in Go; here it is parsed into a serde_json::Value
+    // v = RawJSON(b) TODO(port): RawJSON is kept verbatim in the reference; here it is parsed into
+    // a serde_json::Value
     serde_json::from_slice::<serde_json::Value>(bytes).unwrap_or_else(|_| text())
 }
 
@@ -159,14 +158,11 @@ fn csv_column_value(value: &serde_json::Value) -> Result<String> {
     })
 }
 
-/// jsonFloat converts a float to string similar to Go stdlib formats json floats.
+/// jsonFloat converts a float to string similar to standard library formats json floats.
 pub(crate) fn json_float(f: f64) -> String {
-    // Convert as if by ES6 number to string conversion.
-    // This matches most other JSON generators.
-    // See golang.org/issue/6384 and golang.org/issue/14135.
-    // Like fmt %g, but the exponent cutoffs are different
-    // and exponents themselves are not padded to two digits.
-    // (a number of a JSON document or of a Parquet file is finite)
+    // Convert as if by ES6 number to string conversion. This matches most other JSON generators.
+    // See and Like fmt %g, but the exponent cutoffs are different and exponents themselves are not
+    // padded to two digits. (a number of a JSON document or of a Parquet file is finite)
     let abs = f.abs();
     let mut fmt = b'f';
     if abs != 0.0
@@ -175,8 +171,8 @@ pub(crate) fn json_float(f: f64) -> String {
         }
     // strconv.AppendFloat(dst, f, fmt, -1, 64)
     if fmt == b'e' {
-        // Rust gives "1.5e-7" / "1e21"; Go gives "1.5e-07" / "1e+21" which jsonFloat then
-        // cleans up from e-07 to e-7.
+        // Rust gives "1.5e-7" / "1e21"; the reference gives "1.5e-07" / "1e+21" which jsonFloat
+        // then cleans up from e-07 to e-7.
         let text = format!("{f:e}");
         // ({:e} always has an exponent)
         let (mant, exp) = text.split_once('e').unwrap_or((text.as_str(), "0"));

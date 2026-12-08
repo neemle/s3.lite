@@ -89,7 +89,7 @@ fn rotated_files_are_gzipped_when_compression_is_on() -> Result<()> {
     Ok(())
 }
 
-/// Go's `listen` loop kept rotating on the closed pipe forever (a busy loop creating files); the port stops.
+/// `listen` loop kept rotating on the closed pipe forever (a busy loop creating files); the port stops.
 #[test]
 fn closing_the_writer_stops_the_rotation_and_rejects_new_writes() -> Result<()> {
     let dir = Dir::new();

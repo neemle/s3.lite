@@ -1,4 +1,4 @@
-//! Bucket policies: BPStatement, BucketPolicy, BucketPolicyArgs (bucket-policy.go, bucket-policy-statement.go).
+//! Bucket policies: BPStatement, BucketPolicy, BucketPolicyArgs.
 use anyhow::anyhow;
 use crate::domain::policy::condition;
 use crate::domain::policy::action::IAM_ACTION_CONDITION_KEY_MAP;
@@ -197,7 +197,7 @@ impl BucketPolicy {
         self.statements.iter().zip(other.statements.iter()).all(|(ours, theirs)| theirs.equals(ours))
     }
 
-    /// MarshalJSON - encodes the bucket policy like Go's json.Marshal(BucketPolicy).
+    /// MarshalJSON - encodes the bucket policy like json.Marshal(BucketPolicy).
     pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = String::new();
         self.marshal(&mut out).map_err(|error| anyhow!("{}", error))?;

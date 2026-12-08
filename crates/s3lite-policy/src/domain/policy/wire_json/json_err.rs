@@ -3,8 +3,8 @@
 // decode errors
 // ---------------------------------------------------------------------------------------------
 
-/// JsonErr - an error of a Go decode: an UnmarshalTypeError (with the root type name and the path of the value) or
-/// any other message (custom unmarshaler errors, unknown fields).
+/// JsonErr - an error of a reference decode: an UnmarshalTypeError (with the root type name and the path of the
+/// value) or any other message (custom unmarshaler errors, unknown fields).
 #[derive(Clone, Debug)]
 pub enum JsonErr {
     Type { value: String, ty: String, st: String, field: String },
@@ -29,7 +29,8 @@ pub fn msg(message: impl Into<String>) -> JsonErr {
                 if st.is_empty() && field.is_empty() {
                     return format!("json: cannot unmarshal {} into Go value of type {}", value, ty);
                 }
-                // as a heuristic, a path ending in an array index does not say "Go struct field"
+                // as a heuristic, a path ending in an array index does not say "the reference
+                // struct field"
                 let last = field.rsplit_once('.').map_or(field.as_str(), |(_, last)| last);
                 let into = if last.bytes().all(|byte| byte.is_ascii_digit()) { "" } else { "Go struct field " };
                 format!("json: cannot unmarshal {} into {}{}.{} of type {}", value, into, st, field, ty)

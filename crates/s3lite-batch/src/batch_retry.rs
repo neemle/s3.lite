@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-retry.go (225 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;

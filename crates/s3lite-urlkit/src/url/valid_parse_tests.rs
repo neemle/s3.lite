@@ -1,4 +1,4 @@
-//! Unit tests of the Go `url.Parse` port: the scheme split, the authority (userinfo, host, IP-literal and zone),
+//! Unit tests of the `url.Parse` port: the scheme split, the authority (userinfo, host, IP-literal and zone),
 //! the query split, the request-line rules and the errors each of them reports.
 
 use super::{

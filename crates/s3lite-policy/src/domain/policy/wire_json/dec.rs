@@ -1,8 +1,9 @@
 use crate::domain::policy::wire_json::format_marshaler::pointer_token;
 use crate::domain::policy::wire_json::JsonErr;
 
-/// Dec - the state of one Go decoder run: the root type name, the path of the value being decoded, the first
-/// (non-fatal) error and DisallowUnknownFields. Decoding continues after an error; the first one is reported.
+/// Dec - the state of one reference decoder run: the root type name, the path of the value being decoded,
+/// the first (non-fatal) error and DisallowUnknownFields. Decoding continues after an error; the first one is
+/// reported.
 pub struct Dec {
     pub disallow: bool,
     root: &'static str,

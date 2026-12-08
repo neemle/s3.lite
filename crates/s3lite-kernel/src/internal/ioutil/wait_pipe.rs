@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/ioutil/wait_pipe.go (63 lines)
 #![warn(unused_must_use)]
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -9,7 +8,7 @@ use parking_lot::{Condvar, Mutex};
 #[path = "wait_pipe_regression_tests.rs"]
 mod regression_tests;
 
-// ---- stand-ins for Go's io.Pipe and sync.WaitGroup ----
+// ---- stand-ins for io.Pipe and sync.WaitGroup ----
 
 // blocking runs a thread-blocking wait. On the multi-thread runtime it goes through block_in_place, which hands
 // the worker's queue (including the LIFO slot, where `tokio::spawn` puts the task this wait may depend on) to

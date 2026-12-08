@@ -191,7 +191,6 @@ pub(super) async fn delete_service_account_from_peer(&self, ctx: &s3lite_ctx::Ct
             return match ldap_config.get_validated_group_dn(None, entity_name) {
                 Err(error) => {
                     iam_log_if(ctx, error, &[]);
-                    // TODO(port): Go dereferences the nil result here (foundGroupDN.NormDN) after logging
                     Ok(entity_name.to_string())
                 }
                 Ok((Some(found_group_dn), true)) => Ok(found_group_dn.norm_dn),
@@ -201,7 +200,6 @@ pub(super) async fn delete_service_account_from_peer(&self, ctx: &s3lite_ctx::Ct
         match ldap_config.get_validated_dn_for_username(entity_name) {
             Err(error) => {
                 iam_log_if(ctx, error, &[]);
-                // TODO(port): Go dereferences the nil result here (foundUserDN.NormDN) after logging
                 Ok(entity_name.to_string())
             }
             Ok(None) => Err(wrap_sr_err(sentinel!(IamError::NoSuchUser)).into()),

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/aggregation.go (329 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::parser::{
     AliasedExpression, Condition, ConditionOperand, ConditionRHS, Expression, FuncExpr, In,
@@ -138,8 +137,9 @@ impl AliasedExpression {
     }
 }
 
-// aggregateRow of the expressions: Go traverses the nodes down to the function calls (the arguments of the
-// functions are not traversed: an aggregation inside of another function is never updated).
+// aggregateRow of the expressions: the reference traverses the nodes down to the function calls (the
+// arguments of the functions are not traversed: an aggregation inside of another function is never
+// updated).
 impl Expression {
     pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         for and in self.and.iter() {

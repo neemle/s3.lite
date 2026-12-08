@@ -56,7 +56,6 @@ pub async fn list_buckets(&self, ctx: &Ctx, options: BucketOptions) -> Result<Ve
         };
         let mut buckets: Vec<BucketInfo> = Vec::with_capacity(bi.value().len());
         for entry in bi.value().iter() {
-            // Go: if b != nil
             buckets.push(entry.clone());
         }
         bi.recycle(); // BucketInfo has no internal pointers, so it's safe to recycle.

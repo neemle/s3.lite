@@ -105,7 +105,7 @@ pub struct IamReplicationItem {
     pub revoked_before: Timestamp,
 }
 
-// Go embedded-struct field promotion (item.Type, item.Name, ...)
+// The reference embedded-struct field promotion (item.Type, item.Name, ...)
 impl std::ops::Deref for IamReplicationItem {
     type Target = admin_types::SRIAMItem;
     fn deref(&self) -> &Self::Target { &self.sriam_item }

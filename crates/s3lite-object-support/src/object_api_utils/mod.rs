@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/object-api-utils.go (1369 lines)
 
 #![warn(unused_must_use)]
 

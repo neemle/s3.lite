@@ -1,4 +1,5 @@
-//! Healing helper of the drive: the tracker file below `.minio.sys/buckets` and what `Healing()` makes of it.
+//! Healing helper of the drive: the tracker file below `.<vendor>.sys/buckets` and what `Healing()` makes of
+//! it.
 use crate::common::*;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, new_healing_tracker};
 
@@ -49,8 +50,8 @@ async fn an_empty_tracker_file_means_not_healing() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_corrupt_tracker_file_does_not_panic_and_yields_a_blank_tracker() {
-    // Pinned (Go parity): a tracker that does not decode is logged, and the drive still reports "healing" with the
-    // blank tracker the decoder started from.
+    // Pinned: a tracker that does not decode is logged, and the drive still reports "healing" with the blank
+    // tracker the decoder started from.
     let drive = open_drive("heal-corrupt");
     std::fs::write(tracker_path(&drive), b"\xde\xad\xbe\xef not msgpack").unwrap();
     let panic_result = s3lite_testkit::catch_panic(|| drive.xl.healing());

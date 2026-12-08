@@ -13,7 +13,7 @@ pub(super) async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[
     // Initialize bucket metadata sub-system.
     bootstrap_trace(app, "globalBucketMetadataSys.Init", async {
         let bucket_metadata_sys = wired(app.buckets.bucket_metadata_sys.as_ref(), "bucket metadata");
-        let _ = bucket_metadata_sys.initialize(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone())).await; // Go ignores the returned error
+        let _ = bucket_metadata_sys.initialize(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone())).await;
     }).await;
 
     // initialize replication resync state.

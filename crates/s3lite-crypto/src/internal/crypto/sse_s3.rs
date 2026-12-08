@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/sse-s3.go (221 lines)
 #![warn(unused_must_use)]
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::header::header_get;

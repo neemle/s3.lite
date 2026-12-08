@@ -113,7 +113,6 @@ pub fn likely_unescape_generic(path: &str, escape_fn: impl Fn(&str) -> Result<St
 pub fn update_req_context(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
     // The request info of a context is always there (a context without one carries an empty value), so the objects are always set.
     let request = logger::request_info(ctx);
-    // TODO(port): Go mutates req under req.Lock() and re-sets it; ReqInfo is immutable behind an Arc here, so clone-and-replace.
     let mut request = (*request).clone();
     request.objects = objects.iter().map(|ov| logger::ObjectVersion { object_name: ov.object_name.clone(), version_id: ov.version_id.clone() }).collect();
     logger::set_req_info(ctx, Arc::new(request))

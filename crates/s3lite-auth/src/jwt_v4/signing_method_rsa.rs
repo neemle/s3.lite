@@ -36,8 +36,8 @@ impl SigningMethod for SigningMethodRSA {
         } else {
             return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        // Verify the signature
-        // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
+        // Verify the signature the reference JWT library v4 returns rsa.VerifyPKCS1v15's error as
+        // is
         pubkey
             .verify(pkcs1v15_scheme(self.hash), &self.hash.sum(signing_string.as_bytes()), &signal)
             .map_err(|_| anyhow!("crypto/rsa: verification error"))

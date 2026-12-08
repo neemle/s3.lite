@@ -5,19 +5,6 @@ use crate::prelude::*;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// "context", "crypto/x509", "encoding/base64", "encoding/json", "errors", "fmt", "net",
-// "net/http", "net/url", "strconv", "strings", "sync", "time"
-// "madmin-go/v3"
-// "internal/auth"
-// idldap "internal/config/identity/ldap"
-// "internal/config/identity/openid"
-// "internal/hash/sha256"
-// xhttp "internal/http"
-// "internal/logger"
-// "mux"
-// "pkg/policy"
-// "pkg/wildcard"
-
 // STS API version.
 pub(crate) const STS_API_VERSION: &str = "2011-06-15";
 

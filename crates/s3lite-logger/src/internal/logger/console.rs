@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/console.go (324 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::logger::logger::{

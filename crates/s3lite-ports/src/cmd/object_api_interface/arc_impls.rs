@@ -28,7 +28,7 @@ use crate::cmd::object_api_interface::WalkOptions;
 use crate::cmd::object_api_interface::MakeBucketOptions;
 use crate::cmd::object_api_interface::DeleteBucketOptions;
 
-// Forwarding impls so Arc<dyn ObjectLayer> / &dyn ObjectLayer coerce to &dyn ObjectLayer (Go: interface values).
+// Forwarding impls so Arc<dyn ObjectLayer> / &dyn ObjectLayer coerce to &dyn ObjectLayer.
 #[async_trait]
 impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     fn as_any(&self) -> &dyn std::any::Any {

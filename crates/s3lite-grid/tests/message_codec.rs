@@ -199,7 +199,7 @@ fn an_unknown_field_that_is_cut_or_not_msgpack_is_an_error_in_every_message() {
 }
 
 fn assert_times_before_the_epoch_round_trip() {
-    // Go keeps seconds and positive nanoseconds: 1.5 s before the epoch is -2 s + 0.5 s
+    // The reference keeps seconds and positive nanoseconds: 1.5 s before the epoch is -2 s + 0.5 s
     for before in [Duration::new(1, 500_000_000), Duration::new(2, 0), Duration::new(86_400, 1)] {
         let ping = PingMsg { time: SystemTime::UNIX_EPOCH - before };
         let mut back = PingMsg::default();

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------------------------
-// Batch job replicate info (assigned to this file by the shim plan; lives in admin_types metrics.go upstream)
+// Batch job replicate info
 // ---------------------------------------------------------------------------------------------
 
 /// ReplicateInfo - batch job replicate progress info

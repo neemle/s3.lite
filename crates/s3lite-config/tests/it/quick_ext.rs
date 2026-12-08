@@ -1,5 +1,5 @@
-//! `pkg::quick` loading beyond the Go diff fixtures: null documents, unreadable files, the syntax error text on a
-//! terminal and the config files that live in etcd.
+//! `pkg::quick` loading beyond the reference diff fixtures: null documents, unreadable files, the syntax error
+//! text on a terminal and the config files that live in etcd.
 use crate::common::{child_case, run_child, scratch};
 use crate::Cfg;
 use s3lite_config::pkg::quick;
@@ -34,7 +34,7 @@ fn unreadable_files_report_an_os_style_error() {
     let error = quick::load_config(&missing, &NoEtcd::None, &mut value).unwrap_err();
     assert!(error.to_string().starts_with("open "), "{error}");
     assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
-    // a directory cannot be read as a file: the OS error text is lower-cased like Go's
+    // a directory cannot be read as a file: the OS error text is lower-cased like the reference's
     let error = quick::load_config(&directory.to_string_lossy(), &NoEtcd::None, &mut value).unwrap_err().to_string();
     assert!(error.starts_with("open ") && error.ends_with(": is a directory"), "{error}");
 }

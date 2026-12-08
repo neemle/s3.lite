@@ -23,8 +23,8 @@ fn append_tags_keeps_duplicates_in_insertion_order() {
     assert_eq!(req_info.get_tags_map().get("k").map(String::as_str), Some("2"), "the map keeps the last value");
 }
 
-/// Go's SetTags assigns to a copy of the tag, so setting an existing key silently kept the old value. The Rust port
-/// updates the stored tag; this pins the corrected behaviour.
+/// The reference's SetTags assigns to a copy of the tag, so setting an existing key silently kept the old value.
+/// The Rust port updates the stored tag; this pins the corrected behaviour.
 #[test]
 fn set_tags_replaces_the_value_of_an_existing_key_without_adding_a_second_tag() {
     let req_info = ReqInfo::default();

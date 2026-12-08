@@ -26,7 +26,8 @@ pub const RESOURCE_ARNKMS: ResourceARNType = ResourceARNType(3);
 /// ResourceARNAll is the ARN '*'
 pub const RESOURCE_ARN_ALL: ResourceARNType = ResourceARNType(4);
 
-/// ARNPrefixToType - maps prefix to types (the map's content, in the order Go's init builds it).
+/// ARNPrefixToType - maps prefix to types (the map's content, in the order the reference's init
+/// builds it).
 pub(crate) static ARN_PREFIX_TO_TYPE: LazyLock<[(&'static str, ResourceARNType); 4]> = LazyLock::new(|| [
     (RESOURCE_ARN_PREFIX, RESOURCE_ARNS3),
     (RESOURCE_ARNS3_TABLES_PREFIX, RESOURCE_ARNS3_TABLES),

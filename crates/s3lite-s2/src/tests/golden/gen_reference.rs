@@ -118,7 +118,7 @@ pub(super) fn offsets(total: usize) -> Vec<i64> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Go -> Rust
+// The reference -> Rust
 // ---------------------------------------------------------------------------------------------
 
 #[test]
@@ -153,14 +153,14 @@ fn reference_streams_decode() {
 
 #[test]
 fn reference_empty_stream_is_empty() {
-    // Go writes nothing for an empty stream; the reader must accept the 0-byte object.
+    // The reference writes nothing for an empty stream; the reader must accept the 0-byte object.
     assert!(read("empty_ref.s2").is_empty());
     assert!(decode_all(&[]).is_empty());
 }
 
 #[test]
 fn reference_stream_headers() {
-    // S2 identifier for s2 writers, sNaPpY for WriterSnappyCompat and golang/snappy.
+    // S2 identifier for s2 writers, sNaPpY for WriterSnappyCompat and snappy.
     for case in manifest().cases {
         if case.kind != "s2stream" && case.kind != "snappystream" {
             continue;

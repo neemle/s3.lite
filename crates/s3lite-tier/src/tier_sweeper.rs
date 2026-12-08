@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/tier-sweeper.go (155 lines)
 #![warn(unused_must_use)]
 use s3lite_ilm::IlmSlots;
 use crate::*;

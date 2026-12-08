@@ -1,5 +1,5 @@
 
-// NOTE(port): Go's `any` is serde_json::Value here. Objects (both map[string]any and KVS) become
+// NOTE(port): `any` is serde_json::Value here. Objects (both map[string]any and KVS) become
 // serde_json::Value::Object; this needs serde_json's `preserve_order` feature to keep the KVS key order.
 
 /// KV contains a key and value pair parsed from a decoded object

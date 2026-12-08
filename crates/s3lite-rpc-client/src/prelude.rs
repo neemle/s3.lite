@@ -7,6 +7,4 @@ pub use serde::{Serialize, Deserialize};
 pub use anyhow::{anyhow, bail, Result as AResult};
 pub type Error = anyhow::Error;
 pub type Result<T> = std::result::Result<T, Error>;
-// Go `time.Time` / `time.Duration` methods (IsZero, After, Round, Seconds, ...) on the time types.
-// logger::GetReqInfo(ctx).SetTags(..) / AppendTags(..) on the Option<Arc<ReqInfo>> pointer.
 pub use s3lite_logger::internal::logger::ReqInfoPtr as _;

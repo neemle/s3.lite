@@ -1,4 +1,4 @@
-//! pkg shim `env` (owner: G5) -- pkg/env (env.go + web_env.go, v3.16.1)
+//! pkg shim `env` (owner: G5) -- pkg/env
 //!
 //! Environment lookup helpers, a port with one deliberate extension: the key is a variable of the `S3LITE_*` family and
 //! every spelling of it is looked up (the primary one, then the legacy aliases, see `envname`; the first non-blank one

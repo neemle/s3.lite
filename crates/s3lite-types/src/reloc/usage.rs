@@ -89,7 +89,8 @@ pub struct ObjectV {
     pub version_id: String,
 }
 
-// Go embedded-struct promotion: `ObjectToDelete.ObjectName` / `.VersionID` resolve through the embedded ObjectV.
+// The reference embedded-struct promotion: `ObjectToDelete.ObjectName` / `.VersionID` resolve through the
+// embedded ObjectV.
 impl std::ops::Deref for ObjectToDelete {
     type Target = ObjectV;
     fn deref(&self) -> &ObjectV {

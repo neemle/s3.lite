@@ -27,7 +27,7 @@ impl Connection {
         res
     }
 
-// (Go uses a goroutine + sync.Cond; here: Notify with enable-before-check.)
+// (the reference uses a task + sync.Cond; here: Notify with enable-before-check.)
     pub(super) async fn wait_until_connected(&self, ctx: Ctx) -> Result<()> {
         loop {
             let notified = self.conn_change.notified();

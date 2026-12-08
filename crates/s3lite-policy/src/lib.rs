@@ -1,14 +1,14 @@
-//! s3lite-policy (rank R2): the IAM and bucket policy engine, a port of the Go `policy` package (v3.16.1). It
-//! depends on `s3lite-kernel` only (string sets and wildcard matching); `cargo test -p s3lite-policy` builds
-//! nothing above R1.
+//! s3lite-policy (rank R2): the IAM and bucket policy engine, a port of the `policy` package (v3.16.1). It depends
+//! on `s3lite-kernel` only (string sets and wildcard matching); `cargo test -p s3lite-policy` builds nothing above
+//! R1.
 //!
 //! # Public contract
 //!
-//! Downstream crates import exactly the items below from `domain::policy`. The tree mirrors the layout the code
-//! had in the monolith, so the application crate `s3lite-services` keeps the old path alive with one line
-//! (`pub use s3lite_policy::domain::policy;`). Item names keep the spelling of the Go package (`IsAllowed`,
-//! `ParseConfig`, `NewActionSet`, ...); fallible functions return `anyhow::Result` whose error downcasts to
-//! [`Error`](domain::policy::Error) (`Errorf`), and the error texts follow Go.
+//! Downstream crates import exactly the items below from `domain::policy`. The tree mirrors the layout the code had
+//! in the monolith, so the application crate `s3lite-services` keeps the old path alive with one line (`pub use
+//! s3lite_policy::domain::policy;`). Item names keep the spelling of the package (`IsAllowed`, `ParseConfig`,
+//! `NewActionSet`, ...); fallible functions return `anyhow::Result` whose error downcasts to
+//! [`Error`](domain::policy::Error) (`Errorf`), and the error texts follow the reference.
 //!
 //! * **Policies**: [`Policy`](domain::policy::Policy) (`Decide` -> `Decision`, `IsAllowed`,
 //!   `Merge`, `MarshalJSON` / `UnmarshalJSON`, `Validate` / `ValidateStrict`), `MergePolicies`,
@@ -29,27 +29,27 @@
 //! * **`condition`**: keys (`Key`, `KeyName`, `KeySet`, the key name constants), operator names, `Value` /
 //!   `ValueSet`, `Function` / `Functions` with one constructor per operator (`NewStringEqualsFunc`,
 //!   `newIPAddressFunc`, ...), request value lookup and the JSON forms of all of them.
-//! * **`wire_json`** (re-exported): the Go `encoding/json` emulation the codecs sit on (`unmarshal_node`, `valid`,
+//! * **`wire_json`** (re-exported): the `encoding/json` emulation the codecs sit on (`unmarshal_node`, `valid`,
 //!   `wire_quote`, `marshal_string`, `Dec`, ...). It is public because `condition` and the policy types share it; no
 //!   other crate should need it.
 //!
 //! # Behaviour that callers rely on
 //! * Evaluation is deny-first: any matching `Deny` statement wins, then the owner flag, then a matching `Allow`;
 //!   no match is `NoDecision` and the caller decides.
-//! * JSON decoding follows Go: case-insensitive field names, lenient string lists, first error wins; the strict
-//!   parsers (`ParseConfigStrict`, `ParseBucketPolicyConfig`) also reject unknown fields and trailing tokens.
-//! * Hostile input never panics: an empty request value list leaves a policy variable unexpanded (Go panics),
-//!   malformed date values are parse errors, and the JSON scanner stops at 1000 levels of nesting (Go: 10000; the
-//!   decoded tree is walked recursively and must fit a 2 MiB worker stack). tests/it/panics.rs holds these cases.
+//! * JSON decoding follows the reference: case-insensitive field names, lenient string lists, first error wins; the
+//!   strict parsers (`ParseConfigStrict`, `ParseBucketPolicyConfig`) also reject unknown fields and trailing tokens.
+//! * Hostile input never panics: an empty request value list leaves a policy variable unexpanded, malformed date
+//!   values are parse errors, and the JSON scanner stops at 1000 levels of nesting. tests/it/panics.rs holds these
+//!   cases.
 //!
 //! # Global state
 //! Only two process-wide items exist: the string interner behind `Action::from(&str)` (leaks each distinct string
 //! once) and the legacy bucket-resource switch above.
 //!
 //! # Generated code
-//! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` were generated from the Go constants once and
-//! are plain source now (no generator): the differential test `tests/it/reference_diff.rs` replays
-//! `tests/fixtures/reference_policy` (cases and Go results) against them.
+//! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` were generated from the reference constants once
+//! and are plain source now (no generator): the differential test `tests/it/reference_diff.rs` replays
+//! `tests/fixtures/reference_policy` (cases and the reference results) against them.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

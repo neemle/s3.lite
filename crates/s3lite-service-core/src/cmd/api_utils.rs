@@ -13,8 +13,8 @@ pub fn should_escape(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/' | b'*'))
 }
 
-// s3URLEncode is based on Golang's url.QueryEscape() code,
-// while considering some S3 exceptions:
+// s3URLEncode is based on the reference's url.QueryEscape() code, while considering some S3
+// exceptions:
 //   - Avoid encoding '/' and '*'
 //   - Force encoding of '~'
 pub fn s3_url_encode(text: &str) -> String {

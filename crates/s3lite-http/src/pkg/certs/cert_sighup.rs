@@ -206,7 +206,8 @@ where
         ctx: token.clone(),
         load_cert,
         certs: PLRwLock::new(vec![cert]),
-        // by default only reload on signals / explicit interval; Go default is a long interval.
+        // by default only reload on signals / explicit interval; the reference default is a long
+        // interval.
         reload_nanos: AtomicU64::new(Duration::from_secs(3600).as_nanos() as u64),
     });
 

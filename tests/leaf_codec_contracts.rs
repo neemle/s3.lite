@@ -1,7 +1,7 @@
-//! Contract tests for the leaf-crate swaps of the Go-stdlib shim rewrite (W1 lane B): the hash and codec crates the
-//! server now uses directly must keep producing the exact bytes the on-disk and wire formats were written with.
-//! Known-answer vectors come from the algorithm specifications (RFC 7693 for BLAKE2b, RFC 1321 for MD5, the xxHash
-//! reference for XXH3) and from the bitrot self test of the Go server (cmd/bitrot.go).
+//! Contract tests for the leaf-crate swaps of the reference-stdlib shim rewrite (W1 lane B): the hash and codec
+//! crates the server now uses directly must keep producing the exact bytes the on-disk and wire formats were
+//! written with. Known-answer vectors come from the algorithm specifications (RFC 7693 for BLAKE2b, RFC 1321 for
+//! MD5, the xxHash reference for XXH3) and from the bitrot self test of the reference server.
 use std::io::{Read, Write};
 
 use s3lite_kernel::domain::kernel::hostaddr::is_domain_name;
@@ -165,7 +165,7 @@ fn zstd_frames_round_trip_with_the_standard_magic() {
     let mut back = Vec::new();
     zstd::stream::read::Decoder::new(&packed[..]).unwrap().read_to_end(&mut back).unwrap();
     assert_eq!(back, want);
-    // concatenated frames decode as one stream, like the Go decoder does
+    // concatenated frames decode as one stream, like the decoder does
     let both = [packed.clone(), packed].concat();
     let mut twice = Vec::new();
     zstd::stream::read::Decoder::new(&both[..]).unwrap().read_to_end(&mut twice).unwrap();

@@ -248,7 +248,7 @@ pub struct ClusterRegistrationInfo {
 }
 
 // ---------------------------------------------------------------------------
-// top locks / profiler (top-commands.go, profiling-commands.go)
+// top locks / profiler
 // ---------------------------------------------------------------------------
 
 /// LockEntry holds information about client requesting the lock,

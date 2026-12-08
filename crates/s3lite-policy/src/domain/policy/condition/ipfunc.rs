@@ -1,4 +1,4 @@
-//! IpAddress / NotIpAddress (ipaddrfunc.go) with the parts of Go's net package they use.
+//! IpAddress / NotIpAddress with the parts of the reference's net package they use.
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::keynames_gen::AWS_SOURCE_IP;
@@ -58,7 +58,7 @@ fn dtoi(text: &str) -> (usize, usize, bool) {
     (n, i, true)
 }
 
-/// parse_cidr - net.ParseCIDR; the error carries the Go message.
+/// parse_cidr - net.ParseCIDR; the error carries the reference message.
 pub fn parse_cidr(text: &str) -> std::result::Result<IpNet, String> {
     let error = || format!("invalid CIDR address: {}", text);
     let (address, mask) = text.split_once('/').ok_or_else(error)?;

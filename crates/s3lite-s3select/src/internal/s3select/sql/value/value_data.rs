@@ -1,7 +1,7 @@
 use crate::internal::s3select::sql::timestamp_text::Time;
 use crate::internal::s3select::sql::value::Value;
 
-// The dynamic payload of a Value (Go: `value any`, restricted to the types below).
+// The dynamic payload of a Value.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ValueData {
     Nil,

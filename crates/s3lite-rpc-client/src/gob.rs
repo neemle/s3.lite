@@ -1,13 +1,12 @@
-//! gob: the Go `encoding/gob` wire subset of the peer REST results (owner: the inter-node client, `s3lite-rpc-client`).
+//! gob: the `encoding/gob` wire subset of the peer REST results (owner: the inter-node client, `s3lite-rpc-client`).
 //!
-//! The real gob wire format is implemented for the types of `gobwire` only: the peer REST results that Go nodes
-//! read and write (speedtest, netperf, replication MRF, profiling data). Every other value is exchanged between
+//! The real gob wire format is implemented for the types of `gobwire` only: the peer REST results that the reference
+//! nodes read and write (speedtest, netperf, replication MRF, profiling data). Every other value is exchanged between
 //! s3.lite peers only, with a self-consistent framing: a 4 byte big endian length followed by the named-field
-//! MessagePack encoding (rmp-serde). That framing is NOT wire compatible with Go's encoding/gob.
+//! MessagePack encoding (rmp-serde). That framing is NOT wire compatible with encoding/gob.
 //!
-//! Call-site conflict: Go's `dec.Decode(&v)` appears both as `Decode::<T>()` and
-//! `Decode(&mut v)`. `Decode<T>() -> Result<T>` is the primary form; `DecodeInto(&mut v)`
-//! is the out-parameter form.
+//! Call-site conflict: `dec.Decode(&v)` appears both as `Decode::<T>()` and `Decode(&mut v)`. `Decode<T>() ->
+//! Result<T>` is the primary form; `DecodeInto(&mut v)` is the out-parameter form.
 #![warn(unused_must_use)]
 use anyhow::{anyhow, Error, Result};
 mod wire;
@@ -20,8 +19,8 @@ use std::io::Read;
 
 const MAX_FRAME: usize = 1 << 30;
 
-/// An Encoder manages the transmission of type and data information to the other side of a connection.
-/// The types of `vendor::gobwire` (the peer REST results exchanged with Go nodes) are written in the real gob format.
+/// An Encoder manages the transmission of type and data information to the other side of a connection. The types of
+/// `vendor::gobwire` (the peer REST results exchanged with the reference nodes) are written in the real gob format.
 pub struct Encoder<W: std::io::Write> {
     w: W,
     codec: WireEncoder,
@@ -48,7 +47,7 @@ impl<W: std::io::Write> Encoder<W> {
     }
 }
 
-/// Writes the gob bytes of a value of the Go types, or the length-prefixed MessagePack body of any other value.
+/// Writes the gob bytes of a value of the types, or the length-prefixed MessagePack body of any other value.
 fn write_value(writer: &mut dyn std::io::Write, max_frame: usize, native: Option<Result<Vec<u8>>>, framed: &dyn Fn() -> Result<Vec<u8>>) -> Result<()> {
     let bytes = match native {
         Some(bytes) => bytes,
@@ -117,7 +116,7 @@ impl<R: Read> Decoder<R> {
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).
     pub fn decode_value<T: DeserializeOwned>(&mut self) -> Result<T> {
-        // (only the thin part is generic; the Go types answer from their own decoder, every other type from a frame)
+        // (only the thin part is generic; the types answer from their own decoder, every other type from a frame)
         let (reader, max_frame) = (&mut self.reader, self.max_frame);
         decode_value::<T>(&mut self.codec, &mut *reader).unwrap_or_else(|| read_frame(reader, max_frame).and_then(|body| rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))))
     }

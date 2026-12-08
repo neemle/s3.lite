@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// ObjectPartInfo Info of each part kept in the multipart metadata
 /// file after CompleteMultipartUpload() is called.
-// Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
+// json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObjectPartInfo {

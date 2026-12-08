@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-cache.go (277 lines)
 #![warn(unused_must_use)]
 
 use super::*;
@@ -79,8 +78,9 @@ pub fn new_e_set_health_result_cache(infra: &'static InfraState) -> Arc<cacheval
     )
 }
 
-// The kernel counters restart from zero when a drive is replaced or its stats reset (Go's uint64 subtraction wraps
-// there; a debug build panicked in the metrics task instead): a counter that went backwards counts as no activity.
+// The kernel counters restart from zero when a drive is replaced or its stats reset (the reference's uint64
+// subtraction wraps there; a debug build panicked in the metrics task instead): a counter that went backwards
+// counts as no activity.
 pub fn get_diff_stats(initial_stats: &admin_types::DiskIOStats, current_stats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
     admin_types::DiskIOStats {
         read_i_os: current_stats.read_i_os.saturating_sub(initial_stats.read_i_os),

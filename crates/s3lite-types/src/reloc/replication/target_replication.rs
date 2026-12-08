@@ -103,7 +103,7 @@ pub fn exponential_moving_average(beta_: f64, previous_avg: f64, increment_avg: 
     (1.0 - beta_) * increment_avg + beta_ * previous_avg
 }
 
-/// Go marshals an integral float64 as `12`, not `12.0`.
+/// The reference marshals an integral float64 as `12`, not `12.0`.
 pub(crate) fn ser_wire_float<S: serde::Serializer>(value: &f64, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.fract() == 0.0 && value.abs() < 1e15 { serializer.serialize_i64(*value as i64) } else { serializer.serialize_f64(*value) }
 }

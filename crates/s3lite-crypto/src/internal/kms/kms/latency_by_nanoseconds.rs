@@ -1,5 +1,5 @@
 //! The latency histogram in JSON: the bound of a bucket is a key, so it is written as its nanoseconds in a string, the way
-//! Go encodes the keys of a `map[time.Duration]uint64`.
+//! the reference encodes the keys of a `map[time.Duration]uint64`.
 
 use std::collections::HashMap;
 use std::time::Duration;

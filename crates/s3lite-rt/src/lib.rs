@@ -21,10 +21,10 @@ pub mod singleflight;
 pub mod supervisor;
 
 /// The handle of the server runtime, remembered by `block_on` calls made on a multi-thread runtime thread. Sync
-/// Go-style helper threads (S3 Select's jstream scanner / PReader splitter, ...) are plain `std::thread`s that
-/// carry no tokio context; their blocking reads of async object readers must still run on the server runtime.
-/// The latest registration wins so that a handle of a runtime that has since been dropped (tests create one
-/// runtime per test) is replaced as soon as any thread of a newer runtime calls `block_on`.
+/// reference-style helper threads (S3 Select's jstream scanner / PReader splitter, ...) are plain
+/// `std::thread`s that carry no tokio context; their blocking reads of async object readers must still run on
+/// the server runtime. The latest registration wins so that a handle of a runtime that has since been dropped
+/// (tests create one runtime per test) is replaced as soon as any thread of a newer runtime calls `block_on`.
 struct RuntimeMemory {
     handle: std::sync::RwLock<Option<tokio::runtime::Handle>>,
 }

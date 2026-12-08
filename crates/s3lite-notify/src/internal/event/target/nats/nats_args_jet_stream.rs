@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-// anonymous struct in Go: JetStream struct {...} `json:"jetStream"`
+// anonymous struct in the reference: JetStream struct {...} `json:"jetStream"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgsJetStream {
     #[serde(rename = "enable")]

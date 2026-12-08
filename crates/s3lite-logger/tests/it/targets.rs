@@ -71,7 +71,7 @@ fn current_stats_numbers_the_targets_per_type_across_both_lists() {
     let stats = logger::current_stats();
     let mut keys: Vec<&String> = stats.keys().collect();
     keys.sort();
-    // the per-type counter runs over system targets first and continues over the audit targets (as in Go)
+    // the per-type counter runs over system targets first and continues over the audit targets
     assert_eq!(keys, vec!["audit_http_2", "sys_http_0", "sys_http_1", "sys_kafka_0"]);
 }
 

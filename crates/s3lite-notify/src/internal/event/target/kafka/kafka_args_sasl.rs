@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-// anonymous struct in Go: SASL struct {...} `json:"sasl"`
+// anonymous struct in the reference: SASL struct {...} `json:"sasl"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct KafkaArgsSASL {
     #[serde(rename = "enable")]

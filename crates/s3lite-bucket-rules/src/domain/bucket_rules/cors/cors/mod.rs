@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/cors/cors.go (364 lines)
 
 #![warn(unused_must_use)]
 

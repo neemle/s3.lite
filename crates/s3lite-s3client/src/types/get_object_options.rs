@@ -7,7 +7,7 @@ use crate::types::AdvancedGetOptions;
 // Request options
 
 /// GetObjectOptions are used to specify additional headers or options during GET requests.
-/// (StatObjectOptions is an alias, as in Go.)
+/// (StatObjectOptions is an alias.)
 #[derive(Debug, Clone, Default)]
 pub struct GetObjectOptions {
     pub headers: HashMap<String, String>,

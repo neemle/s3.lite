@@ -24,7 +24,7 @@ use crate::internal::rest::client::RestCall;
 
 /// Client - http based RPC client.
 pub struct Client {
-    pub connected: AtomicI32, // ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
+    pub connected: AtomicI32,
     // _ int32: For 64 bits alignment
     pub last_conn: AtomicI64,
 
@@ -58,7 +58,7 @@ pub struct Client {
 }
 
 impl Client {
-/// Go `c.HealthCheckFn()` (func field).
+/// `c.HealthCheckFn()` (func field).
     pub async fn health_check_fn(&self) -> bool {
         match &self.health_check_fn {
             Some(f) => f().await,
@@ -173,15 +173,11 @@ impl Client {
 
 /// The error of an answer that is not 200: the body of the answer (at most `max_err_response_size` bytes) or its status.
     fn status_error(self: &Arc<Self>, ctx: &CancellationToken, mut response: HttpResponse, expect_timeouts: bool, host: &str) -> Error {
-        // If server returns 412 pre-condition failed, it would
-        // mean that authentication succeeded, but another
-        // side-channel check has failed, we shall take
-        // the client offline in such situations.
-        // generally all implementations should simply return
-        // 403, but in situations where there is a dependency
-        // with the caller to take the client offline purpose
-        // fully it should make sure to respond with '412'
-        // instead, see cmd/storage-rest-server.go for ideas.
+        // If server returns 412 pre-condition failed, it would mean that authentication succeeded,
+        // but another side-channel check has failed, we shall take the client offline in such
+        // situations. generally all implementations should simply return 403, but in situations
+        // where there is a dependency with the caller to take the client offline purpose fully it
+        // should make sure to respond with '412' instead,.
         if self.health_check_fn.is_some() && response.status_code == STATUS_PRECONDITION_FAILED {
             let error = anyhow!("Marking {} offline temporarily; caused by PreconditionFailed with drive ID mismatch", host);
             rest_log_once_if(&Ctx::from(ctx), LOG_SUBSYS, &error, host);
@@ -240,8 +236,8 @@ impl Client {
 
 impl Client {
 pub(crate) fn run_health_check(self: &Arc<Self>) -> bool {
-        // Start goroutine that will attempt to reconnect.
-        // If server is already trying to reconnect this will have no effect.
+        // Start task that will attempt to reconnect. If server is already trying to reconnect this
+        // will have no effect.
         if self.health_check_fn.is_none() || self.connected.compare_exchange(ONLINE, OFFLINE, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return false;
         }
@@ -282,8 +278,8 @@ pub(crate) fn run_health_check(self: &Arc<Self>) -> bool {
     }
 
 /// MarkOffline - will mark a client as being offline and spawns
-    /// a goroutine that will attempt to reconnect if HealthCheckFn is set.
-    /// returns true if the node changed state from online to offline
+    /// a task that will attempt to reconnect if HealthCheckFn is set. returns true if the node
+    /// changed state from online to offline
     pub fn mark_offline(self: &Arc<Self>, err: &Error) -> bool {
         {
             let _g = self.rw_mutex.write();

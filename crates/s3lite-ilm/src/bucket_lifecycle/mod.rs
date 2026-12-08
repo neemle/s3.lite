@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bucket-lifecycle.go (1197 lines)
 
 #![warn(unused_must_use)]
 

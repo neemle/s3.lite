@@ -80,7 +80,7 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
     Ok((simple.encode()?, pos + 1))
 }
 
-// decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.
+// decodeEscapedSymbols: "\xx" hex escapes. Everything else is copied bytewise.
 pub(crate) fn decode_escaped_symbols(source: &str) -> Result<Vec<u8>> {
     let bytes = source.as_bytes();
     let mut buffer: Vec<u8> = Vec::with_capacity(bytes.len());

@@ -8,9 +8,7 @@ use serde::{Deserialize, Serialize};
 // the S3 multipart API then its ETag is not
 // necessarily the MD5 of the object content.
 //
-// For a more detailed description of S3 ETags
-// take a look at the package documentation.
-// (Go: `type ETag []byte`; an empty Vec is the nil ETag)
+// For a more detailed description of S3 ETags take a look at the package documentation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ETag(pub Vec<u8>);
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage-format-v2-legacy.go (236 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::xl_storage_format_v2::{
@@ -83,8 +82,8 @@ impl XlMetaV2Version {
             }
         let result = j.unmarshal_msg(bytes);
 
-        // Fix inconsistent x-minio-internal-replication-timestamp by converting to UTC.
-        // Fixed in version 2 or later
+        // Fix inconsistent x-<vendor>-internal-replication-timestamp by converting to UTC. Fixed in
+        // version 2 or later
         if result.is_ok() && j.type_ == DELETE_TYPE && version < 2
             && let Some(dm) = j.delete_marker.as_mut() {
                 utc_timestamp_key(&mut dm.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP));

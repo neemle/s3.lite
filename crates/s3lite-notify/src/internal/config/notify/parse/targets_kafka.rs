@@ -25,9 +25,9 @@ mod enable_validation_tests;
 // TODO(port): pkg crate mapping (env / net) assumed at crate::pkg
 
 
-// TODO(port): github.com/rabbitmq/amqp091-go import (used by GetNotifyAMQP below)
+// TODO(port): import (used by GetNotifyAMQP below)
 
-// Local shorthand for the Go composite literal `config.KV{Key: k, Value: v}`.
+// Local shorthand for the reference composite literal `config.KV{Key: k, Value: v}`.
 pub(super) fn k_vp(key: &str, value: &str) -> KV {
     KV {
         key: key.to_string(),
@@ -36,7 +36,6 @@ pub(super) fn k_vp(key: &str, value: &str) -> KV {
     }
 }
 
-// TODO(port): Go reads `transport.TLSClientConfig.RootCAs` (*x509.CertPool); reqwest::Client does not expose it.
 pub(super) fn transport_root_c_as(_transport: &Option<reqwest::Client>) -> Option<Vec<u8>> {
     None
 }

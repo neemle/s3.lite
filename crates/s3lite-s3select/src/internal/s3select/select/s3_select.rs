@@ -20,9 +20,9 @@ mod flow_tests;
 
 /// One run of a select request over an object: reads the records, evaluates the statement and writes the answer.
 pub struct S3Select {
-    // Go shares *S3Select across goroutines. The parsed statement caches evaluation state in RefCells and the record
-    // reader is `Send` only: both sit behind a Mutex, which is `Sync` for any `Send` value. They are only used through
-    // `&mut S3Select` (`Mutex::get_mut`, no locking).
+    // The reference shares *S3Select across tasks. The parsed statement caches evaluation state in RefCells and the
+    // record reader is `Send` only: both sit behind a Mutex, which is `Sync` for any `Send` value. They are only used
+    // through `&mut S3Select` (`Mutex::get_mut`, no locking).
     pub(super) statement: PMutex<sql::SelectStatement>,
     pub(super) output: OutputFormat,
     pub(super) progress_enabled: bool,
@@ -72,7 +72,8 @@ fn marshal_csv(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::W
     }
 
 fn csv_write_opts(args: &csv::WriterArgs) -> Result<sql::WriteCSVOpts> {
-        // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
+        // The reference indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index
+        // out of range)
         let Some(field_delimiter) = args.field_delimiter else {
             return Err(Error::new(RuntimeFault("runtime error: index out of range [0] with length 0".to_string())));
         };
@@ -94,9 +95,8 @@ fn marshal_json(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &json:
 
 impl S3Select {
 /// Evaluate - filters and sends records read from opened reader as per select statement to http response writer.
-    ///
-    /// Returns the Go runtime panic the evaluation hit, if any: Go's recover handler answers it with a 500 before the
-    /// response stream started, which the caller has to do here.
+    /// Returns the reference runtime panic the evaluation hit, if any: the reference's recover handler answers it
+    /// with a 500 before the response stream started, which the caller has to do here.
     pub async fn evaluate(&mut self, w: Arc<PMutex<ResponseSink>>) -> Result<()> {
         let writer = new_message_writer(w, self.progress_func());
 
@@ -125,7 +125,8 @@ impl S3Select {
 // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full
     async fn eval_step(&mut self, queue: &mut EvalQueue) -> Result<Step> {
         if self.statement.lock().limit_reached() {
-            // (the records of the queue were marshaled where the limit was reached, a Go panic would have ended the evaluation there: this flush cannot carry one)
+            // (the records of the queue were marshaled where the limit was reached, a panic would have ended the evaluation there:
+            // this flush cannot carry one)
             if queue.flush(self).await.is_ok_and(|sent| sent) {
                 self.finish_writer(queue).await;
             }

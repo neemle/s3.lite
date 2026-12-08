@@ -1,10 +1,10 @@
 //! pkg shim `ldap` (owner: G5) -- pkg/ldap
 //!
-//! AD/LDAP server connectivity configuration, user/group DN lookups and DN normalization on top of the
-//! go-ldap stand-in (`crate::pkg::ldapv3`).  All logic is real; the network client underneath
-//! (`ldapv3::Conn`, `Dial*`) is a real hand-written BER client (bind / search / paging / StartTLS / ldaps).
-//! The go-ldap items (`Conn`, `ParseDN`, `SearchRequest`, `Scope*`, ...) are re-exported because several callers
-//! reach them through this module.
+//! AD/LDAP server connectivity configuration, user/group DN lookups and DN normalization on top of the ldap
+//! stand-in (`crate::pkg::ldapv3`). All logic is real; the network client underneath (`ldapv3::Conn`, `Dial*`)
+//! is a real hand-written BER client (bind / search / paging / StartTLS / ldaps). The ldap items (`Conn`,
+//! `ParseDN`, `SearchRequest`, `Scope*`, ...) are re-exported because several callers reach them through this
+//! module.
 
 #![warn(unused_must_use)]
 

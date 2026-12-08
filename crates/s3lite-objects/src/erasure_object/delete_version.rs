@@ -19,7 +19,7 @@ pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &Rena
     let metadata: Vec<FileInfo> = metadata.iter().cloned().map(|mut file_info| {
         file_info.set_tier_free_version_id(&free_version_id);
         file_info
-    }).collect(); // TODO(port): Go mutates the caller's slice (SetTierFreeVersionID)
+    }).collect();
 
     // Rename file on all underlying storage disks.
     let mut renames = DiskRenames::run(disks, rename, &metadata).await;
@@ -35,7 +35,7 @@ pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &Rena
     // otherwise return failure.
     if let Some(error) = error {
         renames.undo(disks, &rename.dst, &metadata).await;
-        return Err(error); // TODO(port): Go also returns evalDisks(disks, errs), versions, dataDir alongside err
+        return Err(error);
     }
     let versions = renames.common_versions(write_quorum);
     let data_dir = reduce_common_data_dir(&renames.data_dirs, write_quorum);

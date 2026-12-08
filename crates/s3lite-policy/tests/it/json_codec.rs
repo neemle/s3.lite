@@ -1,4 +1,4 @@
-//! JSON encoding and decoding of policies and their parts (Go encoding/json semantics).
+//! JSON encoding and decoding of policies and their parts (encoding/json semantics).
 use crate::common::{policy, resource_strings, statement};
 use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
@@ -20,7 +20,7 @@ fn policy_marshals_with_reference_field_order_and_omitempty() {
         marshal(&test_policy),
         r#"{"ID":"pid","Version":"2012-10-17","Statement":[{"Sid":"sid","Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#
     );
-    // an absent statement list is the Go nil slice
+    // an absent statement list is the nil slice
     assert_eq!(marshal(&Policy::default()), r#"{"Version":"","Statement":null}"#);
 }
 
@@ -259,7 +259,8 @@ fn bucket_policy_json_round_trip_and_errors() {
     let mut empty_actions = bp.clone();
     empty_actions.statements[0].actions = ActionSet::default();
     empty_actions.statements[0].not_actions = new_action_set(PUT_OBJECT_ACTION);
-    // like Go, a NotAction-only bucket policy validates but cannot be encoded: "Action" is always written
+    // like the reference, a NotAction-only bucket policy validates but cannot be encoded: "Action" is
+    // always written
     assert_eq!(
         empty_actions.marshal_json().unwrap_err().to_string(),
         "json: error calling MarshalJSON for type *policy.BucketPolicy: json: error calling MarshalJSON for type *policy.ActionSet: empty actions not allowed"

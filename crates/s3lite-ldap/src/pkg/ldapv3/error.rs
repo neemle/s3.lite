@@ -5,7 +5,7 @@ use crate::pkg::ldapv3::ldap_result_code_map;
 // Error
 // ------------------------------------------------------------------------------------------------
 
-/// Error - holds LDAP error information (Go: *ldap.Error).
+/// Error - holds LDAP error information.
 #[derive(Clone, Debug, Default)]
 pub struct Error {
     /// Err is the underlying error

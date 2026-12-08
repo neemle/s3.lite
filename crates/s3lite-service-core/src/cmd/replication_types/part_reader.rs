@@ -19,7 +19,7 @@ use crate::s3_client::pkg::{encrypt, tags};
 use chrono::{DateTime, Utc};
 use crate::admin_types::ProxyMetric;
 
-// Go's io.LimitReader(r, n) over a borrowed io.Reader, as the synchronous Read + Send source hash::NewReader wants.
+// io.LimitReader(r, n) over a borrowed io.Reader, as the synchronous Read + Send source hash::NewReader wants.
 // TODO(port): the borrow is erased (the hash reader is consumed by PutObjectPart before `r` goes out of scope) and
 // each read blocks the current thread on the async source.
 pub struct PartReader {

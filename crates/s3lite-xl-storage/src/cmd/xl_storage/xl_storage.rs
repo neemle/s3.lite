@@ -52,8 +52,8 @@ pub struct XlStorage {
     pub format_file: String,
 
     pub disk_info_cache: Arc<cachevalue::Cache<DiskInfo>>,
-    // embedded sync.RWMutex; Go keeps the fields it guards (diskID, formatFileInfo, formatLegacy,
-    // formatLastCheck, formatData) next to it, they are folded into the lock here.
+    // embedded sync.RWMutex; the reference keeps the fields it guards (diskID, formatFileInfo,
+    // formatLegacy, formatLastCheck, formatData) next to it, they are folded into the lock here.
     pub rw_mutex: parking_lot::RwLock<XlStorageFormatState>,
 
     pub nr_requests: u64,
@@ -62,7 +62,7 @@ pub struct XlStorage {
     pub fs_type: String,
 
     pub immediate_purge: mpsc::Sender<String>,
-    // receiving half of immediatePurge (Go channel is bidirectional)
+    // receiving half of immediatePurge (the reference channel is bidirectional)
     pub immediate_purge_rx: parking_lot::Mutex<Option<mpsc::Receiver<String>>>,
     pub immediate_purge_cancel: Ctx,
 

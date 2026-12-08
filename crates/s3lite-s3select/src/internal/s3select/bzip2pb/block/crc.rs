@@ -1,6 +1,6 @@
 use crate::internal::s3select::bzip2pb::block::tree_read::crc_table;
 
-/// crc: the bzip2 block CRC, kept in its finished form like the Go code.
+/// crc: the bzip2 block CRC, kept in its finished form.
 #[derive(Default)]
 pub(super) struct Crc {
     pub(super) val: u32,

@@ -41,7 +41,6 @@ impl SiteResyncRun<'_> {
             result.err_detail = "partial failure in starting site resync".to_string();
         }
         if !buckets.is_empty() && result.buckets.len() == buckets.len() {
-            // TODO(port): Go also returns res alongside this error
             return Err(anyhow!("all buckets resync failed"));
         }
         Ok(result)

@@ -2,8 +2,8 @@
 //!
 //! The scanner emptied every bucket that had a lifecycle configuration: the ObjectOpts built from an
 //! ObjectInfo carried the chrono default (unix epoch) as RestoreExpires, which the lifecycle package does not
-//! treat as Go's zero time, so `Lifecycle::eval` emitted DeleteRestored(Version)Action for every version
-//! whatever the rules said. These tests run the scanner's input path (FileInfo -> ObjectInfo ->
+//! treat as the reference's zero time, so `Lifecycle::eval` emitted DeleteRestored(Version)Action for every
+//! version whatever the rules said. These tests run the scanner's input path (FileInfo -> ObjectInfo ->
 //! ToLifecycleOpts -> Evaluator) against fixed XML and objects.
 use s3lite_time::Timestamp;
 use chrono::Duration;

@@ -32,8 +32,8 @@ pub(super) fn volume(name: &str) -> Vol {
     Vol { _tmp: temporary, drives, manifest }
 }
 
-/// Reads one erasure-coded config object (inline data) of `.minio.sys/<rel>` through xl.meta, bitrot and
-/// Reed-Solomon, exactly like a Go server reads its config objects.
+/// Reads one erasure-coded config object (inline data) of `.<vendor>.sys/<rel>` through xl.meta, bitrot
+/// and Reed-Solomon, exactly like a reference server reads its config objects.
 fn read_obj(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
     read_obj_meta(drives, rel).map(|(obj_meta, _)| obj_meta)
 }
@@ -101,8 +101,8 @@ pub(super) fn must_read(vol: &Vol, rel: &str) -> Vec<u8> {
     read_obj(&vol.drives, rel).unwrap_or_else(|| panic!("{rel} not readable through erasure"))
 }
 
-/// iam_file returns the plaintext JSON of a config/iam file: Go encrypts with the KMS (static key) when one
-/// is configured, so on vol_kms the stored object is a config.EncryptBytes envelope.
+/// iam_file returns the plaintext JSON of a config/iam file: the reference encrypts with the KMS (static
+/// key) when one is configured, so on vol_kms the stored object is a config.EncryptBytes envelope.
 pub(super) fn iam_file(vol: &Vol, rel: &str, kms: Option<&s3lite_api::internal::kms::KMS>) -> Vec<u8> {
     let raw = must_read(vol, rel);
     match kms {
@@ -123,12 +123,12 @@ fn kms_for(name: &str) -> Option<Box<s3lite_api::internal::kms::KMS>> {
     (name == "vol_kms").then(|| s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
 }
 
-/// same_json compares two JSON documents semantically (object key order is ignored: Go sorts map keys and
-/// writes struct fields in declaration order, Rust hash maps have no order) and, when the bytes differ
-/// only in such ways, reports it on stderr.
+/// same_json compares two JSON documents semantically (object key order is ignored: the reference sorts
+/// map keys and writes struct fields in declaration order, Rust hash maps have no order) and, when the
+/// bytes differ only in such ways, reports it on stderr.
 pub(super) fn same_json(what: &str, reference: &[u8], rust: &[u8]) {
-    // Go omits an empty credentials.sessionToken (omitempty), the port writes `"sessionToken":""`: harmless
-    // for a Go reader, ignored here.
+    // The reference omits an empty credentials.sessionToken (omitempty), the port writes
+    // `"sessionToken":""`: harmless for a reference reader, ignored here.
     fn drop_empty_token(mut value: Value) -> Value {
         if let Some(credentials) = value.get_mut("credentials").and_then(|credentials| credentials.as_object_mut())
             && credentials.get("sessionToken").is_some_and(|token| token == "") {
@@ -136,8 +136,8 @@ pub(super) fn same_json(what: &str, reference: &[u8], rust: &[u8]) {
             }
         value
     }
-    // Go marshals its action/resource *sets* in map iteration order (random), the port sorts them: compare
-    // arrays of strings as sets.
+    // The reference marshals its action/resource *sets* in map iteration order (random), the port sorts
+    // them: compare arrays of strings as sets.
     fn sort_string_arrays(value: Value) -> Value {
         match value {
             Value::Array(strings) if strings.iter().all(serde_json::Value::is_string) => {
@@ -201,7 +201,7 @@ fn assert_format_fields(f: &FormatErasureV3) {
     assert!(f.erasure.sets[0].contains(&f.erasure.this));
 }
 
-/// Go writes json.Marshal(format): same bytes back
+/// The reference writes json.Marshal(format): same bytes back
 fn assert_format_reencodes(f: &FormatErasureV3, raw: &[u8]) {
     let again = serde_json::to_vec(f).unwrap();
     assert_eq!(again, raw, "{}", show_diff("format.json re-encode", raw, &again));
@@ -236,7 +236,7 @@ fn server_config_and_history() {
         let raw = iam_file(&vol, "config/config.json", k);
         let cfg: s3lite_api::internal::config::Config = serde_json::from_slice(&raw).unwrap_or_else(|error| panic!("{name} config.json: {error}"));
         assert_persisted_config_keys(&cfg);
-        // semantic round trip (Go sorts map keys, Rust's HashMap does not)
+        // semantic round trip (the reference sorts map keys, Rust's HashMap does not)
         let again = serde_json::to_vec(&cfg).unwrap();
         assert_config_semantic_roundtrip(&raw, &again);
         assert_config_history(&vol, k);
@@ -252,7 +252,7 @@ fn assert_persisted_config_keys(cfg: &s3lite_api::internal::config::Config) {
     assert_eq!(api.get_value("requests_max"), "1000");
 }
 
-/// Go writes a nil KVS as null and an empty one as []: both are the same configuration
+/// The reference writes a nil KVS as null and an empty one as []: both are the same configuration
 pub(super) fn normalize_nulls(value: Value) -> Value {
     match value {
         Value::Null => Value::Array(vec![]),

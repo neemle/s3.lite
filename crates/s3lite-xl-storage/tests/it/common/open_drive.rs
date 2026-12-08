@@ -48,7 +48,8 @@ pub fn endpoint(directory: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
     ep
 }
 
-/// The system directory the fixtures of this binary pin (the upstream name: the volume layout of the Go server).
+/// The system directory the fixtures of this binary pin (the upstream name: the volume layout of the reference
+/// server).
 pub fn sys() -> SysDirs {
     SysDirs::new(".s3lite.sys").unwrap()
 }
@@ -74,7 +75,8 @@ pub fn open_at_on(host: &Arc<TestEnv>, directory: PathBuf, position: DrivePositi
     Drive { dir: directory, xl, disk }
 }
 
-/// The `format.json` of a drive in a layout of `sets` (drive IDs per set), as the Go server writes it.
+/// The `format.json` of a drive in a layout of `sets` (drive IDs per set), as the reference server
+/// writes it.
 pub fn format_json(this: &str, sets: &[&[&str]], algo: &str) -> String {
     let sets_json: Vec<String> = sets
         .iter()
@@ -170,7 +172,7 @@ pub async fn get_version(drive: &Drive, object: &str, version_id: &str) -> anyho
     drive.api().read_version(&ctx(), loc, s3lite_types::reloc::xl_consts::ReadOptions::default()).await
 }
 
-/// Stages `bytes` as part 1 of the data dir of `file_info` below `.minio.sys/tmp/<stage>`.
+/// Stages `bytes` as part 1 of the data dir of `file_info` below `.<vendor>.sys/tmp/<stage>`.
 pub async fn stage_data(drive: &Drive, stage: &str, file_info: &s3lite_types::cmd::FileInfo, bytes: &[u8]) {
     let mut reader = bytes;
     let source = s3lite_ports::ports::storage::FileSource { size: bytes.len() as i64, reader: &mut reader };

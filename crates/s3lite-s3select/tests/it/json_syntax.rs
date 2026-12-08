@@ -14,7 +14,7 @@ async fn values_of_every_kind_are_read() {
         ("{\"a\":1}", "select s.a from s3object s", "1\n"),
         ("{\"a\":-1.5e2}", "select s.a from s3object s", "-150\n"),
         ("{\"a\":0.25}", "select s.a from s3object s", "0.25\n"),
-        // the exponent digit after a sign is read twice (the Go decoder does the same)
+        // the exponent digit after a sign is read twice (the decoder does the same)
         ("{\"a\":1E+2}", "select s.a from s3object s", "1e+22\n"),
         ("{\"a\":[true,false,null]}", "select s.a from s3object s", "\"[true,false,null]\"\n"),
         ("{\"a\":true,\"b\":false}", "select s.a, s.b from s3object s", "true,false\n"),
@@ -27,7 +27,7 @@ async fn values_of_every_kind_are_read() {
         ("{\"a b\":1}", "select s.\"a b\" from s3object s", "1\n"),
         ("{\"a\":[]}", "select s.a from s3object s", "[]\n"),
         ("{\"a\":{}}", "select s.a from s3object s", "{}\n"),
-        // numbers are floats, as in the Go decoder
+        // numbers are floats, as in the decoder
         ("{\"a\":9223372036854775807}", "select s.a from s3object s", "9.223372036854778e+18\n"),
         ("{\"a\":\"\u{feff}x\"}", "select s.a from s3object s", "\u{feff}x\n"),
     ];
@@ -80,7 +80,8 @@ async fn damaged_json_ends_in_an_error_and_never_in_a_panic() {
         "{\"a\":1}}", "{\"a\":[1,]}", "{\"a\":[,1]}", "{,}", "{\"a\":{\"b\"}}", "nul", "tru", "{\"a\":-0.0e-0}",
     ];
     // A single character is the end of the input before the decoder knows it is damaged: whether the error is seen is a
-    // race between its read-ahead thread and the decoder, in the Go server as well. Every longer text ends in an error.
+    // race between its read-ahead thread and the decoder, in the reference server as well. Every longer text ends in an
+    // error.
     let mut silent = Vec::new();
     for layout in [LINES, DOCUMENT] {
         silent.extend(silent_failures(layout, &damaged).await);

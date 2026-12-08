@@ -2,7 +2,8 @@ use super::{dial_amqp, AMQPArgs};
 use serde_json::json;
 
 // The legacy config.json form of an AMQP endpoint is an amqp091.URI object; every arm of its reconstruction decides
-// what the target dials, so each arm is checked against the endpoint string the Go client would have produced.
+// what the target dials, so each arm is checked against the endpoint string the reference client would have
+// produced.
 fn legacy_endpoint(url: serde_json::Value) -> String {
     let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
     legacy["url"] = url;

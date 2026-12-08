@@ -2,7 +2,7 @@ use crate::internal::s3select::comperr::CompErr;
 use crate::internal::s3select::lz4frame::constants::{P1, P2, P3, P4, P5};
 use crate::internal::s3select::lz4frame::Xxh32;
 
-// the errors the select classifier lists (select.go) carry the sentinel identity, the rest are plain
+// the errors the select classifier lists carry the sentinel identity, the rest are plain
 pub(super) fn listed(text: String) -> CompErr {
     CompErr::Listed(text)
 }
@@ -11,7 +11,7 @@ pub(super) fn plain(text: String) -> CompErr {
     CompErr::Other(text)
 }
 
-// Go's io.ErrUnexpectedEOF for an end of input where more is needed
+// io.ErrUnexpectedEOF for an end of input where more is needed
 pub(super) fn unexpected_eof(error: CompErr) -> CompErr {
     if error == CompErr::Eof {
         CompErr::UnexpectedEof

@@ -249,7 +249,7 @@ impl HTTPAPIStats {
 // HTTP requests made by all clients
 #[derive(Debug, Default)]
 pub struct HTTPStats {
-    pub s3_requests_in_queue: AtomicI32, // ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
+    pub s3_requests_in_queue: AtomicI32,
     pub s3_requests_incoming: AtomicU64,
     pub rejected_requests_auth: AtomicU64,
     pub rejected_requests_time: AtomicU64,

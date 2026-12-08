@@ -122,9 +122,9 @@ fn assert_kms_encryption_configs(vol: &Vol) {
     assert!(String::from_utf8_lossy(&bm.encryption_config_xml).contains("aws:kms"));
 }
 
-/// The lifecycle document of a Go bucket must evaluate like it does in Go: an object under another prefix,
-/// written an hour ago, must not be expired (regression: the volume switch run deleted every object of a
-/// bucket whose lifecycle had a prefix-filtered rule).
+/// The lifecycle document of a reference bucket must evaluate: an object under another prefix, written an
+/// hour ago, must not be expired (regression: the volume switch run deleted every object of a bucket whose
+/// lifecycle had a prefix-filtered rule).
 #[test]
 fn lifecycle_from_reference_evaluates_like_the_reference() {
     crate::golden_common::install_compat();
@@ -197,7 +197,7 @@ fn check_tier_config_volume(name: &str) {
 }
 
 /// with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object
-/// metadata, DARE v2 payload (cmd/tier.go configReader)
+/// metadata, DARE v2 payload
 fn decrypt_tier_config(data: &[u8], metadata: &std::collections::HashMap<String, String>) -> Vec<u8> {
     assert!(metadata.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", metadata.keys().collect::<Vec<_>>());
     let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
@@ -217,7 +217,7 @@ fn site_replication_state_from_reference() {
     assert_eq!(sd.version, 1);
     let want = &vol.manifest["siteReplication"];
     assert_site_replication_state(&sd, want);
-    // what Rust writes must keep every key Go reads back
+    // what Rust writes must keep every key the reference reads back
     let again = serde_json::to_vec(&sd).unwrap();
     let _a: Value = serde_json::from_slice(&raw).unwrap();
     assert_site_replication_keys_kept(&again);

@@ -13,33 +13,6 @@ use crate::cmd::utils::constants::{GLOBAL_MAX_OBJECT_SIZE, GLOBAL_MIN_PART_SIZE}
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// "bytes", "context", "crypto/md5", "crypto/tls", "encoding/base64", "encoding/json", "encoding/xml",
-// "errors", "fmt", "io", "maps", "net/http", "net/url", "os", "path", "path/filepath", "runtime",
-// "runtime/pprof", "runtime/trace", "slices", "strings", "sync", "time"
-// "github.com/coreos/go-oidc/v3/oidc"
-// "github.com/dustin/go-humanize"
-// "github.com/felixge/fgprof"
-// "madmin-go/v3"
-// xaudit "madmin-go/v3/logger/audit"
-// "s3client"
-// "internal/config"
-// "internal/config/api"
-// xtls "internal/config/identity/tls"
-// "internal/config/storageclass"
-// "internal/crypto"
-// "internal/handlers"
-// "internal/hash"
-// xhttp "internal/http"
-// ioutilx "internal/ioutil"
-// "internal/logger"
-// "internal/logger/message/audit"
-// "internal/rest"
-// "mux"
-// "pkg/certs"
-// "pkg/env"
-// xnet "pkg/net"
-// "golang.org/x/oauth2"
-
 
 
 

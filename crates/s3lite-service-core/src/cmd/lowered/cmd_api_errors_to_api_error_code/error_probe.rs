@@ -2,8 +2,8 @@ use s3lite_types::reloc::api_errors::APIErrorCode;
 use anyhow::Error;
 use crate::cmd::lowered::cmd_api_errors_to_api_error_code::rule::Rule;
 
-// The error being classified: the whole chain (`err`) and its deepest cause (`leaf`, Go's unwrapAll). Every check reads
-// these two borrows and never a copy: `&Error -> Error` copies keep only registered types, so a typed error that was not
+// The error being classified: the whole chain (`err`) and its deepest cause (`leaf`, unwrapAll). Every check reads these
+// two borrows and never a copy: `&Error -> Error` copies keep only registered types, so a typed error that was not
 // registered (IamError, RequestError, a Shared reader failure, ...) turned into InternalError.
 pub struct ErrorProbe<'a> {
     pub err: &'a Error,

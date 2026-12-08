@@ -1,4 +1,4 @@
-//! madmin-go shim: kernel.go (kernel version helpers; not referenced by ported code yet)
+//! madmin shim: (kernel version helpers; not referenced by ported code yet)
 #![warn(unused_must_use)]
 
 // VersionFromRelease converts a kernel release string like "5.15.0-91-generic"

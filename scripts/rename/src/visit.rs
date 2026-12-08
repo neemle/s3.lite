@@ -2614,8 +2614,8 @@ fn _spacing(_: Spacing) {}
 
 
 /// Method names a type gets from implementing (or deriving) a std / tokio trait, including the extension trait methods that
-/// every implementor has (`AsyncRead` -> `read`, `read_exact` ...).  A Go style inherent method that is renamed onto one of
-/// them would shadow it silently, because inherent methods win the method lookup.
+/// every implementor has (`AsyncRead` -> `read`, `read_exact` ...). A reference style inherent method that is renamed onto
+/// one of them would shadow it silently, because inherent methods win the method lookup.
 pub fn ext_trait_methods(tr: &str) -> &'static [&'static str] {
     match tr {
         "Read" => &["read", "read_exact", "read_to_end", "read_to_string", "read_vectored", "bytes", "chain", "take", "by_ref"],

@@ -1,4 +1,5 @@
-//! Go package `internal`: only `config::{dns, etcd}` live in this crate; `http` is the consumed http crate (private).
+//! The reference package `internal`: only `config::{dns, etcd}` live in this crate; `http` is the consumed http crate
+//! (private).
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

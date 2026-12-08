@@ -1,10 +1,10 @@
-//! Composition-root bootstrap: Rust has no life-before-main, so every Go `func init()` of the original program is
-//! called here, once, in Go package-initialisation order (dependencies first, `internal/init` first of all, then the
-//! `cmd` package files in filename order). `init_all` reads as the wiring plan of the process: process-wide hooks,
-//! log sinks, the environments of the library crates (the adapters of their ports), the typed-error registry and the
-//! package initialisers.
-//! Go package-level variable initialisers are Rust `Lazy`/`LazyLock` statics; the ones whose Go `init()` body only
-//! fills a variable are forced here so a bad env value fails at boot, not later.
+//! Composition-root bootstrap: Rust has no life-before-main, so every `func init()` of the original program is
+//! called here, once, in the reference package-initialisation order (dependencies first, `internal/init` first of
+//! all, then the `cmd` package files in filename order). `init_all` reads as the wiring plan of the process:
+//! process-wide hooks, log sinks, the environments of the library crates (the adapters of their ports), the
+//! typed-error registry and the package initialisers. The reference package-level variable initialisers are Rust
+//! `Lazy`/`LazyLock` statics; the ones whose `init()` body only fills a variable are forced here so a bad env value
+//! fails at boot, not later.
 #![warn(unused_must_use)]
 
 use s3lite_api::internal;
@@ -13,16 +13,17 @@ use s3lite_ctx::Ctx;
 
 use crate::cmd::App;
 
-/// Runs every Go `init()` equivalent. The process entry calls it exactly once, before anything else.
+/// Runs every `init()` equivalent. The process entry calls it exactly once, before anything else.
 pub(crate) fn init_all(app: App) {
     install_process_hooks();
     install_log_sinks(app);
     run_package_inits(app);
 }
 
-/// Go prints the goroutine stack and exits on an unrecovered panic. This port isolates panics per request and per task
-/// (a panic never ends the process), so this hook is the one place every panic is reported with its stack, wherever
-/// it is caught later: the default message and location, then the backtrace (unless RUST_BACKTRACE already prints it).
+/// The reference prints the task stack and exits on an unrecovered panic. This port isolates panics per request and
+/// per task (a panic never ends the process), so this hook is the one place every panic is reported with its stack,
+/// wherever it is caught later: the default message and location, then the backtrace (unless RUST_BACKTRACE already
+/// prints it).
 fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -70,7 +71,7 @@ fn install_log_sinks(app: App) {
     internal::logger::install_hooks(app.host_ports());
 }
 
-/// The Go `init()` of every package and of the `cmd` files, in the order Go runs them.
+/// The `init()` of every package and of the `cmd` files, in the order the reference runs them.
 fn run_package_inits(app: App) {
     // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).
     internal::init::init();
@@ -80,12 +81,12 @@ fn run_package_inits(app: App) {
 
 /// internal/* packages (dependency order).
 fn init_internal_packages() {
-    internal::jwt::init(); // internal/jwt/parser.go
-    let _ = &*internal::dsync::LOCK_RETRY_MIN_INTERVAL; // internal/dsync/drwmutex.go
+    internal::jwt::init();
+    let _ = &*internal::dsync::LOCK_RETRY_MIN_INTERVAL;
     let _ = &*internal::dsync::DSYNC_LOG;
-    internal::config::identity::openid::ecdsa_sha3_contrib::init(); // ecdsa-sha3_contrib.go
-    internal::config::identity::openid::rsa_sha3_contrib::init(); // rsa-sha3_contrib.go
-    let _ = &*internal::s3select::PARQUET_SUPPORT; // internal/s3select/select.go
+    internal::config::identity::openid::ecdsa_sha3_contrib::init();
+    internal::config::identity::openid::rsa_sha3_contrib::init();
+    let _ = &*internal::s3select::PARQUET_SUPPORT;
 }
 
 /// cmd package: init() of each file, in filename order.
@@ -97,13 +98,13 @@ fn init_cmd_files(app: App) {
     use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(app); // common-main.go
 
-    // metacache-set.go: gob.Register -- not applicable in Rust.
-    metrics_resource::init_metrics_resource(app); // metrics-resource.go
-    metrics_v2::init_metrics_v2(app); // metrics-v2.go
-    metrics::init_metrics(app); // metrics.go
-    let _ = &*COMPRESS_OPTS; // object-api-utils.go
-    let _ = &*XL_VERSION_CURRENT; // xl-storage-format-v2.go
-    let _ = &*ALIGNED_BUF; // xl-storage.go
+    // gob.Register -- not applicable in Rust.
+    metrics_resource::init_metrics_resource(app);
+    metrics_v2::init_metrics_v2(app);
+    metrics::init_metrics(app);
+    let _ = &*COMPRESS_OPTS;
+    let _ = &*XL_VERSION_CURRENT;
+    let _ = &*ALIGNED_BUF;
 }
 
 #[cfg(test)]

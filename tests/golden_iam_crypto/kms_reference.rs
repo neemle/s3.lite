@@ -65,7 +65,8 @@ fn config_decrypts_reference_kms_ciphertexts() {
     let ctx_old = kms_ctx(compat_sys_volume(), &vectors.iam_obj_path);
     let pt = runtime.block_on(iamcfg::decrypt_bytes(&k, &vectors.config_enc, &ctx_new)).expect("decrypt (current context)");
     assert_eq!(String::from_utf8(pt).unwrap(), vectors.plain);
-    // Go falls back to the legacy associated data (object path without the bucket prefix)
+    // The reference falls back to the legacy associated data (object path without the bucket
+    // prefix)
     assert!(runtime.block_on(iamcfg::decrypt_bytes(&k, &vectors.config_enc_legacy, &ctx_new)).is_err());
     let pt = runtime.block_on(iamcfg::decrypt_bytes(&k, &vectors.config_enc_legacy, &ctx_old)).expect("decrypt (legacy context)");
     assert_eq!(String::from_utf8(pt).unwrap(), vectors.plain);
@@ -111,7 +112,7 @@ fn object_key_sealing_matches_the_reference() {
     assert!(key.unseal(&vectors.ext_key, &sealed, &vectors.seal_domain, crypto::ObjectPath { bucket: &vectors.seal_bucket, object: "other" }).is_err(), "path bound");
     assert_eq!(key.derive_part_key(1).to_vec(), vectors.part_key1);
     assert_eq!(key.unseal_e_tag(&vectors.sealed_e_tag).expect("unseal etag"), vectors.plain_e_tag);
-    // sealing is deterministic for a fixed IV: Rust must produce exactly the Go bytes
+    // sealing is deterministic for a fixed IV: Rust must produce exactly the reference bytes
     let again = crypto::ObjectKey(key.0).seal(&vectors.ext_key, iv, &vectors.seal_domain, crypto::ObjectPath { bucket: &vectors.seal_bucket, object: &vectors.seal_object });
     // (sio.Encrypt uses a random nonce, so only the length and decryptability are fixed)
     assert_eq!(again.key.len(), 64);
@@ -125,7 +126,8 @@ fn sse_s3_metadata_from_reference_unseals() {
     let mut vectors = load();
     let k = kms::parse_secret_key(&vectors.kms_secret_key).unwrap();
     let runtime = rt();
-    // the Go fixture spells the keys with the upstream prefix; the crypto code works with the logical one
+    // the reference fixture spells the keys with the upstream prefix; the crypto code works with the
+    // logical one
     s3lite_types::cmd::rekey_metadata(&mut vectors.s3_metadata, s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite);
     let key = runtime
         .block_on(crypto::S3.unseal_object_key(Some(&*k), &vectors.s3_metadata, "bucket", "dir/object.bin"))
@@ -135,8 +137,8 @@ fn sse_s3_metadata_from_reference_unseals() {
     assert!(runtime.block_on(crypto::S3.unseal_object_key(None, &vectors.s3_metadata, "bucket", "dir/object.bin")).is_err(), "no KMS configured");
 }
 
-/// Writes everything Rust produces so scripts/gen_go_iam.sh checkcrypto can verify the Go side
-/// decrypts it (rollback direction).
+/// Writes everything Rust produces so checkcrypto can verify the reference side decrypts it
+/// (rollback direction).
 #[test]
 fn write_rust_ciphertexts_for_reference() {
     let vectors = load();
@@ -160,7 +162,7 @@ fn write_rust_ciphertexts_for_reference() {
     out.s3_metadata = crypto::S3.create_metadata(Some(HashMap::new()), &dek.key_id, &dek.ciphertext, &sealed);
     out.s3_metadata_object_key = obj_key.0.to_vec();
 
-    // sealed key / etag with the Go ext key, iv and object key
+    // sealed key / etag with the reference ext key, iv and object key
     let mut iv = [0u8; 32];
     iv.copy_from_slice(&vectors.seal_iv);
     let mut ok = crypto::ObjectKey::default();
@@ -173,8 +175,9 @@ fn write_rust_ciphertexts_for_reference() {
     std::fs::write(directory.join("rust_out.json"), serde_json::to_vec_pretty(&out).unwrap()).unwrap();
 }
 
-/// The built-in canned policies must be exactly Go's (pkg policy.DefaultPolicies): same names, same
-/// order, same statements. A user or group mapped to a name Rust lacks silently loses its permissions.
+/// The built-in canned policies must be exactly the reference's (pkg policy.DefaultPolicies): same
+/// names, same order, same statements. A user or group mapped to a name Rust lacks silently loses its
+/// permissions.
 #[test]
 fn default_canned_policies_match_the_reference() {
     fn norm(value: serde_json::Value) -> serde_json::Value {

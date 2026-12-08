@@ -26,7 +26,7 @@ impl ErasureServerPools {
         self.engine.get().expect("the pool administration is installed when the pools are built")
     }
 
-// Rust-only helper: Go passes the *erasureServerPools pointer around freely.
+// Rust-only helper: the reference passes the *erasureServerPools pointer around freely.
     pub fn arc(&self) -> Arc<ErasureServerPools> {
         self.self_ref.upgrade().expect("erasureServerPools dropped")
     }

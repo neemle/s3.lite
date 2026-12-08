@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-errors.go (29 lines)
 #![warn(unused_must_use)]
 
 // ErasureError - an erasure-coded operation that cannot meet its quorum or has nothing to do.

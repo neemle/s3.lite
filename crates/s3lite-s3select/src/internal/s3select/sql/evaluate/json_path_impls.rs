@@ -29,7 +29,8 @@ pub(crate) fn eval_node(&self, record: Option<&dyn Record>, table_alias: &str) -
                 Ok(json_to_value(result))
             }
             Fields::Columns(columns) => {
-                // Go indexes the last element of the path: a path of nothing but the table name is a runtime panic
+                // The reference indexes the last element of the path: a path of nothing but the table name is a
+                // runtime panic
                 let Some(last) = path_expr.last() else {
                     return Err(Error::new(crate::internal::s3select::RuntimeFault("runtime error: index out of range [-1]".to_string())));
                 };

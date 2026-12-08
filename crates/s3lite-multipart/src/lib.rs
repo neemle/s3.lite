@@ -1,8 +1,8 @@
 //! s3lite-multipart (rank R7): Multipart uploads of one erasure set: new, put part, list, complete and abort on the drives of a set, and the scan of stale uploads
 //!
-//! Peeled off the core by the hub-ports work (DOS-101..106): the stems moved here keep their Go-port layout and find the
-//! names of the core `cmd` namespace through the environment below; the core reaches this crate only through the traits of
-//! `s3lite-ports::hubs` (installed in the process state by the composition root).
+//! Peeled off the core by the hub-ports work (DOS-101..106): the stems moved here keep their port layout and find the names of the
+//! core `cmd` namespace through the environment below; the core reaches this crate only through the traits of `s3lite-ports::hubs`
+//! (installed in the process state by the composition root).
 #![warn(unused_must_use)]
 #![recursion_limit = "256"]
 

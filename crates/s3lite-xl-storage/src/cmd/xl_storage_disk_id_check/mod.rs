@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage-disk-id-check.go (1155 lines)
 
 #![warn(unused_must_use)]
 

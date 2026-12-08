@@ -2,8 +2,8 @@
 //!
 //! A listing cache lives on the node chosen by a hash of its bucket and prefix. The other nodes keep it alive and read its
 //! state through two calls of the peer REST client; this crate owns the trait so it does not depend on the client (rank R6
-//! sibling), and the root implements it for `peerRESTClient`. The local node (Go: a nil client) is the manager of the
-//! object layer itself, [`metacacheManager::local_peer`](crate::cmd::metacacheManager::local_peer).
+//! sibling), and the root implements it for `peerRESTClient`. The local node is the manager of the object layer itself,
+//! [`metacacheManager::local_peer`](crate::cmd::metacacheManager::local_peer).
 #![warn(unused_must_use)]
 use crate::cmd::metacache::Metacache;
 use crate::cmd::ListPathOptions;

@@ -1,5 +1,5 @@
-//! The Go-style decoder behind `quick::LoadConfig`: one probe type per serde `Deserializer` entry point, decoded from a
-//! valid document, from a null, and (inside a slice or a map) from the wrong JSON kind, which names the Go type.
+//! The reference-style decoder behind `quick::LoadConfig`: one probe type per serde `Deserializer` entry point, decoded
+//! from a valid document, from a null, and (inside a slice or a map) from the wrong JSON kind, which names the type.
 use crate::reflect_decode::any::Any;
 use crate::reflect_decode::fails::Fails;
 use crate::reflect_decode::keys_only::KeysOnly;

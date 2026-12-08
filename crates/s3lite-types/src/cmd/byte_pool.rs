@@ -1,9 +1,8 @@
-//! The byte buffer pool of the grid and of the storage format code (Go: `internal/grid` `GetByteBuffer`,
-//! `GetByteBufferCap`, `PutByteBuffer`).
+//! The byte buffer pool of the grid and of the storage format code.
 //!
 //! The pool lives here, below the grid, because the type stems (`FileInfo` data buffers) use it and cannot name the grid
-//! crate; the grid re-exports it under its Go names. A buffer pool is a legitimately process-wide object (AppState design,
-//! section 7): it only recycles allocations and cannot change a result.
+//! crate; the grid re-exports it under its reference names. A buffer pool is a legitimately process-wide object (AppState
+//! design, section 7): it only recycles allocations and cannot change a result.
 #![warn(unused_must_use)]
 use crate::internal::bpool;
 use std::sync::LazyLock;
@@ -45,7 +44,7 @@ pub(crate) static INTERNAL32_K_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = Laz
     }
 });
 
-// GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable that
+// GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The package-level func variable that
 // could replace it is not used by any caller, so the function is the pool itself.
 pub fn get_byte_buffer() -> Vec<u8> {
     let mut buffer = INTERNAL_BYTE_BUFFER.get_value();

@@ -57,7 +57,6 @@ impl ErasureObjectsErasureServerPoolMigration1 for ErasureObjects {
         }
         let mut absent: HashSet<String> = versions.iter().map(|version| migration_version_key(&version.version_id)).collect();
         let (disks, read_quorum) = self.drives_to_check(object)?;
-        // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let readings = futures::future::join_all(disks.iter().map(|disk| async move {
             match disk {
                 Some(disk) => DriveVersionReader { ctx, object, disk }.read().await,

@@ -74,8 +74,8 @@ impl SpeedTestRun {
 
     pub async fn upload_worker(&self, ctx: &Ctx, client: &s3c::Client, put_options: s3c::PutObjectOptions, worker: usize) {
         loop {
-            // Go's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does not abort a
-            // request on its context, so the loop observes the deadline itself.
+            // The reference's PutObject fails as soon as uploadsCtx's deadline passes; the Rust client does
+            // not abort a request on its context, so the loop observes the deadline itself.
             if context_canceled(ctx) {
                 return;
             }
@@ -122,7 +122,7 @@ impl SpeedTestRun {
         let mut discard = xioutil::Discard;
         let copied = xioutil::copy(&mut discard, &mut recorder).map_err(Error::from)?;
         let response = started.elapsed();
-        let first_byte_delay = recorder.first_byte.map_or_default(|first_byte| first_byte.duration_since(started)); // Go: fbr.t.Sub(t)
+        let first_byte_delay = recorder.first_byte.map_or_default(|first_byte| first_byte.duration_since(started));
         // Only capture success criteria - do not
         // have to capture failed reads, truncated
         // reads etc.

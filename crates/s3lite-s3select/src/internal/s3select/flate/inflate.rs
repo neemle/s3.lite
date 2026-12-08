@@ -7,7 +7,7 @@ use crate::internal::s3select::flate::dict::Dict;
 use crate::internal::s3select::flate::step::Step;
 use crate::internal::s3select::flate::which::Which;
 
-/// The decompressor (Go: flate.decompressor, default flush mode).
+/// The decompressor.
 pub(crate) struct Inflate {
     pub(super) roffset: i64,
     pub(super) h1: Huff,

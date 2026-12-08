@@ -54,8 +54,8 @@ pub(super) fn bare_host(host: &str) -> String {
     host.trim_start_matches('[').trim_end_matches(']').to_string()
 }
 
-// transportError - a failed round trip with the whole cause chain in its message (like Go's
-// `Get "http://x": dial tcp 1.2.3.4:80: connect: connection refused`); an io::Error in the chain keeps its kind.
+// transportError - a failed round trip with the whole cause chain in its message (like `Get "http://x": dial tcp
+// 1.2.3.4:80: connect: connection refused`); an io::Error in the chain keeps its kind.
 pub(super) fn transport_error(error: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
     // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
     // has no text of its own (the dial or TLS error is the cause).

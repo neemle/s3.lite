@@ -17,8 +17,8 @@ pub(crate) fn transition_workers_with(configured: i64, available_parallelism: fn
     configured as isize
 }
 
-// NOTE(port): Go `chan struct{}` with capacity used as a counting semaphore.
-// cap(pool) == cap, len(pool) == cap - available permits.
+// NOTE(port): `chan struct{}` with capacity used as a counting semaphore. cap(pool) == cap,
+// len(pool) == cap - available permits.
 #[derive(Debug)]
 pub struct RequestsPool {
     pub sem: Arc<tokio::sync::Semaphore>,

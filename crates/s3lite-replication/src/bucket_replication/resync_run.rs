@@ -25,8 +25,6 @@ impl ResyncRun {
     }
 
     pub(super) async fn execute(&self, cancel: &Ctx) {
-        // TODO(port): Go `defer` blocks are emulated by running the body in an async block and running the deferred code after it (LIFO).
-        // block till a worker is available
         if !self.acquire_worker().await {
             return;
         }

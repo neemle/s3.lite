@@ -1,4 +1,5 @@
-//! The method forwards on a `*hash.Reader` that may be nil, as Go calls them through the pointer.
+//! The method forwards on a `*hash.Reader` that may be nil, as the reference calls them through the
+//! pointer.
 use super::*;
 use crate::internal::hash::reader::{create_reader, Options, PlainReader};
 use tokio_util::sync::CancellationToken;

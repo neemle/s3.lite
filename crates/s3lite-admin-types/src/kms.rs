@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin-go v3 kms-commands.go types (+ the `KMS` info struct from info-commands.go).
+//! madmin v3 types.
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ pub struct KMSStatus {
     pub state: KMSState, // Current KMS server state
 }
 
-/// KMSState is a KES server status snapshot (Go: no json tags, so the keys are the field names; durations are ns).
+/// KMSState is a KES server status snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KMSState {
@@ -90,7 +90,7 @@ pub struct KMSKeyInfo {
     pub name: String,
 }
 
-/// KMS contains KMS status information (info-commands.go).
+/// KMS contains KMS status information.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KMS {

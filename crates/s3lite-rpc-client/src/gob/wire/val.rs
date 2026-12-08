@@ -1,5 +1,6 @@
 
-/// A decoded / to be encoded gob value. A struct holds its non zero fields by Go field name.
+/// A decoded / to be encoded gob value. A struct holds its non zero fields by the reference field
+/// name.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Val {
     Bool(bool),

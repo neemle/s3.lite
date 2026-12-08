@@ -1,5 +1,5 @@
-//! String condition functions: StringEquals, StringNotEquals, ...IgnoreCase, StringLike, StringNotLike, BinaryEquals
-//! (stringfunc.go).
+//! String condition functions: StringEquals, StringNotEquals, ...IgnoreCase, StringLike, StringNotLike,
+//! BinaryEquals.
 use crate::domain::policy::condition::stringfunc::string_func::string_values;
 
 macro_rules! string_ctor {

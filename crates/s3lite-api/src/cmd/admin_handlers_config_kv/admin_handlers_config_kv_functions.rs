@@ -25,7 +25,7 @@ pub(super) fn restart_reply(call: &AdminCall, restart: bool) -> AdminResult {
 /// server (the config is saved, the call has succeeded).
 pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api: &dyn ObjectLayer, cfg: &config::Config, sub_sys: &str) {
     config_log_if(&GLOBAL_CONTEXT, ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, object_api, cfg, sub_sys).await, &[]);
-    // Go ignores the per-peer errors.
+    // The reference ignores the per-peer errors.
     let _ = app.notify.notification_sys.signal_config_reload(sub_sys).await;
 }
 

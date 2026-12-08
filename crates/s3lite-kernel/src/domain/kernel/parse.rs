@@ -13,9 +13,9 @@ impl std::fmt::Display for ParseBoolError {
 
 impl std::error::Error for ParseBoolError {}
 
-/// Parses a boolean the way Go's `strconv.ParseBool` does: `1`, `t`, `T`, `TRUE`, `true`, `True` are true and
-/// `0`, `f`, `F`, `FALSE`, `false`, `False` are false. `str::parse::<bool>` accepts only `true` and `false`,
-/// while clients send `1` and `t` in flags such as `x-minio-force-delete`.
+/// Parses a boolean the way `strconv.ParseBool` does: `1`, `t`, `T`, `TRUE`, `true`, `True` are true and `0`,
+/// `f`, `F`, `FALSE`, `false`, `False` are false. `str::parse::<bool>` accepts only `true` and `false`, while
+/// clients send `1` and `t` in flags such as `x-<vendor>-force-delete`.
 pub fn parse_bool(text: &str) -> Result<bool, ParseBoolError> {
     match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),

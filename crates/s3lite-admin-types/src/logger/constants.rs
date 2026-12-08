@@ -1,8 +1,7 @@
 use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::logger::LogMask;
 
-// madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
-// there).
+// madmin LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7 there).
 pub const LOG_MASK_SRV: LogMask = LogMask(1 << 0);
 
 // Deprecated Jan 2024

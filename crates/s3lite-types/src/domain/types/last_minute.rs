@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/last-minute.go (208 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -60,7 +59,7 @@ pub struct AccElem {
 impl AccElem {
     // Add a duration to a single element.
     pub fn add(&mut self, dur: Duration) {
-        // NOTE: std Duration cannot be negative, so the Go `if dur < 0 { dur = 0 }` clamp is implicit.
+        // NOTE: std Duration cannot be negative, so the `if dur < 0 { dur = 0 }` clamp is implicit.
         self.total += dur.as_nanos() as i64;
         self.n += 1;
     }

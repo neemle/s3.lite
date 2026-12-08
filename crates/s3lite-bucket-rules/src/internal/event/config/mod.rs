@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/config.go (326 lines)
 
 #![warn(unused_must_use)]
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/grid/trace.go (153 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::grid::connection::Connection;
@@ -158,7 +157,6 @@ fn trim_scheme(host: &str) -> String {
 }
 
 // The trace path of the request, with the parameters the context carries.
-// TODO(port): Go type switch over `any`; modelled with TraceParam enum.
 fn trace_param_path(path: String, param: Option<TraceParam>) -> String {
     match param {
         Some(TraceParam::MSS(typed)) => path + &typed.to_query(),

@@ -1,8 +1,7 @@
-//! PORT OF go-src/cmd/erasure-server-pool.go (3568 lines)
 
 #![warn(unused_must_use)]
 
-// Go method values (e.g. `opts.replicaObjectInfo = z.replicaObjectInfo`) are bound
+// The reference method values (e.g. `opts.replicaObjectInfo = z.replicaObjectInfo`) are bound
 // through this macro: it closes over an Arc<erasureServerPools> and forwards.
 macro_rules! method_value {
     ($z:expr_2021, $m:ident, ($($p:ident),*), ($($arg:expr_2021),*)) => {{

@@ -209,7 +209,8 @@ fn replication_mrf() -> Schema {
     ])
 }
 
-/// schema_for returns the Go type of a Rust type (`std::any::type_name`) that crosses to Go nodes in gob format.
+/// schema_for returns the type of a Rust type (`std::any::type_name`) that crosses to the reference nodes in gob
+/// format.
 pub(crate) fn schema_for(rust_type: &str) -> Option<Schema> {
     let short = rust_type.rsplit("::").next().unwrap_or(rust_type);
     match short {

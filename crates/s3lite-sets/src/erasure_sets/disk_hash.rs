@@ -21,7 +21,7 @@ pub async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Resu
     let format = match load_format_erasure(&disk, false, &host.sys_dirs()).await {
         Ok(f) => f,
         Err(error) => {
-            let _ = disk.close(); // Go ignores the returned error
+            let _ = disk.close();
             // make sure to '%w' to wrap the error: anyhow context keeps `err` in the chain so that
             // errors::Is(err, StorageError::UnformattedDisk) (heal trigger in connectDisks) still matches.
             let message = format!("Drive: {} returned {}", disk.string(), error);
@@ -29,7 +29,7 @@ pub async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Resu
         }
     };
 
-    let _ = disk.close(); // Go ignores the returned error
+    let _ = disk.close();
     let disk = host.new_storage_api(endpoint, StorageOpts {
         clean_up: true,
         health_check: true,
@@ -90,7 +90,7 @@ pub(super) fn is_formatted(ctx: &Ctx, disk: &dyn StorageAPI) -> bool {
 pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<ObjectLayerDeps>) -> Arc<ErasureSets> {
     let erasure_sets = init.into_erasure_sets(ctx, &deps);
 
-    // start cleanup stale uploads go-routine.
+    // start cleanup stale uploads task.
     let stale_uploads = (erasure_sets.clone(), ctx.clone());
     spawn_supervised("stale uploads cleanup", ctx.to_token(), move || {
         let (erasure_sets, ctx) = stale_uploads.clone();

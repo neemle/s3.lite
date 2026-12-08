@@ -1,4 +1,4 @@
-//! The string valued enums of the wire contract (Go `type X string`): constructors, conversions, comparisons, serde.
+//! The string valued enums of the wire contract: constructors, conversions, comparisons, serde.
 use s3lite_admin_types::*;
 use std::borrow::Cow;
 

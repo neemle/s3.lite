@@ -1,6 +1,7 @@
 //! Byte-level vectors for vendor::msgp (DOS-83 M2.2). The expected bytes are what tinylib/msgp writes (smallest
 //! width, signed markers for `Int*`, unsigned markers for `Uint*`, bin vs str, str8/16/32 thresholds, map/array
-//! 16/32 headers, time extension 5), taken from the msgpack spec and from the Go golden files in go-src.
+//! 16/32 headers, time extension 5), taken from the msgpack spec and from the reference golden files in the
+//! reference tree.
 use s3lite_time::Timestamp;
 use chrono::{TimeZone, Utc};
 use crate as msgp;
@@ -60,7 +61,8 @@ fn uint_markers_are_unsigned_and_smallest() {
 
 #[test]
 fn readers_accept_both_int_families_like_tinylib() {
-    // Go writes `int` as signed markers but a uint reader must accept them and vice versa (values that fit).
+    // The reference writes `int` as signed markers but a uint reader must accept them and vice versa (values
+    // that fit).
     assert_eq!(msgp::read_int64_bytes(&[0xcd, 0x01, 0x00]).unwrap().0, 256);
     assert_eq!(msgp::read_uint64_bytes(&[0xd1, 0x01, 0x00]).unwrap().0, 256);
     assert!(msgp::read_uint64_bytes(&[0xff]).is_err(), "negative into unsigned");
@@ -126,12 +128,14 @@ fn non_utf8_strings_keep_every_byte() {
 
 #[test]
 fn time_is_extension_5_with_reference_zero_semantics() {
-    // Go zero time: seconds -62135596800 = 0xFFFFFFF1886E0900, nanoseconds 0 (see the inventory / go-src fixtures).
+    // zero time: seconds -62135596800 = 0xFFFFFFF1886E0900, nanoseconds 0 (see the inventory / the reference tree
+    // fixtures).
     let zero = "c70c05fffffff1886e090000000000";
     assert_eq!(hex(&msgp::append_time(Vec::new(), Timestamp::default())), zero);
     let epoch: Timestamp = Utc.timestamp_opt(0, 0).unwrap().into();
     assert_eq!(hex(&msgp::append_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
-    // The default Time is Go's zero time: it is written as the zero time and the unix epoch stays a real time.
+    // The default Time is the reference's zero time: it is written as the zero time and the unix epoch stays a
+    // real time.
     assert_eq!(hex(&msgp::append_wire_time(Vec::new(), Timestamp::default())), zero);
     assert_eq!(hex(&msgp::append_wire_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     let zero_bytes = hex_to_bytes(zero);

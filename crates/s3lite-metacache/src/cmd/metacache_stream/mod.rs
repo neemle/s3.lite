@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-stream.go (877 lines)
 
 #![warn(unused_must_use)]
 

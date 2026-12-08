@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/etag/etag.go (424 lines)
 
 #![warn(unused_must_use)]
 

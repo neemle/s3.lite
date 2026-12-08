@@ -1,8 +1,8 @@
-//! The decompressors of S3 Select against the real Go ones (DOS-83): every compressed object of the end to end fixture
-//! (gzip with flate errors of every kind, bzip2 blocks, lz4 frames with checksums, zstd frames cut or with a bad checksum) and
-//! damaged copies of some of them (fuzz.json) is read
-//! to its end with 4 KiB reads, here and by the Go libraries (tests/fixtures/reference_s3select_codecs/gen/main.go): the number of
-//! bytes, their crc32, the number of bytes taken from the source and the text of the error must be the same.
+//! The decompressors of S3 Select against the reference ones (DOS-83): every compressed object of the end to end fixture (gzip
+//! with flate errors of every kind, bzip2 blocks, lz4 frames with checksums, zstd frames cut or with a bad checksum) and damaged
+//! copies of some of them (fuzz.json) is read to its end with 4 KiB reads, here and by the reference libraries
+//! (tests/fixtures/reference_s3select_codecs/gen/main.go): the number of bytes, their crc32, the number of bytes taken from the
+//! source and the text of the error must be the same.
 use base64::Engine;
 use serde_json::Value;
 use super::{gzip_new_reader, Bzip2Reader, CompErr, Lz4Reader, ZstdReader};

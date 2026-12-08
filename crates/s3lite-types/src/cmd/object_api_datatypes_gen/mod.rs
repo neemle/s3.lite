@@ -1,4 +1,4 @@
-//! msgp codecs of the types of go-src/cmd/object-api-datatypes_gen.go (generated files of this folder: scripts/msgp_gen.py, model scripts/msgp_model.json).
+//! msgp codecs (generated files of this folder: scripts/msgp_gen.py, model scripts/msgp_model.json).
 mod backend_type_gen;
 mod list_multiparts_info_gen;
 mod list_objects_v2_info_gen;

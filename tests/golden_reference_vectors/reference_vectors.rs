@@ -1,7 +1,7 @@
 use s3lite_erasure::cmd::*;
 use crate::vectors_info::vec_bytes;
 
-/// format.json as written by Go (encoding/json of formatErasureV3).
+/// format.json as written by the reference (encoding/json of formatErasureV3).
 #[test]
 fn reference_vectors_format_json() {
     crate::compat::install_compat();

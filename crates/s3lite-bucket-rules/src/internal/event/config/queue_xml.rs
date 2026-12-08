@@ -4,7 +4,7 @@ use serde::Deserialize;
 use crate::internal::event::config::S3Key;
 
 // quick-xml cannot deserialize through `#[serde(flatten)]` (lists and nested elements fail), so the embedded
-// `common` struct of Go is read through this flat mirror.
+// `common` struct of the reference is read through this flat mirror.
 #[derive(Deserialize)]
 #[serde(rename = "queueXML")]
 pub(super) struct QueueXML {

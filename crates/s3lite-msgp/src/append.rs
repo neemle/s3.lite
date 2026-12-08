@@ -127,7 +127,8 @@ pub fn append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Appends a str object; a String made from Go string bytes (`wire_string_from_bytes`) goes back out as the same bytes.
+/// Appends a str object; a String made from the reference string bytes (`wire_string_from_bytes`) goes back out as the
+/// same bytes.
 pub fn append_string(bytes: Vec<u8>, text: &str) -> Vec<u8> {
     append_string_from_bytes(bytes, &wire_string_to_bytes(text))
 }
@@ -150,8 +151,8 @@ pub fn append_string_from_bytes(mut bytes: Vec<u8>, source: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Appends a time.Time as the msgp extension 5 (12 bytes: seconds, nanoseconds). The default `Timestamp` is Go's zero
-/// time, so the encoding is what Go writes for `time.Time{}`.
+/// Appends a time.Time as the msgp extension 5 (12 bytes: seconds, nanoseconds). The default `Timestamp` is the
+/// reference's zero time, so the encoding is what the reference writes for `time.Time{}`.
 pub fn append_time(mut bytes: Vec<u8>, time: impl Into<Timestamp>) -> Vec<u8> {
     let timestamp = time.into().0;
     bytes.extend_from_slice(&[0xc7, 12, 5]);
@@ -160,7 +161,7 @@ pub fn append_time(mut bytes: Vec<u8>, time: impl Into<Timestamp>) -> Vec<u8> {
     bytes
 }
 
-/// [`append_time`] for a Go `time.Time` field (the name the generated code uses).
+/// [`append_time`] for a `time.Time` field (the name the generated code uses).
 pub fn append_wire_time(bytes: Vec<u8>, timestamp: Timestamp) -> Vec<u8> {
     append_time(bytes, timestamp)
 }

@@ -1,5 +1,5 @@
 
-/// A value that serializes to a text with a character Go escapes, or refuses to.
+/// A value that serializes to a text with a character the reference escapes, or refuses to.
 pub(super) struct Flaky {
     pub(super) refuses: bool,
 }

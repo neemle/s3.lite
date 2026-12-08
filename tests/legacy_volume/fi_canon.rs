@@ -38,7 +38,8 @@ fn check_fi_content(what: &str, file_info: &FileInfo, reference: &Value) {
 
 fn check_fi_metadata(what: &str, file_info: &FileInfo, reference: &Value) {
     let want: std::collections::BTreeMap<String, String> = match reference["metadata"].as_object() {
-        // the Go fixture spells internal keys with the upstream prefix; FileInfo carries the logical one
+        // the reference fixture spells internal keys with the upstream prefix; FileInfo carries the
+        // logical one
         Some(reference_metadata) => reference_metadata.iter().map(|(k, value)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), value.as_str().unwrap().to_string())).collect(),
         None => Default::default(),
     };
@@ -79,7 +80,7 @@ fn check_fi_checksums(what: &str, file_info: &FileInfo, reference: &Value) {
     }
 }
 
-/// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.
+/// check_fi compares everything the reference prints for a FileInfo with the Rust FileInfo.
 fn check_fi(what: &str, file_info: &FileInfo, reference: &Value) {
     check_fi_identity(what, file_info, reference);
     check_fi_content(what, file_info, reference);
@@ -110,8 +111,9 @@ fn legacy_xl_json_decodes_like_the_reference() {
             check_fi(&format!("{what} (versions)"), file_info, want_version);
         }
         assert_eq!(fivs.versions.len(), 1, "{what}: a legacy object has exactly one version");
-        // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
-        let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
+        // the xl.meta the reference writes when the legacy object is converted: the legacy version in a
+        // v2 container
+        let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes the reference writes carry the upstream prefix
         xl.load_or_convert(buffer).unwrap();
         let rust = xl.append_to(Vec::new()).unwrap();
         let reference = hex::decode(string_field(doc, "xlMetaHex")).unwrap();
@@ -135,7 +137,7 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_the_reference() {
             None => {
                 let file_info = test_file_info.unwrap_or_else(|entry| panic!("{name}: Go accepts this document, Rust says {entry}"));
                 check_fi(name, &file_info, &document["fileInfo"]);
-                let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
+                let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes the reference writes carry the upstream prefix
                 xl.load_or_convert(buffer).unwrap();
                 let rust = xl.append_to(Vec::new()).unwrap();
                 let reference = hex::decode(string_field(document, "xlMetaHex")).unwrap();
@@ -185,8 +187,9 @@ fn canon_norm(value: rmpv::Value) -> rmpv::Value {
     }
 }
 
-/// canon decodes msgp and sorts map entries (Go map iteration order, and therefore the byte order of the metadata maps in
-/// xl.meta, is random); nested msgp documents carried as bin (the versions in the xl.meta container) are decoded too.
+/// canon decodes msgp and sorts map entries (the reference map iteration order, and therefore the byte order of the
+/// metadata maps in xl.meta, is random); nested msgp documents carried as bin (the versions in the xl.meta container) are
+/// decoded too.
 fn canon(bytes: &[u8]) -> rmpv::Value {
     // the container: 4 byte magic + 4 byte format version, then the meta blob (bin) and its checksum, which covers the
     // map order and is therefore left out
@@ -194,7 +197,8 @@ fn canon(bytes: &[u8]) -> rmpv::Value {
     canon_norm(rmpv::decode::read_value(&mut current).expect("xl.meta blob"))
 }
 
-/// xl_meta_same: byte-identical, or identical once map order is ignored (what a Go run against itself also gives).
+/// xl_meta_same: byte-identical, or identical once map order is ignored (what a reference run against itself also
+/// gives).
 fn xl_meta_same(rust: &[u8], reference: &[u8]) -> bool {
     rust == reference || (rust.len() == reference.len() && rust[..8] == reference[..8] && canon(rust) == canon(reference))
 }
@@ -223,7 +227,7 @@ fn format_json_migration_matches_the_reference() {
             Some(error) => {
                 let got = test_format_erasure_migrate.expect_err(&format!("{name}: Go refuses this format.json"));
                 let got = got.to_string().replace(&directory, "<drive>").replace('\\', "/");
-                // the Go vector still carries the documentation URL of the reference build
+                // the reference vector still carries the documentation URL of the reference build
                 let want = error.replace('\\', "/").replace(concat!("https://si", "lo.pgsty.com/"), "https://s3.lite/docs/");
                 assert_eq!(got, want, "{name}: error text");
                 // a refused format.json is left untouched

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/stringfuncs.go (199 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::parser::TrimWhere;
 use anyhow::anyhow;

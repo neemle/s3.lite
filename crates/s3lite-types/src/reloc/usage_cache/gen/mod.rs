@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-usage-cache_gen.go: MarshalMsg / UnmarshalMsg for the msgp types of the Go file(s), emitted by
 //! scripts/msgp_gen.py. The field readers go through the small helpers right below the imports.
 #![warn(unused_must_use)]
 

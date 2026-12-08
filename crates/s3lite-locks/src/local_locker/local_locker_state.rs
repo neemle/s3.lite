@@ -11,8 +11,8 @@ use crate::local_locker::lock_attempt::LockAttempt;
 use crate::local_locker::lock_kind::LockKind;
 use crate::local_locker::removal::Removal;
 
-// Fields of localLocker that Go protects with `mutex`: the lock table and its uid index. The two stay in step through
-// the methods below, which are the only writers.
+// Fields of localLocker that the reference protects with `mutex`: the lock table and its uid index. The two stay in
+// step through the methods below, which are the only writers.
 #[derive(Default)]
 pub struct LocalLockerState {
     pub lock_map: HashMap<String, Vec<LockRequesterInfo>>,

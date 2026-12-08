@@ -1,5 +1,5 @@
 //! The encoded words of user metadata: the B and Q encodings over UTF-8 and over another charset, the characters the Q encoding
-//! escapes, and the bytes of a Go string that were stored as escapes.
+//! escapes, and the bytes of a string that were stored as escapes.
 use super::mime_words::{B_ENCODING, Q_ENCODING};
 
 #[test]

@@ -1,7 +1,7 @@
 //! The decompressors on streams of every shape they accept, and on every single-bit damage and every cut of them: a damaged
 //! stream never panics, never hangs, and when it still decodes it gives back the original data (the formats carry
-//! checksums), and the shapes the Go test vectors do not have (blocks that depend on each other, legacy and skippable
-//! LZ4 frames, a block magic inside a BZIP2 block, ...) decode to what they were made from.
+//! checksums), and the shapes the reference test vectors do not have (blocks that depend on each other, legacy and
+//! skippable LZ4 frames, a block magic inside a BZIP2 block, ...) decode to what they were made from.
 
 mod decode;
 mod decode_lz4;

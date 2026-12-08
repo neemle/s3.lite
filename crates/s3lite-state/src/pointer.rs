@@ -2,7 +2,7 @@ use crate::NotInitialized;
 use arc_swap::ArcSwapOption;
 use std::sync::Arc;
 
-/// Go `atomic.Pointer[T]`: `Load()` returns the pointer (an empty pointer is a [`NotInitialized`] panic), `Store(p)`
+/// `atomic.Pointer[T]`: `Load()` returns the pointer (an empty pointer is a [`NotInitialized`] panic), `Store(p)`
 /// replaces it.
 pub struct AtomicPointer<T>(ArcSwapOption<T>);
 

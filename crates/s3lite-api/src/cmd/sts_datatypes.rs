@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/sts-datatypes.go (218 lines)
 #![warn(unused_must_use)]
 
 use serde::Serialize;
@@ -9,7 +8,7 @@ use s3lite_xmlio as xml;
 
 
 // auth.Credentials carries `xml:"AccessKeyId"`, `xml:"SecretAccessKey"`, `xml:"SessionToken"`, `xml:"Expiration"`
-// and `xml:"-"` for the rest in Go, while its serde names are the JSON ones (config store), so the STS
+// and `xml:"-"` for the rest in the reference, while its serde names are the JSON ones (config store), so the STS
 // responses serialise it through this view.
 pub(crate) mod xmlcreds {
     use s3lite_time::Timestamp;
@@ -24,7 +23,7 @@ pub(crate) mod xmlcreds {
         secret_access_key: String,
         #[serde(rename = "SessionToken")]
         session_token: String,
-        // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
+        // time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
         #[serde(rename = "Expiration", with = "s3lite_time::rfc3339_field")]
         expiration: Timestamp,
     }
@@ -61,7 +60,7 @@ pub struct AssumedRoleUser {
     // contains filtered or unexported fields
 }
 
-// ResponseMetadata (anonymous struct in Go)
+// ResponseMetadata (anonymous struct in the reference)
 #[derive(Clone, Default, Debug, Serialize)]
 pub struct STSResponseMetadata {
     #[serde(rename = "RequestId", default, skip_serializing_if = "String::is_empty")]

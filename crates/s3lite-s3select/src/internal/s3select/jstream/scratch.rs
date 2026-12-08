@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/jstream/scratch.go (44 lines)
 #![warn(unused_must_use)]
 
 pub(crate) struct Scratch {

@@ -1,13 +1,13 @@
-//! JWT / JWKS verification (`internal/jwt_v4` + `internal/config/identity/openid` key handling) against tokens
-//! signed by the Go code (golang-jwt/v4 + the server's own SHA3 signing methods). The fixture
-//! `tests/fixtures/reference_jwt/tokens.json` is produced by `scripts/reference_oracle/programs/jwtgen`: per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
-//! tokens together with the verdicts of the Go parser. Rust must give the same verdict for every one of them.
+//! JWT / JWKS verification (`internal/jwt_v4` + `internal/config/identity/openid` key handling) against tokens signed by the code
+//! (the reference JWT library/v4 + the server's own SHA3 signing methods). The fixture `tests/fixtures/reference_jwt/tokens.json`
+//! is produced by `scripts/reference_oracle/programs/jwtgen`: per algorithm a JWKS plus good, tampered, damaged, wrong-key and
+//! expired tokens together with the verdicts of the reference parser. Rust must give the same verdict for every one of them.
 use serde_json::Value;
 use s3lite_idp::internal::config::identity::openid::{self, JWKS};
 use s3lite_auth::jwt_v4 as jwt;
 use std::collections::HashMap;
 
-/// ValidMethods of `openid.Config.Validate` (Go source: internal/config/identity/openid/jwt.go).
+/// ValidMethods of `openid.Config.Validate`.
 const VALID_METHODS: [&str; 12] = [
     "RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "RS3256", "RS3384", "RS3512", "ES3256", "ES3384", "ES3512",
 ];
@@ -59,7 +59,7 @@ fn reference_signed_tokens_same_verdict_as_reference() {
             let want_ok = case["go_ok"].as_bool().unwrap();
             assert_eq!(got.is_ok(), want_ok, "{alg}/{name}: rust={got:?} go_error={}", case["go_error"]);
             if !want_ok {
-                // same error text (Go's ValidationError prints the inner error)
+                // same error text (the reference's ValidationError prints the inner error)
                 assert_eq!(got.unwrap_err(), case["go_error"].as_str().unwrap(), "{alg}/{name} error text");
             } else {
                 good += 1;
@@ -78,8 +78,7 @@ fn reference_signed_tokens_same_verdict_as_reference() {
 
 #[test]
 fn eddsa_verifies_in_library_but_is_not_a_validate_method() {
-    // Go: jp.ValidMethods has no EdDSA, so an EdDSA ID token is rejected by openid Validate even though the
-    // JWK (kty OKP, alg EdDSA, crv Ed25519) decodes. The Rust port keeps exactly that.
+    // The Rust port keeps exactly that.
     let entries = setup();
     let test_entries = entries.iter().find(|test_entries| test_entries["alg"] == "EdDSA").unwrap();
     let keys = key_map(&test_entries["jwks"]);
@@ -147,7 +146,7 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
 fn key_type_mismatch_and_jwks_decoding() {
     let entries = setup();
     let by_alg = |alg_name: &str| entries.iter().find(|candidate| candidate["alg"] == alg_name).unwrap();
-    // an RS256 token checked against an EC key is "key is of invalid type" like Go
+    // an RS256 token checked against an EC key is "key is of invalid type"
     let rs = by_alg("RS256")["cases"][0]["token"].as_str().unwrap().to_string();
     let ec_keys = key_map(&by_alg("ES256")["jwks"]);
     let rs_kid = by_alg("RS256")["kid"].as_str().unwrap().to_string();
@@ -173,7 +172,7 @@ fn key_type_mismatch_and_jwks_decoding() {
     let bad = verify(&rs, &HashMap::new(), &VALID_METHODS).unwrap_err();
     assert!(bad.contains("No public key found for kid"), "{bad}");
 
-    // JWKS decoding errors (texts of Go)
+    // JWKS decoding errors (texts of the reference)
     let dec = |j: &str| serde_json::from_str::<JWKS>(j).unwrap().decode_public_key().map(|_| ()).map_err(|candidate| candidate.to_string());
     assert_eq!(dec(r#"{"kty":"EC","crv":"P-256","x":"AA"}"#).unwrap_err(), "malformed JWK EC key");
     assert_eq!(dec(r#"{"kty":"EC","crv":"P-999","x":"AA","y":"AA"}"#).unwrap_err(), "Unknown curve type: P-999");

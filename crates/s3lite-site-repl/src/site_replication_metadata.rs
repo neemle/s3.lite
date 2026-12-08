@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/site-replication-metadata.go (191 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;

@@ -141,16 +141,14 @@ impl SourceTrust {
     // sets. A proxy that instead relays a client's copy is choosing to let the
     // client answer this question, and no amount of parsing here can undo that.
     //
-    // Note this orders the headers differently from getSTSLDAPTrustedProxySourceIP
-    // (cmd/sts-handlers.go), which prefers X-Real-IP. Neither order is safe for
-    // every proxy - preferring X-Real-IP is wrong where the proxy authors only
-    // X-Forwarded-For and relays the client's X-Real-IP (AWS ALB), and preferring
-    // X-Forwarded-For is wrong in the mirror case (an nginx that sets only
-    // X-Real-IP). The chain-validated header is preferred here because this decides
-    // access control rather than rate-limit bucketing, so the value that can be
-    // checked against the allow-list should win; it also keeps the header precedence
-    // identical to the default mode. Deployments whose proxy authors only X-Real-IP
-    // must strip X-Forwarded-For at the edge.
+    // Note this orders the headers differently from getSTSLDAPTrustedProxySourceIP, which prefers
+    // X-Real-IP. Neither order is safe for every proxy - preferring X-Real-IP is wrong where the
+    // proxy authors only X-Forwarded-For and relays the client's X-Real-IP (AWS ALB), and
+    // preferring X-Forwarded-For is wrong in the mirror case (an nginx that sets only X-Real-IP).
+    // The chain-validated header is preferred here because this decides access control rather than
+    // rate-limit bucketing, so the value that can be checked against the allow-list should win; it
+    // also keeps the header precedence identical to the default mode. Deployments whose proxy
+    // authors only X-Real-IP must strip X-Forwarded-For at the edge.
     pub(crate) fn forwarded_source_ip(&self, source_request: &SourceReq<'_>) -> String {
         if self.xff_header_enabled {
             let address = self.untrusted_hop(&hdr_values(source_request, X_FORWARDED_FOR), canonical_source_ip);
@@ -168,11 +166,11 @@ impl SourceTrust {
 // untrustedHop walks a forwarding chain from the right and returns the first
     // address that is not itself a trusted hop, using addrOf to read one element.
     //
-    // values holds the header's lines in the order received; repeated field lines
-    // are equivalent to one comma-joined line, and proxies disagree on which they
-    // emit - Go's reverse proxy and nginx rewrite a single line, while HAProxy's
-    // forwardfor adds a second. Reading only the first would leave a client's own
-    // line ahead of the proxy's, which is the position this walk exists to step over.
+    // values holds the header's lines in the order received; repeated field lines are equivalent to
+    // one comma-joined line, and proxies disagree on which they emit - the reference's reverse
+    // proxy and nginx rewrite a single line, while HAProxy's forwardfor adds a second. Reading only
+    // the first would leave a client's own line ahead of the proxy's, which is the position this
+    // walk exists to step over.
     //
     // The scan runs backwards over the raw text rather than over a split slice, so
     // that a long chain costs no allocation.

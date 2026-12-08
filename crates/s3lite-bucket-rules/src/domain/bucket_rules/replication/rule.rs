@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/rule.go (256 lines)
 #![warn(unused_must_use)]
 use crate::domain::bucket_rules::replication::destination::Destination;
 use crate::domain::bucket_rules::replication::error::err_clone;

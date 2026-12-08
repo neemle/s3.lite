@@ -17,7 +17,7 @@ pub trait ErasureObjectsErasureMultipart2 {
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
     // do not use this function outside of completeMultipartUpload()
     async fn cleanup_multipart_path(&self, paths: &[String]);
-    // Clean-up the old multipart uploads. Should be run in a Go routine.
+    // Clean-up the old multipart uploads. Should be run in a reference routine.
     async fn cleanup_stale_uploads(&self);
 }
 
@@ -117,7 +117,7 @@ impl ErasureObjectsErasureMultipart2 for ErasureObjects {
         group.wait().await;
     }
 
-    // Clean-up the old multipart uploads. Should be run in a Go routine.
+    // Clean-up the old multipart uploads. Should be run in a reference routine.
     async fn cleanup_stale_uploads(&self) {
         // run multiple cleanup's local to this server.
         let mut wg = Vec::new();

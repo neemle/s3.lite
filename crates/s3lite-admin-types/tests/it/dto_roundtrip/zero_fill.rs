@@ -179,8 +179,9 @@ fn check_same_values<T: Default + std::fmt::Debug>(same: Option<fn(&T, &T) -> bo
     Ok(())
 }
 
-/// A struct is also readable from an array of its fields (serde derives a sequence form for every struct). Go never
-/// sends one, so only decoding must not fail in a way other than an error, and a decoded value must serialize.
+/// A struct is also readable from an array of its fields (serde derives a sequence form for every struct). The
+/// reference never sends one, so only decoding must not fail in a way other than an error, and a decoded value must
+/// serialize.
 fn positional_form<T: Serialize + DeserializeOwned>(filled: &Value) -> Result<(), String> {
     let Some(fields) = filled.as_object() else { return Ok(()) };
     let array = Value::Array(fields.values().cloned().collect());

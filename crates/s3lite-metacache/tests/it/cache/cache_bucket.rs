@@ -90,8 +90,9 @@ async fn cleanup_removes_caches_that_are_not_worth_keeping_or_do_not_belong() {
 #[tokio::test]
 async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinned() {
     env();
-    // pinned (same in Go): the list is sorted oldest first and the tail past the limit is examined, so the entries that are
-    // removed are the MOST recently handed out ones among those idle for over three minutes, and the oldest are kept.
+    // pinned (same in the reference): the list is sorted oldest first and the tail past the limit is examined, so the
+    // entries that are removed are the MOST recently handed out ones among those idle for over three minutes, and the
+    // oldest are kept.
     let bucket_metacache = new_bucket_metacache("lim", false, host()).await;
     let total = METACACHE_MAX_ENTRIES + 2;
     {

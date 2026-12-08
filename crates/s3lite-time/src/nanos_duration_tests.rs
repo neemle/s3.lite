@@ -1,4 +1,5 @@
-//! Unit tests of the serde adapter for a field that Go wrote as an integer nanosecond count.
+//! Unit tests of the serde adapter for a field that the reference wrote as an integer nanosecond
+//! count.
 
 use std::time::Duration;
 

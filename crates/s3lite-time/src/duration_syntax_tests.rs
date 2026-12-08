@@ -1,4 +1,4 @@
-//! Unit tests of the exact Go `time.ParseDuration` port: the digits it consumes, the units it accepts,
+//! Unit tests of the exact `time.ParseDuration` port: the digits it consumes, the units it accepts,
 //! the overflow rules of both limits and the two flavours of its error texts.
 
 use super::{parse_duration_wire, quote, time_quote, LIMIT_INT64, LIMIT_STD};

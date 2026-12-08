@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-api.go (224 lines)
 #![warn(unused_must_use)]
 use crate::*;
 use s3lite_service_core::cmd::{

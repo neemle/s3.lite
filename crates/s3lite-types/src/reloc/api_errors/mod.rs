@@ -1,8 +1,8 @@
 //! R8 (W3): the S3 API error vocabulary. `APIError`, `APIErrorResponse` (the XML error body), `APIErrorCode` with all
-//! `ErrXxx` codes (the numbering is the Go iota order, pinned by the stringer table below) and the `errorCodes` table
-//! (code -> `APIError`) were part of `cmd::api_errors` (Go `cmd/api-errors.go`); that stem re-exports this module.
-//! `toAPIError` / `toAPIErrorCode` / `getAPIErrorResponse` map storage errors and read the site region, so they stay in
-//! `cmd`; the region-dependent `ToAPIErr*` lookups stay there as an extension trait over the pure
+//! `ErrXxx` codes (the numbering is the iota order, pinned by the stringer table below) and the `errorCodes` table
+//! (code -> `APIError`) were part of `cmd::api_errors`; that stem re-exports this module. `toAPIError` /
+//! `toAPIErrorCode` / `getAPIErrorResponse` map storage errors and read the site region, so they stay in `cmd`; the
+//! region-dependent `ToAPIErr*` lookups stay there as an extension trait over the pure
 //! [`errorCodeMap::ToAPIErrWithRegion`].
 #![warn(unused_must_use)]
 

@@ -8,8 +8,8 @@ use crate::internal::s3select::jstream::decoder::DecoderCore;
 /// Decoder wraps an io.Reader to provide incremental decoding of JSON values: the values of the top level are streamed,
 /// objects keep the order of their keys, and nesting is limited to 100 levels.
 ///
-/// NOTE(port): in Go the Decoder is shared between the caller and the decoding goroutine; here the
-/// internals live in decoderCore, which moves into the goroutine on Stream(). err is shared.
+/// NOTE(port): in the reference the Decoder is shared between the caller and the decoding task; here the internals live
+/// in decoderCore, which moves into the task on Stream(). err is shared.
 pub struct Decoder {
     pub(super) core: Option<Box<DecoderCore>>,
     pub(super) meta_ch: Receiver<serde_json::Value>,
@@ -18,8 +18,8 @@ pub struct Decoder {
 
 impl Decoder {
 /// SettleFills makes the decoder wait for the read-ahead thread after every fill request, so that the end of a short in-memory
-    /// input is known when it is asked for, as in Go where the fill goroutine runs to its EOF before the decoder goroutine
-    /// continues. (Decoders over a progress reader keep the race: there Go's decoder usually wins it.)
+    /// input is known when it is asked for, as in the reference where the fill task runs to its EOF before the decoder
+    /// task continues. (Decoders over a progress reader keep the race: there the reference's decoder usually wins it.)
     pub(crate) fn settle_fills(mut self) -> Self {
         self.core.as_mut().unwrap().scanner.settle = true;
         self

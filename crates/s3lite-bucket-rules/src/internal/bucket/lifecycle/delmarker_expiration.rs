@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/delmarker-expiration.go (74 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle::error::{

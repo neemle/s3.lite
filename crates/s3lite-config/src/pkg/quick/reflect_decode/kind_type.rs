@@ -17,12 +17,13 @@ pub(crate) fn kind_of(value: &Value) -> &'static str {
     }
 }
 
-/// The Go type of a slice or a map whose element type the probe learned (`interface {}` when it learned none).
+/// The type of a slice or a map whose element type the probe learned (`interface {}` when it learned none).
 pub(super) fn container_type(prefix: &str, element: &str) -> String {
     format!("{prefix}{}", if element.is_empty() { "interface {}" } else { element })
 }
 
-// the Go name of the type a visitor wants, learned by running it against the recording deserializer
+// the reference name of the type a visitor wants, learned by running it against the recording
+// deserializer
 pub(super) fn wanted<F: FnOnce(Probe<'_>)>(names: &Names, ask: F) -> String {
     let out = RefCell::new(String::new());
     ask(Probe { out: &out, names });
@@ -34,7 +35,7 @@ pub(super) fn type_err(value: &str, ty: &str) -> DeErr {
     DeErr(format!("unable to parse JSON, type '{}' cannot be converted into the Go '{}' type", value, ty))
 }
 
-/// Decode `value` into T the way encoding/json decodes into a Go value.
+/// Decode `value` into T the way encoding/json decodes into a value.
 pub fn decode<T: de::DeserializeOwned>(value: Value, names: &Names) -> Result<T, DeErr> {
     T::deserialize(ReflectDe { value, names })
 }

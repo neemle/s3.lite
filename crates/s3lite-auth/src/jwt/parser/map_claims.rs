@@ -55,7 +55,7 @@ impl MapClaims {
             .insert("accessKey".to_string(), serde_json::Value::from(access_key));
     }
 
-// Valid - implements https://godoc.org/github.com/golang-jwt/jwt#Claims compatible
+// Valid - implements compatible
     // claims interface, additionally validates "accessKey" fields.
     pub fn valid(&self) -> Result<()> {
         base_claims::map_claims_valid(&self.map_claims)?;

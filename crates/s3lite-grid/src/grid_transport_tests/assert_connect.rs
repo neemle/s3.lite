@@ -111,7 +111,7 @@ async fn assert_rejected(address: &str, host: &str, token: &str, time: std::time
 async fn rejected_connect_carries_a_reason() {
     let fixture = PeerFixture::start();
     let now = std::time::SystemTime::now();
-    // unknown host (manager.go: "unknown incoming host: %v")
+    // unknown host
     assert_rejected(&fixture.address, "http://nobody:9000", "debug", now, "unknown incoming host").await;
     // bad token ("auth token: ...")
     assert_rejected(&fixture.address, &fixture.peer, "nope", now, "auth token").await;

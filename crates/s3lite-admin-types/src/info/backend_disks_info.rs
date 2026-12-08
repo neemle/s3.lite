@@ -51,7 +51,7 @@ pub struct ErasureBackend {
     pub drives_per_set: Vec<i32>,
 }
 
-/// BackendInfo - contains info of the underlying backend (Go: no json tags, so the keys are the field names)
+/// BackendInfo - contains info of the underlying backend
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackendInfo {
@@ -92,7 +92,7 @@ pub struct BackendInfo {
     pub rrsc_parity: i32, // Parity disks for currently configured Reduced Redundancy storage class.
 }
 
-// Go nil slices / maps marshal as `null`, empty-but-allocated ones as `[]` / `{}`; the Rust values cannot tell them
+// nil slices / maps marshal as `null`, empty-but-allocated ones as `[]` / `{}`; the Rust values cannot tell them
 // apart, so these fields (nil in practice whenever they are empty) serialize as null.
 fn vec_null_if_empty<S: serde::Serializer>(value: &Vec<i32>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }

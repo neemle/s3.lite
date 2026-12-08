@@ -6,18 +6,18 @@
 //!
 //! # Public contract
 //!
-//! The tree mirrors the monolith (`internal::config::{identity, policy}`), so the application crate `s3lite-services` keeps the old paths
-//! alive with `pub use s3lite_idp::internal::config::{identity, policy};`. Item names keep the spelling of the ported
-//! Go packages. Every `LookupConfig` / `Lookup` merges the stored KVS with the environment (environment first).
+//! The tree mirrors the monolith (`internal::config::{identity, policy}`), so the application crate `s3lite-services` keeps the old
+//! paths alive with `pub use s3lite_idp::internal::config::{identity, policy};`. Item names keep the spelling of the ported the
+//! reference packages. Every `LookupConfig` / `Lookup` merges the stored KVS with the environment (environment first).
 //!
 //! ## `identity::openid` (OpenID Connect)
-//! * **Lookup**: [`LookupConfig`](internal::config::identity::openid::LookupConfig) builds a `Config` from the
-//!   `identity_openid` KVS: one provider per enabled target (explicit `enable`, else any of client id, secret or
-//!   config URL set), unique client ids, discovery document fetched from `config_url`, `scopes` replacing the
-//!   document's scopes, the JWKS fetched from its `jwks_uri` into `pubKeys`. A provider with `role_policy` gets the
-//!   role ARN `arn:minio:iam:<region>::role/<base64url(sha1(client_id))>`, a provider without it registers under
-//!   `DummyRoleARN` (at most one allowed, `claim_name` default `policy`). A `vendor=keycloak` provider is created
-//!   from `keycloak_admin_url` / `keycloak_realm`.
+//! * **Lookup**: [`LookupConfig`](internal::config::identity::openid::LookupConfig) builds a `Config` from the `identity_openid`
+//!   KVS: one provider per enabled target (explicit `enable`, else any of client id, secret or config URL set), unique client ids,
+//!   discovery document fetched from `config_url`, `scopes` replacing the document's scopes, the JWKS fetched from its `jwks_uri`
+//!   into `pubKeys`. A provider with `role_policy` gets the role ARN
+//!   `arn:<vendor>:iam:<region>::role/<base64url(sha1(client_id))>`, a provider without it registers under `DummyRoleARN` (at most
+//!   one allowed, `claim_name` default `policy`). A `vendor=keycloak` provider is created from `keycloak_admin_url` /
+//!   `keycloak_realm`.
 //! * **Validate**: `Config::Validate` verifies an ID token (ES256/384/512, RS256/384/512 and the SHA3 variants; the key
 //!   is selected by the `kid` header); an unknown kid or a failed verification triggers one JWKS refresh and a second
 //!   attempt; `aud` must contain the client id, else `azp` must; `exp` is replaced by `now + dsecs` when a duration
@@ -75,8 +75,8 @@
 //! read through `s3lite_kernel::pkg::env`; tests that set variables hold its `LockSetEnv()`.
 //!
 //! # Panic behaviour (pinned by `tests/it/panics.rs`)
-//! A close hook that panics reaches the caller (nothing shields it, as in Go); every lock is a `parking_lot` lock, so
-//! neither the plugin statistics nor the key map is poisoned, and the plugin and `LookupConfig` work on the next call.
+//! A close hook that panics reaches the caller (nothing shields it); every lock is a `parking_lot` lock, so neither the plugin
+//! statistics nor the key map is poisoned, and the plugin and `LookupConfig` work on the next call.
 //!
 //! # Known behaviours kept from the ported code
 //! `Validate` accepts the 12 RS/ES/SHA3 algorithms only (an EdDSA token verifies in the `jwt_v4` library but is not a
@@ -86,9 +86,9 @@
 //! environment enables them.
 //!
 //! # Bugs found by the tests
-//! `PopulatePublicKey` with an unknown role ARN panicked (`unwrap` on the missing provider, Go: nil dereference); it
-//! returns an error. `Config::LookupUser` panicked for a role whose provider has no vendor (`unwrap` of the absent
-//! vendor provider, Go: call on a nil interface); it now reports an enabled user, as its comment states.
+//! `PopulatePublicKey` with an unknown role ARN panicked (`unwrap` on the missing provider, the reference: nil dereference); it
+//! returns an error. `Config::LookupUser` panicked for a role whose provider has no vendor (`unwrap` of the absent vendor provider,
+//! the reference: call on a nil interface); it now reports an enabled user, as its comment states.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

@@ -133,9 +133,9 @@ s3lite_state::state_struct! {
         /// s3.lite version unix timestamp
         /// Was `static globalVersionUnix`.
         pub version_unix: AtomicU64 = AtomicU64::new(0);
-        /// printEndpointError state: `mutex` + `printOnce` captured by the Go closure.
-        /// keyed by Endpoint.String() (Endpoint is a map key in Go).
-        /// Was `static printEndpointErrorState`.
+        /// printEndpointError state: `mutex` + `printOnce` captured by the closure. keyed by
+        /// Endpoint.String() (Endpoint is a map key in the reference). Was `static
+        /// printEndpointErrorState`.
         pub print_endpoint_error_state: LazyLock<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
         /// The system directory name of this deployment, set once at boot from `S3LITE_SYS_DIR` (see `SysDirs`).
         pub sys_dirs_cell: std::sync::OnceLock<SysDirs> = std::sync::OnceLock::new();

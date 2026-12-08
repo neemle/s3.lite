@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bpool/pool.go (45 lines)
 #![warn(unused_must_use)]
 
 // Copyright (c) 2015-2021 MinIO, Inc.

@@ -35,7 +35,8 @@ fn reports_the_structure_problem_of_a_malformed_address() {
     assert_eq!(split_host_port("").unwrap_err().to_string(), "missing port in address");
 }
 
-/// The answers of the reference implementation (`net.SplitHostPort`, golang:1.27.4) for the same inputs.
+/// The answers of the reference implementation (`net.SplitHostPort`, the reference:1.27.4) for the same
+/// inputs.
 #[test]
 fn error_texts_equal_the_reference() {
     let reference = [

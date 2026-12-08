@@ -62,7 +62,8 @@ fn a_full_batch_without_a_store_rejects_new_items() {
     batch.add_entry("2".into()).unwrap();
     assert_eq!(batch.add_entry("3".into()).unwrap_err().to_string(), store::ERR_BATCH_FULL);
     assert_eq!(batch.length(), 2);
-    // Go dereferences the nil store here and panics; there is nothing to persist, so closing succeeds
+    // The reference dereferences the nil store here and panics; there is nothing to persist, so
+    // closing succeeds
     batch.close().unwrap();
 }
 

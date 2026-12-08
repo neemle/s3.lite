@@ -5,7 +5,7 @@ use anyhow::{Error, Result};
 pub type AmqpChannel = lapin::Channel;
 pub type AmqpConnection = lapin::Connection;
 
-/// lapin is async; Go code is blocking. Bridge with block_on.
+/// lapin is async; the reference code is blocking. Bridge with block_on.
 pub fn amqp_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }

@@ -24,7 +24,7 @@ impl ErasureServerPoolsPoolDecommission1 for ErasureServerPools {
         let error = copy.run(reader).await;
 
         // defer func() { gr.Close(); auditLogDecom(...) }()
-        let _ = reader.close(); // Go ignores the returned error
+        let _ = reader.close();
         let audit = MovementAudit { api_name: "DecomCopyData", bucket: &object_info.bucket, object: &object_info.name, version_id: &object_info.version_id };
         audit_log_decom(self.deps.host, ctx, audit, error.as_ref().err()).await;
         error

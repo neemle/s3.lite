@@ -16,7 +16,6 @@ pub(crate) fn with_handler(mut self, id: HandlerID) -> SubHandlerID {
         self
     }
 
-// (Go: nil receiver returns "")
     pub fn string(&self) -> String {
         self.0.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
     }

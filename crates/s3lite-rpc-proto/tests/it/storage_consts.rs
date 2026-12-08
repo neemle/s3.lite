@@ -1,5 +1,5 @@
-//! Storage REST route constants.
-//! The literals are the values of the Go build (go-src cmd/storage-rest-common.go), copied at port time; a change is a wire break.
+//! Storage REST route constants. The literals are the values of the reference build, copied at port time; a change is a wire
+//! break.
 use s3lite_rpc_proto::cmd::*;
 
 /// (name, value in this crate, value on the wire)
@@ -76,7 +76,8 @@ fn storage_route_suffixes_are_slash_prefixed() {
 
 #[test]
 fn storage_reference_aliases_keep_sharing_values() {
-    // Go reuses "/rfile" for RenameFile and ReadFile, "dpath" for DirPath and DstPath: both must keep working.
+    // The reference reuses "/rfile" for RenameFile and ReadFile, "dpath" for DirPath and DstPath: both must
+    // keep working.
     assert_eq!(STORAGE_REST_METHOD_RENAME_FILE, STORAGE_REST_METHOD_READ_FILE);
     assert_eq!(STORAGE_REST_DST_PATH, STORAGE_REST_DIR_PATH);
 }

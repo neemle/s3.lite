@@ -47,8 +47,7 @@ pub fn new_dynamic_sleeper(factor: f64, max_wait: Duration, is_scanner: bool) ->
 pub type SleeperWait = futures::future::BoxFuture<'static, Option<Duration>>;
 
 impl DynamicSleeper {
-    // Timer returns a timer that has started.
-    // When the returned future is awaited it will wait (Go: calling the returned func).
+    // Timer returns a timer that has started. When the returned future is awaited it will wait.
     pub fn timer(self: &Arc<Self>, ctx: &Ctx) -> SleeperWait {
         let start = std::time::Instant::now();
         let sleeper = self.clone();

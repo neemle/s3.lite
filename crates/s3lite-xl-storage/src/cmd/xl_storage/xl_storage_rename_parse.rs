@@ -27,7 +27,7 @@ impl XlStorage {
 // RenameData - rename source path to destination path atomically, metadata and data directory.
     pub async fn rename_data(&self, ctx: &Ctx, mv: &RenameMove, file_info: FileInfo, _opts: RenameOptions) -> Result<RenameDataResp> {
         let mut res = RenameDataResp::default();
-        // The body of the Go function; the deferred closure runs on `err` afterwards.
+        // The body of the function; the deferred closure runs on `err` afterwards.
         let result = self.rename_data_body(ctx, mv, &file_info, &mut res).await;
 
         // defer func() { ... }()
@@ -61,13 +61,10 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         state.old_data_dir = res.old_data_dir.clone();
 
         if xl_meta.versions.len() <= 10 {
-            // any number of versions beyond this is excessive
-            // avoid healing such objects in this manner, let
-            // it heal during the regular scanner cycle.
-            // Go: `dst = slices.Grow(dst, 16); copy(dst[len(dst):], ver.header.VersionID[:])` copies into a
-            // zero-length slice, so Go's Sign is always empty on the wire. Mirrored bug for bug: a non-empty Sign
-            // from a Rust drive next to empty ones from Go drives makes Go's reduceCommonVersions index an empty
-            // slice (binary.BigEndian.Uint64 panics) in a mixed cluster.
+            // any number of versions beyond this is excessive avoid healing such objects in this manner, let it
+            // heal during the regular scanner cycle. Mirrored bug for bug: a non-empty Sign from a Rust drive
+            // next to empty ones from the reference drives makes reduceCommonVersions index an empty slice
+            // (binary.BigEndian.Uint64 panics) in a mixed cluster.
             res.sign = Vec::new();
         }
 

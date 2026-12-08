@@ -1,4 +1,4 @@
-//! Storage port. Replaces Go `StorageAPI` (cmd/storage-interface.go).
+//! Storage port. Replaces `StorageAPI`.
 use s3lite_time::Timestamp;
 use crate::cmd::healing_tracker::HealingTracker;
 use s3lite_types::cmd::{
@@ -212,8 +212,8 @@ pub trait StorageAPI: Send + Sync {
         0
     }
 
-    // Go type assertion `disk.(*xlStorageDiskIDCheck)`: an implementation that wants to be found by
-    // concrete type returns `Some(self)`; the default is "not that type".
+    // The reference type assertion `disk.(*xlStorageDiskIDCheck)`: an implementation that wants to
+    // be found by concrete type returns `Some(self)`; the default is "not that type".
     fn as_any_arc(self: Arc<Self>) -> Option<Arc<dyn std::any::Any + Send + Sync>> {
         None
     }

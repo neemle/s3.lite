@@ -20,7 +20,7 @@ fn a_record_keeps_every_field_it_writes_and_a_body_that_is_not_a_record_is_an_er
     assert!(!record.confirmed, "a fresh record has not seen every drive without the version");
     let body = record.encode();
     assert_eq!(PurgeRecord::decode(&body).unwrap(), record, "the body round-trips");
-    // the field names on disk are the Go ones: a reader of the older node must find them
+    // the field names on disk are the reference ones: a reader of the older node must find them
     let text = String::from_utf8(body.clone()).unwrap();
     for name in ["\"object\"", "\"versionId\"", "\"purgedAt\"", "\"confirmed\""] {
         assert!(text.contains(name), "{name} is written as {text}");

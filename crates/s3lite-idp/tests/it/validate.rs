@@ -178,7 +178,7 @@ fn claims_expiry_helper_rejects_empty_and_keeps_or_replaces_the_value() {
     assert_eq!(message["exp"], json!(123));
     openid::update_claims_expiry("900", &mut message).unwrap();
     assert!((message["exp"].as_i64().unwrap() - (now() + 900)).abs() <= 5);
-    // a missing expiry counts as 0 (Go: ExpToInt64(nil)): the requested duration still applies
+    // a missing expiry counts as 0: the requested duration still applies
     let mut none = Map::new();
     openid::update_claims_expiry("900", &mut none).unwrap();
     assert!((none["exp"].as_i64().unwrap() - (now() + 900)).abs() <= 5);

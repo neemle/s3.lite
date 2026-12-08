@@ -1,7 +1,6 @@
-//! The SQL parser against the REAL Go `sql.ParseSelectStatement` (participle v0.7.1 grammar plus analysis, 2791 valid,
-//! malformed and mutated queries run by `scripts/gen_go_sqlparse.sh`, tests/fixtures/reference_sqlparse/gen/main.go ->
-//! cases.json): the same verdict, the same S3 error code and the same error message for every one of them; and malformed
-//! queries never panic.
+//! The SQL parser against the REAL `sql.ParseSelectStatement` (participle v0.7.1 grammar plus analysis, 2791 valid,
+//! malformed and mutated queries run, tests/fixtures/reference_sqlparse/gen/main.go -> cases.json): the same verdict,
+//! the same S3 error code and the same error message for every one of them; and malformed queries never panic.
 use super::*;
 use crate::internal::s3select::as_select_error;
 use s3lite_testkit::catch_panic;

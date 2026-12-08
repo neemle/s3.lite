@@ -27,7 +27,7 @@ pub struct HealResultItem {
     #[serde(rename = "diskCount", default)]
     pub disk_count: usize,
     #[serde(rename = "setCount", default)]
-    pub set_count: isize, // Go int; -1 is the invalid sentinel for bucket heal
+    pub set_count: isize, // The reference int; -1 is the invalid sentinel for bucket heal
     // below slices are from drive info.
     #[serde(rename = "Before", default)]
     pub before: HealResultDrives,

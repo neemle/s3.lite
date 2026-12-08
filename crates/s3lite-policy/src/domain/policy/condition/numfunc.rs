@@ -1,4 +1,4 @@
-//! Numeric condition functions (numericfunc.go).
+//! Numeric condition functions.
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::name::{
@@ -31,7 +31,7 @@ pub struct NumericFunc {
     pub if_exists: bool,
 }
 
-/// wire_atoi - strconv.Atoi with Go's error text.
+/// wire_atoi - strconv.Atoi with the reference's error text.
 pub fn wire_atoi(text: &str) -> std::result::Result<i64, String> {
     let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", wire_quote(text));
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);

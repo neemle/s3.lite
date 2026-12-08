@@ -26,8 +26,8 @@ pub(super) fn del_keys_from(mut curr_kvs: KVS, sub_sys: &str, del_keys: &str) ->
     Ok(curr_kvs)
 }
 
-/// GetSubSys - extracts subssystem info from given config string
-/// Go returns (subSys, inputs, tgt, e error); here the 4th value is Option<error>.
+/// GetSubSys - extracts subssystem info from given config string the reference returns (subSys,
+/// inputs, tgt, e error); here the 4th value is Option<error>.
 pub fn get_sub_sys(text: &str) -> (String, Vec<String>, String, Option<anyhow::Error>) {
     let mut sub_sys = String::new();
     let mut inputs: Vec<String> = Vec::new();

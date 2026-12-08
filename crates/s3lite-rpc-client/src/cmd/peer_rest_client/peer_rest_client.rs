@@ -35,9 +35,9 @@ pub struct PeerRESTClient {
 
 impl PeerRESTClient {
 // Wrapper to restClient.Call to handle network errors, in case of network error the connection is marked disconnected
-    // permanently. The only way to restore the connection is at the xl-sets layer by xlsets.monitorAndConnectEndpoints()
-    // after verifying format.json
-    // NOTE: Go checks `client == nil` => errPeerNotReachable; callers hold Option<Arc<peerRESTClient>> here, see callWithContextOpt.
+    // permanently. The only way to restore the connection is at the xl-sets layer by xlsets.monitorAndConnectEndpoints() after
+    // verifying format.json NOTE: the reference checks `client == nil` => errPeerNotReachable; callers hold
+    // Option<Arc<peerRESTClient>> here, see callWithContextOpt.
     pub async fn call_with_context(&self, ctx: &grid::Ctx, method: &str, request: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
         let values = request.values.unwrap_or_default();
 

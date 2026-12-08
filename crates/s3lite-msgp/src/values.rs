@@ -1,5 +1,6 @@
-//! Go value semantics that the generated msgp code relies on and that Rust containers do not model: Go strings that
-//! are arbitrary bytes, nil slices and maps, zero times, decoders that must not take the process down.
+//! The reference value semantics that the generated msgp code relies on and that Rust containers do not model: the
+//! reference strings that are arbitrary bytes, nil slices and maps, zero times, decoders that must not take the
+//! process down.
 use crate::error::wrap_error;
 use crate::read::{is_nil, read_nil_bytes};
 use anyhow::Result;
@@ -14,11 +15,11 @@ pub fn time_is_wire_zero(timestamp: &Timestamp) -> bool {
     timestamp.is_zero()
 }
 
-/// Marks an escaped byte in a Rust String that carries Go string bytes. Go strings hold any bytes (a msgp 'str' is not
-/// validated), a Rust String only UTF-8. [`wire_string_from_bytes`] keeps every byte of an invalid sequence by writing
-/// this marker followed by U+F700+byte (U+F780..U+F7FF), and doubles a genuine marker; [`wire_string_to_bytes`] reverses it.
-/// The marker is a Unicode noncharacter (U+FDD0), which does not occur in interchanged text, so ordinary strings (valid
-/// UTF-8) pass through untouched and the round trip is exact for every byte sequence.
+/// Marks an escaped byte in a Rust String that carries the reference string bytes. The reference strings hold any bytes (a
+/// msgp 'str' is not validated), a Rust String only UTF-8. [`wire_string_from_bytes`] keeps every byte of an invalid
+/// sequence by writing this marker followed by U+F700+byte (U+F780..U+F7FF), and doubles a genuine marker;
+/// [`wire_string_to_bytes`] reverses it. The marker is a Unicode noncharacter (U+FDD0), which does not occur in interchanged
+/// text, so ordinary strings (valid UTF-8) pass through untouched and the round trip is exact for every byte sequence.
 const WIRE_BYTE_ESCAPE: char = '\u{FDD0}';
 
 /// The character U+F700+byte of every byte value (a table, so that no conversion can fail at run time).
@@ -44,7 +45,7 @@ fn push_escaped(out: &mut String, text: &str) {
     }
 }
 
-/// Converts the bytes of a Go string to a Rust String without losing a byte (see `WIRE_BYTE_ESCAPE`).
+/// Converts the bytes of a string to a Rust String without losing a byte (see `WIRE_BYTE_ESCAPE`).
 pub fn wire_string_from_bytes(bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes)
         && !text.contains(WIRE_BYTE_ESCAPE)
@@ -62,7 +63,7 @@ pub fn wire_string_from_bytes(bytes: &[u8]) -> String {
     out
 }
 
-/// The bytes a Go string holds for a Rust String made by [`wire_string_from_bytes`] (the identity for every string that
+/// The bytes a string holds for a Rust String made by [`wire_string_from_bytes`] (the identity for every string that
 /// has no `WIRE_BYTE_ESCAPE`).
 pub fn wire_string_to_bytes(text: &str) -> Cow<'_, [u8]> {
     if !text.contains(WIRE_BYTE_ESCAPE) {
@@ -104,9 +105,10 @@ pub fn wrap<T>(result: Result<T>, context: &[&str]) -> Result<T> {
     result.map_err(|error| wrap_error(error, context))
 }
 
-/// A Go slice or map together with its nil-ness. Go distinguishes a nil slice/map from an empty one on the wire
-/// (`allownil` fields write nil, `omitempty` fields skip nil); a bare Vec/HashMap cannot. Default is nil. Mutable
-/// access marks the value non-nil (append / insert / assignment in Go), and `PartialEq` ignores nil-ness like `len()==0`.
+/// A slice or map together with its nil-ness. The reference distinguishes a nil slice/map from an empty one on the wire
+/// (`allownil` fields write nil, `omitempty` fields skip nil); a bare Vec/HashMap cannot. Default is nil. Mutable access
+/// marks the value non-nil (append / insert / assignment in the reference), and `PartialEq` ignores nil-ness like
+/// `len()==0`.
 #[derive(Clone, Debug)]
 pub struct Nilable<T> {
     value: T,
@@ -120,12 +122,12 @@ impl<T: Default> Default for Nilable<T> {
 }
 
 impl<T: Default> Nilable<T> {
-    /// The Go `nil` slice/map.
+    /// The `nil` slice/map.
     pub fn nil() -> Self {
         Self::default()
     }
 
-    /// The Go `make(...)`: an empty value that is not nil.
+    /// The `make(...)`: an empty value that is not nil.
     pub fn make() -> Self {
         Nilable { value: T::default(), nil: false }
     }
@@ -193,8 +195,8 @@ pub fn vec_default<T: Default>(_: &Vec<T>) -> T {
     T::default()
 }
 
-/// Reads a nillable boxed message (Go `*T`): nil clears `slot`, anything else is decoded by `decode` into a fresh value
-/// (errors carry `path`). The generated decoders call this instead of spelling out the nil branch per field.
+/// Reads a nillable boxed message: nil clears `slot`, anything else is decoded by `decode` into a fresh value (errors
+/// carry `path`). The generated decoders call this instead of spelling out the nil branch per field.
 pub fn read_opt_box<'a, T: Default>(
     bytes: &'a [u8],
     slot: &mut Option<Box<T>>,

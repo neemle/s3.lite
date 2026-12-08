@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/amqp.go (376 lines)
 
 #![warn(unused_must_use)]
 

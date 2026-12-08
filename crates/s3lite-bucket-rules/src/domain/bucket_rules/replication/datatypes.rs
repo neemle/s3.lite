@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/datatypes.go (77 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-server-pool-lifecycle.go (897 lines)
 
 #![warn(unused_must_use)]
 

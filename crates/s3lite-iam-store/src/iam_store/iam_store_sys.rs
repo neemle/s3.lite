@@ -27,7 +27,7 @@ pub struct IAMStoreSys {
     pub auth: AuthCtx<'static>,
 }
 
-// Go embeds IAMStorageAPI: promote its methods.
+// The reference embeds IAMStorageAPI: promote its methods.
 impl std::ops::Deref for IAMStoreSys {
     type Target = dyn IAMStorageAPI;
     fn deref(&self) -> &Self::Target {

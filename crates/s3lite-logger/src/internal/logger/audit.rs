@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/audit.go (150 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::logger::hooks::{ResponseInfo, deployment_id};
@@ -13,7 +12,7 @@ use std::sync::Arc;
 use crate::admin_types::logger::audit;
 use crate::internal::logger::message::audit as internalAudit;
 
-/// A request and its response as the audit entry reads them (what Go's `AuditLog` took as `w` and `r`).
+/// A request and its response as the audit entry reads them (what `AuditLog` took as `w` and `r`).
 pub struct AuditCall<'a> {
     /// `r.Host`.
     pub host: &'a str,
@@ -128,7 +127,8 @@ fn tags_of(req_info: &ReqInfo) -> HashMap<String, serde_json::Value> {
     tags_guard.iter().map(|tag| (tag.key.clone(), serde_json::Value::String(tag.val.clone()))).collect()
 }
 
-// Go's `http.StatusText`: the http crate's reasons, except for the three codes whose reason Go spells differently.
+// `http.StatusText`: the http crate's reasons, except for the three codes whose reason the reference spells
+// differently.
 fn status_text(code: u16) -> &'static str {
     match code {
         413 => "Request Entity Too Large",

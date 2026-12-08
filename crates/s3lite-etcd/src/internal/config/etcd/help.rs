@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/etcd/help.go (68 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::etcd::etcd::{
     CLIENT_CERT, CLIENT_CERT_KEY, CORE_DNS_PATH, DEFAULT_KVS, ENDPOINTS, PATH_PREFIX,

@@ -39,8 +39,7 @@ pub(super) async fn new(pools: Arc<ErasureServerPools>, ctx: Ctx, index: usize, 
             }
         };
 
-        // Each decom worker needs one List() goroutine/worker
-        // add that many extra workers.
+        // Each decom worker needs one List() task/worker add that many extra workers.
         worker_size += pool.sets.len();
 
         let workers = workers::sized(worker_size);
@@ -226,7 +225,6 @@ pub(super) async fn count_item(&self, size: i64, failed: bool) {
 async fn track_progress(&self, entry: &MetaCacheEntry) {
         let pools = &self.pools;
         let _guard = pools.pool_meta_mutex.write().await;
-        // TODO(port): Go mutates z.poolMeta in place under the lock; here a snapshot is updated and stored back
         let mut meta = pools.pool_meta.read().clone();
         meta.track_current_bucket_object(self.index, &self.bucket.name, &entry.name);
         let updated = meta.update_after(&self.ctx, self.index, &pools.server_pools, Duration::from_secs(30)).await;

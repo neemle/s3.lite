@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/peer-s3-client.go (559 lines)
 
 #![warn(unused_must_use)]
 

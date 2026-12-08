@@ -47,7 +47,7 @@ pub(super) async fn open(&mut self) -> Result<GetObjectReader> {
         // way NewGetObjectReader does. Check it after the preconditions so zero
         // and non-zero reads preserve the same error ordering.
         if let Err(error) = check_ssec_read_key(self.headers, &obj_info, &self.options) {
-            let _ = reader.close(); // Go ignores the returned error
+            let _ = reader.close();
             return Err(error);
         }
         Ok(reader)

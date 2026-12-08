@@ -30,7 +30,7 @@ use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use s3lite_urlkit as url;
 
-// isRangeError reports whether err carries an integer that does not fit its type (Go strconv.ErrRange).
+// isRangeError reports whether err carries an integer that does not fit its type.
 pub fn is_range_error(err: &Error) -> bool {
     use std::num::IntErrorKind::{NegOverflow, PosOverflow};
     err.chain()
@@ -104,7 +104,7 @@ pub const INTERNAL_ERROR_INTERPRETERS: &[fn(&Error) -> Option<APIError>] = &[
     },
     |err| s3lite_errkit::find::<_, xml::SyntaxError>(err).map(|syntax_error| malformed_xml(syntax_error)),
     // documents parsed straight through the serde layer (quick-xml) carry no xml::SyntaxError; they are what
-    // Go reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
+    // the reference reports as *xml.SyntaxError / unmarshal errors: MalformedXML (400), not InternalError.
     |err| s3lite_errkit::find::<_, quick_xml::DeError>(err).map(|decode_error| malformed_xml(decode_error)),
     |err| {
         s3lite_errkit::find::<_, url::EscapeError>(err).map(|escape_error| {

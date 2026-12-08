@@ -1,7 +1,8 @@
-//! Differential tests of the LDAP shims against the real go-ldap/pkg-ldap results (DOS-83 shim fidelity audit).
+//! Differential tests of the LDAP shims against the real ldap/pkg-ldap results (DOS-83 shim fidelity audit).
 //!
-//! The fixture tests/fixtures/reference_pkgdiff/ldap_dn.json is produced by a small Go program that imports the REAL
-//! module and prints the results for a fixed (seeded) set of inputs; the Rust port must give the same answers.
+//! The fixture tests/fixtures/reference_pkgdiff/ldap_dn.json is produced by a small reference program that
+//! imports the REAL module and prints the results for a fixed (seeded) set of inputs; the Rust port must give the
+//! same answers.
 use s3lite_ldap::pkg::{ldapv3 as ldapv3, ldap};
 use serde_json::Value;
 
@@ -30,7 +31,7 @@ fn ldap_dn_and_filter_match_the_reference() {
         };
         let mut want = case["parse"].clone();
         if want[0] == "ok" && want[2].is_null() {
-            want[2] = serde_json::json!([]); // Go: nil RDNs slice
+            want[2] = serde_json::json!([]);
         }
         if parse != want {
             bad.push(format!("ParseDN({:?}): rust {} go {}", dn_text, parse, case["parse"]));
@@ -63,7 +64,7 @@ fn ldap_dn_and_filter_match_the_reference() {
     for case in fx["flt"].as_array().unwrap() {
         let f = case[0].as_str().unwrap();
         if f.contains('\u{fffd}') {
-            continue; // the Go input was invalid UTF-8, not representable as a Rust &str
+            continue; // the reference input was invalid UTF-8, not representable as a Rust &str
         }
         let got = match ldapv3::compile_filter(f) {
             Err(error) => serde_json::json!([f, "err", error.to_string()]),

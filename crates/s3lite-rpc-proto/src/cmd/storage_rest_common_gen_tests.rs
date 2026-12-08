@@ -1,6 +1,6 @@
-//! The msgp codecs of the two NSScanner messages: the bytes a Go peer puts on the wire, and what a broken or
-//! hostile one gets back. The expectations are written from the msgpack specification and the field table of this
-//! crate, not from the encoder's own output.
+//! The msgp codecs of the two NSScanner messages: the bytes a reference peer puts on the wire, and what a broken
+//! or hostile one gets back. The expectations are written from the msgpack specification and the field table of
+//! this crate, not from the encoder's own output.
 use super::*;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 

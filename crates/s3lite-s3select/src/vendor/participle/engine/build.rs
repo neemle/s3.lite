@@ -1,4 +1,4 @@
-//! Grammar compilation (grammar.go / struct.go): struct tags -> node graph.
+//! Grammar compilation: struct tags -> node graph.
 use super::tags::{lex_tag, Tk};
 use std::collections::HashMap;
 
@@ -11,8 +11,8 @@ pub enum Conv {
     Float,
 }
 
-/// FieldDef - one tagged struct field: Go name, tag text, struct type behind `@@`, token conversion (None: the capture
-/// is not converted).
+/// FieldDef - one tagged struct field: the reference name, tag text, struct type behind `@@`, token conversion (None:
+/// the capture is not converted).
 pub struct FieldDef {
     pub name: &'static str,
     pub tag: &'static str,
@@ -20,7 +20,7 @@ pub struct FieldDef {
     pub conv: Option<Conv>,
 }
 
-/// StructDef - a Go struct of the grammar.
+/// StructDef - a struct of the grammar.
 pub struct StructDef {
     pub name: &'static str,
     pub fields: &'static [FieldDef],
@@ -161,7 +161,7 @@ impl<'a> Builder<'a> {
         if terms.is_empty() {
             return Ok(None);
         }
-        // a single element is the node itself (grammar.go parseSequence)
+        // a single element is the node itself
         if terms.len() == 1 {
             return Ok(Some(terms[0]));
         }

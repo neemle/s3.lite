@@ -204,7 +204,6 @@ impl DecoderCore {
 /// u4 reads four bytes following a \u escape
     pub(crate) fn u4(&mut self) -> i32 {
         // logic taken from:
-        // github.com/buger/jsonparser/blob/master/escape.go#L20
         let mut digits: [i32; 4] = [0; 4];
         for i in 0..4 {
             let byte = self.next();

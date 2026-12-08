@@ -1,8 +1,7 @@
-//! The LZ4 frame reader of S3 Select: a port of github.com/pierrec/lz4/v4 (reader.go, internal/lz4stream,
-//! internal/xxh32 and the portable block decoder) in its non concurrent mode, the way progress.go uses it. The reader
-//! fills the caller's buffer across blocks, reads its source in the small pieces the Go code does (a block at a time,
-//! no read ahead), words every error like the Go code (checksum errors print both sums) and keeps the state machine
-//! whose sticky error reads "newState: ..." / "...[readState]". DOS-83.
+//! The LZ4 frame reader of S3 Select: a port of github.com/pierrec/lz4/v4 in its non concurrent mode, the way uses
+//! it. The reader fills the caller's buffer across blocks, reads its source in the small pieces the code does (a
+//! block at a time, no read ahead), words every error like the code (checksum errors print both sums) and keeps the
+//! state machine whose sticky error reads "newState: ..." / "...[readState]". DOS-83.
 
 mod constants;
 mod listed_plain;

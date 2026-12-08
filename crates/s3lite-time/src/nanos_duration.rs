@@ -1,9 +1,10 @@
-//! serde adapter for a Go `time.Duration` JSON field (`#[serde(with = "s3lite_time::nanos_duration")]`).
+//! serde adapter for a `time.Duration` JSON field (`#[serde(with = "s3lite_time::nanos_duration")]`).
 //!
-//! Go marshals a time.Duration as an integer count of nanoseconds (the pre-KV config.json of old releases holds the Kafka
-//! batch commit timeout and the MQTT reconnect / keep alive intervals this way). std's Duration is a {secs, nanos}
-//! struct for serde, which cannot read what Go wrote. This reads the Go form (and, for files this port wrote earlier, the
-//! struct form) and writes the Go form. Negative Go durations clamp to zero (std durations are unsigned).
+//! The reference marshals a time.Duration as an integer count of nanoseconds (the pre-KV config.json of old releases
+//! holds the Kafka batch commit timeout and the MQTT reconnect / keep alive intervals this way). std's Duration is a
+//! {secs, nanos} struct for serde, which cannot read what the reference wrote. This reads the reference form (and, for
+//! files this port wrote earlier, the struct form) and writes the reference form. Negative the reference durations clamp
+//! to zero (std durations are unsigned).
 use serde::{Deserialize, Deserializer, Serializer};
 use std::time::Duration;
 

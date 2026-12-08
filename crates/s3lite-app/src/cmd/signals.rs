@@ -1,5 +1,3 @@
-//! PORT OF go-src/cmd/signals.go (125 lines)
-//!
 //! The end of a server run. `handle_signals` waits for the first thing that ends it (an operating system signal, an error of
 //! the HTTP server, a service signal of the admin API), lets the [`StopEffects`] stop the server and returns the exit status
 //! of the process; nothing here ends the process itself.
@@ -14,8 +12,8 @@ use std::io;
 use std::task::{Context, Poll};
 use tokio::signal::unix::{SignalKind, signal};
 
-// systemd readiness protocol (Go: github.com/coreos/go-systemd/v22/daemon SdNotify). The messages are the same
-// plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams to $NOTIFY_SOCKET; without the variable it is a no-op.
+// systemd readiness protocol. The messages are the same plain "READY=1" / "RELOADING=1" / "STOPPING=1" datagrams
+// to $NOTIFY_SOCKET; without the variable it is a no-op.
 pub(crate) mod sd_notify {
     pub(crate) enum NotifyState { Ready, Reloading, Stopping }
 
@@ -98,7 +96,7 @@ impl StopEffects for ProcessStop {
         // this can take time sometimes, it needs to be executed before stopping s3 operations
         completes_within(HEAL_SHUTDOWN_TIMEOUT, app.heal.mrf_state().shutdown(&app.infra.drives, &app.cells.rt.sys_dirs())).await;
 
-        // send signal to various go-routines that they need to quit.
+        // send signal to various tasks that they need to quit.
         (self.cancel_background)();
 
         // a listener that was never started or is closed already has nothing to shut down
@@ -118,7 +116,7 @@ impl StopEffects for ProcessStop {
 
     fn release_outputs(&self) {
         if let Some(output) = self.handles.logger_output() {
-            let _ = output.close(); // Go ignores the returned error
+            let _ = output.close();
         }
     }
 

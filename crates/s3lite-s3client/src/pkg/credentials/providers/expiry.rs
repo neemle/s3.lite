@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 // ---------------------------------------------------------------------------------------------
 // helpers
 
-/// Expiry (Go: credentials.Expiry) -- when the cached credentials expire.
+/// Expiry -- when the cached credentials expire.
 #[derive(Debug, Default)]
 pub(crate) struct Expiry(pub(super) Mutex<Option<Timestamp>>);
 

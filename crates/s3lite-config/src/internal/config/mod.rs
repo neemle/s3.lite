@@ -1,4 +1,4 @@
-//! Go package `internal/config`, core part. Files are glob re-exported to mimic Go's package-wide namespace.
+//! The reference package `internal/config`, core part. Files are glob re-exported into one namespace.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

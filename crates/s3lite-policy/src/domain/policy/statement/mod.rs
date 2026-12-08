@@ -1,4 +1,4 @@
-//! Statement: evaluation and validation of one IAM policy statement (statement.go).
+//! Statement: evaluation and validation of one IAM policy statement.
 
 mod statement;
 mod constants;

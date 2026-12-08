@@ -9,7 +9,7 @@ pub const TRACE_STORAGE: TraceType = TraceType(1 << 1);
 // TraceS3 provides tracing of S3 API calls
 pub const TRACE_S3: TraceType = TraceType(1 << 2);
 
-// TraceInternal tracing internal (.minio.sys/...) HTTP calls
+// TraceInternal tracing internal (.<vendor>.sys/...) HTTP calls
 pub const TRACE_INTERNAL: TraceType = TraceType(1 << 3);
 
 // TraceScanner will trace scan operations.

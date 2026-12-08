@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/cachevalue/cache.go (156 lines)
 
 #![warn(unused_must_use)]
 

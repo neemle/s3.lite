@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/notify/parse.go (1848 lines)
 
 #![warn(unused_must_use)]
 
@@ -16,8 +15,9 @@ macro_rules! target_factory {
     };
 }
 
-// Go's notification targets satisfy event.Target structurally; in Rust the inherent methods are
-// exposed through the trait here. (RedisTarget / WebhookTarget still have `&mut self` methods.)
+// The reference's notification targets satisfy event.Target structurally; in Rust the inherent
+// methods are exposed through the trait here. (RedisTarget / WebhookTarget still have `&mut self`
+// methods.)
 macro_rules! impl_event_target {
     ($($t:ty),* $(,)?) => {$(
         impl event::Target for $t {

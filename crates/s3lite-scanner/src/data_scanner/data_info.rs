@@ -22,7 +22,8 @@ mod data_info_tests;
 
 // initDataScanner will start the scanner in the background.
 pub fn init_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
-    // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
+    // Supervised: a panic inside a scanner cycle restarts the loop (the reference would crash the
+    // process).
     spawn_supervised("data scanner", ctx.to_token(), move || {
         let (ctx, obj_api) = (ctx.clone(), obj_api.clone());
         async move {

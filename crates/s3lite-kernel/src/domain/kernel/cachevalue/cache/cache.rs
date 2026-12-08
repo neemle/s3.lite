@@ -26,7 +26,7 @@ pub struct Cache<T> {
     pub(super) updating: parking_lot::Mutex<()>,
     // Async counterpart of `updating`, held across awaits by GetAsync.
     pub(super) updating_async: tokio::sync::Mutex<()>,
-    // Rust helper for the Go `updating.TryLock()` + goroutine-held-lock trick.
+    // Rust helper for the `updating.TryLock()` + task-held-lock trick.
     pub(super) bg_updating: AtomicBool,
 }
 
@@ -123,7 +123,7 @@ impl<T: Clone + Send + Sync + 'static> Cache<T> {
 
 /// refresh_in_background - starts one background refresh thread unless one is already running.
     fn refresh_in_background(self: &Arc<Self>) {
-        // TryLock + goroutine: approximated with an atomic flag + thread that takes the lock.
+        // TryLock + task: approximated with an atomic flag + thread that takes the lock.
         if self
             .bg_updating
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)

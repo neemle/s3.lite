@@ -2,7 +2,7 @@
 //!
 //! Everything runs in-process and offline: a fake LDAP server (`fake.rs`: plain, ldaps and StartTLS, an in-memory
 //! directory behind it, requests decoded by the independent BER codec of `ber.rs`) and a UDP stub for the DNS SRV
-//! lookups. `reference_diff.rs` and `dns_srv.rs` compare against fixtures recorded from the real Go libraries.
+//! lookups. `reference_diff.rs` and `dns_srv.rs` compare against fixtures recorded from the reference libraries.
 // Assertion tables count every `assert!` as a branch for the complexity lint; the tests are long on purpose.
 #![expect(
     clippy::cognitive_complexity,

@@ -1,5 +1,5 @@
-//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of go-src/cmd/bucket-replication-metrics_gen.go, go-src/cmd/bucket-replication-utils_gen.go, go-src/cmd/bucket-stats_gen.go, go-src/cmd/site-replication-metrics_gen.go, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.
-//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.
+//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json. Edit the model and
+//! regenerate; only the part after the HAND-PORTED marker is written by hand.
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use crate::reloc::replication::{

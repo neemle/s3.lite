@@ -121,10 +121,9 @@ impl FileInfo {
             tier: file_info.transition_tier.clone(),
         };
 
-        // etag/md5Sum has already been extracted. We need to
-        // remove to avoid it from appearing as part of
-        // response headers. e.g, X-Minio-* or X-Amz-*.
-        // Tags have also been extracted, we remove that as well.
+        // etag/md5Sum has already been extracted. We need to remove to avoid it from appearing as
+        // part of response headers. e.g, X-<Vendor>-* or X-Amz-*. Tags have also been extracted, we
+        // remove that as well.
         obj_info.user_defined = clean_metadata(file_info.metadata.clone());
 
         // All the parts per object.

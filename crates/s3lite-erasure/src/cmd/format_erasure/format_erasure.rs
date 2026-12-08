@@ -251,7 +251,7 @@ pub fn check_format_erasure_values(formats: &[Option<FormatErasureV3>], disks: &
         let Some(format_erasure) = format_erasure else { continue };
         check_format_erasure_value(format_erasure, disks[i].as_ref())?;
         let disk_str = disks[i].as_ref().map(|disk| disk.string()).unwrap_or_else(|| "<nil>".to_string());
-        // A format.json without any set (a damaged or foreign file) is refused, not indexed (Go: index out of range).
+        // A format.json without any set (a damaged or foreign file) is refused, not indexed.
         let Some(set_size) = format_erasure.erasure.sets.first().map(Vec::len).filter(|size| *size > 0) else {
             return Err(anyhow!("{disk_str} drive has a format.json without erasure sets"));
         };

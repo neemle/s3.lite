@@ -21,7 +21,7 @@ use crate::internal::ioutil::ioutil::WriterOnly;
 use crate::internal::ioutil::ioutil::chunk_write::ChunkWrite;
 
 // io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as
-// ErrorKind::UnexpectedEof, with Go's two texts "EOF" and "unexpected EOF".
+// ErrorKind::UnexpectedEof, with the reference's two texts "EOF" and "unexpected EOF".
 pub fn io_read_full(reader: &mut dyn Read, buffer: &mut [u8]) -> (usize, Option<std::io::Error>) {
     let mut n = 0;
     while n < buffer.len() {
@@ -95,14 +95,12 @@ where
     F: FnOnce(CancellationToken) -> Fut,
     Fut: Future<Output = Result<V>>,
 {
-    // work() runs on a goroutine of its own, so a panic inside it is
-    // reachable by no recover() the caller can install: net/http and
-    // internal/grid each recover only on the goroutine they own. Left
-    // unhandled it terminates the entire process, which turns any
-    // malformed internode payload that trips a bug in work() into a
-    // remote node kill. Convert it to an error, the way the grid and HTTP
-    // request boundaries already do, and leave the stack on stderr so the
-    // underlying bug stays diagnosable.
+    // work() runs on a task of its own, so a panic inside it is reachable by no recover() the
+    // caller can install: net/http and internal/grid each recover only on the task they own. Left
+    // unhandled it terminates the entire process, which turns any malformed internode payload that
+    // trips a bug in work() into a remote node kill. Convert it to an error, the way the grid and
+    // HTTP request boundaries already do, and leave the stack on stderr so the underlying bug stays
+    // diagnosable.
     let outcome = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
     let out = match outcome {
         Err(panic_payload) => report_deadline_work_panic(&*panic_payload),
@@ -156,7 +154,6 @@ pub fn new_deadline_worker(timeout: Duration) -> DeadlineWorker {
 // will return whenever the timer hits (the return values are n=0
 // and err=context.DeadlineExceeded.)
 pub fn new_deadline_writer(w: Box<dyn IoWriteCloser>, timeout: Duration) -> DeadlineWriter {
-    // TODO(port): returned as io.WriteCloser in Go; Write is async here so it cannot impl std::io::Write
     DeadlineWriter { write_closer: Arc::new(parking_lot::Mutex::new(w)), timeout, err: None }
 }
 

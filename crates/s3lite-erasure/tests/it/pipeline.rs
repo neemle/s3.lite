@@ -140,7 +140,7 @@ async fn decode_survives_parity_many_lost_or_corrupted_shards() {
     assert_eq!(out, data);
 
     // one drive is gone, another holds a flipped byte in its second block: bitrot demotes it, the payload is still
-    // served from the other shards and the error asks the caller to heal (as the Go decoder does)
+    // served from the other shards and the error asks the caller to heal (as the decoder does)
     let path = ds[1].path("bucket/obj/part.1");
     let mut raw = std::fs::read(&path).unwrap();
     raw[32 + test_erasure.shard_size() as usize + 32 + 2] ^= 0x10;

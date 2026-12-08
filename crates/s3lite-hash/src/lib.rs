@@ -4,11 +4,11 @@
 //! `internal` (`pub use s3lite_hash::internal::{etag, hash};`).
 //!
 //! # Public contract
-//! Downstream crates import `s3lite_hash::internal::{etag, hash, headers}`. Names keep the spelling of the ported
-//! Go packages (`internal/etag`, `internal/hash`); fallible functions return `anyhow::Result`, verification
-//! failures of the readers travel as typed causes inside the returned `io::Error`.
+//! Downstream crates import `s3lite_hash::internal::{etag, hash, headers}`. Names keep the spelling of the ported the reference
+//! packages (`internal/etag`, `internal/hash`); fallible functions return `anyhow::Result`, verification failures of the readers
+//! travel as typed causes inside the returned `io::Error`.
 //!
-//! ## `etag` (Go `internal/etag`)
+//! ## `etag`
 //! * [`internal::etag::ETag`]: raw bytes of an S3 ETag. `String` renders hex plus an optional `-N` suffix;
 //!   `IsMultipart`, `IsEncrypted` (32 bytes or more), `Parts`, `Format` (an encrypted ETag renders as its last 16
 //!   bytes). `Parse` accepts quoted or bare, plain, multipart and encrypted forms; `Get` (HTTP header) is strict:
@@ -20,7 +20,7 @@
 //!   expected ETag at end of stream (`VerifyError` inside an `InvalidData` io error); [`internal::etag::Wrap`]
 //!   adds the `Tagger` view to another reader.
 //!
-//! ## `hash` (Go `internal/hash`)
+//! ## `hash`
 //! * [`internal::hash::NewReader`] / `NewReaderWithOpts` wrap a source (`AnyReader`) and compute MD5 and optionally
 //!   SHA-256 while reading, enforcing the declared size (a longer stream is an overread error), the expected MD5 /
 //!   SHA-256 (`BadDigest`, `SHA256Mismatch`), `SetExpectedMin/Max` (`SizeTooSmall/Large`), a client supplied

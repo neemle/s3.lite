@@ -16,7 +16,6 @@ impl ErasureSets {
             ..Default::default()
         }, self.deps.engine.as_ref()).await;
 
-        // Go: defer closeStorageDisks(storageDisks) when err != nil; emulate via inner fn.
         let (result, error) = self.heal_format_inner(ctx, dry_run, &storage_disks).await;
         if error.is_some() {
             close_storage_disks(&storage_disks);

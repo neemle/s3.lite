@@ -1,8 +1,8 @@
-//! Strings that carry bytes which are not UTF-8. A Go string keeps them as they are; a Rust `String` cannot, so every
-//! byte of 0x80..=0xFF that is not part of a valid UTF-8 sequence is held as the private use character U+10FF00 + byte
-//! (the S3 Select JSON reader makes them, one per invalid byte like Go's range loop sees them). json.Marshal turns them
-//! into U+FFFD (the values of a JSON record, nested values in CSV); the key of an object and a CSV field get the byte
-//! back. DOS-83.
+//! Strings that carry bytes which are not UTF-8. A string keeps them as they are; a Rust `String` cannot, so every byte
+//! of 0x80..=0xFF that is not part of a valid UTF-8 sequence is held as the private use character U+10FF00 + byte (the
+//! S3 Select JSON reader makes them, one per invalid byte like the reference's range loop sees them). json.Marshal
+//! turns them into U+FFFD (the values of a JSON record, nested values in CSV); the key of an object and a CSV field get
+//! the byte back. DOS-83.
 
 const BASE: u32 = 0x10FF00;
 

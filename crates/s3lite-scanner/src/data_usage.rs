@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-usage.go (165 lines)
 #![warn(unused_must_use)]
 use super::*;
 use std::sync::Arc;

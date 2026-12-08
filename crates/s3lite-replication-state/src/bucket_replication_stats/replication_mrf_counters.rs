@@ -1,11 +1,9 @@
 use crate::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-// github.com/rcrowley/go-metrics
 
-
-// replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
-// ReplicationMRFStats; Snapshot() returns the plain-value view.
+// replicationMRFCounters are the live (atomically updated, the reference: atomic.AddUint64)
+// counters behind ReplicationMRFStats; Snapshot() returns the plain-value view.
 #[derive(Default)]
 pub struct ReplicationMRFCounters {
     pub last_failed_count: AtomicU64,

@@ -89,7 +89,7 @@ pub fn is_blank(&self) -> bool {
         self.0.push(f);
     }
 
-/// String - sorted function strings, formatted like a Go []string.
+/// String - sorted function strings, formatted like a reference []string.
     pub fn string(&self) -> String {
         let mut texts: Vec<String> = self.0.iter().map(Function::string).collect();
         texts.sort();

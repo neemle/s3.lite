@@ -1,4 +1,4 @@
-//! madmin-go shim: heal-commands.go (heal API types)
+//! madmin shim: (heal API types)
 
 #![warn(unused_must_use)]
 

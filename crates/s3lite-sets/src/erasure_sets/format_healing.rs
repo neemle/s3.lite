@@ -40,7 +40,7 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
                 Ok(()) => saved.push((disk.clone(), format)),
                 Err(error) => {
                     healing_log_if(self.ctx, &anyhow!("Drive {} failed to write updated 'format.json': {}", disk.string(), error), &[]);
-                    let _ = disk.close(); // Go ignores the returned error
+                    let _ = disk.close();
                 }
             }
         }
@@ -59,7 +59,7 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
         };
 
         if let Some(existing) = &erasure_sets.erasure_disks.read()[set_index][drive_index] {
-            let _ = existing.close(); // Go ignores the returned error
+            let _ = existing.close();
         }
 
         if disk.is_local() {
@@ -86,7 +86,7 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
         let Some(xl_disk) = disk.clone().as_any_arc().and_then(|any_disk| any_disk.downcast::<XlStorageDiskIDCheck>().ok()) else { return };
         let (_, common_deletes) = calc_common_writes_deletes(set_disks_info, self.erasure_sets.set_drive_count.div_ceil(2) as i32);
         xl_disk.total_deletes.store(common_deletes, std::sync::atomic::Ordering::SeqCst);
-        let _ = xl_disk.storage.set_delete_attribute(common_deletes); // Go ignores the returned error
+        let _ = xl_disk.storage.set_delete_attribute(common_deletes);
 
         if *self.erasure_sets.deps.life.drive_monitoring {
             tokio::spawn(xl_disk.monitor_disk_writable());
@@ -95,7 +95,7 @@ pub(super) async fn heal(mut self, formats: &[Option<FormatErasureV3>], drive_er
 
 // Close the remote storage client, re-initialize with healthchecks.
     fn reconnect_remote(&self, disk: &Arc<dyn StorageAPI>) -> Option<Arc<dyn StorageAPI>> {
-        let _ = disk.close(); // Go ignores the returned error
+        let _ = disk.close();
         let deps = &self.erasure_sets.deps;
         let client = new_storage_rest_client(disk.endpoint(), true, &deps.grid.load_full().expect("globalGrid not initialized"), deps.rpc.clone()).ok()?;
         Some(Arc::new(client))

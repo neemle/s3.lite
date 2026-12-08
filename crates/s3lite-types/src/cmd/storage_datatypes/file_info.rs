@@ -6,9 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use crate::internal::crypto;
 
-// FileInfo - represents file stat information.
-// The above means that any added/deleted fields are incompatible.
-// Make sure to bump the internode version at storage-rest-common.go
+// FileInfo - represents file stat information. The above means that any added/deleted fields are
+// incompatible. Make sure to bump the internode version
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct FileInfo {
     // Name of the volume.
@@ -182,10 +181,9 @@ impl FileInfo {
 // InlineData returns true if object contents are inlined alongside its metadata.
     pub fn inline_data(&self) -> bool {
         let ok = self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data"));
-        // Earlier s3.lite versions didn't reset "x-minio-internal-inline-data"
-        // from fi.Metadata when the object was tiered. So, tiered objects
-        // would return true for InlineData() in these versions even though the
-        // object isn't inlined in xl.meta
+        // Earlier s3.lite versions didn't reset "x-<vendor>-internal-inline-data" from fi.Metadata
+        // when the object was tiered. So, tiered objects would return true for InlineData() in
+        // these versions even though the object isn't inlined in xl.meta
         ok && !self.is_remote()
     }
 

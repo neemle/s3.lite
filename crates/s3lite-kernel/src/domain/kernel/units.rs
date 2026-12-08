@@ -1,4 +1,4 @@
-//! Byte-size constants and the small text helpers around them, replacing the Go `go-humanize` package.
+//! Byte-size constants and the small text helpers around them, replacing the `humanize` package.
 
 use anyhow::{anyhow, Result};
 use bytesize::ByteSize;
@@ -30,7 +30,7 @@ pub fn ibytes<T: TryInto<u64>>(n: T) -> String {
 /// units are told apart, a bare number is bytes. Commas are digit separators; surrounding blanks are ignored.
 pub fn parse_bytes(text: &str) -> Result<u64> {
     let n = text.trim().replace(',', "").parse::<ByteSize>().map(|size| size.as_u64()).map_err(|error| anyhow!("invalid size {text:?}: {error}"))?;
-    // bytesize saturates at u64::MAX where Go's humanize.ParseBytes reports an overflow; only the literal maximum is exact
+    // bytesize saturates at u64::MAX where humanize.ParseBytes reports an overflow; only the literal maximum is exact
     if n == u64::MAX && text.trim().replace(',', "") != u64::MAX.to_string() {
         return Err(anyhow!("invalid size {text:?}: out of range"));
     }

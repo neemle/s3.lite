@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/replication/replication.go (294 lines)
 #![warn(unused_must_use)]
 use crate::domain::bucket_rules::replication::datatypes::Type;
 use crate::domain::bucket_rules::replication::error::err_clone;
@@ -258,8 +257,8 @@ fn rule_is_active(rule: &Rule, prefix: &str, recursive: bool) -> bool {
     prefix.starts_with(&rule_prefix) || (recursive && rule_prefix.starts_with(prefix))
 }
 
-/// sort_rules_by_priority - sort.Slice(rules, less): the Go comparator is not a strict weak order, so use
-/// a stable insertion sort driven by the same less() instead of sort_by (may panic).
+/// sort_rules_by_priority - sort.Slice(rules, less): the reference comparator is not a strict weak order,
+/// so use a stable insertion sort driven by the same less() instead of sort_by (may panic).
 fn sort_rules_by_priority(rules: &mut Vec<Rule>) {
     let less = |left: &Rule, right: &Rule| left.priority > right.priority && left.destination.string() == right.destination.string();
     for i in 1..rules.len() {

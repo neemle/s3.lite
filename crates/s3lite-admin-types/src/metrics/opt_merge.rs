@@ -31,7 +31,8 @@ where
     }
 }
 
-// Go writes a nil slice / map as `null` and reads `null` as nil: such a member decodes to the empty value.
+// The reference writes a nil slice / map as `null` and reads `null` as nil: such a member decodes to the
+// empty value.
 pub(super) fn null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -40,7 +41,7 @@ where
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-// A Go slice that was never filled is nil, which encoding/json writes as `null` (not `[]`).
+// A slice that was never filled is nil, which encoding/json writes as `null` (not `[]`).
 pub(crate) fn nil_if_empty<S, T>(value: &Vec<T>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
@@ -54,8 +55,6 @@ where
 }
 
 // merge_opt merges `other` into `dst`, cloning when dst is empty.
-// Go: `if r.X == nil && other.X != nil { r.X = &X{} }; r.X.Merge(other.X)` -- merge into a fresh value, so that what the
-// type's Merge does not carry over (the interface names of NetMetrics) stays empty in the aggregate.
 pub(super) fn merge_opt_new<T: Default>(destination: &mut Option<T>, other: &Option<T>, merge: impl Fn(&mut T, &T)) {
     if let Some(source) = other {
         merge(destination.get_or_insert_with(T::default), source);
@@ -95,12 +94,12 @@ pub(super) fn merge_timed_map(destination: &mut HashMap<String, TimedAction>, ot
     }
 }
 
-// Go omitempty on a map: nil and empty are both left out.
+// The reference omitempty on a map: nil and empty are both left out.
 pub(super) fn opt_map_is_empty<V>(map: &Option<HashMap<String, V>>) -> bool {
     map.as_ref().is_none_or(std::collections::HashMap::is_empty)
 }
 
-// Go zero time.Time (0001-01-01T00:00:00Z): what a never filled `time.Time` member of RPCMetrics holds and writes.
+// zero time.Time (0001-01-01T00:00:00Z): what a never filled `time.Time` member of RPCMetrics holds and writes.
 pub(super) fn wire_zero_time() -> SystemTime {
     SystemTime::from(Timestamp::zero())
 }

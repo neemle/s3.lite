@@ -1,5 +1,4 @@
-//! Go package `internal/s3select`. Files are glob re-exported (crate-wide) to mimic Go's package-wide namespace; the
-//! public contract is the explicit list at the end.
+//! Files are glob re-exported (crate-wide) into one namespace; the public contract is the explicit list at the end.
 #![warn(unused_must_use)]
 
 pub(crate) mod csv;

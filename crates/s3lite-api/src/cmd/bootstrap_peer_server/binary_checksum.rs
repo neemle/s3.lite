@@ -14,12 +14,12 @@ use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
 
-// helper for Go's %v formatting of a string slice
+// helper for the reference's %v formatting of a string slice
 pub(super) fn fmt_slice(items: &[String]) -> String {
     format!("[{}]", items.join(" "))
 }
 
-// helper for Go's %s formatting of an error slice
+// helper for the reference's %s formatting of an error slice
 fn fmt_err_slice(items: &[Error]) -> String {
     format!("[{}]", items.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
@@ -40,8 +40,8 @@ fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &
     }
 }
 
-// The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a Go peer
-// compares by that name whichever spelling an operator used on a node.
+// The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a
+// reference peer compares by that name whichever spelling an operator used on a node.
 pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) -> ServerSystemConfig {
     let envs = env::list_all(envname::PRIMARY_PREFIX);
     let mut env_values: HashMap<String, String> = HashMap::with_capacity(envs.len());

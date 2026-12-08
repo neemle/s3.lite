@@ -85,7 +85,7 @@ impl Connection {
         self.handle_msg_wg.done();
     }
 
-// readDataInto (closure in Go's readStream)
+// readDataInto (closure in readStream)
     pub(super) async fn read_data_into(&self, ws_reader: &mut wsutil::Reader<'_>, mut destination: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
         destination.truncate(0);
         loop {
@@ -224,7 +224,7 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
     // Return false if an error occurred and the connection is unusable.
     // Buffer will be reset empty when returning successfully.
     pub(super) async fn write_buffer(&self, ctx: &Ctx, connection: &ConnWriterRef<'_>, buffer: &mut Vec<u8>) -> bool {
-        // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
+        // The reference sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
         let result = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {
             let mut w = connection.lock().await;

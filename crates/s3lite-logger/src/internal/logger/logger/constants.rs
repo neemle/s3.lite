@@ -30,8 +30,8 @@ pub static DISABLE_LOG: AtomicBool = AtomicBool::new(false);
 // Output allows configuring custom writer, defaults to os.Stderr
 pub static OUTPUT: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
 
-// TimeFormat - logging time format.
-// (Go layout "15:04:05 MST 01/02/2006", expressed as a chrono format string)
+// TimeFormat - logging time format. (the reference layout "15:04:05 MST 01/02/2006", expressed as a
+// chrono format string)
 pub const TIME_FORMAT: &str = "%H:%M:%S %Z %m/%d/%Y";
 
 // quietFlag: Hide startup messages if enabled

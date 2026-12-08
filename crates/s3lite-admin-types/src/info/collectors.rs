@@ -1,5 +1,5 @@
-// madmin-go health.go collectors (GetSysConfig, GetSysServices, GetSysErrors, GetProcInfo, GetNetInfo, GetPartitions
-// and the cpufreq part of GetCPUs): the same sources as Go (procfs, sysfs, ethtool ioctl, gopsutil), the same
+// madmin collectors (GetSysConfig, GetSysServices, GetSysErrors, GetProcInfo, GetNetInfo, GetPartitions and the
+// cpufreq part of GetCPUs): the same sources as the reference (procfs, sysfs, ethtool ioctl, gopsutil), the same
 // JSON shape.
 use s3lite_time::Timestamp;
 use crate::info::{SysService, SysServices, TimeInfo};
@@ -10,12 +10,13 @@ pub(crate) type Res<T> = std::result::Result<T, String>;
 use std::io;
 use std::path::Path;
 
-/// Error text as Go prints a failed os call: `<op> <path>: <errno text>` with the errno text in lower case.
+/// Error text as the reference prints a failed os call: `<op> <path>: <errno text>` with the errno text in
+/// lower case.
 pub fn wire_io_err(op: &str, path: &str, error: &io::Error) -> String {
     format!("{} {}: {}", op, path, wire_errno_text(error))
 }
 
-/// The errno text of a syscall error as Go prints it (`no such file or directory`).
+/// The errno text of a syscall error as the reference prints it (`no such file or directory`).
 pub fn wire_errno_text(error: &io::Error) -> String {
     let text = error.to_string();
     let text = text.split(" (os error").next().unwrap_or("").to_string();
@@ -104,7 +105,7 @@ fn parse_cpufreq(directory: &str) -> Res<CPUFreqStats> {
     })
 }
 
-/// getCPUFreqStats: one entry per online CPU; CPUs without a cpufreq directory stay zero valued (as in Go).
+/// getCPUFreqStats: one entry per online CPU; CPUs without a cpufreq directory stay zero valued.
 pub fn get_cpu_freq_stats() -> Res<Vec<CPUFreqStats>> {
     let offline = read_text(&format!("{SYS_CPU}/offline"))?;
     let offline = if offline.trim().is_empty() { Vec::new() } else { parse_cpu_range(&offline)? };

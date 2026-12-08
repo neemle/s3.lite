@@ -1,4 +1,4 @@
-//! Golden tests over the `.minio.sys` tree of a real Go s3.lite deployment (DOS-83 M2.1):
+//! Golden tests over the `.<vendor>.sys` tree of a reference s3.lite deployment (DOS-83 M2.1):
 //! cmd/testdata/undeleteable-object.tgz holds a 12-drive erasure set. Config objects (pool.bin,
 //! .metadata.bin, usage caches, ...) are erasure-coded objects with inline data: this test reads them
 //! back through xl.meta + bitrot + Reed-Solomon and decodes/re-encodes their msgp payloads.
@@ -74,8 +74,8 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// canon decodes msgp into rmpv and sorts map entries, so payloads holding Go maps (random iteration
-/// order) can be compared independent of key order.
+/// canon decodes msgp into rmpv and sorts map entries, so payloads holding the reference maps
+/// (random iteration order) can be compared independent of key order.
 fn canon(bytes: &[u8]) -> rmpv::Value {
     fn norm(value: rmpv::Value) -> rmpv::Value {
         match value {
@@ -122,9 +122,10 @@ fn golden_bucket_metadata_bin() {
     assert_eq!(bm.name, "bucket");
     let again = bm.marshal_msg(Vec::new()).unwrap();
     if again != data[4..] {
-        // The fixture was written by an older Go build that had fewer BucketMetadata fields (22 keys, the
-        // current struct has 27); the current Go encoder writes all of them. Everything Go wrote must be
-        // present with the same value, and the extra keys must carry empty / zero values.
+        // The fixture was written by an older the reference build that had fewer BucketMetadata fields
+        // (22 keys, the current struct has 27); the current the reference encoder writes all of them.
+        // Everything the reference wrote must be present with the same value, and the extra keys must
+        // carry empty / zero values.
         let (rmpv::Value::Map(orig), rmpv::Value::Map(ours)) = (canon(&data[4..]), canon(&again)) else { panic!("not maps") };
         for (k, orig_value) in orig.iter() {
             let found = ours.iter().find(|(k2, _)| k2 == k).unwrap_or_else(|| panic!("key {:?} lost on re-encode", k));

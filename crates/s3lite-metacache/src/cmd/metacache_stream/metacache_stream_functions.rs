@@ -19,8 +19,9 @@ use crate::cmd::metacache_stream::MetacacheNextBlockFn;
 use crate::cmd::metacache_stream::block_pipeline::BlockPipeline;
 use crate::cmd::metacache_stream::MetacacheBlock;
 
-// The stream is an S2 stream (vendor::s2, byte-compatible with klauspost/compress/s2: Go readers accept it
-// and this reader accepts Go output incl. S2-only blocks). msgp is replaced by rmp (a stand-in).
+// The stream is an S2 stream (vendor::s2, byte-compatible with klauspost/compress/s2: the reference
+// readers accept it and this reader accepts the reference output incl. S2-only blocks). msgp is replaced
+// by rmp (a stand-in).
 
 pub(super) fn mcs_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::StreamEnd)
@@ -99,9 +100,7 @@ pub(super) async fn stream_entries(
     }
 }
 
-// newMetacacheReader creates a new cache reader.
-// Nothing will be read from the stream yet.
-// TODO(port): Go takes io.Reader; a blocking std::io::Read is used here (wrap async readers in SyncIoBridge).
+// newMetacacheReader creates a new cache reader. Nothing will be read from the stream yet.
 pub fn new_metacache_reader(reader: Box<dyn Read + Send>) -> MetacacheReader {
     let dec = new_s2_stream_reader(reader);
     let mr = MetacacheMsgpReader { reader: dec };

@@ -1,4 +1,4 @@
-//! Go package `cmd`, the etcd stem and the four items it needs from the other stems of the package
+//! The reference package `cmd`, the etcd stem and the four items it needs from the other stems of the package
 //! (`defaultContextTimeout`, `etcdLogIf`/`etcdLogOnceIf`, `ConfigError::NotFound`, `options`). The root `cmd` re-exports
 //! them from here so every old path keeps resolving.
 #![warn(unused_must_use)]

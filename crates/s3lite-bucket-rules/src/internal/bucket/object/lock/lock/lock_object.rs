@@ -67,8 +67,8 @@ pub(crate) fn is_empty_mode(mode: &RetMode) -> bool {
     mode.0.is_empty()
 }
 
-/// ParseObjectRetention constructs ObjectRetention struct from xml input
-/// Go returns (&ret, err) even on error; here the Err side carries only the error.
+/// ParseObjectRetention constructs ObjectRetention struct from xml input the reference returns
+/// (&ret, err) even on error; here the Err side carries only the error.
 pub fn parse_object_retention(reader: &mut dyn std::io::Read) -> Result<ObjectRetention> {
     parse_object_retention_with_clock(reader, &utc_now_ntp)
 }
@@ -138,7 +138,7 @@ pub fn is_object_lock_requested(headers: &http::HeaderMap) -> bool {
 }
 
 /// ParseObjectLockRetentionHeaders parses http headers to extract retention mode and retention date
-/// Go returns (rmode, r, err); Rust returns Result<(rmode, r)>.
+/// the reference returns (rmode, r, err); Rust returns Result<(rmode, r)>.
 pub fn parse_object_lock_retention_headers(headers: &http::HeaderMap, allow_past_retain_date: bool) -> Result<(RetMode, RetentionDate)> {
     parse_object_lock_retention_headers_with_clock(headers, allow_past_retain_date, &utc_now_ntp)
 }

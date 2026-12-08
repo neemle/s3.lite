@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/openid/jwks.go (130 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
@@ -10,7 +9,7 @@ use num_bigint::BigUint;
 #[path = "jwks_tests.rs"]
 mod tests;
 
-/// Stand-in for Go's `crypto.PublicKey` (any) as produced by JWKS.DecodePublicKey.
+/// Stand-in for `crypto.PublicKey` (any) as produced by JWKS.DecodePublicKey.
 #[derive(Clone, Debug)]
 pub enum CryptoPublicKey {
     /// *rsa.PublicKey
@@ -29,7 +28,8 @@ impl CryptoPublicKey {
             CryptoPublicKey::Rsa { n: modulus, public_exponent: exponent } => {
                 let n = rsa::BigUint::from_bytes_be(&modulus.to_bytes_be());
                 let exponent_big = rsa::BigUint::from(*exponent as u64);
-                // Go keeps an invalid *rsa.PublicKey and fails in the verification: an unusable key never verifies.
+                // The reference keeps an invalid *rsa.PublicKey and fails in the verification: an unusable key
+                // never verifies.
                 match rsa::RsaPublicKey::new(n, exponent_big) {
                     Ok(k) => jwt::PublicKey::Rsa(k),
                     Err(_) => jwt::PublicKey::Ecdsa(jwt::EcdsaPublicKey::Invalid),

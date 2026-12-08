@@ -7,7 +7,7 @@ use std::collections::HashMap;
 //msgp:ignore batchJobMetrics
 #[derive(Default)]
 pub struct BatchJobMetrics {
-    // sync.RWMutex embedded in Go; the lock wraps the map here
+    // sync.RWMutex embedded in the reference; the lock wraps the map here
     pub metrics: parking_lot::RwLock<HashMap<String, BatchJobInfo>>,
 }
 
@@ -75,14 +75,15 @@ pub struct BatchJobInfo {
     pub paused_reason: String,
 }
 
-// Go shares *batchJobInfo between goroutines; this is the same pointer in Rust.
-// TODO(port): replace with Arc<Mutex<batchJobInfo>> in the compile pass.
+// The reference shares *batchJobInfo between tasks; this is the same pointer in Rust. TODO(port):
+// replace with Arc<Mutex<batchJobInfo>> in the compile pass.
 #[derive(Clone, Copy)]
 pub struct BatchJobInfoRef(pub *mut BatchJobInfo);
 
 impl BatchJobInfoRef {
-    // The pointer is the Go shared pointer: its owner (the job box or `OwnedProgress`) outlives every
-    // use, so the reference is not tied to a borrow of this handle (clippy::mut_from_ref).
+    // The pointer is the reference shared pointer: its owner (the job box or `OwnedProgress`)
+    // outlives every use, so the reference is not tied to a borrow of this handle
+    // (clippy::mut_from_ref).
     pub fn get<'a>(self) -> &'a mut BatchJobInfo {
         unsafe { &mut *self.0 }
     }

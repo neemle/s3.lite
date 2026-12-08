@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/errors.go (128 lines)
 #![warn(unused_must_use)]
 
 // Copyright (c) 2015-2023 MinIO, Inc.
@@ -18,7 +17,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// Go's http.StatusXXX codes used below.
+// http.StatusXXX codes used below.
 const STATUS_FORBIDDEN: i32 = 403;
 const STATUS_CONFLICT: i32 = 409;
 const STATUS_NOT_FOUND: i32 = 404;
@@ -126,8 +125,8 @@ pub(crate) fn err_decryption_failed(err: impl std::fmt::Display) -> Error {
     }
 }
 
-// Helper (no Go counterpart): stand-in for errors.Is(err, target) on sentinel errors
-// of third-party SDKs; compares the error chain by message.
+// Helper: stand-in for errors.Is(err, target) on sentinel errors of third-party SDKs; compares the
+// error chain by message.
 pub fn error_matches(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
     let target_text = target.to_string();
     err.chain().any(|cause| cause.to_string() == target_text)

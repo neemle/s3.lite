@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/speedtest.go (308 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::{AppState, HostPorts, SpeedTestOpts, SpeedTestResult, VERSION};
 use s3lite_ctx::Ctx;

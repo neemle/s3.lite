@@ -26,7 +26,7 @@ pub trait NatsStream: Send + Sync {
     fn publish_event(&self, subject: String, data: Bytes) -> Result<Ack, StreamPublishError>;
 }
 
-/// Go blocking calls -> async async-nats; bridge with block_on.
+/// The reference blocking calls -> async async-nats; bridge with block_on.
 pub fn nats_block<F: IntoFuture>(f: F) -> F::Output {
     s3lite_rt::block_on(f.into_future())
 }

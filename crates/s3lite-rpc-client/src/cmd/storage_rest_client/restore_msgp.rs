@@ -167,7 +167,7 @@ pub fn msgp_decode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
 }
 
 /// msgpDecodeBytes is `msgp.Decode(r.Body, &v)` over a buffered body: the first object is decoded, anything
-/// after it is ignored (the Go reader stops after one object as well).
+/// after it is ignored (the reference reader stops after one object as well).
 pub fn msgp_decode_bytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
     let mut value = T::default();
     value.msgp_unmarshal(raw)?;

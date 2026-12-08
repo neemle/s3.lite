@@ -1,16 +1,16 @@
-//! Durations with Go's text syntax and Go's signed arithmetic.
+//! Durations with the reference's text syntax and the reference's signed arithmetic.
 use crate::duration_syntax::{parse_duration_wire, quote, LIMIT_STD};
 use anyhow::{anyhow, Result};
 use std::time::Duration;
 
-/// Go's time.parse_duration returning signed nanoseconds: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units "ns", "us" (or
+/// time.parse_duration returning signed nanoseconds: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units "ns", "us" (or
 /// "\u{b5}s" / "\u{3bc}s"), "ms", "s", "m", "h" (the exact port in `goduration`: overflow rules and error texts included).
 pub fn parse_duration_nanos(text: &str) -> Result<i128> {
     parse_duration_wire(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|error| anyhow!("{}", error))
 }
 
-/// parse_duration parses a duration string (Go syntax). Negative durations are an error here since std::time::Duration
-/// cannot represent them; `pkg::time::SignedDuration` is the type that does (`parse_signed_duration`).
+/// parse_duration parses a duration string. Negative durations are an error here since std::time::Duration cannot
+/// represent them; `pkg::time::SignedDuration` is the type that does (`parse_signed_duration`).
 pub fn parse_duration(text: &str) -> Result<Duration> {
     let n = parse_duration_nanos(text)?;
     if n < 0 {
@@ -19,7 +19,7 @@ pub fn parse_duration(text: &str) -> Result<Duration> {
     Ok(Duration::from_nanos(n as u64))
 }
 
-/// duration_string formats a duration the way Go's Duration.String() does ("1h2m3.5s").
+/// duration_string formats a duration the way Duration.String() does ("1h2m3.5s").
 pub fn duration_string(duration: Duration) -> String {
     let total = duration.as_nanos();
     if total == 0 {
@@ -68,15 +68,15 @@ fn fmt_frac(value: u128, div: u128, prec: usize) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// time.Duration as Go has it (DOS-83)
+// time.Duration as the reference has it (DOS-83)
 //
 // `std::time::Duration` is unsigned, so a value such as `-5s`, which `time.parse_duration` accepts, cannot be held by it and the
-// port had to reject it. `SignedDuration` keeps Go's arithmetic and texts (parse_duration errors, String, Abs, Truncate, Round with
-// their saturation rules) for the places where the sign is part of the behaviour: flag and config values that Go parses with
-// `time.parse_duration` and then compares with zero, passes to `context.WithTimeout`, or prints back.
+// port had to reject it. `SignedDuration` keeps the reference's arithmetic and texts (parse_duration errors, String, Abs, Truncate,
+// Round with their saturation rules) for the places where the sign is part of the behaviour: flag and config values that the
+// reference parses with `time.parse_duration` and then compares with zero, passes to `context.WithTimeout`, or prints back.
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// time.Duration (JSON: the integer nanosecond count, like Go)
+/// time.Duration (JSON: the integer nanosecond count)
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct SignedDuration(pub i64);
@@ -96,7 +96,8 @@ impl std::fmt::Display for SignedDuration {
 }
 
 impl From<Duration> for SignedDuration {
-    /// A std duration beyond the int64 nanosecond range is the largest Go duration (Go has no larger value to hold).
+    /// A std duration beyond the int64 nanosecond range is the largest the reference duration (the reference has no
+    /// larger value to hold).
     fn from(duration: Duration) -> SignedDuration {
         SignedDuration(i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX))
     }
@@ -150,7 +151,7 @@ impl SignedDuration {
             if less_than_half(remainder, unit.0) {
                 return SignedDuration(nanos + remainder);
             }
-            // int64 arithmetic wraps in Go; a wrapped result is how an overflow shows
+            // int64 arithmetic wraps in the reference; a wrapped result is how an overflow shows
             let d1 = nanos.wrapping_sub(unit.0).wrapping_add(remainder);
             return if d1 < nanos { SignedDuration(d1) } else { SignedDuration::MIN };
         }
@@ -170,13 +171,14 @@ impl SignedDuration {
     }
 
     /// The std duration for consumers that treat a negative duration like zero (a sleep, a timer, a deadline that
-    /// already passed: Go returns at once for both).
+    /// already passed: the reference returns at once for both).
     pub fn to_std(self) -> Duration {
         u64::try_from(self.0).map_or(Duration::ZERO, Duration::from_nanos)
     }
 
-    /// The std duration for a timeout or deadline that Go treats as "already expired" when it is negative (and as "no
-    /// limit" when it is zero): a negative value becomes the smallest positive std duration instead of zero.
+    /// The std duration for a timeout or deadline that the reference treats as "already expired" when it is negative
+    /// (and as "no limit" when it is zero): a negative value becomes the smallest positive std duration instead of
+    /// zero.
     pub fn to_std_deadline(self) -> Duration {
         if self.0 < 0 {
             return Duration::from_nanos(1);
@@ -184,7 +186,7 @@ impl SignedDuration {
         Duration::from_nanos(self.0 as u64)
     }
 
-    /// String returns the duration as Go prints it: "72h3m0.5s", "1.5ms", "-5s", "0s".
+    /// String returns the duration as the reference prints it: "72h3m0.5s", "1.5ms", "-5s", "0s".
     pub(crate) fn wire_string(self) -> String {
         signed_string(self.0)
     }

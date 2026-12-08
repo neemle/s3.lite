@@ -21,12 +21,11 @@ use crate::bucket_replication::head_attempt::HeadAttempt;
 
 /// retentionRemovedAtSource reports whether oi carries the shape a removed retention leaves behind.
 /// Two representations persist. A retention removed directly on this cluster keeps the object lock
-/// keys present with empty values (PutObjectRetentionHandler, cmd/object-handlers.go:3309-3316). A
-/// removal that arrived by replication keeps only the retention ordering timestamp, with the mode
-/// and retain-until-date keys absent, because restoreRetention and the replica update path write
-/// the timestamp alone when the mode is empty (cmd/bucket-object-lock.go:388-399,
-/// cmd/object-handlers.go:1782-1797). A present ordering timestamp paired with a non-empty mode is
-/// a retention that was set, not removed, and must not be mistaken for one.
+/// keys present with empty values. A removal that arrived by replication keeps only the retention
+/// ordering timestamp, with the mode and retain-until-date keys absent, because restoreRetention
+/// and the replica update path write the timestamp alone when the mode is empty. A present ordering
+/// timestamp paired with a non-empty mode is a retention that was set, not removed, and must not be
+/// mistaken for one.
 pub fn retention_removed_at_source(oi: &ObjectInfo) -> bool {
     let lk_map = CaseInsensitiveMap(&oi.user_defined);
     // Representation (1): an object lock key is present with an empty value.
@@ -50,16 +49,15 @@ pub fn retention_removed_at_source(oi: &ObjectInfo) -> bool {
 
 /// targetRetentionConfirmedAbsent reports whether the destination version is known to hold no
 /// retention. A HEAD response omits retention both when the version has none and when the
-/// replication credential lacks s3:GetObjectRetention (cmd/object-handlers.go:942-946), so the
-/// comparison in getReplicationAction on its own cannot tell a removal that is already in sync from
-/// one the destination still holds. Only NoSuchObjectLockConfiguration, the answer for a version
-/// that carries no retention, and a response naming no retention mode count as absent. Everything
-/// else is uncertainty and is treated as still present, so that the removal is resent exactly as it
-/// is today: a denied or unreachable destination, a mode the SDK returned without recognizing since
-/// it does not validate it, and InvalidRequest, which names a bucket with no Object Lock
-/// configuration but is also what a destination answers when its own read of that configuration
-/// fails (cmd/bucket-object-lock.go:39-50 returns an error with a zero Retention, discarded at
-/// cmd/object-handlers.go:3275).
+/// replication credential lacks s3:GetObjectRetention, so the comparison in getReplicationAction on
+/// its own cannot tell a removal that is already in sync from one the destination still holds. Only
+/// NoSuchObjectLockConfiguration, the answer for a version that carries no retention, and a
+/// response naming no retention mode count as absent. Everything else is uncertainty and is treated
+/// as still present, so that the removal is resent exactly as it is today: a denied or unreachable
+/// destination, a mode the SDK returned without recognizing since it does not validate it, and
+/// InvalidRequest, which names a bucket with no Object Lock configuration but is also what a
+/// destination answers when its own read of that configuration fails (returns an error with a zero
+/// Retention, discarded ).
 pub async fn target_retention_confirmed_absent(ctx: &Ctx, tgt: &dyn ObjectRetentionGetter, bucket: &str, object: &str, version_id: &str) -> bool {
     let (mode, _) = match tgt.get_object_retention(ctx, bucket, object, version_id).await {
         Err(error) => {

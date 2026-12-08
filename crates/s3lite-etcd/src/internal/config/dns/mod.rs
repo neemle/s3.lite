@@ -1,4 +1,4 @@
-//! Go package `internal/config/dns`. Files are glob re-exported to mimic Go's package-wide namespace.
+//! Files are glob re-exported into one namespace.
 #![warn(unused_must_use)]
 
 mod dns_path;

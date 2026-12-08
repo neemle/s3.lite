@@ -110,7 +110,7 @@ pub fn valid(data: &[u8]) -> bool {
     unmarshal_node(data).is_ok()
 }
 
-/// wire_string_from_bytes - a Go string conversion: every invalid UTF-8 byte becomes U+FFFD.
+/// wire_string_from_bytes - a string conversion: every invalid UTF-8 byte becomes U+FFFD.
 pub fn wire_string_from_bytes(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len());
     let mut rest = bytes;

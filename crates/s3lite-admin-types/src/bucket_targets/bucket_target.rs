@@ -16,8 +16,6 @@ mod regression_tests;
 // ---------------------------------------------------------------------------------------------
 
 /// BucketTarget represents the target bucket and site association.
-// TODO(port): Go has `Credentials *Credentials`; held by value here because most callers read
-// `tgt.Credentials.AccessKey` directly (cmd/site_replication.rs wraps it in Some(..)).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketTarget {

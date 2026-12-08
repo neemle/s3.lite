@@ -31,8 +31,7 @@ impl ErasureServerPoolsPoolRebalance2 for ErasureServerPools {
             }
         };
 
-        // Each decom worker needs one List() goroutine/worker
-        // add that many extra workers.
+        // Each decom worker needs one List() task/worker add that many extra workers.
         worker_size += pool.sets.len();
 
         let walk = Arc::new(RebalanceWalk { pools: self.clone(), ctx, pool_idx, bucket: bucket.to_string(), policy, workers: workers::sized(worker_size) });

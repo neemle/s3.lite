@@ -138,7 +138,8 @@ fn decrypt_kes_key_if_encrypted(key_bytes: Vec<u8>) -> Result<Vec<u8>> {
     if blocks.len() > 1 {
         return Err(anyhow!("Unable to load KES client private key as specified by the shell environment: private key contains additional data"));
     }
-    // No PEM block at all: tls.X509KeyPair reports it (Go would dereference a nil block).
+    // No PEM block at all: tls.X509KeyPair reports it (the reference would dereference a nil
+    // block).
     let Some(private_key_pem) = blocks.first() else {
         return Ok(key_bytes);
     };

@@ -68,7 +68,7 @@ pub fn new_url_values_with(values: HashMap<String, Vec<String>>) -> URLValues {
 // NewJSONPool returns a new JSONPool.
 pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
     let item = T::default();
-    // NOTE: Go bug retained: `err != nil` then len(b) (b is empty on error).
+    // NOTE: the reference bug retained: `err != nil` then len(b) (b is empty on error).
     let size = serde_json::to_vec(&item).map_or(0, |_| 128);
     Arc::new(JSONPool {
         pool: PMutex::new(Vec::new()),
@@ -169,9 +169,8 @@ pub(crate) fn msgp_read_bytes_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
 }
 
 // ---------------------------------------------------------------------------
-// RoundTripper implementations (Go: msgp-generated Marshaler/Unmarshaler/Sizer).
-// Hand written grid types delegate to their inherent msgp methods; every other
-// payload type goes through serde + rmp-serde (map encoded, like msgp structs).
+// RoundTripper implementations. Hand written grid types delegate to their inherent msgp methods;
+// every other payload type goes through serde + rmp-serde (map encoded, like msgp structs).
 // ---------------------------------------------------------------------------
 pub fn rt_serde_marshal<T: Serialize>(value: &T, bytes: Vec<u8>) -> Result<Vec<u8>> {
     appended(rmp_serde::to_vec_named(value), bytes)
@@ -203,11 +202,11 @@ pub fn rt_serde_size<T: Serialize>(value: &T) -> usize {
     rmp_serde::to_vec_named(value).map(|bytes| bytes.len()).unwrap_or(0)
 }
 
-// bandwidth.BucketBandwidthReport: the msgp code generator cannot write a map keyed by a struct, so the generated Go
-// MarshalMsg is `append(o, 0x80)` - an EMPTY map whatever the report holds - and UnmarshalMsg skips every key it reads
-// (monitor_gen.go). This is the wire format of getBandwidthRPC, byte for byte (tests/golden_peer_vectors.rs); the
-// report of a peer therefore never carries data, in Go and here alike.
-// msgp.Skip: one value of any type, whatever it holds.
+// bandwidth.BucketBandwidthReport: the msgp code generator cannot write a map keyed by a struct, so the generated the
+// reference MarshalMsg is `append(o, 0x80)` - an EMPTY map whatever the report holds - and UnmarshalMsg skips every
+// key it reads. This is the wire format of getBandwidthRPC, byte for byte (tests/golden_peer_vectors.rs); the report
+// of a peer therefore never carries data, in the reference and here alike. msgp.Skip: one value of any type, whatever
+// it holds.
 pub(super) fn msgp_skip_value(bytes: &[u8]) -> Result<&[u8]> {
     use serde::Deserialize;
     let mut rest = bytes;

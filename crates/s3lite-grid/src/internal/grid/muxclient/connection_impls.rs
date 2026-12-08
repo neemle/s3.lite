@@ -3,7 +3,8 @@ use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 
 impl Connection {
-// Non-blocking enqueue used while a muxClient lock is held (Go blocks on the channel instead).
+// Non-blocking enqueue used while a muxClient lock is held (the reference blocks on the channel
+// instead).
     // TODO(port): ordering is not guaranteed once the out queue is full.
     pub fn send_sync(&self, ctx: &Ctx, message: Vec<u8>) {
         if ctx.is_cancelled() {

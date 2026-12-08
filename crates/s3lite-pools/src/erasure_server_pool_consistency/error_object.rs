@@ -6,7 +6,6 @@ use crate::internal::bucket::lifecycle;
 use crate::admin_types;
 use crate::erasure_server_pool_consistency::migration_expired_version::MigrationExpiredVersion;
 
-// Go stdlib errors: Is
 
 
 
@@ -14,8 +13,7 @@ use crate::erasure_server_pool_consistency::migration_expired_version::Migration
 
 
 
-
-// Go ctx.Err(): the context here is a CancellationToken
+// The reference ctx.Err(): the context here is a CancellationToken
 pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
         Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
@@ -48,10 +46,10 @@ pub fn is_expired_version(expired: &[MigrationExpiredVersion], version: &FileInf
     })
 }
 
-// reduceHealObjectResults picks the answer of erasureServerPools.HealObject from the per-pool results
-// (go-src/cmd/erasure-server-pool.go): the first pool without error; else the first error that is not a
-// 'not found', with that pool's result; else a 'not found' error together with a result that names the
-// bucket/object/version, so a failed heal item still says what it was about. `object` is the encoded name.
+// reduceHealObjectResults picks the answer of erasureServerPools.HealObject from the per-pool results: the
+// first pool without error; else the first error that is not a 'not found', with that pool's result; else
+// a 'not found' error together with a result that names the bucket/object/version, so a failed heal item
+// still says what it was about. `object` is the encoded name.
 pub fn reduce_heal_object_results(bucket: &str, object: &str, version_id: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
     // Return the first nil error
     for (index, err) in errs.iter().enumerate() {
@@ -124,7 +122,7 @@ pub fn replica_copies_info(copies: &[PoolObjInfo], err: Option<Error>, bucket: &
         return Err(err);
     }
     if copies[0].obj_info.delete_marker {
-        // Go returns copies[0].ObjInfo together with the MethodNotAllowed error
+        // The reference returns copies[0].ObjInfo together with the MethodNotAllowed error
         return Err(with_object_info(copies[0].obj_info.clone(), Error::new(MethodNotAllowed { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: version_id.to_string(), ..Default::default() })));
     }
     Ok(merged_pool_object_info(copies))

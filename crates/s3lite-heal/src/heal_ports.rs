@@ -79,8 +79,8 @@ pub fn install_heal(app: &AppState) {
 
 static HEAL_INSTALL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-/// The same over the heal context itself; the typed accessors call it when a service was not installed yet (the Go port created these
-/// at start), so a state that nobody wired still has them.
+/// The same over the heal context itself; the typed accessors call it when a service was not installed yet (the reference port
+/// created these at start), so a state that nobody wired still has them.
 pub fn install_heal_state(heal: &HealState) {
     let _one_at_a_time = HEAL_INSTALL.lock();
     if heal.all_heal_state.is_none() {

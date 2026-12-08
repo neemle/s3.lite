@@ -30,9 +30,8 @@ use crate::bucket_meta_types::BucketMetadataLockedBucket;
 use crate::bucket_meta_types::BucketConfigFile;
 use crate::bucket_meta_types::BucketConfigState;
 
-// Load - loads the metadata of bucket by name from ObjectLayer api.
-// If an error is returned the returned metadata will be default initialized.
-// TODO(port): Go returns (b, err) with both populated; Rust returns (b, Option<Error>).
+// Load - loads the metadata of bucket by name from ObjectLayer api. If an error is returned the
+// returned metadata will be default initialized.
 pub async fn read_bucket_metadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
     if name.is_empty() {
         internal_log_if(ctx, anyhow!("bucket name cannot be empty"), &[logger::WARNING_KIND]);
@@ -164,8 +163,8 @@ pub async fn encrypt_bucket_metadata(cfg: HostPorts<'_>, rt: HostPorts<'_>, buck
         .map(|metabytes| (outbuf, metabytes))
 }
 
-// parseBucketQuota parses BucketQuota from json
-// TODO(port): Go returns (quotaCfg, err) with both populated; Rust returns Result<BucketQuota>.
+// parseBucketQuota parses BucketQuota from json TODO(port): the reference returns (quotaCfg, err)
+// with both populated; Rust returns Result<BucketQuota>.
 pub fn parse_bucket_quota(_bucket: &str, data: &[u8]) -> Result<admin_types::BucketQuota> {
     let quota_cfg: admin_types::BucketQuota = serde_json::from_slice(data)?;
     if !quota_cfg.is_valid() {

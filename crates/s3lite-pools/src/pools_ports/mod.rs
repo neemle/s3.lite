@@ -10,7 +10,7 @@ mod batch_rotate_impl;
 
 s3lite_service_core::impl_hub_any!(ErasureServerPools);
 
-/// The pool administration of an object layer, when it is the pooled one (the typed answer to Go's `.(*erasureServerPools)`).
+/// The pool administration of an object layer, when it is the pooled one (the typed answer to `.(*erasureServerPools)`).
 pub fn pool_administration(object_layer: &dyn ObjectLayer) -> Option<&dyn PoolAdministrationHandle> {
     object_layer.as_any().downcast_ref::<ErasureServerPools>().map(|pools| pools as &dyn PoolAdministrationHandle)
 }

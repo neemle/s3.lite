@@ -1,11 +1,10 @@
-//! s3lite-services (rank R7): the application/service layer of the server, i.e. the Go package `cmd` without its inbound
-//! (HTTP/grid) handlers, routers and process start-up. One coarse crate on purpose: the services form one strongly
-//! connected group (the erasure object engine reaches bucket metadata, versioning, lifecycle, replication, notification,
-//! heal and IAM, and they reach the object layer back), so the stems move together and keep their cyclic references
-//! internally instead of inventing hooks inside the cycle. Fine-grained crates are peeled off later, one context at a
-//! time, once each lateral edge has a port.
+//! s3lite-services (rank R7): the application/service layer of the server, i.e. the package `cmd` without its inbound (HTTP/grid)
+//! handlers, routers and process start-up. One coarse crate on purpose: the services form one strongly connected group (the erasure
+//! object engine reaches bucket metadata, versioning, lifecycle, replication, notification, heal and IAM, and they reach the object
+//! layer back), so the stems move together and keep their cyclic references internally instead of inventing hooks inside the cycle.
+//! Fine-grained crates are peeled off later, one context at a time, once each lateral edge has a port.
 //!
-//! # What lives here (stems of the namespace [`cmd`], the Go file names are kept)
+//! # What lives here (stems of the namespace [`cmd`], the reference file names are kept)
 //! * the object engine remainder on top of `s3lite-erasure`: `erasure_object`, `erasure_multipart*`, `erasure_healing`,
 //!   `erasure_sets`, `erasure_server_pool*` (pools, decommission, rebalance, lifecycle, locks), `prepare_storage`,
 //!   `metacache_set`/`metacache_server_pool` (listing on top of `s3lite-metacache`), `namespace_lock`, `local_locker`;
@@ -13,12 +12,13 @@
 //!   replication, lifecycle/restore, tiering, scanner and data usage, heal and MRF, batch jobs, notification
 //!   (`notification`, `event_notification`), cluster services, config (`config*`), KMS usage (`encryption_v1`), metrics
 //!   (`metrics*`), the peer/storage/lock REST clients and the update helpers;
-//! * the process-wide state: `app_state` (`AppState`, built once by the composition root and handed down; the `globalXxx` statics of the Go port are its
-//!   fields, grouped per context, see `cmd::app_state`), the remaining constants in `globals`, and `build_constants`;
-//! * the protocol vocabulary the services share with the handlers: S3 and admin error mapping (`api_errors`,
-//!   `api_response`, `api_headers`), request authentication (`auth_handler*`), HTTP stats and tracing, the batch job
-//!   engine (`batch_handlers`), the Veeam SOS objects, the realtime/resource metric collectors, speed tests, and
-//!   [`cmd::shared_with_handlers`], the symbols the Go package keeps in handler files but the services need.
+//! * the process-wide state: `app_state` (`AppState`, built once by the composition root and handed down; the `globalXxx` statics
+//!   of the reference port are its fields, grouped per context, see `cmd::app_state`), the remaining constants in `globals`, and
+//!   `build_constants`;
+//! * the protocol vocabulary the services share with the handlers: S3 and admin error mapping (`api_errors`, `api_response`,
+//!   `api_headers`), request authentication (`auth_handler*`), HTTP stats and tracing, the batch job engine (`batch_handlers`), the
+//!   Veeam SOS objects, the realtime/resource metric collectors, speed tests, and [`cmd::shared_with_handlers`], the symbols the
+//!   package keeps in handler files but the services need.
 //!
 //! # What lives in `s3lite-api` and the root (the inbound side, W6)
 //! The S3 handlers (`object_*`, `bucket_*_handlers`, ...), the admin handlers and router, STS, the internode servers
@@ -31,9 +31,9 @@
 //!
 //! # Contract tier
 //! Tier 1 for everything that reaches a disk or the wire (xl.meta, format.json, the bucket-config object names such as
-//! `policy.json`, the grid/storage/peer/lock REST payloads, msgp/gob, wire error sentinels); the golden tests of the
-//! root crate read volumes written by the Go server through this crate and must stay green. The Rust API is tier 2: it
-//! keeps the Go shape (`&Ctx` first, `anyhow::Result`, Go spelling).
+//! `policy.json`, the grid/storage/peer/lock REST payloads, msgp/gob, wire error sentinels); the golden tests of the root crate
+//! read volumes written by the reference server through this crate and must stay green. The Rust API is tier 2: it keeps the
+//! reference shape (`&Ctx` first, `anyhow::Result`, the reference spelling).
 //!
 //! # Environment and back edges
 //! None of the services reaches into the root crate: the 957 references into `globals` and the ~100 other symbols that
@@ -63,7 +63,7 @@ pub mod domain;
 
 pub use s3lite_host_ports::impl_hub_any;
 
-// Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
+// IO adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub use s3lite_admin_types as admin_types;
 pub use s3lite_s3client as s3_client;

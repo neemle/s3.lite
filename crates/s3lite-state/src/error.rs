@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::fmt;
 
-/// A service slot was read before the server installed the service (Go: a nil dereference of `globalX`).
+/// A service slot was read before the server installed the service.
 ///
 /// The API layer maps it to the S3 error `ServerNotInitialized` (HTTP 503) instead of the generic 500 of a panic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

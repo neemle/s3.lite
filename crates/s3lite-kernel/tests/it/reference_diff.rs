@@ -1,9 +1,8 @@
 //! Differential tests of the kernel shims (DOS-83 shim fidelity audit).
 #![allow(clippy::too_many_lines, clippy::cognitive_complexity)] // moved as is (original names)
-//!
-//! The fixtures under tests/fixtures/reference_pkgdiff/ are produced by small Go programs that import the REAL module
-//! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
-//! (seeded) set of inputs. The assertions use those answers and the recorded URL rendering differences.
+//! The fixtures under tests/fixtures/reference_pkgdiff/ are produced by small reference programs that import the
+//! REAL module and print the results for a fixed (seeded) set of inputs. The assertions use those answers and the
+//! recorded URL rendering differences.
 use s3lite_kernel::domain::kernel::{ellipses, net, wildcard};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -154,7 +153,7 @@ fn ellipses_match_the_reference() {
 #[test]
 fn mimedb_table_is_the_real_one() {
     use s3lite_kernel::domain::kernel::mimedb;
-    // Values read from pkg v3.16.1 mimedb/db.go.
+    // Values read from pkg v3.16.1.
     for (ext, ct) in [
         ("json", "application/json"),
         ("js", "text/javascript"),
@@ -187,7 +186,7 @@ fn durations_match_the_reference() {
     let mut bad = Vec::new();
     for row in fx["parse"].as_array().unwrap() {
         let text = row["in"].as_str().unwrap();
-        // std::time::Duration is unsigned: negative Go results are errors in Rust.
+        // std::time::Duration is unsigned: negative the reference results are errors in Rust.
         let norm = |res: Result<std::time::Duration, anyhow::Error>, want: &Value| -> Option<String> {
             let want_neg = want[0] == "ok" && want[1].as_i64().unwrap() < 0;
             match res {
@@ -230,9 +229,9 @@ fn env_semantics_match_s3lite_pkg_env() {
     let _g = env::lock_set_env(); // the on/off switch and the process environment are shared with the other env tests
     env::set_env_on();
     use std::io::{Read, Write};
-    // empty = unset; Get trims. Deliberate deviation from the Go package: a name of the S3LITE_ family is also looked up under
-    // its legacy spellings (tests/it/envname.rs); every other name is looked up verbatim.
-    // FIXME: Audit that the environment access only happens in single-threaded code.
+    // empty = unset; Get trims. Deliberate deviation from the package: a name of the S3LITE_ family is also looked up under
+    // its legacy spellings (tests/it/envname.rs); every other name is looked up verbatim. FIXME: Audit that the environment
+    // access only happens in single-threaded code.
     unsafe { std::env::set_var("PKGDIFF_ENV_A", "") };
     assert!(!env::is_set("PKGDIFF_ENV_A"));
     // FIXME: Audit that the environment access only happens in single-threaded code.

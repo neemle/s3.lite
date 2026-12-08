@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/csv/reader.go (369 lines)
 
 #![warn(unused_must_use)]
 

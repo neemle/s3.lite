@@ -1,8 +1,6 @@
-//! PORT OF go-src/cmd/server-rlimit.go (96 lines)
-//!
 //! The limits of the process the server raises at start: the open file limit goes to its maximum, with a warning when even the
-//! maximum is below what a production server needs. (The Go runtime knobs of the original, its maximum thread count, its
-//! memory limit and the old-kernel warning, have no counterpart in this server.)
+//! maximum is below what a production server needs. (The reference runtime knobs of the original, its maximum thread count,
+//! its memory limit and the old-kernel warning, have no counterpart in this server.)
 #![warn(unused_must_use)]
 use s3lite_api::prelude::*;
 

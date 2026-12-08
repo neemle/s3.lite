@@ -2,8 +2,7 @@ use s3lite_types::domain::types::format_meta::FormatMetaV1;
 use serde::{Deserialize, Serialize};
 use crate::cmd::format_erasure::FormatErasureV1Erasure;
 
-// Represents the V1 backend disk structure version
-// under `.minio.sys` and actual data namespace.
+// Represents the V1 backend disk structure version under `.<vendor>.sys` and actual data namespace.
 // formatErasureV1 - structure holds format config version '1'.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename = "formatErasureV1")]

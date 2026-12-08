@@ -13,7 +13,7 @@ use crate::iam_store::iam_write_guard::IamWriteGuard;
 use crate::iam_store::group_member_removal::GroupMemberRemoval;
 
 impl IAMStoreSys {
-    /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops. Waiting for another
+    /// `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops. Waiting for another
     /// writer suspends the task (the holder keeps `writeMu` across its storage awaits); it never parks a worker.
     pub async fn lock(&self) -> IamWriteGuard<'_> {
         let write_mu = self.write_mu.lock().await;
@@ -21,14 +21,13 @@ impl IAMStoreSys {
         IamWriteGuard { cache: Some(write_cache(lock)), lock, _write_mu: write_mu }
     }
 
-    /// The cache read lock (Go's `store.rlock()`; it does not take `writeMu`); released when the guard drops.
+    /// The cache read lock (`store.rlock()`; it does not take `writeMu`); released when the guard drops.
     pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, IamCache> {
         read_cache(self.iam_storage_api.cache_lock())
     }
 
     // HasWatcher - returns if the storage system has a watcher.
     pub fn has_watcher(&self) -> bool {
-        // TODO(port): Go interface assertion `.(iamStorageWatcher)`
         self.iam_storage_api.as_any().is::<IAMEtcdStore>()
     }
 

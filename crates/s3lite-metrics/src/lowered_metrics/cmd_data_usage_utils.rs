@@ -45,9 +45,9 @@ impl DataUsageInfoTiers for DataUsageInfo {
         if self.tier_stats.is_none() {
             return Vec::new(); // nil
         }
-        // e.g minio_cluster_ilm_transitioned_bytes{tier="S3TIER-1"}=136314880
-        //     minio_cluster_ilm_transitioned_objects{tier="S3TIER-1"}=1
-        //     minio_cluster_ilm_transitioned_versions{tier="S3TIER-1"}=3
+        // e.g <vendor>_cluster_ilm_transitioned_bytes{tier="S3TIER-1"}=136314880
+        //     <vendor>_cluster_ilm_transitioned_objects{tier="S3TIER-1"}=1
+        //     <vendor>_cluster_ilm_transitioned_versions{tier="S3TIER-1"}=3
         for (tier, state) in self.tier_stats.as_ref().unwrap().tiers.iter() {
             metrics.push(MetricV2 {
                 description: get_cluster_transitioned_bytes_md(),

@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 // HealingDisk contains information about a drive being healed
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealingDisk {
-    // Copied from cmd/background-newdisks-heal-ops.go
-    // When adding new fields make sure to add them to healingTracker.toHealingDisk
+    // Copied When adding new fields make sure to add them to healingTracker.toHealingDisk
     #[serde(rename = "id", default)]
     pub id: String,
     #[serde(rename = "heal_id", default)]

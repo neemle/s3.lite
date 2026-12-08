@@ -62,7 +62,7 @@ impl ErasureSets {
             }
             if let Some(current_disk) = current_disk {
                 // Close previous offline disk.
-                let _ = current_disk.close(); // Go ignores the returned error
+                let _ = current_disk.close();
             }
 
             let connector = DriveConnector { erasure_sets: self.clone(), endpoint: endpoint.clone(), log };

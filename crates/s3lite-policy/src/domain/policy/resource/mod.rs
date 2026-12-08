@@ -1,4 +1,4 @@
-//! Resource and ResourceSet (resource.go, resourceset.go).
+//! Resource and ResourceSet.
 
 mod constants;
 mod resource_arn_type;

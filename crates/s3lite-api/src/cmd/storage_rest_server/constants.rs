@@ -4,7 +4,7 @@ use futures::future::FutureExt;
 use http::Method;
 use crate::cmd::storage_rest_server::handler::Handler;
 
-// TODO(port): net/http, mux, golang-jwt request extractor -> placeholders
+// TODO(port): net/http, mux, the reference JWT library request extractor -> placeholders
 
 
 

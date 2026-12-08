@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/errors.go (110 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Error;
 use crate::internal::s3select::S3Error;

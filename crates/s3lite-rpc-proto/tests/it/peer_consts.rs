@@ -1,5 +1,5 @@
-//! Peer REST route constants.
-//! The literals are the values of the Go build (go-src cmd/peer-rest-common.go), copied at port time; a change is a wire break.
+//! Peer REST route constants. The literals are the values of the reference build, copied at port time; a change is a wire
+//! break.
 use s3lite_rpc_proto::cmd::*;
 
 /// (name, value in this crate, value on the wire)

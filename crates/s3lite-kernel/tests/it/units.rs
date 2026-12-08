@@ -1,6 +1,6 @@
-//! `units` against the answers of the Go `go-humanize` package it replaces (fixture produced by a Go program):
-//! ordinals and every size text that Go accepts must give the same byte count. Texts that Go rejects only have to
-//! be rejected too; the error wording is free.
+//! `units` against the answers of the `humanize` package it replaces (fixture produced by a reference program):
+//! ordinals and every size text that the reference accepts must give the same byte count. Texts that the
+//! reference rejects only have to be rejected too; the error wording is free.
 use s3lite_kernel::domain::kernel::units::{ordinal, parse_bytes};
 use serde_json::Value;
 
@@ -16,8 +16,9 @@ fn ordinals_match_the_reference() {
     }
 }
 
-/// Texts where the crate parser differs from Go on purpose: leading blanks are ignored here, and the two
-/// fractional values below (a sub-byte amount and 15.9 EiB) are refused instead of being rounded.
+/// Texts where the crate parser differs from the reference on purpose: leading blanks are ignored here,
+/// and the two fractional values below (a sub-byte amount and 15.9 EiB) are refused instead of being
+/// rounded.
 const KNOWN_DEVIATIONS: [&str; 3] = [" 5", "0.0001", "15.9 EiB"];
 
 #[test]

@@ -5,7 +5,6 @@ use crate::jwt::parser::SigningMethodHMAC;
 
 pub const BASE64_BUFFER_SIZE: usize = 64 * 1024;
 
-// TODO(port): Go uses package init(); here lazily initialised on first use.
 pub static BASE64_BUF_POOL: LazyLock<bpool::Pool<Box<Vec<u8>>>> = LazyLock::new(|| bpool::Pool {
     new: Some(Box::new(|| Box::new(vec![0u8; BASE64_BUFFER_SIZE]))),
     ..Default::default()

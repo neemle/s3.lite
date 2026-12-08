@@ -1,8 +1,8 @@
 use tokio_util::sync::CancellationToken;
 
-// ---- context helpers (Go: context.WithTimeout / context.CancelFunc) ----
+// ---- context helpers ----
 
-/// Dropping a CancelFunc cancels its context (Go: `defer cancel()`); CancelFunc::call() cancels explicitly.
+/// Dropping a CancelFunc cancels its context; CancelFunc::call() cancels explicitly.
 pub struct CancelFunc(pub CancellationToken);
 
 impl CancelFunc {

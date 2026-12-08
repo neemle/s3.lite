@@ -12,7 +12,7 @@ pub(super) struct ReflectDe<'n> {
 }
 
 impl<'n> ReflectDe<'n> {
-/// The signed integer of the Go type `wire_type` this JSON value is (a null leaves the zero value); the JSON number has to
+/// The signed integer of the type `wire_type` this JSON value is (a null leaves the zero value); the JSON number has to
     /// be an integer within `min..=max`.
     fn wire_signed(&self, wire_type: &str, min: i64, max: i64) -> Result<i64, DeErr> {
         match &self.value {
@@ -25,7 +25,7 @@ impl<'n> ReflectDe<'n> {
         }
     }
 
-/// The unsigned integer of the Go type `wire_type` this JSON value is: an integer within `0..=max`.
+/// The unsigned integer of the type `wire_type` this JSON value is: an integer within `0..=max`.
     fn wire_unsigned(&self, wire_type: &str, max: u64) -> Result<u64, DeErr> {
         match &self.value {
             Value::Number(number) => match number.as_u64() {
@@ -190,7 +190,7 @@ impl<'de, 'n> Deserializer<'de> for ReflectDe<'n> {
 }
 
 impl<'n> ReflectDe<'n> {
-/// The float of the Go type `wire_type` this JSON value is (a null leaves the zero value).
+/// The float of the type `wire_type` this JSON value is (a null leaves the zero value).
     fn wire_float(&self, wire_type: &str) -> Result<f64, DeErr> {
         match &self.value {
             Value::Number(number) => Ok(number.as_f64().unwrap_or(0.0)),

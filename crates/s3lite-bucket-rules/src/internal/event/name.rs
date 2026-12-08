@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/name.go (364 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::errors::ErrInvalidEventName;
 use crate::prelude::Result;

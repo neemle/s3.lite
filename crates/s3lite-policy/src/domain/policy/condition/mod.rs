@@ -1,6 +1,6 @@
 //! condition - IAM policy condition keys, values and functions (pkg/policy/condition).
 //!
-//! A port of the Go package: the key names, the condition operators with their value validation and evaluation,
+//! A port of the package: the key names, the condition operators with their value validation and evaluation,
 //! the JSON (un)marshalling of `Condition` blocks and the policy variable substitution.
 use std::borrow::Cow;
 

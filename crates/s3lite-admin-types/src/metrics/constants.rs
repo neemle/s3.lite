@@ -3,9 +3,6 @@ use crate::metrics::MetricType;
 // MetricsNone indicates no metrics.
 pub const METRICS_NONE: MetricType = MetricType(0);
 
-// Go: one const block with `MetricsScanner MetricType = 1 << iota` (iota = 0 here: MetricsNone is declared in
-// another block),
-// so MetricsScanner is bit 0. the metrics call takes these bit values in `types=`.
 pub const METRICS_SCANNER: MetricType = MetricType(1 << 0);
 
 pub const METRICS_DISK: MetricType = MetricType(1 << 1);

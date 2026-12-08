@@ -107,10 +107,10 @@ impl Config {
     /// GetValidatedDNUnderBaseDN checks if the given DN exists in the LDAP
     /// directory.
     ///
-    /// The `NormDN` value returned here in the search result may not be equal to the
-    /// input DN, as LDAP equality is not a simple Golang string equality. However,
-    /// we assume the value returned by the LDAP server is canonical. Additionally,
-    /// the attribute type names in the DN are lower-cased.
+    /// The `NormDN` value returned here in the search result may not be equal to the input DN, as
+    /// LDAP equality is not a simple the reference string equality. However, we assume the value
+    /// returned by the LDAP server is canonical. Additionally, the attribute type names in the DN
+    /// are lower-cased.
     ///
     /// Return values:
     ///
@@ -165,7 +165,6 @@ impl Config {
             // Since the username parses as a valid DN, check that it exists and is
             // under a configured base DN in the LDAP directory.
             let (Some(lookup), true) = self.get_validated_user_dn_in(&mut *connection, username)? else {
-                // Go: fmt.Errorf("Unable to find user DN: %w", err) with err == nil
                 return Err(anyhow!("Unable to find user DN: %!w(<nil>)"));
             };
             (lookup, "")

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-usage-utils.go (169 lines)
 //! The usage-info data types moved to `s3lite-types` (W3 phase 2); what needs the tier config manager or the metrics
 //! descriptors stays here as the extension trait `DataUsageInfoTiers`.
 #![warn(unused_must_use)]

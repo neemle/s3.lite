@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // ---------------------------------------------------------------------------
-// Helpers replacing Go channel semantics (close of a send side that is shared)
+// Helpers replacing the reference channel semantics (close of a send side that is shared)
 // ---------------------------------------------------------------------------
 
 // A send handle that can be closed (xioutil.SafeClose) for everybody holding a clone.

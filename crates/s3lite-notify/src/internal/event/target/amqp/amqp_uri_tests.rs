@@ -160,8 +160,9 @@ fn a_legacy_amqp_host_the_url_parser_rejects_leaves_the_target_without_an_endpoi
 
 #[test]
 fn an_amqp_endpoint_of_another_scheme_is_refused_by_the_amqp_parser() {
-    // Go marshalled an amqp091.URI with whatever scheme it held, so a legacy config.json can hand the dialer a tcp://
-    // endpoint that the generic URL parser accepts. Only the AMQP parser knows it is not an AMQP endpoint.
+    // The reference marshalled an amqp091.URI with whatever scheme it held, so a legacy config.json can hand the
+    // dialer a tcp:// endpoint that the generic URL parser accepts. Only the AMQP parser knows it is not an AMQP
+    // endpoint.
     let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
     legacy["enable"] = serde_json::Value::Bool(true);
     legacy["url"] = serde_json::json!({
@@ -192,7 +193,8 @@ fn an_amqp_endpoint_with_a_non_numeric_connection_parameter_is_refused() {
 
 #[test]
 fn a_legacy_amqp_endpoint_that_is_neither_a_string_nor_a_uri_object_is_refused() {
-    // Go marshalled the whole amqp091.URI, so a hand-edited config.json can leave a bare number where the endpoint belongs.
+    // The reference marshalled the whole amqp091.URI, so a hand-edited config.json can leave a bare number where the
+    // endpoint belongs.
     let mut legacy = serde_json::to_value(AMQPArgs::default()).unwrap();
     legacy["enable"] = serde_json::Value::Bool(true);
     legacy["url"] = serde_json::Value::Number(5672.into());

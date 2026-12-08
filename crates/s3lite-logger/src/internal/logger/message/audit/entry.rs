@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/message/audit/entry.go (79 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
@@ -45,7 +44,7 @@ pub fn to_entry(
     entry
 }
 
-// The first value of a header ("" when it is absent): Go's `Header.Get`.
+// The first value of a header ("" when it is absent): `Header.Get`.
 fn first_value(headers: &http::HeaderMap, name: &str) -> String {
     headers.get(name).map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned()).unwrap_or_default()
 }
@@ -70,7 +69,7 @@ fn response_header_map(headers: &http::HeaderMap) -> HashMap<String, String> {
     resp_header
 }
 
-// The query parameters, repeated ones joined with a comma (Go's `URL.Query()` joined by `strings.Join(v, ",")`).
+// The query parameters, repeated ones joined with a comma (`URL.Query()` joined by `strings.Join(v, ",")`).
 fn query_map(raw_query: &str) -> HashMap<String, String> {
     let mut query: HashMap<String, Vec<String>> = HashMap::new();
     for (k, value) in url::form_urlencoded::parse(raw_query.as_bytes()) {

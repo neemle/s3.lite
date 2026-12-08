@@ -1,8 +1,8 @@
 //! Rust-only: maps the `s3lite-tlskit` configuration (ServerTlsConfig / TlsConfig) onto rustls, the TLS
 //! engine of this port. Used by the HTTP server bridge (server.rs) and the client transport (transports.rs).
 //!
-//! `cipher_suites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable); rustls implements
-//! TLS 1.2 and 1.3 only.
+//! `cipher_suites` only restricts TLS 1.2 suites (as in the reference, TLS 1.3 suites are not configurable); rustls
+//! implements TLS 1.2 and 1.3 only.
 #![warn(unused_must_use)]
 use super::WireVerifier;
 use anyhow::{anyhow, bail, Result};
@@ -108,7 +108,7 @@ impl ClientCertVerifier for AcceptAnyClientCert {
 }
 
 // serverTls - the rustls server side of a crypto/tls Config. Certificates are picked per connection (so that
-// certs.Manager sees the SNI *and* the local address, as Go's ClientHelloInfo.Conn.LocalAddr() allows).
+// certs.Manager sees the SNI *and* the local address, as ClientHelloInfo.Conn.LocalAddr() allows).
 pub struct ServerTls {
     base: Arc<rustls::ServerConfig>,
     provider: Arc<CryptoProvider>,
@@ -234,7 +234,8 @@ impl rustls::client::ResolvesClientCert for ClientCertResolver {
     }
 }
 
-// withGoVerifier - server certificates are checked against `roots` (webpki); a rejection reads like Go's crypto/x509.
+// withGoVerifier - server certificates are checked against `roots` (webpki); a rejection reads like the reference's
+// crypto/x509.
 fn with_wire_verifier(
     builder: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
     roots: rustls::RootCertStore,
@@ -255,7 +256,7 @@ pub fn roots_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig
 }
 
 // NewClientConfig - the rustls client config of an http.TlsConfig. `h2` = http.Transport.ForceAttemptHTTP2.
-// A nil RootCAs means the system roots, like in Go.
+// A nil RootCAs means the system roots.
 pub fn new_client_config(config: &TlsConfig, h2: bool) -> Result<rustls::ClientConfig> {
     let crypto_provider = provider(&config.cipher_suites);
     // TLS 1.3 stays whatever the cipher suites are, so the default versions are always usable

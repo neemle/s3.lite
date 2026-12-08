@@ -18,7 +18,7 @@ fn time_before_the_epoch_and_reference_zero_time() {
 
 #[test]
 fn uint8_newtypes_are_plain_msgp_uint8() {
-    // msg_gen.go:34-38 / 86-90 / 138-142
+    // / 138-142
     assert_eq!(hex(&OP_PONG.marshal_msg(Vec::new()).unwrap()), "04");
     assert_eq!(hex(&HandlerID(200).marshal_msg(Vec::new()).unwrap()), "ccc8");
     assert_eq!(hex(&(FLAG_EOF | FLAG_PAYLOAD_IS_ERR).marshal_msg(Vec::new()).unwrap()), "0a");
@@ -72,8 +72,8 @@ fn ops_flags_and_routes() {
 
 #[tokio::test]
 async fn server_frames_are_unmasked_and_client_frames_masked() {
-    // connection.go writeStream -> wsWriter.writeMessage: one FIN binary frame per grid message, masked when the
-    // local side is the websocket client. Payload of 9 bytes: header 82 09.
+    // writeStream -> wsWriter.writeMessage: one FIN binary frame per grid message, masked when the local side is
+    // the websocket client. Payload of 9 bytes: header 82 09.
     let message = Message { op: OP_CONNECT, ..Default::default() };
     let payload = message.marshal_msg(Vec::new()).unwrap();
     assert_eq!(payload.len(), 9);
@@ -142,8 +142,8 @@ async fn read_data_joins_fragments_and_answers_ping_with_pong() {
 
 #[test]
 fn merged_message_layout() {
-    // connection.go writeStream: OpMerged message with Seq = number of messages, followed by each queued message as a
-    // msgp bin (msgp.AppendBytes). readStream: m.Seq messages, each msgp.ReadBytesZC.
+    // writeStream: OpMerged message with Seq = number of messages, followed by each queued message as a msgp bin
+    // (msgp.AppendBytes). readStream: m.Seq messages, each msgp.ReadBytesZC.
     let ping_bytes = Message { op: OP_PING, mux_id: 1, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     let pong_bytes = Message { op: OP_PONG, mux_id: 2, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     let head = Message { op: OP_MERGED, seq: 2, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
@@ -171,8 +171,8 @@ fn merged_message_layout() {
 
 #[test]
 fn connection_level_ping_frame() {
-    // connection.go writeStream: pingFrame = message{Op: OpPing, DeadlineMS: connPingInterval (10000 ms), Payload: pingMsg}
-    // without base flags (so no CRC), MuxID 0.
+    // writeStream: pingFrame = message{Op: OpPing, DeadlineMS: connPingInterval (10000 ms), Payload: pingMsg} without base
+    // flags (so no CRC), MuxID 0.
     let ping = PingMsg { time: t0() }.marshal_msg(Vec::new()).unwrap();
     assert_eq!(ping.len(), 18);
     let frame = Message { op: OP_PING, deadline_ms: CONN_PING_INTERVAL.as_millis() as u32, payload: Some(ping.clone()), ..Default::default() };
@@ -182,7 +182,7 @@ fn connection_level_ping_frame() {
 }
 
 // ---------------------------------------------------------------------------
-// opening handshake - RFC 6455 section 4 and gobwas/ws as used in grid.go / manager.go
+// opening handshake - RFC 6455 section 4 and gobwas/ws /
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -194,7 +194,7 @@ fn accept_key_matches_the_rfc6455_example() {
 
 #[test]
 fn client_request_text() {
-    // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-S3lite-Time.
+    // ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-S3lite-Time.
     let test_ws_parse_url = ws_parse_url("ws://node1:9000/s3lite/grid/v1").unwrap();
     assert_eq!((test_ws_parse_url.secure, test_ws_parse_url.address.as_str(), test_ws_parse_url.host_header.as_str(), test_ws_parse_url.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/s3lite/grid/v1"));
     let request = ws_client_request(

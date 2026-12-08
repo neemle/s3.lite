@@ -140,7 +140,8 @@ async fn verify_overwrite_allowed(&self, version_id: &str) -> Result<()> {
         let spec = &mut self.spec;
         // We only preserve modTime if dstOpts.MTime is true; in all other cases mtime is latest.
         let mod_time = if spec.dst_opts.m_time.is_zero() { self.objects.deps.clock.now() } else { spec.dst_opts.m_time };
-        // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
+        // The reference aliases the two maps, so the ETag set on the source is part of the object info that
+        // is returned.
         let etag = spec.src_info.e_tag.clone();
         spec.src_info.user_defined.insert("etag".to_string(), etag);
         let stamp = MetadataStamp::new(&mut source.file_info, mod_time, version_id, &spec.src_info.user_defined);

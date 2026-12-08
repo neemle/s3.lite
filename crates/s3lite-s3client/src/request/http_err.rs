@@ -13,7 +13,7 @@ use crate::request::body_chunk::BodyChunk;
 use crate::request::ReqMeta;
 
 // ---------------------------------------------------------------------------------------------
-// The HTTP stack of a client (Go: the `Transport` of `s3c.Options`).
+// The HTTP stack of a client.
 
 pub(in super::super) fn new_http_client() -> Result<reqwest::Client> {
     http_client_builder().build().map_err(anyhow::Error::new)
@@ -153,7 +153,7 @@ fn apply_error_headers(err_resp: &mut ErrorResponse, headers: &reqwest::header::
 }
 
 // ---------------------------------------------------------------------------------------------
-// retry helpers (retry.go)
+// retry helpers
 
 pub(in super::super) fn is_http_status_retryable(status: u16) -> bool {
     matches!(status, 408 | 429 | 499 | 500 | 502 | 503 | 504 | 520)

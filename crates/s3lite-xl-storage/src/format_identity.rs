@@ -52,7 +52,8 @@ pub(crate) fn disk_format_index_of(format: &DiskFormat, disk_id: &str) -> Result
         return Err(anyhow!("DriveID: {disk_id} is offline"));
     }
     for (i, set) in format.erasure.sets.iter().enumerate() {
-        // The Go loop bounds every set by the length of the first one; sets of one layout have equal length.
+        // The reference loop bounds every set by the length of the first one; sets of one layout have equal
+        // length.
         let width = format.erasure.sets[0].len().min(set.len());
         if let Some(j) = set[..width].iter().position(|id| id == disk_id) {
             return Ok((i as i32, j as i32));

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/targetlist.go (396 lines)
 
 #![warn(unused_must_use)]
 

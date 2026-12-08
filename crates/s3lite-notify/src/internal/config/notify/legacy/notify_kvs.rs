@@ -5,7 +5,7 @@ use crate::internal::config::{KV, KVS};
 use crate::internal::event::target;
 use crate::internal::config::notify::legacy::LegacyDatabaseTargetError;
 
-// Local shorthand for the Go composite literal `config.KV{Key: k, Value: v}`.
+// Local shorthand for the reference composite literal `config.KV{Key: k, Value: v}`.
 pub(super) fn kv(key: &str, value: String) -> KV {
     KV {
         key: key.to_string(),
@@ -14,7 +14,7 @@ pub(super) fn kv(key: &str, value: String) -> KV {
     }
 }
 
-// Go's time.Duration.String() formatting (used by MQTT interval values below).
+// time.Duration.String() formatting (used by MQTT interval values below).
 pub(super) fn wire_duration_string(duration: Duration) -> String {
     let nanos = duration.as_nanos();
     if nanos == 0 {

@@ -47,8 +47,8 @@ impl PayloadCipher {
     }
 }
 
-/// IsEncrypted reports whether data is encrypted (madmin-go encrypt.go): more than 32 bytes and a known
-/// AEAD id right behind the 32 byte salt.
+/// IsEncrypted reports whether data is encrypted: more than 32 bytes and a known AEAD id right behind
+/// the 32 byte salt.
 pub fn is_encrypted(data: &[u8]) -> bool {
     data.get(SALT_SIZE).is_some_and(|id| PayloadCipher::from_id(*id).is_ok())
 }

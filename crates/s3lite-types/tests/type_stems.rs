@@ -67,7 +67,8 @@ fn endpoints_parse_paths_and_urls() {
 fn endpoints_reject_empty_arguments_and_unsupported_schemes() {
     assert!(new_endpoint("").is_err());
     assert!(new_endpoint("/").is_err());
-    // A URL without a host is not a URL endpoint: it is taken as a local path, as in the Go parser.
+    // A URL without a host is not a URL endpoint: it is taken as a local path, as in the reference
+    // parser.
     assert_eq!(new_endpoint("http:///path").unwrap().type_(), EndpointType::Path);
     assert!(new_endpoint("ftp://host/path").is_err());
 }

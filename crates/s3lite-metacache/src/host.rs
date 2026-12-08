@@ -32,7 +32,7 @@ pub struct BucketListingMeta {
     pub replication: ReplicationConfig,
 }
 
-/// Whether the object layer can delete whole prefixes (Go: `objAPI.(deleteAllStorager)`).
+/// Whether the object layer can delete whole prefixes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeleteAllSupport {
     /// The object layer has not been installed yet.
@@ -56,12 +56,12 @@ pub trait MetacacheHost: Send + Sync + 'static {
     fn object_layer_ready(&self) -> bool {
         false
     }
-    /// Whether [`MetacacheHost::delete_all`] can run (Go: the `deleteAllStorager` type assertion on `newObjectLayerFn()`).
+    /// Whether [`MetacacheHost::delete_all`] can run.
     fn delete_all_support(&self) -> DeleteAllSupport {
         DeleteAllSupport::NoObjectLayer
     }
-    /// Deletes `prefix` of `bucket` on every drive of the object layer (Go `objAPI.(deleteAllStorager).deleteAll`);
-    /// only called when [`MetacacheHost::delete_all_support`] answered `Supported`.
+    /// Deletes `prefix` of `bucket` on every drive of the object layer; only called when
+    /// [`MetacacheHost::delete_all_support`] answered `Supported`.
     async fn delete_all(&self, _ctx: &Ctx, _bucket: &str, _prefix: &str) {}
     /// Lifecycle, versioning, retention and replication configuration of `bucket` (an unknown bucket has none).
     async fn bucket_listing_meta(&self, _ctx: &Ctx, _bucket: &str) -> BucketListingMeta {

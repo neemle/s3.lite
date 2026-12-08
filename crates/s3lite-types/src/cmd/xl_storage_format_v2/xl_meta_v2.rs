@@ -99,7 +99,7 @@ pub(crate) fn load_indexed(&mut self, buffer: XlMetaBuf, data: XlMetaInlineData)
                 x.fix_inconsistent_part_index(i);
             }
 
-            // Fix inconsistent x-minio-internal-replication-timestamp by loading and reindexing.
+            // Fix inconsistent x-<vendor>-internal-replication-timestamp by loading and reindexing.
             if meta_v < 2 && x.versions[i].header.type_ == DELETE_TYPE {
                 x.reindex_delete_marker_timestamps(i);
             }

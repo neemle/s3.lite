@@ -4,7 +4,8 @@ use std::io::Read;
 use crate::internal::etag;
 use crate::internal::hash::reader::AnyReader;
 
-// A shared handle to a single src, as Go happily aliases the same reader in two wrappers.
+// A shared handle to a single src, as the reference happily aliases the same reader in two
+// wrappers.
 pub(crate) struct SharedAny(pub Arc<PMutex<Box<dyn AnyReader>>>);
 
 impl Read for SharedAny {

@@ -1,4 +1,5 @@
-//! Go package `internal`: the s3select engine plus the consumed lower-crate modules under their old names.
+//! The reference package `internal`: the s3select engine plus the consumed lower-crate modules under their
+//! old names.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

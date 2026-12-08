@@ -8,9 +8,9 @@ use crate::erasure_server_pool::pool_read::PoolRead;
 
 impl ErasureServerPools {
 // getLatestObjectInfoWithIdx returns the objectInfo of the latest object from multiple pools (this function
-    // is present in-case there were duplicate writes to both pools, this function also returns the
-    // additional index where the latest object exists, that is used to start the GetObject stream.
-    // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
+    // is present in-case there were duplicate writes to both pools, this function also returns the additional index
+    // where the latest object exists, that is used to start the GetObject stream. NOTE: returns (ObjectInfo, int,
+    // error); the error is Option because the other values are used on error.
     pub async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
         let object = encode_dir_object(object);
         let mut reads = self.read_pools(ctx, bucket, &object, &options).await;
@@ -47,7 +47,8 @@ pub(super) async fn read_pools(&self, ctx: &Ctx, bucket: &str, object: &str, opt
             async move {
                 let (object_info, err) = match pool.get_object_info(ctx, bucket, object, options).await {
                     Ok(object_info) => (object_info, None),
-                    // Go keeps the ObjectInfo returned alongside the error (delete markers)
+                    // The reference keeps the ObjectInfo returned alongside the error (delete
+                    // markers)
                     Err(err) => (object_info_of_err(&err).unwrap_or_default(), Some(err)),
                 };
                 PoolRead { pool_index: index as i32, object_info, err }
@@ -89,7 +90,7 @@ pub async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, optio
         if let Some((lk, lkctx)) = lock {
             lk.r_unlock(lkctx);
         }
-        // Go returns objInfo together with err: the info rides on the error
+        // The reference returns objInfo together with err: the info rides on the error
         match error {
             Some(err) => Err(with_object_info(obj_info, err)),
             None => Ok(obj_info),

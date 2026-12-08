@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use std::io::Read;
 use crate::internal::ioutil::IoCloser;
 
-// ---- stand-ins for Go net/http types used by this package ----
+// ---- stand-ins for the reference net/http types used by this package ----
 
 /// NopCloser - io.NopCloser
 pub struct NopCloser<R>(pub R);

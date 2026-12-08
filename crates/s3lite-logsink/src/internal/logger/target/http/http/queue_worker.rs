@@ -47,10 +47,10 @@ pub(super) struct QueueWorker<'a> {
 impl<'a> QueueWorker<'a> {
     pub(super) fn new(target: &'a Arc<Target>, ctx: CancellationToken, main_worker: bool, log_rx: Receiver<Value>) -> Self {
         let name = target.name();
-        // globalBuffer is always created or adjusted before the worker is launched.
-        // The first target of a name has no global buffer (only a re-configuration creates one, see
-        // CreateOrAdjustGlobalBuffer): Go then selects on a nil channel, which never fires. A channel that is never
-        // written to (its sender stays alive here) does the same.
+        // globalBuffer is always created or adjusted before the worker is launched. The first target of a name has
+        // no global buffer (only a re-configuration creates one, see CreateOrAdjustGlobalBuffer): the reference
+        // then selects on a nil channel, which never fires. A channel that is never written to (its sender stays
+        // alive here) does the same.
         let never_written: LogChan = bounded(0);
         let global_buffer: LogChan = {
             let _l = LOG_CH_LOCK.lock();

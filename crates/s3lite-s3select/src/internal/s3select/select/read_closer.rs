@@ -29,15 +29,16 @@ pub(crate) fn stats_of(progress_reader: &Option<Arc<ProgressReader>>) -> (i64, i
 
 /// NewS3Select - creates new SelectRequest by given request XML reader.
 pub fn new_s3_select(reader: &mut dyn Read) -> Result<SelectRequest> {
-    // xml.NewDecoder(r).Decode(s3Select) -> S3Select.UnmarshalXML, over the Go encoding/xml token stream
+    // xml.NewDecoder(r).Decode(s3Select) -> S3Select.UnmarshalXML, over the encoding/xml token stream
     let mut data = Vec::new();
     reader.read_to_end(&mut data)?;
     SelectRequest::from_sub(super::request_xml::decode_request(&data)?)
 }
 
 /// bzip2.StructuralError / compressor sentinel errors (gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, zstd.Err*, lz4.Err*).
-/// The gzip and zstd readers report `CompErr` values with Go's identity: only the sentinels select.go lists count. pbzip2 never
-/// returns a stdlib bzip2.StructuralError, so a BZIP2 error is never one. The s2 / snappy / lz4 codecs report io::Error kinds.
+/// The gzip and zstd readers report `CompErr` values with the reference's identity: only the sentinels lists count. pbzip2
+/// never returns a stdlib bzip2.StructuralError, so a BZIP2 error is never one. The s2 / snappy / lz4 codecs report io::Error
+/// kinds.
 pub(super) fn errors_is_compressor_err(err: &Error, comp: CompressionType) -> bool {
     for cause in err.chain() {
         if let Some(ce) = s3lite_errkit::find::<_, CompErr>(&cause) {

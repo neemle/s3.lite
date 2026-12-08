@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 
 pub struct SharedLock {
-    // chan LockContext (Go unbuffered channel): sender half + receiver half
+    // chan LockContext (the reference unbuffered channel): sender half + receiver half
     pub lock_context: mpsc::Sender<LockContext>,
     pub lock_context_rx: Arc<tokio::sync::Mutex<mpsc::Receiver<LockContext>>>,
     // how long a try to take the leader lock may wait
@@ -58,7 +58,7 @@ pub fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
             tokio::select! {
                 _ = ctx1.cancelled() => {}
                 _ = ctx2.cancelled() => {}
-                // The lock acquirer decides to cancel, exit this goroutine
+                // The lock acquirer decides to cancel, exit this task
                 _ = ctx.cancelled() => {}
             }
 

@@ -1,4 +1,4 @@
-//! Items that the Go package keeps in handler files (`api_router`, `common_main`, `server_main`, the per-bucket-config
+//! Items that the package keeps in handler files (`api_router`, `common_main`, `server_main`, the per-bucket-config
 //! handlers, ...) but that the services need: relocated here so the services never depend on the inbound crate.
 
 #![warn(unused_must_use)]
@@ -38,6 +38,6 @@ s3lite_grid::impl_round_tripper_msgp!(
     SRMetricsSummary,
 );
 
-// realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
-// the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
+// realtimeMetrics is not ported to a wire-compatible msgp codec yet: rmp-serde named maps (fine between Rust
+// nodes; the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
 s3lite_grid::impl_round_tripper_serde!(RealtimeMetrics);

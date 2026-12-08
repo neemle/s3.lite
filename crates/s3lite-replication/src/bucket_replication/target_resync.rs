@@ -180,9 +180,8 @@ pub fn newresyncer(app: &'static AppState) -> ReplicationResyncer {
     rs
 }
 
-/// startResyncResults starts a goroutine that applies every received result with
-/// apply. Injecting the apply action keeps the shutdown ordering in finish()
-/// testable.
+/// startResyncResults starts a task that applies every received result with apply. Injecting the
+/// apply action keeps the shutdown ordering in finish() testable.
 pub fn start_resync_results(apply: Arc<dyn Fn(TargetReplicationResyncStatus) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> ResyncResults {
     let (sender, mut receiver) = tokio::sync::mpsc::channel::<TargetReplicationResyncStatus>(1);
     let wg = tokio::spawn(async move {

@@ -120,7 +120,7 @@ impl AdminAPIHandlers {
         call.auth(policy::SERVER_INFO_ADMIN_ACTION).await?;
         let params = parse_metrics_params(|key| call.form(key));
         let mut ticker = tokio::time::interval(params.interval);
-        ticker.tick().await; // Go's ticker first fires after one interval
+        ticker.tick().await; // The reference's ticker first fires after one interval
         let state = MetricsStream { app: self.app, ctx: call.ctx.clone(), left: params.n, params, ticker, first: true };
         let stream = futures::stream::unfold(state, MetricsStream::next);
         let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
@@ -153,7 +153,7 @@ impl AdminAPIHandlers {
         let resources = call.form("paths").split(',').filter(|path| !path.is_empty()).map(std::string::ToString::to_string).collect();
         let args = dsync::LockArgs { resources: resources, ..Default::default() };
         for locker in lockers.iter() {
-            let _ = locker.force_unlock(call.ctx.to_token().clone(), args.clone()).await; // Go ignores the returned error
+            let _ = locker.force_unlock(call.ctx.to_token().clone(), args.clone()).await;
         }
         call.ok()
     }
@@ -170,7 +170,6 @@ impl AdminAPIHandlers {
         if count > 0 {
             top_locks.truncate(count);
         }
-        // Go: no entry leaves the slice nil, which encoding/json writes as `null`.
         if top_locks.is_empty() {
             return call.ok_bytes(b"null".to_vec());
         }
@@ -232,7 +231,7 @@ impl AdminAPIHandlers {
     /// that ends with it otherwise.
     pub(crate) async fn heal_reply(&self, call: &AdminCall, mut receiver: mpsc::Receiver<HealResp>, keep_alive: Duration) -> AdminResult {
         let mut ticker = tokio::time::interval(keep_alive);
-        ticker.tick().await; // Go's ticker first fires after one interval
+        ticker.tick().await; // The reference's ticker first fires after one interval
         tokio::select! {
             () = call.ctx.cancelled() => Err(call.fail(ERR_CLIENT_DISCONNECTED)),
             _ = ticker.tick() => {

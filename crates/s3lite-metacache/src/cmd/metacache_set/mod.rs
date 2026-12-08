@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache-set.go (1250 lines): the data half (listPathOptions, the cache reader, listPathRaw).
 //! The `erasureObjects` half (streamMetadataParts, listPath, saveMetaCacheStream) stays in the root crate, stem
 //! `cmd::metacache_set_erasure`, until the engine crate exists.
 

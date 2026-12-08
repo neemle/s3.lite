@@ -1,5 +1,6 @@
 
-/// The fields read so far; what the layout does not name has Go's default (January, the 1st, midnight, UTC).
+/// The fields read so far; what the layout does not name has the reference's default (January, the 1st,
+/// midnight, UTC).
 #[derive(Clone, Copy)]
 pub(super) struct Fields {
     pub(super) year: i32,

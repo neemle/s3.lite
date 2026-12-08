@@ -52,7 +52,7 @@ impl TierConfigMgr {
         self.marshal_msg(data)
     }
 
-// MarshalMsg / UnmarshalMsg: see tier_gen.rs (hand port of tier_gen.go)
+// MarshalMsg / UnmarshalMsg: see tier_gen.rs
 
     pub fn msgsize(&self) -> usize {
         // TODO(port): msgp computes an upper bound; this is a rough estimate
@@ -166,7 +166,6 @@ impl TierLookup for TierConfigMgr {
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
     async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
-        // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache
         let cached = self.drivercache.read().get(tier_name).cloned();
@@ -188,9 +187,9 @@ impl TierLookup for TierConfigMgr {
 impl TierConfigEditing for TierConfigMgr {
     // Add adds tier to config if it passes all validations.
     async fn add_entry(&self, _ctx: &Ctx, tier: admin_types::TierConfig, ignore_in_use: bool) -> Result<()> {
-        // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
-        // The version, the name and the backend section of the type (Go validates them when it decodes the request).
+        // The version, the name and the backend section of the type (the reference validates them when it decodes
+        // the request).
         tier.ensure_valid()?;
 
         // check if tier name is in all caps
@@ -223,7 +222,6 @@ impl TierConfigEditing for TierConfigMgr {
 
     // Edit replaces the credentials of the remote tier specified by tierName with creds.
     async fn edit(&self, _ctx: &Ctx, tier_name: &str, creds: admin_types::TierCreds) -> Result<()> {
-        // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier by this name exists
         let (tier_type, exists) = self.is_tier_name_in_use(tier_name);

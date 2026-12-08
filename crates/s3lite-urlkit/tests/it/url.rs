@@ -111,7 +111,7 @@ fn the_query_is_split_off_at_the_first_question_mark() {
 
 #[test]
 fn control_characters_are_rejected() {
-    // the input is quoted with Debug escapes, like Go's %q
+    // the input is quoted with Debug escapes, like the reference's %q
     assert_eq!(parse_error("http://h/\u{7f}"), "parse \"http://h/\\u{7f}\": net/url: invalid control character in URL");
     assert_eq!(parse_error("a\nb"), "parse \"a\\nb\": net/url: invalid control character in URL");
 }

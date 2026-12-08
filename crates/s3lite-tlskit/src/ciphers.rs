@@ -1,4 +1,4 @@
-//! The server's cipher suite lists (Go `internal/crypto.TLSCiphers*`) as IANA ids of `rustls::CipherSuite`.
+//! The server's cipher suite lists as IANA ids of `rustls::CipherSuite`.
 use rustls::CipherSuite;
 
 fn ids(list: &[CipherSuite]) -> Vec<u16> {

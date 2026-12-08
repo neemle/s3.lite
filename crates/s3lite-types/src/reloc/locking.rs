@@ -4,7 +4,8 @@
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
 
-/// Go's variadic `objects ...string`: accepts `&str`, `&String`, `&[&str]`, `&Vec<String>`, ...
+/// The reference's variadic `objects ...string`: accepts `&str`, `&String`, `&[&str]`,
+/// `&Vec<String>`, ...
 pub trait NsObjects {
     fn ns_objects(&self) -> Vec<String>;
 }

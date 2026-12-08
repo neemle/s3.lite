@@ -3,8 +3,8 @@
 //!
 //! The metrics v2 / v3 trees produce dynamic const samples (name, help, labels and value known only at scrape time).
 //! [`Sample`] describes one, [`families`] groups samples into `MetricFamily` values and [`Unchecked`] turns a closure that
-//! yields samples into a `prometheus::core::Collector` (one placeholder descriptor, like a Go "unchecked" collector).
-//! [`Gather`] and [`merge`] combine registries, [`encode_text`] writes the Prometheus text format 0.0.4.
+//! yields samples into a `prometheus::core::Collector` (one placeholder descriptor, like a reference "unchecked"
+//! collector). [`Gather`] and [`merge`] combine registries, [`encode_text`] writes the Prometheus text format 0.0.4.
 mod gather;
 mod process;
 mod sample;

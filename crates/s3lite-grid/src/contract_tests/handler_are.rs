@@ -71,7 +71,7 @@ fn handler_ids_are_the_frozen_wire_numbers_and_print_their_reference_names() {
         assert_eq!(HandlerID(i as u8).string(), *name, "id {i}");
         assert_eq!(format!("{}", HandlerID(i as u8)), *name);
     }
-    // the ids the other nodes (and the Go build) use for the first and the last real handler
+    // the ids the other nodes (and the reference build) use for the first and the last real handler
     assert_eq!(HANDLER_LOCK_LOCK.0, 1);
     assert_eq!(HANDLER_RESTORE_CAPABILITY.0, 78);
     // out of the table: the stringer fallback, not a panic
@@ -140,7 +140,8 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     let conn = local.connection(&grid.hosts[1]).unwrap();
     conn.wait_for_connect(Ctx::background()).await.unwrap();
 
-    // nobody registered StatVol on the remote: it answers with Go's text (the id's stringer name is part of it)
+    // nobody registered StatVol on the remote: it answers with the reference's text (the id's stringer name is
+    // part of it)
     let error = conn.request(Ctx::background(), HANDLER_STAT_VOL, b"x").await.unwrap_err();
     assert_eq!(error.to_string(), "Invalid Handler for type: StatVol");
     assert!(s3lite_errkit::find::<_, RemoteErr>(&error).is_some(), "{error:?}");
@@ -216,7 +217,7 @@ fn lock_payloads_of_dsync_are_registered_as_named_maps() {
     use s3lite_dsync::{LockArgs, LockResp};
     let args = LockArgs { uid: "u1".into(), resources: vec!["bucket/obj".into()], owner: "node1".into(), source: "src".into(), quorum: Some(3) };
     let encoded = RoundTripper::marshal_msg(&args, Vec::new()).unwrap();
-    // map of 5 entries (UID, Resources, Owner, Source, Quorum), keys are the Go field names
+    // map of 5 entries (UID, Resources, Owner, Source, Quorum), keys are the field names
     assert_eq!(encoded[0], 0x85, "{encoded:02x?}");
     assert!(encoded.windows(3).any(|w| w == b"UID"));
     let mut back = LockArgs::default();

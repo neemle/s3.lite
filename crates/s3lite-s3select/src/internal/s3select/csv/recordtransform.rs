@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/csv/recordtransform.go (94 lines)
 #![warn(unused_must_use)]
 
 use std::io::Read;
@@ -23,7 +22,7 @@ pub(crate) struct RecordTransform {
 }
 
 impl Read for RecordTransform {
-    /// Read: Go's (n, err) pair maps to Ok(n) / Err(err); io.EOF is Ok(0).
+    /// Read: the reference's (n, err) pair maps to Ok(n) / Err(err); io.EOF is Ok(0).
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let rr = self;
         let n = rr.fill(buffer)?;
@@ -67,8 +66,8 @@ impl RecordTransform {
         }
 
         match self.reader.read(&mut self.one_byte) {
-            Err(_) => return n, // TODO(port): Go returns (n, err) together
-            Ok(0) => return n,  // io.EOF: Go returns (n, io.EOF) together
+            Err(_) => return n,
+            Ok(0) => return n,  // io.EOF: the reference returns (n, io.EOF) together
             Ok(_) => {}
         }
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3.go (494 lines)
 
 #![warn(unused_must_use)]
 

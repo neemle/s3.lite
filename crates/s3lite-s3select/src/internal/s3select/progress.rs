@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/progress.go (171 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::bzip2pb::Bzip2Reader;
 use crate::internal::s3select::comperr::CompErr;

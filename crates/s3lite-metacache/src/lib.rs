@@ -9,12 +9,12 @@
 //! `erasureServerPools`) and the local drive (`xlStorage::WalkDir`) call into it.
 //!
 //! # Contract tier
-//! * Tier 1 (frozen, owner directives ef978715 / e3280055): the persisted cache stream and the msgp maps that travel between
-//!   nodes: [`cmd::metacache`] (13 short keys) and [`cmd::listPathOptions`] (19 keys), see *Formats*. The Go build writes and
-//!   reads the same bytes; the golden stream `tests/fixtures/reference_golden/cmd/testdata/metacache.s2` is read and rewritten by
+//! * Tier 1 (frozen, owner directives ef978715 / e3280055): the persisted cache stream and the msgp maps that travel between nodes:
+//!   [`cmd::metacache`] (13 short keys) and [`cmd::listPathOptions`] (19 keys), see *Formats*. The reference build writes and reads
+//!   the same bytes; the golden stream `tests/fixtures/reference_golden/cmd/testdata/metacache.s2` is read and rewritten by
 //!   `tests/it/stream.rs` here and by `tests/golden_metacache_s2.rs` of the root crate.
-//! * Tier 2 (internal Rust contract): everything else keeps its Go shape (`&Ctx` first, `anyhow` results, Go method
-//!   spelling) so the engine and the handlers of the root crate compile unchanged.
+//! * Tier 2 (internal Rust contract): everything else keeps its reference shape (`&Ctx` first, `anyhow` results, the reference
+//!   method spelling) so the engine and the handlers of the root crate compile unchanged.
 //!
 //! # Where things live
 //! The services and api crates reach it through `use s3lite_metacache::cmd::*;` in their layered `cmd` namespace, so every old `crate::cmd::` path
@@ -31,11 +31,11 @@
 //! | `cmd::metacache_marker` | `encodeMarker` / `parseMarker` |
 //! | `cmd::metacache_gen`, `cmd::metacache_set_gen` | the msgp codecs of `metacache` and `listPathOptions` |
 //!
-//! Stayed in the root crate (an `impl` block of an engine type cannot cross a crate boundary): the `erasureObjects` half of
-//! `metacache-set.go` (`streamMetadataParts`, `listPath`, `saveMetaCacheStream`; stem `cmd::metacache_set`, which re-exports
-//! this crate's part), the `erasureServerPools` half (`listPath` entry point, merge resolver, `triggerExpiryAndRepl`; stem
-//! `cmd::metacache_server_pool`) and `xlStorage::WalkDir` (stem `cmd::metacache_walk`, goes with the xl-storage crate). They
-//! reach this crate through the stems above and the hooks below.
+//! Stayed in the root crate (an `impl` block of an engine type cannot cross a crate boundary): the `erasureObjects` half
+//! (`streamMetadataParts`, `listPath`, `saveMetaCacheStream`; stem `cmd::metacache_set`, which re-exports this crate's part), the
+//! `erasureServerPools` half (`listPath` entry point, merge resolver, `triggerExpiryAndRepl`; stem `cmd::metacache_server_pool`)
+//! and `xlStorage::WalkDir` (stem `cmd::metacache_walk`, goes with the xl-storage crate). They reach this crate through the stems
+//! above and the hooks below.
 //!
 //! # Hooks the root hands in
 //! * [`MetacacheHost`]: what the cache reads from the running server (debug switch, object layer readiness, whole-prefix
@@ -68,8 +68,8 @@
 //!   is returned when that input ends.
 //! * **Resolve** (`metaCacheEntries::resolve`): one name across drives: a directory needs the directory quorum, objects that
 //!   agree are returned as is, a disagreement is merged by object quorum and re-serialized, no readable entry is `None`.
-//! * **Markers** (`listPathOptions::encodeMarker`): `name[minio_cache:v2,id:<id>,p:<pool>,s:<set>]` resumes a cache,
-//!   `name[minio_cache:v2,return:]` asks for a new one. A malformed tag is a plain name (see *Findings*).
+//! * **Markers** (`listPathOptions::encodeMarker`): `name[<vendor>_cache:v2,id:<id>,p:<pool>,s:<set>]` resumes a cache,
+//!   `name[<vendor>_cache:v2,return:]` asks for a new one. A malformed tag is a plain name (see *Findings*).
 //!
 //! # Cache lifecycle
 //! A listing without a usable cache creates one (`listPathOptions::newMetacache`, status `scanStateStarted`) on the node that
@@ -88,9 +88,9 @@
 //!   stream that ends before the `false` is truncated (`unexpected EOF`). An empty listing writes no bytes at all.
 //! * **Cache state** (`metacache`): msgp map of 13: `end st lh u b flt id err root fnf stat rec v` (times as msgp
 //!   timestamps), also serde/JSON with the same names. Sent between nodes by the peer REST calls.
-//! * **List options** (`listPathOptions`): msgp map of 19 with the Go field names (`ID Bucket BaseDir Prefix FilterPrefix
-//!   Marker Limit AskDisks InclDeleted Recursive Separator Create IncludeDirectories Transient Versioned V1 StopDiskAtLimit`,
-//!   then `pool`, `set`); the bucket configuration is local and never sent.
+//! * **List options** (`listPathOptions`): msgp map of 19 with the field names (`ID Bucket BaseDir Prefix FilterPrefix Marker Limit
+//!   AskDisks InclDeleted Recursive Separator Create IncludeDirectories Transient Versioned V1 StopDiskAtLimit`, then `pool`,
+//!   `set`); the bucket configuration is local and never sent.
 //! * **Block index**: block `n` is described by the JSON metadata key `x-s3lite-internal--metacache-part-<n>` of the cache's
 //!   first object (`{"f": first, "l": last, "eos": true}`, `eos` only on the last block).
 //!
@@ -100,16 +100,16 @@
 //! remains are programmer errors of callers (a `metacacheBlockWriter` callback that panics unwinds its task).
 //!
 //! # Findings (behaviour pinned by tests, or fixed here)
-//! * Fixed: `parseMarker` panicked on a client marker with an unterminated or reversed cache tag (`x[minio_cache:v2`); it is a
-//!   plain name now. Fixed: `metaCacheEntries::resolve` dereferenced a null pointer (undefined behaviour in Rust, a nil
-//!   dereference in Go) for a group with quorum 0 and no readable entry; it answers `None`. Hardened: stream readers allocate
-//!   at most what the stream really holds, not what a corrupt header claims (up to 4 GiB).
-//! * Pinned Go parity quirks: `metacache::worthKeeping` keeps failed caches older than five minutes and drops fresh ones
+//! * Fixed: `parseMarker` panicked on a client marker with an unterminated or reversed cache tag (`x[<vendor>_cache:v2`); it is a
+//!   plain name now. Fixed: `metaCacheEntries::resolve` dereferenced a null pointer (undefined behaviour in Rust, a nil dereference
+//!   in the reference) for a group with quorum 0 and no readable entry; it answers `None`. Hardened: stream readers allocate at
+//!   most what the stream really holds, not what a corrupt header claims (up to 4 GiB).
+//! * Pinned the reference parity quirks: `metacache::worthKeeping` keeps failed caches older than five minutes and drops fresh ones
 //!   (inverted); the over-limit cleanup removes the most recently handed out idle caches and keeps the oldest;
 //!   `metaCacheEntriesSorted::merge` places the other list's entry first for equal names with different metadata, caps nothing
-//!   beyond the interleave and drops the tail for limit 0; the block writer names the second entry of every block after the
-//!   first as its `First` (so `pastPrefix` can wrongly report a block as past a prefix it starts with); the merge emits an
-//!   object after the same-named directory when the directory comes from a lower drive index.
+//!   beyond the interleave and drops the tail for limit 0; the block writer names the second entry of every block after the first
+//!   as its `First` (so `pastPrefix` can wrongly report a block as past a prefix it starts with); the merge emits an object after
+//!   the same-named directory when the directory comes from a lower drive index.
 #![warn(unused_must_use)]
 pub mod prelude;
 pub mod host;

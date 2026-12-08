@@ -8,7 +8,7 @@ use crate::erasure_server_pool::erasure_server_pools::ErasureServerPools;
 use crate::erasure_server_pool::pool_errs::PoolErrs;
 
 impl ErasureServerPools {
-// NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
+// NOTE: the reference returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
     pub async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
         let mut pool_obj_infos = self.pool_object_infos(ctx, bucket, object, &options).await;
@@ -56,8 +56,8 @@ impl ErasureServerPools {
                 options.version_id = String::new();
             }
             async move {
-                // Go keeps the ObjectInfo returned alongside the error: a delete marker is
-                // reported as ObjectNotFound with DeleteMarker set, which callers rely on.
+                // The reference keeps the ObjectInfo returned alongside the error: a delete marker
+                // is reported as ObjectNotFound with DeleteMarker set, which callers rely on.
                 let (obj_info, err) = pool.get_object_info_full(ctx, bucket, object, options).await;
                 // remember the pool index, we may sort the slice original index might be lost.
                 PoolObjInfo { index, obj_info, err: err.map(s3lite_errkit::Shared::new) }

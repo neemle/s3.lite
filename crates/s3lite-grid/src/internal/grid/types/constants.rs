@@ -12,8 +12,8 @@ pub(crate) static URL_VALUES_POOL: LazyLock<bpool::Pool<HashMap<String, Vec<Stri
 });
 
 // ---------------------------------------------------------------------------
-// Rust-side support for tinylib/msgp and net/url used above (no Go counterpart).
-// TODO(port): replace with a shared msgp helper module once one exists.
+// Rust-side support for tinylib/msgp and net/url used above. TODO(port): replace with a shared msgp
+// helper module once one exists.
 // ---------------------------------------------------------------------------
 pub(crate) const MSGP_NIL_SIZE: usize = 1;
 

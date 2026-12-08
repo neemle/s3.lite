@@ -33,7 +33,7 @@ pub struct AddServiceAccountReq {
 
 impl AddServiceAccountReq {
 /// Validate validates the request fields.
-    // TODO(port): exact madmin-go validation rules (name/description limits) reconstructed from memory.
+    // TODO(port): exact madmin validation rules (name/description limits) reconstructed from memory.
     pub fn ensure_valid(&self) -> Result<()> {
         if self.name.chars().count() > 32 {
             bail!("name must be at most 32 characters");

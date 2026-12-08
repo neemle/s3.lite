@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/color/color.go (160 lines)
 #![warn(unused_must_use)]
 
 use std::io::IsTerminal as _;
@@ -52,8 +51,8 @@ fn paint_if(enabled: bool, attributes: &[u8], text: &str) -> String {
     format!("\x1b[{}m{}\x1b[0m", codes.join(";"), text)
 }
 
-// Go's `func(format string, a ...any) string` vars take the already formatted string here
-// (use `format!(...)` at the call site).
+// `func(format string, a ...any) string` vars take the already formatted string here (use
+// `format!(...)` at the call site).
 
 pub fn bold(text: &str) -> String {
     paint(&[BOLD_], text)

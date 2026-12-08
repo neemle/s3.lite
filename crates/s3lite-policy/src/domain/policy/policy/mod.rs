@@ -1,4 +1,4 @@
-//! Policy and Args: evaluation, merging and parsing of IAM policies (policy.go).
+//! Policy and Args: evaluation, merging and parsing of IAM policies.
 
 mod constants;
 mod args;

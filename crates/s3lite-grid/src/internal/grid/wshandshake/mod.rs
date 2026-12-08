@@ -7,14 +7,14 @@
 //!
 //! Client request (gobwas `writeHandshakeRequest`, header order as gobwas writes it):
 //! ```text
-//! GET /minio/grid/v1 HTTP/1.1
+//! GET /<vendor>/grid/v1 HTTP/1.1
 //! Host: node1:9000
 //! Upgrade: websocket
 //! Connection: Upgrade
 //! Sec-WebSocket-Key: <base64 of 16 random bytes>
 //! Sec-WebSocket-Version: 13
 //! Authorization: Bearer <jwt>
-//! X-Minio-Time: <unix nanoseconds>
+//! X-<Vendor>-Time: <unix nanoseconds>
 //! ```
 //! Server reply: `101 Switching Protocols` with `Upgrade: websocket`, `Connection: Upgrade` and
 //! `Sec-WebSocket-Accept: base64(sha1(key + GUID))`. Error replies are the ones gobwas picks (405, 400, 426).

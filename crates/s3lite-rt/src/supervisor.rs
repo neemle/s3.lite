@@ -1,10 +1,10 @@
 //! Supervisor for the long-lived background loops of the server (DOS-83 leftover, round 4).
 //!
-//! Go crashes the whole process when a goroutine panics; this port isolates panics per task, which left a loop
-//! that panicked dead (only a log line) while the server kept answering requests half-working. A supervised loop is
-//! restarted after a panic: the panic is logged with its message and backtrace, the restart waits with a capped
-//! exponential back-off (reset after a run that lasted `healthy_after`), and a loop that returns normally or whose
-//! token is cancelled is not restarted.
+//! The reference crashes the whole process when a task panics; this port isolates panics per task, which left a
+//! loop that panicked dead (only a log line) while the server kept answering requests half-working. A supervised
+//! loop is restarted after a panic: the panic is logged with its message and backtrace, the restart waits with a
+//! capped exponential back-off (reset after a run that lasted `healthy_after`), and a loop that returns normally or
+//! whose token is cancelled is not restarted.
 //!
 //! The loop is given as a factory `Fn() -> Future` because a future cannot be run again after it panicked: every
 //! restart builds a fresh one from the same captured handles (so the captures must be cheap clones: `Arc`s, tokens,

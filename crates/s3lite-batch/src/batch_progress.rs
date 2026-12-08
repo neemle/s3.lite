@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-progress.go (190 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -36,7 +35,6 @@ impl BatchCounts {
 // neither skips an item that was not done nor counts an item twice.
 pub struct BatchProgress {
     pub mu: PMutex<BatchProgressInner>,
-    // TODO(port): Go shares *batchJobInfo between goroutines; raw pointer here
     pub ri: *mut BatchJobInfo,
     pub bucket: String,
 }
@@ -116,7 +114,7 @@ impl BatchProgress {
         if progress.key.is_empty() {
             return;
         }
-        // SAFETY: Go shares the pointer; guarded by ri.mu below
+        // SAFETY: the reference shares the pointer; guarded by ri.mu below
         let ri = unsafe { &mut *self.ri };
         let mu = ri.mu.write();
         ri.bucket = self.bucket.clone();

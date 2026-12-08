@@ -21,8 +21,6 @@ use crate::config_current::etcd_connector::{EtcdConnector, LiveEtcdConnector};
 use crate::config_current::sub_sys_validator::SubSysValidator;
 use crate::config_current::help::Help;
 
-// Go stdlib errors: Is / Join
-
 pub fn init_help(runtime: HostPorts<'_>) {
     config::register_default_kvs(default_kvs(runtime));
     config::register_help_sub_sys(help_by_sub_sys(runtime));

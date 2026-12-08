@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/constants.go (95 lines)
 #![warn(unused_must_use)]
 
 // Config value separator

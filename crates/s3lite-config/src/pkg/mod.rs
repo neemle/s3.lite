@@ -1,4 +1,5 @@
-//! Go package `pkg`: `quick` and `console` live in this crate; the other names are consumed lower crates (private).
+//! The reference package `pkg`: `quick` and `console` live in this crate; the other names are consumed lower crates
+//! (private).
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

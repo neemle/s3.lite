@@ -1,6 +1,5 @@
-//! pkg shim `ldapv3` (owner: G5) -- github.com/go-ldap/ldap/v3
-//! DN parsing / comparison and the network client (`Conn`, Dial*: hand-written BER over TCP / rustls, simple bind,
-//! search with paging, StartTLS) are real.  No `ldap3` dependency.
+//! pkg shim `ldapv3` (owner: G5) -- DN parsing / comparison and the network client (`Conn`, Dial*: hand-written
+//! BER over TCP / rustls, simple bind, search with paging, StartTLS) are real. No `ldap3` dependency.
 
 #![warn(unused_must_use)]
 

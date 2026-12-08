@@ -197,9 +197,8 @@ impl ErasureServerPoolsPoolDecommission5 for ErasureServerPools {
             let _ = self.heal_bucket(ctx, &bucket.name, admin_types::HealOpts::default()).await;
         }
 
-        // Create .minio.sys/config, .minio.sys/buckets paths if missing,
-        // this code is present to avoid any missing meta buckets on other
-        // pools.
+        // Create .<vendor>.sys/config, .<vendor>.sys/buckets paths if missing, this code is present
+        // to avoid any missing meta buckets on other pools.
         for meta_bucket in [
             path_join(&[self.sys().meta(), SYS_CONFIG_PREFIX]),
             path_join(&[self.sys().meta(), BUCKET_META_PREFIX]),

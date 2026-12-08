@@ -14,7 +14,7 @@ pub(super) struct EntryConverter {
 
 impl EntryConverter {
 pub(super) async fn run(self, mut merged_rx: tokio::sync::mpsc::Receiver<MetaCacheEntry>, err_rx: tokio::sync::oneshot::Receiver<Option<Error>>) {
-        // body; the `defer` of the Go goroutine runs once the loop is left
+        // body; the `defer` of the reference task runs once the loop is left
         self.forward(&mut merged_rx, err_rx).await;
         // defer func() { select { case <-ctx.Done(): sendErr(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))) default: }; SafeClose(results); cancelCause(nil) }()
         if self.results.cancel.ctx.is_cancelled() {

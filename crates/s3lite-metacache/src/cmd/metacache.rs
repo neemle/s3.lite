@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metacache.go (200 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::cmd::metacache_set::metacache_prefix_for_id;
@@ -90,8 +89,8 @@ impl Metacache {
         true
     }
 
-    // keepAlive will continuously update lastHandout until ctx is canceled.
-    // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
+    // keepAlive will continuously update lastHandout until ctx is canceled. rpc is the peer that owns the cache: a
+    // remote node, or the local manager.
     pub async fn keep_alive(mut self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
         // we intentionally operate on a copy of m, so we can update without locks.
         let period = METACACHE_MAX_CLIENT_WAIT / 10;

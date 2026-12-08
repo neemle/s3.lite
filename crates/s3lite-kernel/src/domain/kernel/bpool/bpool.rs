@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bpool/bpool.go (117 lines)
 #![warn(unused_must_use)]
 use std::collections::VecDeque;
 
@@ -63,7 +62,6 @@ impl BytePoolCap {
     /// Get gets a []byte from the BytePool, or creates a new one if none are
     /// available in the pool.
     pub fn get_value(&self) -> Vec<u8> {
-        // (Go: `if bp == nil { return nil }` - no nil receivers in Rust)
         let popped = self.chunks.lock().pop_front();
         popped.unwrap_or_else(|| {
             // create new aligned buffer
@@ -75,7 +73,6 @@ impl BytePoolCap {
 
     /// Put returns the given Buffer to the BytePool.
     pub fn put(&self, mut bytes: Vec<u8>) {
-        // (Go: `if bp == nil { return }` - no nil receivers in Rust)
 
         if bytes.capacity() != self.wcap {
             // someone tried to put back buffer which is not part of this buffer pool

@@ -252,10 +252,10 @@ async fn scan_bucket_on_drive(app: &'static AppState, drive: &Arc<XlStorage>, ct
     let (mut data_usage_info, scan_error) = DataFolderScan { svc, disks, drive: drive.clone(), cache, get_size, scan_mode, we_sleep }.run(ctx).await;
     // defer xioutil.SafeClose(updates)
     xioutil::safe_close(updates);
-    // Go closes the channel for every holder at once. A Rust channel closes when the last Sender is dropped, and
-    // cache.Info.updates (set above, kept by the cache that scanDataFolder returns) is a clone: left in place it
-    // keeps the channel open, the caller's updates collector (erasureObjects.nsScanner) never sees the end of the
-    // stream and the scanner stalls for good after its first bucket.
+    // The reference closes the channel for every holder at once. A Rust channel closes when the last Sender is
+    // dropped, and cache.Info.updates (set above, kept by the cache that scanDataFolder returns) is a clone: left
+    // in place it keeps the channel open, the caller's updates collector (erasureObjects.nsScanner) never sees
+    // the end of the stream and the scanner stalls for good after its first bucket.
     data_usage_info.info.updates = None;
     scan_error?;
 

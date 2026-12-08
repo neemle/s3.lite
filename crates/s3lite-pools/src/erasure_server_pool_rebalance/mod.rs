@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-server-pool-rebalance.go (1082 lines)
 
 #![warn(unused_must_use)]
 

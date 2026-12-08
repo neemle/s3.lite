@@ -13,7 +13,7 @@ impl<T: ?Sized> Node<T> {
     }
 }
 
-/// A nilable service slot (Go `var globalX *X`).
+/// A nilable service slot.
 ///
 /// The slot is an append-only chain of values: a read is the tail of the chain (one acquire load per link, no lock, no
 /// reference count), a write appends a link. A value that was replaced stays allocated until the slot is dropped, which is
@@ -114,7 +114,7 @@ impl<T: ?Sized> Default for Svc<T> {
 impl<T: ?Sized> Deref for Svc<T> {
     type Target = T;
 
-    /// The service; an empty slot raises [`NotInitialized`] (Go: nil dereference).
+    /// The service; an empty slot raises [`NotInitialized`].
     fn deref(&self) -> &T {
         match self.svc_get() {
             Ok(value) => value,

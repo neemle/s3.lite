@@ -44,7 +44,7 @@ fn map_json(k: &Schema, element: &Schema, map: &[(Val, Val)]) -> Value {
     Value::Object(map.iter().filter_map(|(key, x)| from_val(k, key).as_str().map(|name| (name.to_string(), from_val(element, x)))).collect())
 }
 
-/// encode_value is the gob bytes of `v` when the Rust type is one of the Go types (None otherwise); the JSON form of the
+/// encode_value is the gob bytes of `v` when the Rust type is one of the types (None otherwise); the JSON form of the
 /// value is made only for those.
 pub(crate) fn encode_value<T: serde::Serialize + ?Sized>(enc: &mut Encoder, item: &T) -> Option<Result<Vec<u8>>> {
     // (only the thin part is generic)
@@ -56,7 +56,7 @@ fn encode_json(enc: &mut Encoder, type_name: &str, json: &dyn Fn() -> Result<Val
     Some(json().map(|json| enc.encode(&schema, &json)))
 }
 
-/// decode_value reads the next gob value as `T` when the Rust type is one of the Go types (None otherwise).
+/// decode_value reads the next gob value as `T` when the Rust type is one of the types (None otherwise).
 pub(crate) fn decode_value<T: serde::de::DeserializeOwned>(dec: &mut Decoder, reader: &mut dyn Read) -> Option<Result<T>> {
     decode_json(dec, reader, std::any::type_name::<T>()).map(|json| json.and_then(|json| serde_json::from_value(json).map_err(|error| anyhow!("gob: decode: {error}"))))
 }

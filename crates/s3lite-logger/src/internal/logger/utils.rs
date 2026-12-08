@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/utils.go (69 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Error;
 
@@ -38,8 +37,8 @@ impl BannerEscapes {
     }
 }
 
-/// Flexible "optional error" argument of the log* shims (Go `err error`): accepts `Option<&Error>`, `&Error`,
-/// `Error`, `Option<Error>`, `Result<T, Error>` and references to those.
+/// Flexible "optional error" argument of the log* shims: accepts `Option<&Error>`, `&Error`, `Error`,
+/// `Option<Error>`, `Result<T, Error>` and references to those.
 pub trait AsLogErr {
     fn as_log_err(&self) -> Option<&Error>;
 }
@@ -64,7 +63,7 @@ pub(crate) fn is_ignored_error(err: &Error) -> bool {
     errors_is_msg(err, "context canceled") || errors_is_msg(err, "http: Server closed") || err.to_string() == "drive not found"
 }
 
-// ---- helpers standing in for Go stdlib (fmt / errors) ----
+// ---- helpers standing in for standard library (fmt / errors) ----
 
 // errors_Is_msg - stand-in for errors.Is(err, sentinel): walks the error chain comparing messages.
 pub fn errors_is_msg(err: &Error, message: &str) -> bool {

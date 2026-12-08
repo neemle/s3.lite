@@ -1,6 +1,6 @@
 //! S3 client v7 Client.
 //!
-//! Signatures follow the Go API with `context.Context` kept as a leading, *generic* argument
+//! Signatures follow the reference API with `context.Context` kept as a leading, *generic* argument
 //! (`ctx: &C`, any type, ignored) because call sites pass `&Context`, `&CancellationToken`,
 //! `&context::Background()`, `&r.Context()`, ... interchangeably.
 //!

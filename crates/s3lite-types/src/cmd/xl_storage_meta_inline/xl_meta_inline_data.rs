@@ -134,7 +134,7 @@ impl XlMetaInlineData {
 // validate checks if the data is valid.
     // It does not check integrity of the stored data.
     pub fn list(&self) -> (Vec<String>, Result<()>) {
-        // Go signature: ([]string, error)
+        // The reference signature: ([]string, error)
         let x = self;
         if x.len() == 0 {
             return (Vec::new(), Ok(()));

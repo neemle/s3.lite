@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/service.go (113 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -47,7 +46,6 @@ pub use ServiceSignal::*;
 mod service_lifecycle_tests;
 
 // Global service signal channel.
-// (Go: make(chan serviceSignal) -- unbuffered; send/recv wrapper over a tokio mpsc channel)
 pub struct ServiceSignalCh {
     pub tx: tokio::sync::mpsc::Sender<ServiceSignal>,
     pub rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ServiceSignal>>,

@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::cmd::format_erasure::FormatErasureV3Erasure;
 
 // formatErasureV3 struct is same as formatErasureV2 struct except that formatErasureV3.Erasure.Version is "3" indicating
-// the simplified multipart backend which is a flat hierarchy now.
-// In .minio.sys/multipart we have:
+// the simplified multipart backend which is a flat hierarchy now. In .<vendor>.sys/multipart we have:
 // sha256(bucket/object)/uploadID/[xl.meta, part.1, part.2 ....]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "formatErasureV3")]

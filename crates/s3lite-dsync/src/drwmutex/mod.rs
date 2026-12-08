@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/dsync/drwmutex.go (743 lines)
 
 #![warn(unused_must_use)]
 

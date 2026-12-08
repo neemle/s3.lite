@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/once/singleton.go (46 lines)
 #![warn(unused_must_use)]
 use std::sync::Arc;
 

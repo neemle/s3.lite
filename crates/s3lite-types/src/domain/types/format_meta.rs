@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/format-meta.go (52 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 
@@ -15,11 +14,8 @@ pub const FORMAT_META_VERSION_V1: &str = "1";
 //   "format": "XXXXX",
 //   "XXXXX": {
 //
-//   }
-// }
-// Here "XXXXX" depends on the backend, currently we have "fs" and "xl" implementations.
-// formatMetaV1 should be inherited by backend format structs. Please look at format-fs.go
-// and format-xl.go for details.
+//   } } Here "XXXXX" depends on the backend, currently we have "fs" and "xl" implementations.
+//   formatMetaV1 should be inherited by backend format structs. Please look and for details.
 
 // Ideally we will never have a situation where we will have to change the
 // fields of this struct and deal with related migration.

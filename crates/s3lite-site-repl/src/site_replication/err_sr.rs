@@ -21,7 +21,7 @@ use crate::site_replication::cors_replication::{compare_cors_replication_states,
 use crate::site_replication::constants::{CORS_REPLICATION_BASELINE, CORS_REPLICATION_LIVE, CORS_REPLICATION_TOMBSTONE, ERR_SR_CANNOT_JOIN, SR_STATE_FILE, SR_STATE_PREFIX};
 use crate::site_replication::cors_replication_state::CorsReplicationState;
 
-// ---- small local helpers standing in for Go `errors.Is` / `err == errX` / `errors.As` ----
+// ---- small local helpers standing in for `errors.Is` / `err == errX` / `errors.As` ----
 pub fn err_eq(error: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
     error.to_string() == target.to_string()
 }

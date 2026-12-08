@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/hash/crc.go (223 lines)
 #![warn(unused_must_use)]
 use crate::internal::hash::checksum::{CHECKSUM_CRC32, CHECKSUM_CRC32_C, CHECKSUM_CRC64_NVME, Checksum};
 use base64::Engine as _;
@@ -113,10 +112,10 @@ pub(crate) static CRC64_TABLE: std::sync::LazyLock<[u64; 256]> = std::sync::Lazy
     table
 });
 
-// Following is ported from C to Go in 2016 by Justin Ruggles, with minimal alteration.
-// Used uint for unsigned long. Used uint32 for input arguments in order to match
-// the Go hash/crc32 package. zlib CRC32 combine (https://github.com/madler/zlib)
-// Modified for hash/crc64 by Klaus Post, 2024.
+// Following is ported from C to the reference in 2016 by Justin Ruggles, with minimal alteration.
+// Used uint for unsigned long. Used uint32 for input arguments in order to match the reference
+// hash/crc32 package. zlib CRC32 combine (https://github.com/madler/zlib) Modified for hash/crc64
+// by Klaus Post, 2024.
 pub(crate) fn gf2_matrix_times(mat: &[u64], vec: u64) -> u64 {
     let mut vec = vec;
     let mut mat = mat;

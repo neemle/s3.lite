@@ -1,4 +1,5 @@
-//! Go package `internal/bucket` (everything except `bandwidth`, which lives in `s3lite-kernel`).
+//! The reference package `internal/bucket` (everything except `bandwidth`, which lives in
+//! `s3lite-kernel`).
 #![warn(unused_must_use)]
 
 pub use crate::domain::bucket_rules::cors;

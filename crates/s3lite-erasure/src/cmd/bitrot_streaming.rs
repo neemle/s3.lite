@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/bitrot-streaming.go (215 lines)
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::{ReadAt, ShardIo};
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;

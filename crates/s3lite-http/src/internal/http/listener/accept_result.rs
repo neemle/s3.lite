@@ -14,7 +14,8 @@ impl AcceptResult {
     pub(super) fn of(accepted: std::io::Result<(tokio::net::TcpStream, std::net::SocketAddr)>) -> AcceptResult {
         match accepted {
             Ok((stream, remote)) => {
-                // Go's listener accepts with TCP_NODELAY and 15s keep-alives (net.ListenConfig default).
+                // The reference's listener accepts with TCP_NODELAY and 15s keep-alives
+                // (net.ListenConfig default).
                 let _ = stream.set_nodelay(true);
                 let period = Duration::from_secs(15);
                 let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(period).with_interval(period));

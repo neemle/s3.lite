@@ -218,8 +218,8 @@ fn prefix_index_keeps_unique_object_names_and_orders_shared_prefixes() {
 
 #[test]
 fn amazon_and_http_dates_are_read_with_the_width_the_layout_prints() {
-    // Go's time.Parse takes exactly the digits its layout names. chrono reads a short field where
-    // the layout prints a wide one, and every input below used to reach a timestamp anyway.
+    // time.Parse takes exactly the digits its layout names. chrono reads a short field where the
+    // layout prints a wide one, and every input below used to reach a timestamp anyway.
     for malformed in ["20150830T12360Z", "20150830T1236Z", "2015083T123600Z", "2015830T123600Z", "20150830123600Z", "20150830T123600"] {
         assert!(amztime::parse_text(malformed).is_err(), "{malformed:?} is not what the layout prints");
     }
@@ -228,12 +228,12 @@ fn amazon_and_http_dates_are_read_with_the_width_the_layout_prints() {
         assert!(amztime::parse_replication_ts(malformed).is_err(), "{malformed:?} is not what the layout prints");
     }
     // a two digit year was read as the year 15, so an If-Unmodified-Since precondition passed for a
-    // date no client means; Go rejects the header and the precondition fails.
+    // date no client means; the reference rejects the header and the precondition fails.
     assert!(amztime::parse_header("Mon, 03 Aug 15 12:36:00 GMT").is_err());
     // a zone token that is the whole text has no body left to compare, and a doubled space is not
     // the single space the layout prints, even though chrono reads both.
     assert!(amztime::parse_text("GMT").is_err());
-    // the numeric zone is printed without a colon, as Go's RFC 1123Z layout names it
+    // the numeric zone is printed without a colon, as the reference's RFC 1123Z layout names it
     assert!(amztime::parse_text("Sun, 30 Aug 2015 12:36:00 +00:00").is_err());
     assert!(amztime::parse_header("Mon, 3  Aug 2015 12:36:00 GMT").is_err());
     assert!(amztime::parse_replication_ts("Mon, 03 Aug 15 12:36:00 GMT").is_err());

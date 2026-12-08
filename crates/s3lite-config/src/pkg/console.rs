@@ -64,8 +64,8 @@ pub fn debugf(text: &str) {
     emit_debug(text, 1);
 }
 
-/// Debugf_ - Go-style `Debugf(format, data...)`: each `%v`/`%s`/`%d` verb consumes one argument. Without arguments
-/// nothing is printed.
+/// Debugf_ - reference-style `Debugf(format, data...)`: each `%v`/`%s`/`%d` verb consumes one argument. Without
+/// arguments nothing is printed.
 pub fn debugf_(format: &str, data: &[&dyn Display]) {
     emit_debug(&sprintf(format, data), data.len());
 }
@@ -128,7 +128,7 @@ fn sprintln(operands: &[String]) -> String {
     operands.join(" ") + "\n"
 }
 
-/// sprintf - minimal Go-verb substitution: every `%<flags/width><verb>` (except `%%`)
+/// sprintf - minimal reference-verb substitution: every `%<flags/width><verb>` (except `%%`)
 /// consumes the next argument and is replaced with its Display form.
 fn sprintf(format: &str, data: &[&dyn Display]) -> String {
     let mut res = String::with_capacity(format.len() + 16);
@@ -149,7 +149,7 @@ fn sprintf(format: &str, data: &[&dyn Display]) -> String {
                 // flags, width and precision, then the verb itself
                 while chars.next_if(|next| next.is_ascii_digit() || matches!(next, '+' | '-' | '#' | ' ' | '.')).is_some() {}
                 chars.next();
-                // Go's marker when the arguments ran out
+                // The reference's marker when the arguments ran out
                 res.push_str(&arguments.next().map_or_else(|| "%!v(MISSING)".to_string(), |argument| argument.to_string()));
             }
         }

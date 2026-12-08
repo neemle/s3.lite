@@ -108,7 +108,7 @@ impl BatchJobExpire {
             start_time: job.started,
             ..Default::default()
         });
-        // Go shares *batchJobInfo between goroutines (see batchJobInfoRef).
+        // The reference shares *batchJobInfo between tasks (see batchJobInfoRef).
         let info = BatchJobInfoRef(&mut *info_box as *mut BatchJobInfo);
         if !batch_load_and_authorize(info, ctx, &*api, job, app).await? {
             return Ok(());
@@ -123,7 +123,7 @@ impl BatchJobExpire {
 
 impl BatchJobExpire {
 // Validate validates the job definition input
-    // (Go allows a nil receiver here; callers holding an Option should skip the call)
+    // (the reference allows a nil receiver here; callers holding an Option should skip the call)
     pub async fn ensure_valid(&self, ctx: &Ctx, _job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
         if self.api_version != BATCH_EXPIRE_API_VERSION {
             return Err(BatchExpireJobError::new("Unsupported batch expire API version").into());

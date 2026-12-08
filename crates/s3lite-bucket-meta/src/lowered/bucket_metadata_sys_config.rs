@@ -65,9 +65,8 @@ impl BucketMetadataSys {
     // This function should only be used with
     // - GetBucketInfo
     // - ListBuckets
-    // For all other bucket specific metadata, use the relevant
-    // calls implemented specifically for each of those features.
-    // TODO(port): Go returns (meta, err) with both set; Rust returns (meta, Result<()>).
+    // For all other bucket specific metadata, use the relevant calls implemented specifically for
+    // each of those features.
     pub fn get_value(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
         if !self.sys.is_meta_bucket(bucket)
             && let Some(metadata) = self.rw_mutex.read().metadata_map.get(bucket)
@@ -165,7 +164,6 @@ impl BucketMetadataSys {
             return Err(if !initialized || failed { BucketMetadataError::BucketMetadataNotInitialized.into() } else { ConfigError::NotFound.into() });
         };
         if let Some(error) = &metadata.cors_config_err {
-            // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
             return Err(error.error());
         }
         let config = metadata.cors_config.ok_or_else(|| Error::from(ConfigError::NotFound))?;
@@ -179,7 +177,6 @@ impl BucketMetadataSys {
         let (metadata, _, result) = self.get_config(&GLOBAL_CONTEXT, bucket).await;
         result?;
         if let Some(error) = &metadata.cors_config_err {
-            // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
             return Err(error.error());
         }
         if metadata.cors_config_xml.is_empty() {
@@ -228,7 +225,6 @@ impl BucketMetadataSys {
 
     // GetConfigFromDisk read bucket metadata config from disk.
     pub async fn get_config_from_disk(&self, ctx: &Ctx, bucket: &str) -> Result<BucketMetadata> {
-        // TODO(port): Go also returns newBucketMetadata(bucket) with the errors of the lookup
         let obj_api = self.object_layer_for(bucket)?;
         load_bucket_metadata(self.app, ctx, &obj_api, bucket).await
     }

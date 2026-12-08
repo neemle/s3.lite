@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/replica-content.go (205 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -234,7 +233,6 @@ impl ErasureObjects {
     // data is decoded/decrypted just like a GET (raw ciphertext for SSE-C), so this
     // covers multipart, compression and destination SSE-S3/KMS re-encryption.
     pub async fn check_replica_content(&self, staged: &StagedReplica<'_>) -> Result<()> {
-        // TODO(port): Go passes ctx; ctx is dropped per PORTING.md, GlobalContext stands in
         let ctx = GLOBAL_CONTEXT.clone();
         let options = staged.options;
         if (!options.replica_lock_reconcile && !options.replication_request) || options.data_movement {

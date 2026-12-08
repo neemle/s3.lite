@@ -123,8 +123,8 @@ pub fn new(config: Config) -> Result<Arc<Target>> {
         endpoint,
     });
 
-    // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
-    // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is
-    // not applied to it; the default transport honours the proxy environment variables.
+    // The reference copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here
+    // is an opaque `RoundTripper` (the settings of the transport behind it are not reachable) and, as before,
+    // `Config.Proxy` is not applied to it; the default transport honours the proxy environment variables.
     Ok(target)
 }

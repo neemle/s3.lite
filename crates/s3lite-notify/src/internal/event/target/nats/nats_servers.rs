@@ -20,8 +20,7 @@ use crate::internal::event::target::nats::NATSTarget;
 mod dial_tests;
 
 
-// github.com/nats-io/nats.go -> `async-nats` crate. NATS Streaming (stan.go) is end-of-life upstream and was cut:
-// JetStream is the persistent mode.
+// -> `async-nats` crate. NATS Streaming is end-of-life upstream and was cut: JetStream is the persistent mode.
 
 // nats.JetStream
 

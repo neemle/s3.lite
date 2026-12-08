@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-cluster-usage.go (182 lines)
 #![warn(unused_must_use)]
 use s3lite_service_core::cmd::{
     BucketsState, MetricDescriptor, MetricValues, MetricsCache, get_bucket_quota_size,
@@ -143,7 +142,7 @@ pub(crate) fn load_cluster_usage_bucket_metrics(buckets: &BucketsState, ctx: &Ct
         return Ok(());
     }
 
-    // NOTE: Go converts time.Duration (nanoseconds) straight to float64.
+    // NOTE: the reference converts time.Duration (nanoseconds) straight to float64.
     metrics.set(USAGE_SINCE_LAST_UPDATE_SECONDS, (Timestamp::now() - data_usage_info.last_update).to_std().unwrap_or_default().as_nanos() as f64, &[]);
 
     for (bucket, usage) in &data_usage_info.buckets_usage {

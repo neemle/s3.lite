@@ -74,11 +74,9 @@ pub(super) fn attach_body(request: &mut HttpRequest, body: RequestBody) {
         }
         RequestBody::Reader(reader) => {
             request.body = Some(reader);
-            // This is where we'd set it to -1 (at least
-            // if body != NoBody) to mean unknown, but
-            // that broke people during the Go 1.8 testing
-            // period. People depend on it being 0 I
-            // guess. Maybe retry later. See Issue 18117.
+            // This is where we'd set it to -1 (at least if body != NoBody) to mean unknown, but
+            // that broke people during the reference 1.8 testing period. People depend on it being
+            // 0 I guess. Maybe retry later. See Issue 18117.
         }
     }
     // For client requests, Request.ContentLength of 0
@@ -95,11 +93,11 @@ pub(super) fn attach_body(request: &mut HttpRequest, body: RequestBody) {
     }
 }
 
-/// NewClient - returns new REST client.
-/// (Go returns *Client; callers wrap the result in Arc once HealthCheckFn etc. are configured.)
+/// NewClient - returns new REST client. (the reference returns *Client; callers wrap the result in
+/// Arc once HealthCheckFn etc. are configured.)
 pub fn new_client(target: &url::Url, round_tripper: Arc<dyn RoundTripper>, auth: Option<Arc<dyn Fn() -> String + Send + Sync>>) -> Client {
-    // Transport is exactly same as Go default in https://golang.org/pkg/net/http/#RoundTripper
-    // except custom DialContext and TLSClientConfig.
+    // Transport is exactly same as the reference default in except custom DialContext and
+    // TLSClientConfig.
     Client {
         http_client: HttpClient { transport: round_tripper },
         url: target.clone(),
@@ -137,8 +135,9 @@ pub fn exponential_backoff_wait(mut rng: rand::rngs::StdRng, unit: Duration, max
     })
 }
 
-// probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in Go the process
-// would die, here the reconnect task must not end silently, because the client would then stay offline forever.
+// probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in the reference
+// the process would die, here the reconnect task must not end silently, because the client would then stay offline
+// forever.
 pub(super) async fn probe_health(client: &Arc<Client>) -> bool {
     use futures::FutureExt;
     let check = client.health_check_fn.as_ref().unwrap().clone();

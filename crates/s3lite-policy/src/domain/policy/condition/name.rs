@@ -1,4 +1,4 @@
-//! Condition operator names and set qualifiers (name.go).
+//! Condition operator names and set qualifiers.
 use std::fmt;
 
 pub const STRING_EQUALS: &str = "StringEquals";

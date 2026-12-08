@@ -21,7 +21,7 @@ fn id_of(&self, schema: &Schema) -> i64 {
         basic_id(schema).or_else(|| self.ids.iter().find(|(k, _)| *k == n).map(|(_, i)| *i)).unwrap_or(0)
     }
 
-// assign gives every new composite type of `s` an id (parent before children, as Go does) and queues it.
+// assign gives every new composite type of `s` an id (parent before children) and queues it.
     fn assign<'a>(&mut self, schema: &'a Schema, queue: &mut Vec<&'a Schema>) {
         if basic_id(schema).is_some() || self.ids.iter().any(|(k, _)| *k == type_name(schema)) {
             return;

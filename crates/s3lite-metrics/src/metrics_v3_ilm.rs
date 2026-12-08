@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-ilm.go (58 lines)
 #![warn(unused_must_use)]
 
 use crate::cmd::{

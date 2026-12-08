@@ -749,8 +749,7 @@ def emit_type(gen, spec):
 def render_file(entry, tail):
     """Text of one generated file (LF); `tail` is the hand written part after the marker (including the marker line) or ''."""
     gen = Gen(entry)
-    sources = ', '.join(entry['sources'])
-    out = ['//! msgp codecs (MarshalMsg / UnmarshalMsg) of the types of %s, emitted by scripts/msgp_gen.py from scripts/msgp_model.json.\n'
+    out = ['//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json.\n'
            '//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.\n'
            '#![warn(unused_must_use)]\n' % sources]
     manual = list(entry.get('manual', []))

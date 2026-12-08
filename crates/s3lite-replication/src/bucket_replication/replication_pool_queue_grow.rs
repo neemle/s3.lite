@@ -27,8 +27,6 @@ impl ReplicationPool {
     }
 
     pub fn queue_replica_task(self: &Arc<Self>, ri: ReplicateObjectInfo) {
-        // (Go: `if p == nil { return }`; the Singleton Get() hands back a live pool here)
-        // if object is large, queue it to a static set of large workers
         if ri.size >= MIN_LARGE_OBJ_SIZE {
             self.queue_large_replica_task(ri);
             return;
@@ -128,8 +126,6 @@ impl ReplicationPool {
 
 impl ReplicationPool {
     pub fn queue_replica_delete_task(self: &Arc<Self>, mut doi: DeletedObjectReplicationInfo) {
-        // (Go: `if p == nil { return }`)
-        // switch doi.OpType { case HealReplicationType, ExistingObjectReplicationType: fallthrough; default: }
         let channel = self.get_worker_ch(&doi.bucket, &doi.deleted_object.object_name, 0);
 
         // select { case <-p.ctx.Done(): case ch <- doi: default: ... }
@@ -148,7 +144,6 @@ impl ReplicationPool {
 impl ReplicationPool {
     /// delete resync metadata from replication resync state in memory
     pub async fn delete_resync_metadata(&self, _ctx: &Ctx, bucket: &str) {
-        // (Go: `if p == nil { return }`)
         {
             let _g = self.resyncer.rw_mutex.write().await;
             self.resyncer.status_map.lock().remove(bucket);

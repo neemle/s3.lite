@@ -1,4 +1,4 @@
-//! madmin-go shim: trace.go (TraceType bitmask, TraceInfo and friends)
+//! madmin shim: (TraceType bitmask, TraceInfo and friends)
 
 #![warn(unused_must_use)]
 

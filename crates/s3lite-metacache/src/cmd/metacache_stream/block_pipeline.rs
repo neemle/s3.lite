@@ -61,7 +61,8 @@ pub(super) async fn run(mut self, mut r#in: Receiver<MetaCacheEntry>, block_entr
         *stream_err = stream_err.take().or(written.err());
     }
 
-// finishBlock (closure in Go) hands the current block to nextBlock and starts the next one.
+// finishBlock (closure in the reference) hands the current block to nextBlock and starts the next
+// one.
     async fn finish_block(&mut self) {
         let closed = self.block.close().await.err();
         let handed_over = self.hand_over_block().await.err();

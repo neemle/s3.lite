@@ -1,6 +1,6 @@
-//! The KES client (`kes::Client`): a REST client over mTLS (see `kes_impl.rs`).
-//! Sentinel errors compare by message (`internal::kms::errors_Is` stringifies the target), so the messages
-//! below are the ones the Go libraries use.
+//! The KES client (`kes::Client`): a REST client over mTLS (see `kes_impl.rs`). Sentinel errors compare by
+//! message (`internal::kms::errors_Is` stringifies the target), so the messages below are the ones the
+//! reference libraries use.
 
 #![warn(unused_must_use)]
 

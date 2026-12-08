@@ -20,12 +20,11 @@ use crate::admin_types;
 use std::collections::HashMap;
 use std::time::Duration;
 
-// IAMSys - config system.
-// NOTE: Go mutates these fields through a pointer under the embedded sync.Mutex; the mutable ones
-// are wrapped in parking_lot locks here for interior mutability.
+// IAMSys - config system. NOTE: the reference mutates these fields through a pointer under the
+// embedded sync.Mutex; the mutable ones are wrapped in parking_lot locks here for interior
+// mutability.
 pub struct IAMSys {
-    // Need to keep them here to keep alignment - ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
-    // metrics
+    // Need to keep them here to keep alignment - metrics
     pub last_refresh_time_unix_nano: AtomicU64,
     pub last_refresh_duration_milliseconds: AtomicU64,
     pub total_refresh_successes: AtomicU64,

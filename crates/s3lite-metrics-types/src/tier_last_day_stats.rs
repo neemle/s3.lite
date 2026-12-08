@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use s3lite_types::reloc::usage_cache::TierStats;
 use s3lite_time::Timestamp;
-// "time"
-// "madmin-go/v3"
 use s3lite_admin_types as admin_types;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

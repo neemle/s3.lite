@@ -6,10 +6,10 @@ use chrono::{TimeZone, Utc};
 use crate::pkg::sync::errgroup;
 use crate::erasure_multipart::parts_quorum::PartsQuorum;
 
-// Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as
-// `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
-// variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
-// (zero value == s3lite_time::Timestamp::default()).
+// Port notes: `ctx context.Context` params are dropped (PORTING.md). Sentinel errors are called as `errFoo()`;
+// `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`; variadic
+// `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; `time.Time` -> chrono s3lite_time::Timestamp (zero value
+// == s3lite_time::Timestamp::default()).
 pub fn time_since(timestamp: &Timestamp) -> Duration {
     (Timestamp::now() - *timestamp).to_std().unwrap_or_default()
 }
@@ -33,7 +33,7 @@ pub fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
     Timestamp::default()
 }
 
-// readDirNames lists the entries of dirPath (Go: readDirFn(dirPath, func(name string, typ os.FileMode) error)).
+// readDirNames lists the entries of dirPath.
 pub(super) fn read_dir_names(host: &dyn XlStorageHost, dir_path: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let _ = read_dir_fn(host, dir_path, |name: String, _typ: FileMode| -> Result<()> {
@@ -57,7 +57,7 @@ pub fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &str, up
     }
 }
 
-/// Go's `fmt.Sscanf(name, "part.%d", &number)`: the "part." prefix and a leading integer.
+/// `fmt.Sscanf(name, "part.%d", &number)`: the "part." prefix and a leading integer.
 pub(super) fn scan_part_number(name: &str) -> Option<i32> {
     let rest = name.strip_prefix("part.")?;
     let digits_end = rest

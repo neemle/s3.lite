@@ -3,9 +3,9 @@ use crate::internal::etag;
 use crate::internal::hash::reader::Reader;
 
 // ---------------------------------------------------------------------------
-// Rust-side stand-ins for Go interface type assertions (`src.(*Reader)`, `src.(etag.Tagger)`).
-// TODO(port): etag::{NewReader, Wrap} are assumed to accept Box<dyn Read + Send> and to return
-// something that implements AnyReader.
+// Rust-side stand-ins for the reference interface type assertions (`src.(*Reader)`,
+// `src.(etag.Tagger)`). TODO(port): etag::{NewReader, Wrap} are assumed to accept Box<dyn Read +
+// Send> and to return something that implements AnyReader.
 // ---------------------------------------------------------------------------
 pub trait AnyReader: Read + Send {
     // _, ok := src.(etag.Tagger)

@@ -48,7 +48,7 @@ pub fn append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
     rmp::encode::write_bin(&mut bytes, data).unwrap();
     bytes
 }
-// msgp.AppendTime: extension 5, i64 seconds + u32 nanoseconds (12 bytes). Go zero time is year 1, which the Rust
+// msgp.AppendTime: extension 5, i64 seconds + u32 nanoseconds (12 bytes). zero time is year 1, which the Rust
 // "unset" time (UNIX_EPOCH) stands for.
 pub fn append_time(mut bytes: Vec<u8>, time: SystemTime) -> Vec<u8> {
     let (secs, nanos) = if time == SystemTime::UNIX_EPOCH { (-62135596800i64, 0u32) } else { split_time(time) };
@@ -62,7 +62,8 @@ fn split_time(time: SystemTime) -> (i64, u32) {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(duration) => (duration.as_secs() as i64, duration.subsec_nanos()),
         Err(error) => {
-            // before the epoch: seconds floor, nanoseconds positive (Go's Unix() / Nanosecond())
+            // before the epoch: seconds floor, nanoseconds positive (the reference's Unix() /
+            // Nanosecond())
             let duration = error.duration();
             let mut secs = -(duration.as_secs() as i64);
             let mut nanos = duration.subsec_nanos();
@@ -175,7 +176,7 @@ pub fn read_time_bytes(bytes: &[u8]) -> Result<(SystemTime, &[u8])> {
     let secs = i64::from_be_bytes(bytes[3..11].try_into().unwrap());
     let nanos = u32::from_be_bytes(bytes[11..15].try_into().unwrap());
     let time = if secs == -62135596800 && nanos == 0 {
-        SystemTime::UNIX_EPOCH // Go zero time
+        SystemTime::UNIX_EPOCH // zero time
     } else if secs >= 0 {
         SystemTime::UNIX_EPOCH + Duration::new(secs as u64, nanos)
     } else {

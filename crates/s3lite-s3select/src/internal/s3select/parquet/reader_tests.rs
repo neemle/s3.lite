@@ -95,7 +95,7 @@ fn a_file_of_plain_columns_gives_a_record_per_row_with_the_value_of_each_column(
             put::<Int32Type>(&mut group, &[7, 70_000], None, None);
             put::<Int32Type>(&mut group, &[200, 255], None, None);
             put::<Int32Type>(&mut group, &[60_000, 65_535], None, None);
-            // the unsigned 32 bit values wrap like the signed ones of the Go reader
+            // the unsigned 32 bit values wrap like the signed ones of the reference reader
             put::<Int32Type>(&mut group, &[-1, 1], None, None);
             put::<Int64Type>(&mut group, &[1 << 40, -1], None, None);
             put::<Int64Type>(&mut group, &[-1, 2], None, None);

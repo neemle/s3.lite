@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/http/dial_dnscache.go (80 lines)
 #![warn(unused_must_use)]
 use crate::internal::http::dial_linux::DialContext;
 use crate::internal::http::listener::{ControlFn, new_socket, raw_conn_of};
@@ -14,9 +13,9 @@ use futures::FutureExt;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
-// ---- stand-ins for Go's net package (net.Conn, net.Dialer, helpers) ----
+// ---- stand-ins for the reference's net package (net.Conn, net.Dialer, helpers) ----
 
-// NetConn - stand-in for Go's net.Conn.
+// NetConn - stand-in for net.Conn.
 pub trait NetConn: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> NetConn for T {}
 
@@ -111,8 +110,8 @@ impl NetDialer {
         socket.connect(socket_address).await.map_err(Error::from)
     }
 
-    /// Go dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive period
-    /// (idle time and probe interval); zero means the default (15s).
+    /// The reference dials with TCP_NODELAY on, and net.Dialer.KeepAlive > 0 selects the keep-alive
+    /// period (idle time and probe interval); zero means the default (15s).
     fn keep_alive(&self, stream: tokio::net::TcpStream) -> Conn {
         let _ = stream.set_nodelay(true);
         let period = if self.keep_alive.is_zero() { Duration::from_secs(15) } else { self.keep_alive };

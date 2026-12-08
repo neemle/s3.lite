@@ -73,8 +73,9 @@ pub(super) fn parse_encryption_config(&mut self) -> Result<()> {
             return Ok(());
         }
         let sse_config = bucketsse::parse_bucket_sse_config(self.encryption_config_xml.as_slice())?;
-        // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
-        // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
+        // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which reference cannot load
+        // (rollback): normalise the in-memory bytes so that the next metadata save writes
+        // <ServerSideEncryptionConfiguration>.
         if self.encryption_config_xml.starts_with(b"<BucketSSEConfig") {
             // (the document of a parsed configuration is written out again; a document that cannot be written stays as it is)
             xml::marshal(&sse_config).into_iter().for_each(|fixed| self.encryption_config_xml = fixed);

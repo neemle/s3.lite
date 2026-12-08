@@ -1,6 +1,6 @@
 use serde::de;
 
-/// The error of the decoder: the final message (Go's text for type errors).
+/// The error of the decoder: the final message (the reference's text for type errors).
 #[derive(Debug)]
 pub(crate) struct DeErr(pub String);
 

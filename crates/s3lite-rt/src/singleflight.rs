@@ -1,5 +1,5 @@
-//! Duplicate call suppression (the golang.org/x/sync/singleflight idea as a native type): concurrent calls of
-//! [`Group::work`] with the same key run the work once and every caller gets a clone of the result.
+//! Duplicate call suppression (the idea as a native type): concurrent calls of [`Group::work`] with the same key run
+//! the work once and every caller gets a clone of the result.
 //!
 //! The work of the first caller runs inside a [`tokio::sync::OnceCell`] of the in-flight call, so a first caller that
 //! is dropped (a cancelled request) hands the work over to a waiting caller, which runs its own closure; a result is

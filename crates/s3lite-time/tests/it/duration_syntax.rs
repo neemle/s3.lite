@@ -1,4 +1,5 @@
-//! The shared Go duration parser with the `d` / `w` extension and the two quoting flavours of its error texts.
+//! The shared the reference duration parser with the `d` / `w` extension and the two quoting flavours of its
+//! error texts.
 use s3lite_time::duration_syntax::{parse_duration_wire, quote, LIMIT_INT64, LIMIT_STD};
 use s3lite_time::{parse_duration, parse_duration_nanos, parse_signed_duration};
 

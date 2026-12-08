@@ -33,7 +33,8 @@ pub fn request_info(ctx: &Ctx) -> Arc<ReqInfo> {
     ctx.value::<Arc<ReqInfo>>().unwrap_or_default()
 }
 
-// GetReqInfo returns the ReqInfo of the context: always `Some` (Go's nil check stays valid for the callers).
+// GetReqInfo returns the ReqInfo of the context: always `Some` (the reference's nil check stays valid for
+// the callers).
 pub fn get_req_info(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
     Some(request_info(ctx))
 }

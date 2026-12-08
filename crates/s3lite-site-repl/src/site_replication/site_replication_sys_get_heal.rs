@@ -51,8 +51,9 @@ impl SiteReplicationSys {
     }
 
 /// startResync initiates resync of data to peerSite specified. The overall site resync status
-    /// is maintained in .minio.sys/buckets/site-replication/resync/<deployment-id.meta>, while collecting
-    /// individual bucket resync status in .minio.sys/buckets/<bucket-name>/replication/resync.bin
+    /// is maintained in .<vendor>.sys/buckets/site-replication/resync/<deployment-id.meta>, while
+    /// collecting individual bucket resync status in
+    /// .<vendor>.sys/buckets/<bucket-name>/replication/resync.bin
     pub async fn start_resync(&self, replication: &ReplState, obj_api: &Arc<dyn ObjectLayer>, peer: admin_types::PeerInfo) -> Result<admin_types::SRResyncOpStatus> {
         let _resync_guard = self.resync_mu.lock();
         let (state, ok) = self.state_snapshot();
@@ -72,8 +73,8 @@ impl SiteReplicationSys {
         // deferred: on error, mark the resync as failed
         if result.is_err() {
             status.status = RESYNC_FAILED;
-            let _ = save_site_resync_metadata(&status, obj_api).await; // Go ignores the returned error
-            let _ = replication.site_resync_metrics.update_state(&status); // Go ignores the returned error
+            let _ = save_site_resync_metadata(&status, obj_api).await;
+            let _ = replication.site_resync_metrics.update_state(&status);
         }
         result
     }
@@ -106,7 +107,7 @@ impl SiteReplicationSys {
                 *bucket_status = RESYNC_CANCELED;
             }
         }
-        let _ = replication.site_resync_metrics.update_state(&status); // Go ignores the returned error
+        let _ = replication.site_resync_metrics.update_state(&status);
         save_site_resync_metadata(&status, obj_api).await?;
 
         result.status = status.status.string();
@@ -174,7 +175,6 @@ pub async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) ->
 impl SiteReplicationSys {
 pub async fn heal_iam_deletions(&self, ctx: &Ctx) -> Result<()> {
         let started = Timestamp::now();
-        // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
         let outcome = self.heal_iam_deletions_inner(ctx).await;
         self.iam_revision_metrics.heal_duration_millis.store(started.elapsed().as_millis() as i64, Ordering::SeqCst);
         if outcome.is_err() {

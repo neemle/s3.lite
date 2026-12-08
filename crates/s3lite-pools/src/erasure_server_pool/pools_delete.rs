@@ -74,7 +74,6 @@ pub(super) async fn run(mut self) -> Result<ObjectInfo> {
         if !self.pools.expiry_needs_all_pools(&self.options) {
             return Ok(());
         }
-        // TODO(port): Go returns ObjectInfo{Name: decodeDirObject(object), VersionID: opts.VersionID} with the error
         let approved = self.pools.check_expiry_all_pools(self.ctx, self.object.bucket, self.object.object, &self.options).await?;
         self.options.expiration.checked_all_pools = true;
         self.options.expiration.approved_protection = approved;
@@ -235,7 +234,7 @@ async fn look_up_failure(&self, err: Error) -> Error {
             Ok(version_info) => return Ok(version_info),
             Err(err) => err,
         };
-        let version_info = object_info_of_err(&err).unwrap_or_default(); // Go: vi is returned together with verr
+        let version_info = object_info_of_err(&err).unwrap_or_default();
         if is_err_method_not_allowed(&err) {
             // verr is nil for a live version, or MethodNotAllowed with a populated
             // delete-marker ObjectInfo when the addressed version is a delete
@@ -256,7 +255,6 @@ async fn delete_in_each_pool(&self) -> Result<ObjectInfo> {
         for pool in &self.pools.server_pools {
             match pool.delete_object(self.ctx, bucket, object, self.options.clone()).await {
                 Err(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => {
-                    // TODO(port): Go returns objInfo (Name set) together with err
                     return Err(err);
                 }
                 Ok(deleted) => return Ok(self.named(deleted)),
@@ -264,8 +262,6 @@ async fn delete_in_each_pool(&self) -> Result<ObjectInfo> {
             }
         }
 
-        // TODO(port): Go returns objInfo together with the error
-        // Every pool answered that it holds nothing of the name or of the version.
         Err(absent_object_error(bucket, object, &self.options.version_id))
     }
 }

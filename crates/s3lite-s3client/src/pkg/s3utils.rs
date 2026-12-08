@@ -68,7 +68,7 @@ pub(crate) fn is_virtual_host_supported(is_secure: bool, host: &str, bucket_name
 }
 
 // Bucket-name validation lives in s3lite-kernel (domain::kernel::bucketname) so that callers below the S3 client
-// (object layer, HTTP middleware) need not depend on this crate; the Go spellings stay reachable from here.
+// (object layer, HTTP middleware) need not depend on this crate; the spellings stay reachable from here.
 pub use s3lite_kernel::domain::kernel::bucketname::{
     check_valid_bucket_name, check_valid_bucket_name_strict, is_valid_bucket_name, is_valid_bucket_name_strict,
 };

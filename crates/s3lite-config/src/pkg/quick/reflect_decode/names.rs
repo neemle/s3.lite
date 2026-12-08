@@ -1,11 +1,12 @@
 
-/// How struct types are named in messages: the Go package.
+/// How struct types are named in messages: the package.
 pub(crate) struct Names {
     pub pkg: String,
 }
 
 impl Names {
-/// The package a Rust type belongs to in the Go tree: `crate::cmd::file::T` is `cmd.T`, `crate::internal::config::T` is
+/// The package a Rust type belongs to in the reference tree: `crate::cmd::file::T` is `cmd.T`,
+/// `crate::internal::config::T` is
     /// `config.T`, a type at the root of a crate (a test binary) is `main.T`.
     pub(crate) fn for_type<T: ?Sized>() -> Names {
         Names::of_path(std::any::type_name::<T>())

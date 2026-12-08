@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-cluster-health.go (109 lines)
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::{

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-// ---- url.Values helpers (Go net/url) ----
+// ---- url.Values helpers (the reference net/url) ----
 // TODO(port): replace by crate-wide url.Values equivalent if one exists.
 #[derive(Clone, Default)]
 pub struct Values(pub HashMap<String, Vec<String>>);

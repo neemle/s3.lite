@@ -156,14 +156,14 @@ impl IAMSys {
 
         let mut load_user_called = false;
         if !self.config_loaded.is_cancelled() {
-            let _ = store.load_user_by_access_key(ctx, name).await; // Go ignores the returned error
+            let _ = store.load_user_by_access_key(ctx, name).await;
             load_user_called = true;
         }
 
         let mut user_info = store.get_user_info(name).await;
         if let Err(error) = &user_info
             && s3lite_errkit::has(error, &IamError::NoSuchUser) && !load_user_called {
-                let _ = store.load_user_by_access_key(ctx, name).await; // Go ignores the returned error
+                let _ = store.load_user_by_access_key(ctx, name).await;
                 user_info = store.get_user_info(name).await;
             }
         user_info

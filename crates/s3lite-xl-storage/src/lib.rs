@@ -1,16 +1,16 @@
-//! s3lite-xl-storage (rank R6): the local-drive adapter of the `StorageAPI` port. It turns one mounted directory (a
-//! "drive") into the storage the erasure layer talks to: volumes (buckets), objects as `xl.meta` plus part files, the
-//! `format.json` identity of the drive and the system volumes below `.minio.sys`. It depends only on lower ranks
-//! (`s3lite-types`, `s3lite-ports` and the R0..R5 crates) and holds no process-wide state: what it reads from the server
-//! (config values, trace bus, OS counters) comes from the [`host::XlStorageHost`] it is opened with.
+//! s3lite-xl-storage (rank R6): the local-drive adapter of the `StorageAPI` port. It turns one mounted directory (a "drive") into
+//! the storage the erasure layer talks to: volumes (buckets), objects as `xl.meta` plus part files, the `format.json` identity of
+//! the drive and the system volumes below `.<vendor>.sys`. It depends only on lower ranks (`s3lite-types`, `s3lite-ports` and the
+//! R0..R5 crates) and holds no process-wide state: what it reads from the server (config values, trace bus, OS counters) comes from
+//! the [`host::XlStorageHost`] it is opened with.
 //!
 //! # Contract tier
 //! Tier 1 for everything that reaches the disk: the `xl.meta` v1/v2 byte layout, the object directory layout
 //! (`<volume>/<object>/xl.meta`, `<object>/<dataDir uuid>/part.N`), `format.json`, the system volumes
-//! (`.minio.sys/{tmp,tmp/.trash,multipart,config,buckets}`) and the bitrot-protected part files. The golden tests of
-//! the root crate (`golden_xlmeta`, `golden_sys_meta`, `golden_legacy`, `golden_manual`, `legacy_volume`) read
-//! volumes written by the Go server through this crate and must stay green. The Rust API is tier 2: it keeps the Go
-//! shape (`&Ctx` first, `anyhow::Result`, Go method spelling).
+//! (`.<vendor>.sys/{tmp,tmp/.trash,multipart,config,buckets}`) and the bitrot-protected part files. The golden tests of the root
+//! crate (`golden_xlmeta`, `golden_sys_meta`, `golden_legacy`, `golden_manual`, `legacy_volume`) read volumes written by the
+//! reference server through this crate and must stay green. The Rust API is tier 2: it keeps the reference shape (`&Ctx` first,
+//! `anyhow::Result`, the reference method spelling).
 //!
 //! # Public contract
 //! * [`cmd::newXLStorage`] opens a drive on a [`host::XlStorageHost`]: it validates the path and probes the filesystem (xattr and O_DIRECT
@@ -31,10 +31,10 @@
 //!   `ReadAll`, `RenameFile`, `RenamePart`, `Delete`, `DeleteBulk`, `ListDir`, `StatInfoFile`), checks (`CheckParts`,
 //!   `VerifyFile`, `ReadParts`, `CleanAbandonedData`) and `DiskInfo`. Callers outside the crate go through the
 //!   wrapper.
-//! * The OS helpers ([`cmd::os_reliable`], [`cmd::os_instrumented`], [`cmd::os_unix`]): `mkdirAll`, `renameAll`,
-//!   `removeAll`, `readDirFn`, `readDirN`, `Access`, `Lstat`, `Rename`, ... with the Go error mapping
-//!   (`osErrToFileErr`) and the per-call OS metrics and trace events (the counters and the bus of the host, `updateOSMetrics`);
-//!   the wrappers that touch the OS take the host as their first argument.
+//! * The OS helpers ([`cmd::os_reliable`], [`cmd::os_instrumented`], [`cmd::os_unix`]): `mkdirAll`, `renameAll`, `removeAll`,
+//!   `readDirFn`, `readDirN`, `Access`, `Lstat`, `Rename`, ... with the reference error mapping (`osErrToFileErr`) and the per-call
+//!   OS metrics and trace events (the counters and the bus of the host, `updateOSMetrics`); the wrappers that touch the OS take the
+//!   host as their first argument.
 //!
 //! # Host (what the drive reads from the server)
 //! Statics do not move into the crate. [`host::XlStorageHost`] lists exactly what the drive needs; the composition
@@ -51,11 +51,10 @@
 //! | engine hooks | `ns_scanner`, `walk_dir`, `format_migrate`, `cleanup_tmp` |
 //! | fault seam | `os_fault` (a server never injects; a unit test makes the OS answer an error) |
 //!
-//! The Go sources of the values are `globalDriveConfig`, `globalStorageClass`, `globalAPIConfig`,
-//! `globalRootDiskThreshold`, `globalDriveMonitoring` and `scannerIdleMode` (config), `globalIsTesting`,
-//! `globalIsCICD`, `globalIsErasureSD` and `globalFSOSync` (switches), `globalLocalNodeName`, `globalTrace` and the
-//! grid byte-buffer pool (sinks); the hooks stand for the data scanner, the metacache walker, `formatErasureMigrate`
-//! and `bgFormatErasureCleanupTmp`.
+//! The reference sources of the values are `globalDriveConfig`, `globalStorageClass`, `globalAPIConfig`, `globalRootDiskThreshold`,
+//! `globalDriveMonitoring` and `scannerIdleMode` (config), `globalIsTesting`, `globalIsCICD`, `globalIsErasureSD` and
+//! `globalFSOSync` (switches), `globalLocalNodeName`, `globalTrace` and the grid byte-buffer pool (sinks); the hooks stand for the
+//! data scanner, the metacache walker, `formatErasureMigrate` and `bgFormatErasureCleanupTmp`.
 //!
 //! The engine hooks invert the dependency on work the erasure layer or the application services own (the drive cannot
 //! depend on them: they sit at its rank or above). `xlStorage::NSScanner` and `xlStorage::WalkDir` keep their
@@ -64,15 +63,15 @@
 //! `s3lite_kernel::domain::kernel::global_context::GlobalContext`.
 //!
 //! # On-disk behaviour the crate guarantees
-//! * Metadata writes of the version operations (`xl.meta`) go through a file under `.minio.sys/tmp` that is renamed
-//!   into place, and a failed write removes the temporary file. `WriteAll` writes the target in place (and truncates
-//!   it when the write fails half way, so a partial file is never mistaken for a complete one).
+//! * Metadata writes of the version operations (`xl.meta`) go through a file under `.<vendor>.sys/tmp` that is renamed into place,
+//!   and a failed write removes the temporary file. `WriteAll` writes the target in place (and truncates it when the write fails
+//!   half way, so a partial file is never mistaken for a complete one).
 //! * `CreateFile` creates the part file exclusively (it never overwrites) and part files are verified against their
 //!   bitrot sums on `ReadFile` (with a `BitrotVerifier`), `VerifyFile` and `CheckParts`.
 //! * Volume names with `.` / `..` / traversal components are rejected (`VolumeNotFound`), too long paths are rejected
 //!   (`FileNameTooLong`).
-//! * Deleting a version of an object that has other versions rewrites its `xl.meta`; deleting the last one removes
-//!   the object directory (moved to `.minio.sys/tmp/.trash` and purged in the background).
+//! * Deleting a version of an object that has other versions rewrites its `xl.meta`; deleting the last one removes the object
+//!   directory (moved to `.<vendor>.sys/tmp/.trash` and purged in the background).
 //! * `format.json`: the disk ID (`xl.this`) is read on open and re-read when the file changes; a drive whose position
 //!   in the set layout differs from its endpoint is refused (`InconsistentDisk`); `xl.distributionAlgo == "CRCMOD"`
 //!   marks a legacy layout (legacy metadata files are renamed on first write).
@@ -105,7 +104,7 @@ pub(crate) mod format_identity;
 #[cfg(test)]
 pub(crate) mod host_faults_tests;
 
-// Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
+// IO adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 
 // Layered seam (technique E1 of the split plan): the moved stems keep their `crate::vendor::..`, `crate::internal::..`,
 // `crate::admin_types` paths; these private re-exports resolve them to the lower crates.

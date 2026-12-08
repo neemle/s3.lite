@@ -1,7 +1,7 @@
-//! Port of the inflate half of github.com/klauspost/compress/flate v1.20.4 (inflate.go, dict_decoder.go and the bufio
-//! variant of inflate_gen.go) as pgzip uses it for S3 Select: the same state machine, the same read granularity of the
-//! input (one byte at a time out of a bufio.Reader) and so the same `CorruptInputError` offsets, the same data flushed
-//! before an error, and the same quirks (an empty distance tree keeps the table of the previous block). DOS-83.
+//! Port of the inflate half of github.com/klauspost/compress/flate v1.20.4 as pgzip uses it for S3 Select: the same
+//! state machine, the same read granularity of the input (one byte at a time out of a bufio.Reader) and so the same
+//! `CorruptInputError` offsets, the same data flushed before an error, and the same quirks (an empty distance tree
+//! keeps the table of the previous block). DOS-83.
 
 mod br;
 mod f_err;

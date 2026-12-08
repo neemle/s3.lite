@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/etcd/etcd.go (182 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Result;
 use std::time::Duration;

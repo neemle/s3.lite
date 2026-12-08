@@ -44,7 +44,8 @@ pub struct TierConfig {
 }
 
 impl TierConfig {
-/// Clone returns a copy of the TierConfig with secrets and sensitive information redacted. Like Go, all four
+/// Clone returns a copy of the TierConfig with secrets and sensitive information redacted. Like the
+/// reference, all four
     /// type specific sections are present in the copy (zero valued unless they are the one of cfg.Type).
     pub fn duplicate(&self) -> TierConfig {
         let mut s3 = TierS3::default();
@@ -76,7 +77,7 @@ impl TierConfig {
         TierConfig { version: self.version.clone(), type_: self.type_.clone(), name: self.name.clone(), s3: Some(s3), azure: Some(az), gcs: Some(gcs), srv: Some(tier) }
     }
 
-/// UnmarshalJSON validates the unmarshalled tier config (Go: custom UnmarshalJSON). Use after serde.
+/// UnmarshalJSON validates the unmarshalled tier config. Use after serde.
     pub fn ensure_valid(&self) -> Result<()> {
         if self.version != TIER_CONFIG_VER {
             return Err(anyhow::Error::new(TierConfigError::InvalidConfigVersion));
@@ -102,7 +103,6 @@ impl TierConfig {
             GCS => self.gcs.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
             SRV => self.srv.as_ref().map(|config| config.endpoint.clone()).unwrap_or_default(),
             _ => {
-                // TODO(port): Go logs "Unexpected tier type" here
                 String::new()
             }
         }

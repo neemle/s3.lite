@@ -1,4 +1,4 @@
-//! Function and Functions (func.go).
+//! Function and Functions.
 
 mod function;
 mod functions;

@@ -79,8 +79,8 @@ impl PReader {
     }
 
 /// startReaders will read the header if needed and spin up a parser
-    /// and a number of workers based on GOMAXPROCS.
-    /// If an error is returned no goroutines have been started and r.err will have been set.
+    /// and a number of workers based on GOMAXPROCS. If an error is returned no tasks have been
+    /// started and r.err will have been set.
     pub(crate) fn start_readers(&mut self) {
         let reader = self;
         Arc::get_mut(&mut reader.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; JSON_SPLIT_SIZE + 1024]));

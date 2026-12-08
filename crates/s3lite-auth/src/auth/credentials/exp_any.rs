@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-/// Stand-in for Go's `any` as accepted by ExpToInt64.
+/// Stand-in for `any` as accepted by ExpToInt64.
 #[derive(Debug, Clone)]
 pub enum ExpAny {
     String(String),

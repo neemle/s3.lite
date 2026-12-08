@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/identity/plugin/config.go (514 lines)
 
 #![warn(unused_must_use)]
 

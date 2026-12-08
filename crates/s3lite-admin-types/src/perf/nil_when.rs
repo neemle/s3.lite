@@ -1,7 +1,8 @@
 use serde::Deserialize;
 use crate::perf::SpeedTestStatServer;
 
-/// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.
+/// The reference appends to a nil slice: before the first server result `servers` is `null`, never
+/// `[]`.
 pub(super) fn nil_when_empty<S: serde::Serializer>(value: &[SpeedTestStatServer], serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.is_empty() {
         return serializer.serialize_none();

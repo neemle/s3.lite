@@ -1,6 +1,6 @@
-//! Site replication admin JSON shapes against madmin-go v3.0.110 (DOS-83). tests/fixtures/reference_sr/cases.json is produced by
-//! scripts/gen_go_sr.sh (tests/fixtures/reference_sr/gen/main.go): what the real structs marshal to when a handler leaves a
-//! map nil (`null`) or makes it (`{}`). `GET site-replication/status` printed `{}` for `ILMExpiryStats` where Go prints `null`.
+//! Site replication admin JSON shapes against madmin v3.0.110 (DOS-83). tests/fixtures/reference_sr/cases.json is produced
+//! (tests/fixtures/reference_sr/gen/main.go): what the real structs marshal to when a handler leaves a map nil (`null`) or makes
+//! it (`{}`). `GET site-replication/status` printed `{}` for `ILMExpiryStats` where the reference prints `null`.
 use s3lite_admin_types::nullable_map::WireMap;
 use s3lite_admin_types::{
     PeerInfo, SRBucketStatsSummary, SRGroupStatsSummary, SRILMExpiryStatsSummary, SRInfo, SRMetric, SRMetricsSummary, SRPolicyStatsSummary,
@@ -43,7 +43,8 @@ fn status_info_nil_and_made_maps() {
 
 #[test]
 fn status_info_with_data() {
-    // as in the Go fixture: only Sites, StatsSummary and BucketStats are made, the other maps stay nil
+    // as in the reference fixture: only Sites, StatsSummary and BucketStats are made, the other maps
+    // stay nil
     let mut sr_status_info = SRStatusInfo { enabled: true, max_buckets: 2, sites: WireMap::make(), stats_summary: WireMap::make(), bucket_stats: WireMap::make(), ..Default::default() };
     sr_status_info.sites.insert(
         "d1".into(),
@@ -109,8 +110,8 @@ fn reference_map_distinguishes_nil_from_empty_and_sorts_keys() {
     assert!(!serde_json::from_str::<WireMap<String, i32>>("{}").unwrap().is_nil());
 }
 
-// Live smoke: a remove-all request sends Go's nil []string as `null`; the decode answered InternalError
-// ("invalid type: null, expected a sequence").
+// Live smoke: a remove-all request sends the reference's nil []string as `null`; the decode answered
+// InternalError ("invalid type: null, expected a sequence").
 #[test]
 fn remove_request_accepts_a_nil_site_list() {
     let parsed: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"","sites":null,"all":true}"#).unwrap();

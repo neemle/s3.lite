@@ -101,7 +101,6 @@ impl ErasureObjects {
 
 // Will return io.EOF if continuing would not yield more results.
     // The caller records the terminal error before closing results.
-    // TODO(port): results is borrowed (Go chan<-); the caller drops the Sender after recording the error.
     pub async fn list_path(self: &Arc<Self>, ctx: &Ctx, options: ListPathOptions, results: &Sender<MetaCacheEntry>) -> Result<()> {
         options.debugf(&(color::green("listPath:") + " with options: %#v"), &[&options]);
 

@@ -48,10 +48,8 @@ pub fn is_dcos() -> bool {
 
 // IsKubernetes returns true if s3.lite is running in kubernetes.
 pub fn is_kubernetes() -> bool {
-    // Kubernetes env used to validate if we are
-    // indeed running inside a kubernetes pod
-    // is KUBERNETES_SERVICE_HOST
-    // https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/kubelet_pods.go#L541
+    // Kubernetes env used to validate if we are indeed running inside a kubernetes pod is
+    // KUBERNETES_SERVICE_HOST
     !env::get_value("KUBERNETES_SERVICE_HOST", "").is_empty()
 }
 

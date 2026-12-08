@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::path::Path;
 
 // WebhookArgs - Webhook target arguments.
-// TODO(port): Transport is Go *http.Transport; mapped to reqwest::Client builder-less handle
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct WebhookArgs {
     #[serde(rename = "enable")]

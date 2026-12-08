@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-router.go (443 lines)
 
 #![warn(unused_must_use)]
 

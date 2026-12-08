@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/metadata.go (174 lines)
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::internal::crypto::sse::Type;

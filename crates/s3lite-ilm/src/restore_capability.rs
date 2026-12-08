@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/restore-capability.go (235 lines)
 #![warn(unused_must_use)]
 use std::collections::HashMap;
 
@@ -6,14 +5,12 @@ use std::collections::HashMap;
 use crate::cmd::{NATIVE_RESTORE_CAPABILITY, PEER_REST_RESTORE_CAPABILITY};
 use s3lite_grid::internal::grid;
 
-// Native restore is a protocol among the servers of a cluster
-// (restore-stage.go): the restore lock of a version and the attempt that its
-// ongoing marker names (restore-attempt.go) say which worker owns the
-// restore, the copy is staged in the tmp volume and published under the
-// object lock by a commit that checks the attempt again, and a superseded
-// attempt writes nothing. A server that predates this protocol does not
-// follow it: it would run its own restore of the same version, under other
-// locks or none, and write it in its own way.
+// Native restore is a protocol among the servers of a cluster: the restore lock of a version and
+// the attempt that its ongoing marker names say which worker owns the restore, the copy is staged
+// in the tmp volume and published under the object lock by a commit that checks the attempt again,
+// and a superseded attempt writes nothing. A server that predates this protocol does not follow it:
+// it would run its own restore of the same version, under other locks or none, and write it in its
+// own way.
 //
 // Native restore therefore runs only while every server of the cluster
 // positively reports that it speaks this protocol. A server that does not

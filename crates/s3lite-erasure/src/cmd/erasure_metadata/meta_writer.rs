@@ -23,8 +23,6 @@ pub(super) struct MetaWriter<'a> {
 impl MetaWriter<'_> {
 // Writes `files[i]` to disk i in parallel; with `revert` a failed write quorum deletes what was written.
     pub(super) async fn write(&self, files: &[FileInfo], revert: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-        // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-        // Start writing `xl.meta` to all disks in parallel.
         let mut futs = Vec::with_capacity(self.disks.len());
         for index in 0..self.disks.len() {
             futs.push(self.write_one(index, files));

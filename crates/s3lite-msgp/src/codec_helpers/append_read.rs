@@ -37,7 +37,7 @@ pub fn append_map_of<'a, K: 'a, V: 'a>(
     Ok(output)
 }
 
-/// Appends a Go `map[K]struct{}`: a map whose values are the empty map.
+/// Appends a `map[K]struct{}`: a map whose values are the empty map.
 pub fn append_set_of<'a, K: 'a>(
     output: Vec<u8>,
     keys: impl ExactSizeIterator<Item = &'a K>,
@@ -64,7 +64,7 @@ pub fn append_option_or<'a, T: 'a>(
     }
 }
 
-/// Appends a Go pointer: nil for `None`, else the value through `encode`.
+/// Appends a reference pointer: nil for `None`, else the value through `encode`.
 pub fn append_option_of<'a, T: 'a>(
     output: Vec<u8>,
     option: Option<&'a T>,
@@ -232,7 +232,8 @@ pub fn read_map_into<'a, K: Default, V: Default, M: MapSlot<K, V>>(
     Ok(rest)
 }
 
-/// Reads a msgp map of Go pointers into a map of values: an entry whose value is nil is dropped.
+/// Reads a msgp map of the reference pointers into a map of values: an entry whose value is nil is
+/// dropped.
 pub fn read_present_map_into<'a, K: Default, V: Default, M: MapSlot<K, V>>(
     bytes: &'a [u8],
     slot: &mut M,

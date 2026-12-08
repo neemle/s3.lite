@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/logrotate.go (239 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::logger::logger::ERROR_KIND;
@@ -39,7 +38,7 @@ pub struct Options {
     pub compress: bool,
 }
 
-// logFile - stand-in for *os.File (keeps the name after Close, like Go's File.Name()).
+// logFile - stand-in for *os.File (keeps the name after Close, like File.Name()).
 struct LogFile {
     name: String,
     // None once the file is closed
@@ -90,9 +89,9 @@ impl Writer {
     pub fn close(&self) -> Result<()> {
         let _ = self.pw.close_with_error(None);
 
-        // Go closes the file right away, so bytes the listener has read but not written yet were lost. The listener
-        // ends on its own once it reads the end of the closed pipe: wait for it.
-        // Hold this lock until the file is closed so a concurrent close also waits for the listener.
+        // The reference closes the file right away, so bytes the listener has read but not written yet were lost.
+        // The listener ends on its own once it reads the end of the closed pipe: wait for it. Hold this lock until
+        // the file is closed so a concurrent close also waits for the listener.
         let mut listener = self.listener.lock();
         if let Some(thread) = listener.take() {
             let _ = thread.join();
@@ -102,7 +101,7 @@ impl Writer {
     }
 
     // listen copies the pipe into the current file and rotates after every full file. It returns once the writer is
-    // closed (Go's listen keeps looping on the closed pipe and rotates forever; see `copyOne`).
+    // closed (the reference's listen keeps looping on the closed pipe and rotates forever; see `copyOne`).
     fn listen(&self) {
         loop {
             let closed = match self.copy_one() {

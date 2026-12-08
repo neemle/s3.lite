@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/storageclass/storage-class.go (435 lines)
 
 #![warn(unused_must_use)]
 

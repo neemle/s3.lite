@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/legacy.go (33 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::config::{Config, DEFAULT, KV, KVS, REGION_NAME, REGION_SUB_SYS};
 

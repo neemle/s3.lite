@@ -6,7 +6,8 @@ use crate::bucket_targets::BucketTarget;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketTargets {
-    // madmin-go: `json:"targets"` (the port used "Targets", which dropped every remote target stored by Go)
+    // madmin: `json:"targets"` (the port used "Targets", which dropped every remote target stored by the
+    // reference)
     #[serde(rename = "targets", alias = "Targets", deserialize_with = "targets_from_json")]
     pub targets: Vec<BucketTarget>,
 }

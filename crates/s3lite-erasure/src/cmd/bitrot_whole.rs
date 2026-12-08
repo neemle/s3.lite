@@ -1,5 +1,3 @@
-//! PORT OF go-src/cmd/bitrot-whole.go (91 lines)
-//!
 //! Whole-file bitrot: one hash over the whole shard file, kept in xl.meta. Only the reader exists: the engine writes
 //! every new shard file with streaming bitrot, and objects written by older servers are verified here.
 #![warn(unused_must_use)]

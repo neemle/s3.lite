@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/timestampfuncs.go (180 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::parser::{ExtractPart, TimePart};
 use crate::internal::s3select::sql::timestamp_text::Time;
@@ -22,8 +21,8 @@ pub(crate) fn extract(what: ExtractPart, timestamp: Time) -> Box<Value> {
     })
 }
 
-// goAddDate - Go's t.AddDate(years, months, days) (normalizing overflow like Go); None when the date is out of the
-// range of the dates.
+// goAddDate - t.AddDate(years, months, days) (normalizing overflow); None when the date is out of the range of the
+// dates.
 fn wire_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Option<Time> {
     let total = (timestamp.year() as i64 + years as i64) * 12 + (timestamp.month0() as i64) + months as i64;
     let y = i32::try_from(total.div_euclid(12)).ok()?;

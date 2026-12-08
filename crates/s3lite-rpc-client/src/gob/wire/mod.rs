@@ -1,5 +1,5 @@
-//! Go `encoding/gob` wire format (DOS-83) for the few message types that peer REST exchanges with Go nodes:
-//! the object / drive / net / site speedtest results, the replication MRF stream and the profiling data map.
+//! `encoding/gob` wire format (DOS-83) for the few message types that peer REST exchanges with the reference nodes: the object /
+//! drive / net / site speedtest results, the replication MRF stream and the profiling data map.
 //!
 //! A gob stream is a sequence of messages `uint length | int type id | body`. A negative id announces a type
 //! (a `wireType` struct), a positive one is a value of that type. Types are described by `Schema`, values are

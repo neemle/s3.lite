@@ -61,7 +61,7 @@ impl ReqHead {
         self.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
     }
 
-    /// The first value of a header as a Go string ("" when it is absent): any byte of a value is kept.
+    /// The first value of a header as a string ("" when it is absent): any byte of a value is kept.
     pub fn value(&self, name: &str) -> String {
         xhttp::hdr::get(&self.headers, name)
     }

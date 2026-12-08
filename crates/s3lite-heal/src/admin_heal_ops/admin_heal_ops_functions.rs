@@ -51,7 +51,7 @@ pub fn new_heal_sequence(app: &'static AppState, ctx: Ctx, request: HealSequence
 
     let client_token = must_get_uuid();
 
-    let (sender, receiver) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
+    let (sender, receiver) = mpsc::channel(1);
 
     Arc::new(HealSequence {
         bucket: request.bucket.to_string(),

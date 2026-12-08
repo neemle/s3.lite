@@ -49,8 +49,8 @@ pub(super) async fn run(&self) -> Result<ListObjectsInfo> {
             //     spark.sparkContext.setLogLevel("ERROR")
             //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.endpoint", "http://s3.lite-lb:9000")
             //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.path.style.access", "true")
-            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.access.key", "minioadmin")
-            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.secret.key", "minioadmin")
+            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.access.key", "<vendor>admin")
+            //     spark.sparkContext.hadoopConfiguration.set("fs.s3a.secret.key", "<vendor>admin")
             //
             //     val df = spark.read.json("s3a://testbucket/s3.json")
             //
@@ -111,7 +111,7 @@ async fn hadoop_probe(&self) -> Result<Option<ListObjectsInfo>> {
         // The prefix of an s3a directory object ends with a slash; the object is named without it.
         let object = self.args.prefix.trim_end_matches(SLASH_SEPARATOR);
         let read = self.pools.get_object_info(self.ctx, bucket, object, ObjectOptions { no_lock: true, ..Default::default() }).await;
-        // Go reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
+        // The reference reads objInfo.IsLatest && objInfo.DeleteMarker together with a non-nil err
         let (obj_info, err) = match read {
             Ok(object_info) => (object_info, None),
             Err(err) => (object_info_of_err(&err).unwrap_or_default(), Some(err)),

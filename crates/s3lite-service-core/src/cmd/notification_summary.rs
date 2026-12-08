@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/notification-summary.go (70 lines)
 #![warn(unused_must_use)]
 
 use s3lite_admin_types as admin_types;

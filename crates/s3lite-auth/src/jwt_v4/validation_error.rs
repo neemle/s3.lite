@@ -2,7 +2,7 @@
 /// A ValidationError is returned for the jwt parsing/validation failures.
 #[derive(Debug)]
 pub struct ValidationError {
-    /// The error from the key function / signature check / claims validation (Go: Inner).
+    /// The error from the key function / signature check / claims validation.
     pub inner: Option<anyhow::Error>,
     /// Bit field of ValidationError* flags.
     pub errors: u32,

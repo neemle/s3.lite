@@ -3,7 +3,7 @@ use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-// TODO(port): github.com/eclipse/paho.mqtt.golang -> `rumqttc` crate (sync Client + a connection-driver thread).
+// TODO(port): -> `rumqttc` crate (sync Client + a connection-driver thread).
 
 pub(crate) const RECONNECT_INTERVAL: Duration = Duration::from_secs(5);
 

@@ -63,7 +63,7 @@ impl Erasure {
         let mut sink = self.multi_writer(writers, 1)?;
         let mut reader = new_parallel_reader(readers, self, 0, total_length, prefer);
         let result = self.heal_blocks(ctx, &mut sink, &mut reader, total_length).await;
-        *writers = std::mem::take(&mut sink.writers); // writers slice is shared with the caller in Go
+        *writers = std::mem::take(&mut sink.writers); // writers slice is shared with the caller in the reference
         result
     }
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/kms/kms.go (420 lines)
 
 #![warn(unused_must_use)]
 

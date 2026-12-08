@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-server-pool-migration.go (173 lines)
 
 #![warn(unused_must_use)]
 

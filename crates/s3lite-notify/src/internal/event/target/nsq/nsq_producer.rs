@@ -12,9 +12,8 @@ use crate::internal::event::target::nsq::nsq_functions::publish_message;
 #[path = "nsq_producer_tests.rs"]
 mod tests;
 
-// nsq.Producer
-// github.com/nsqio/go-nsq has no Rust client: a minimal TCP (V2 protocol) producer is implemented here (PUB / NOP).
-// There is no TLS upgrade (IDENTIFY tls_v1), so `NSQArgs::ensure_valid` refuses `tls`.
+// nsq.Producer has no Rust client: a minimal TCP (V2 protocol) producer is implemented here (PUB / NOP). There is
+// no TLS upgrade (IDENTIFY tls_v1), so `NSQArgs::ensure_valid` refuses `tls`.
 #[cfg(feature = "nsq")]
 pub struct NSQProducer<S = TcpStream> {
     pub addr: String,

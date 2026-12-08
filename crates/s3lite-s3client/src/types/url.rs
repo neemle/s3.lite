@@ -1,6 +1,6 @@
 
 // ---------------------------------------------------------------------------------------------
-// URL (Go: net/url.URL, the subset returned by Client.EndpointURL)
+// URL
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct URL {
@@ -60,7 +60,7 @@ pub fn string(&self) -> String {
         text
     }
 
-/// Converts to the vendored net/url URL (Go: the same *url.URL type).
+/// Converts to the vendored net/url URL.
     pub fn to_net_url(&self) -> s3lite_urlkit::URL {
         s3lite_urlkit::URL {
             scheme: self.scheme.clone(),

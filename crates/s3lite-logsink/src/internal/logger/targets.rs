@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/logger/targets.go (286 lines): the part that builds http and kafka targets from the
 //! configuration (the registry itself lives in crate `s3lite-logger`).
 #![warn(unused_must_use)]
 use crate::internal::logger::config::Config;
@@ -79,7 +78,8 @@ fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Targ
     let mut errs: Vec<Error> = Vec::new();
     let mut tgts: Vec<Arc<http::Target>> = Vec::new();
     for (_, cfg) in cfgs.iter().filter(|(_, cfg)| cfg.enabled) {
-        // NOTE(port): Go appends `t` even when http.New returned an error; we skip it here.
+        // NOTE(port): the reference appends `t` even when http.New returned an error; we skip it
+        // here.
         match http::new(cfg.clone()) {
             Ok(target) => tgts.push(target),
             Err(err) => errs.push(err),

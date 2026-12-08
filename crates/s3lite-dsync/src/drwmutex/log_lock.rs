@@ -28,7 +28,7 @@ pub fn with_timeout(parent: &CancellationToken, timeout: Duration) -> (Cancellat
 }
 
 // init(): lockRetryMinInterval = 250 * time.Millisecond, overridden by a millisecond count in the environment.
-// Panics (like Go's init) when the value is not an unsigned integer.
+// Panics (like the reference's init) when the value is not an unsigned integer.
 pub fn retry_interval_from_env(lri: &str) -> Duration {
     if lri.is_empty() {
         return Duration::from_millis(250);
@@ -176,7 +176,7 @@ async fn tally_refreshes(
 pub async fn refresh_lock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, _source: &str, quorum: isize) -> Result<bool> {
     let (rest_clnts, _) = (ds.get_lockers)();
 
-    // Create channel for results (Go: buffered channel of size equal to total number of nodes).
+    // Create channel for results.
     let (sender, mut receiver) = unbounded_channel::<RefreshResult>();
 
     let args = LockArgs {

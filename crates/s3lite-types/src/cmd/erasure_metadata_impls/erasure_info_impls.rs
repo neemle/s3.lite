@@ -22,11 +22,10 @@ impl ErasureInfo {
         if total_length == -1 {
             return -1;
         }
-        // ErasureInfo can arrive zero-valued from an untrusted internode payload:
-        // CheckParts and VerifyFile hand a wire-supplied FileInfo straight here.
-        // A zero BlockSize would panic with an integer divide-by-zero, and
-        // CheckParts evaluates this inside xioutil.WithDeadline - a bare goroutine
-        // whose panic no recover() can reach, taking the whole process down.
+        // ErasureInfo can arrive zero-valued from an untrusted internode payload: CheckParts and
+        // VerifyFile hand a wire-supplied FileInfo straight here. A zero BlockSize would panic with
+        // an integer divide-by-zero, and CheckParts evaluates this inside xioutil.WithDeadline - a
+        // bare task whose panic no recover() can reach, taking the whole process down.
         if self.block_size <= 0 || self.data_blocks == 0 {
             return 0;
         }

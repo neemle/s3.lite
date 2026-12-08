@@ -41,19 +41,19 @@ pub struct PoolDecommissionInfo {
     pub canceled: bool,
 
     // Internal information.
-    #[serde(skip)] // Go: `json:"-"`
+    #[serde(skip)]
     pub queued_buckets: Vec<String>,
-    #[serde(skip)] // Go: `json:"-"`
+    #[serde(skip)]
     pub decommissioned_buckets: Vec<String>,
 
     // Last bucket/object decommissioned.
-    #[serde(skip)] // Go: `json:"-"`
+    #[serde(skip)]
     pub bucket: String,
     // Captures prefix that is currently being
     // decommissioned inside the 'Bucket'
-    #[serde(skip)] // Go: `json:"-"`
+    #[serde(skip)]
     pub prefix: String,
-    #[serde(skip)] // Go: `json:"-"`
+    #[serde(skip)]
     pub object: String,
 
     // Verbose information
@@ -67,8 +67,8 @@ pub struct PoolDecommissionInfo {
     pub bytes_failed: i64,
 }
 
-// Go's zero time.Time is 0001-01-01T00:00:00Z (the default Time), and it is what the admin API
-// reports for the start time of a pool without a decommission.
+// The reference's zero time.Time is 0001-01-01T00:00:00Z (the default Time), and it is what the
+// admin API reports for the start time of a pool without a decommission.
 impl Default for PoolDecommissionInfo {
     fn default() -> Self {
         PoolDecommissionInfo {
@@ -93,8 +93,8 @@ impl Default for PoolDecommissionInfo {
 }
 
 impl PoolDecommissionInfo {
-    // Clone make a copy of PoolDecommissionInfo
-    // (Go tolerates a nil receiver; callers map over the Option instead)
+    // Clone make a copy of PoolDecommissionInfo (the reference tolerates a nil receiver; callers
+    // map over the Option instead)
     pub fn duplicate(&self) -> PoolDecommissionInfo {
         PoolDecommissionInfo {
             start_time: self.start_time,

@@ -20,7 +20,8 @@ pub(super) fn fill(&mut self) {
             self.read_pos = 0;
         }
 
-        // Read new data (Go retries a Read returning no data and no error; std's Ok(0) is the end of the input).
+        // Read new data (the reference retries a Read returning no data and no error; std's Ok(0) is the end of
+        // the input).
         match self.rd.read(&mut self.buf[self.w..]) {
             Ok(0) => self.err = Some(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF")),
             Ok(n) => self.w += n,
@@ -33,7 +34,7 @@ pub(super) fn read_err(&mut self) -> Option<std::io::Error> {
     }
 
 /// ReadSlice reads until the first occurrence of delim in the input.
-    /// The returned data is a copy (Go returns a slice of the internal buffer).
+    /// The returned data is a copy (the reference returns a slice of the internal buffer).
     pub(crate) fn read_slice(&mut self, delim: u8) -> (Vec<u8>, Option<BufioErr>) {
         let mut search_start = 0; // search start index
         let line: Vec<u8>;

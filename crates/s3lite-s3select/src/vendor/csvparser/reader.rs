@@ -26,7 +26,6 @@ pub struct Reader {
 impl Reader {
 /// Read reads one record (a slice of fields) from r.
     /// At end of input an io EOF error is returned.
-    /// TODO(port): Go returns the record together with ErrFieldCount; here only the error.
     pub fn read_into(&mut self) -> Result<Vec<String>> {
         self.read_record()
     }

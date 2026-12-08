@@ -38,8 +38,8 @@ pub struct Transport {
     pub(super) pool: TransportPool,
 }
 
-// A copy of a Transport is configured independently (Go copies the struct before `tr.Field = ..` tweaks), so it
-// starts with its own, empty connection pool.
+// A copy of a Transport is configured independently (the reference copies the struct before `tr.Field = ..`
+// tweaks), so it starts with its own, empty connection pool.
 impl Clone for Transport {
     fn clone(&self) -> Self {
         Transport {
@@ -75,8 +75,8 @@ impl RoundTripper for Transport {
     async fn round_trip_stream(&self, req: http::Request<ReqBody>) -> Result<HttpResponse> {
         use http_body_util::BodyExt;
         let (mut parts, body) = req.into_parts();
-        // Transport.DisableCompression == false: ask for gzip and transparently decode it (Go does the same unless
-        // the caller set Accept-Encoding or Range itself).
+        // Transport.DisableCompression == false: ask for gzip and transparently decode it (the reference does the
+        // same unless the caller set Accept-Encoding or Range itself).
         let mut gunzip = false;
         if !self.disable_compression
             && parts.method != http::Method::HEAD

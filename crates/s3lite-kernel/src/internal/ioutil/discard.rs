@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/ioutil/discard.go (40 lines)
 #![warn(unused_must_use)]
 use crate::internal::ioutil::ioutil::{IoWriter, copy};
 use std::io::{Read, Write};
@@ -9,7 +8,7 @@ use std::io::{Read, Write};
 // and as such incurred latencies.
 pub static DISCARD: Discard = Discard;
 
-// discard is /dev/null for Golang.
+// discard is /dev/null.
 #[derive(Clone, Copy)]
 pub struct Discard;
 

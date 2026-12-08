@@ -24,7 +24,7 @@ fn id16() -> [u8; 16] {
 }
 
 // ---------------------------------------------------------------------------
-// message (msgp:tuple, array of 7) - msg_gen.go:604-616
+// message (msgp:tuple, array of 7)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -33,7 +33,7 @@ fn message_connect_op_all_zero_fields() {
     // Payload nil -> msgp.AppendBytes(nil) is bin8 with length 0.
     let message = Message { op: OP_CONNECT, ..Default::default() };
     assert_eq!(hex(&message.marshal_msg(Vec::new()).unwrap()), "97000000000100c400");
-    // msg_gen.go:683: 1 + Uint64Size + 2*Uint32Size + 3*Uint8Size + BytesPrefixSize + len(Payload)
+    // 1 + Uint64Size + 2*Uint32Size + 3*Uint8Size + BytesPrefixSize + len(Payload)
     assert_eq!(message.msgsize(), 1 + 9 + 5 + 5 + 2 + 2 + 2 + 5);
 }
 
@@ -62,7 +62,7 @@ fn message_mux_id_above_u32() {
 
 #[test]
 fn message_decode_rejects_wrong_array_length_and_bad_payload() {
-    // array(6): ArrayError{Wanted: 7, Got: 6} (msg_gen.go:626-629)
+    // array(6): ArrayError{Wanted: 7, Got: 6}
     let mut message = Message::default();
     assert!(message.unmarshal_msg(&hx("96 00 00 00 00 01 00")).is_err());
     // Payload of a type that is neither bin nor str
@@ -73,7 +73,7 @@ fn message_decode_rejects_wrong_array_length_and_bad_payload() {
 
 #[test]
 fn message_parse_checks_the_xxh3_crc_trailer() {
-    // connection.go queueMsg: marshal, then append the low 32 bits of xxh3-64 of the bytes as little endian.
+    // queueMsg: marshal, then append the low 32 bits of xxh3-64 of the bytes as little endian.
     let message = Message { op: OP_REQUEST, mux_id: 7, seq: 1, handler: HandlerID(5), flags: FLAG_CR_CXXH3 | FLAG_EOF, payload: Some(b"abc".to_vec()), ..Default::default() };
     let mut encoded = message.marshal_msg(Vec::new()).unwrap();
     let hash32 = xxhash_rust::xxh3::xxh3_64(&encoded) as u32;
@@ -108,8 +108,8 @@ fn xxh3_known_answer_used_by_the_crc() {
 
 #[test]
 fn message_parse_extracts_the_32_byte_subroute_before_the_crc() {
-    // msg.go parse: subroute (32 bytes) is the last part of the header, before the CRC. The id is sha256(route) with
-    // byte 0 replaced by the handler and byte 1 zeroed (types.go makeSubHandlerID).
+    // parse: subroute (32 bytes) is the last part of the header, before the CRC. The id is sha256(route) with byte 0
+    // replaced by the handler and byte 1 zeroed.
     let sub = make_sub_handler_id(HandlerID(9), "pool/1");
     assert_eq!(sub.0[0], 9);
     assert_eq!(sub.0[1], 0);
@@ -130,7 +130,7 @@ fn message_parse_extracts_the_32_byte_subroute_before_the_crc() {
 
 #[test]
 fn zero_length_payload_is_distinct_from_nil_via_flag() {
-    // msg.go parse: an empty payload becomes nil unless FlagPayloadIsZero is set.
+    // parse: an empty payload becomes nil unless FlagPayloadIsZero is set.
     let message = Message { op: OP_RESPONSE, payload: Some(vec![]), flags: FLAG_PAYLOAD_IS_ZERO, ..Default::default() };
     let encoded = message.marshal_msg(Vec::new()).unwrap();
     let mut got = Message::default();
@@ -145,12 +145,12 @@ fn zero_length_payload_is_distinct_from_nil_via_flag() {
 }
 
 // ---------------------------------------------------------------------------
-// connectReq / connectResp / muxConnectError / pingMsg / pongMsg - msg_gen.go
+// connectReq / connectResp / muxConnectError / pingMsg / pongMsg
 // ---------------------------------------------------------------------------
 
 #[test]
 fn connect_req_is_a_map_with_bin_id_and_ext5_time() {
-    // msg_gen.go:265-281. Field order ID, Host, Time, Token; ID is msgp bin (not an array of ints).
+    // Field order ID, Host, Time, Token; ID is msgp bin (not an array of ints).
     let request = ConnectReq { id: id16(), host: "http://h1:9000".to_string(), time: t0(), token: "tok".to_string() };
     let want = format!(
         "84 a249 44 c410 {} a448 6f7374 ae {} a454 696d65 {} a5546f6b656e a3 746f6b",
@@ -169,7 +169,7 @@ fn connect_req_is_a_map_with_bin_id_and_ext5_time() {
 
 #[test]
 fn connect_req_decoder_skips_unknown_keys_and_ignores_order() {
-    // A newer peer may add keys; msgp skips them (msg_gen.go:325-330). Keys may come in any order.
+    // A newer peer may add keys; msgp skips them. Keys may come in any order.
     let mut bytes = hx("85");
     bytes.extend(hx("a5 546f6b656e a3 746f6b")); // Token
     bytes.extend(hx("a5 4578747261 93 01 02 03")); // Extra: [1,2,3]
@@ -186,7 +186,8 @@ fn connect_req_decoder_skips_unknown_keys_and_ignores_order() {
 
 #[test]
 fn connect_req_rejects_array_id_and_string_time() {
-    // What the old serde stand-in wrote: ID as array of ints, Time as a string. Go refuses both.
+    // What the old serde stand-in wrote: ID as array of ints, Time as a string. The reference
+    // refuses both.
     let mut invalid_bytes = hx("84 a2 4944 90"); // ID: empty array
     invalid_bytes.extend(hx("a4 486f7374 a0 a4 54696d65 c70c05 000000006553f100 075bcd15 a5 546f6b656e a0"));
     assert!(ConnectReq::default().unmarshal_msg(&invalid_bytes).is_err());
@@ -198,7 +199,7 @@ fn connect_req_rejects_array_id_and_string_time() {
 
 #[test]
 fn connect_resp_accepted_and_rejected() {
-    // msg_gen.go:427-440: "ID" bin(16), "Accepted" bool, "RejectedReason" str
+    // "ID" bin(16), "Accepted" bool, "RejectedReason" str
     let ok = ConnectResp { id: id16(), accepted: true, rejected_reason: String::new() };
     let want = format!("83 a24944 c410 {} a8 4163636570746564 c3 ae 52656a6563746564526561736f6e a0", hex(&id16()));
     let encoded = ok.marshal_msg(Vec::new()).unwrap();
@@ -217,7 +218,7 @@ fn mux_connect_error_ping_and_pong() {
     let mux_connect_error = MuxConnectError { error: "boom".to_string() };
     assert_eq!(hex(&mux_connect_error.marshal_msg(Vec::new()).unwrap()), "81a54572726f72a4626f6f6d");
 
-    // pingMsg: map(1) "t" -> ext5 time (msg_gen.go:842-849)
+    // pingMsg: map(1) "t" -> ext5 time
     let ping_msg = PingMsg { time: t0() };
     let encoded = ping_msg.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&encoded), format!("81a174{}", T_EXT.replace(' ', "")));
@@ -225,7 +226,7 @@ fn mux_connect_error_ping_and_pong() {
     back.unmarshal_msg(&encoded).unwrap();
     assert_eq!(back.time, t0());
 
-    // pongMsg: map(3) "nf" bool, "e" nil or str (allownil), "t" time (msg_gen.go:996-1013)
+    // pongMsg: map(3) "nf" bool, "e" nil or str (allownil), "t" time
     let pong = PongMsg { not_found: true, err: None, time: t0() };
     let encoded = pong.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&encoded), format!("83a26e66c3a165c0a174{}", T_EXT.replace(' ', "")));

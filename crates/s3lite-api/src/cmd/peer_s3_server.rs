@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/peer-s3-server.go (309 lines)
 #![warn(unused_must_use)]
 use super::*;
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/grid.go (105 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -152,6 +151,6 @@ crate::impl_round_tripper_msgp!(
     ServerSystemConfig,
 );
 
-// realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
-// the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
+// realtimeMetrics is not ported to a wire-compatible msgp codec yet: rmp-serde named maps (fine between Rust
+// nodes; the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
 

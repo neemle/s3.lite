@@ -35,7 +35,7 @@ pub(crate) fn query(mut self, key: &str, text: &str) -> ReqMeta {
         if cond { self.query(key, text) } else { self }
     }
 
-/// Sets a header (Go `Header.Set`: an earlier value of the same name is replaced; a request with the same header
+/// Sets a header (`Header.Set`: an earlier value of the same name is replaced; a request with the same header
     /// twice is refused by the S3 servers that parse headers into typed fields, e.g. a second Content-Type).
     pub(crate) fn header(mut self, key: &str, text: &str) -> ReqMeta {
         self.headers.retain(|(name, _)| !name.eq_ignore_ascii_case(key));

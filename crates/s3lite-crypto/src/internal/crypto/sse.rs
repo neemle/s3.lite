@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/crypto/sse.go (130 lines)
 #![warn(unused_must_use)]
 use crate::internal::crypto::error::{SseError, errorf};
 use crate::internal::crypto::header::SsecCopy;
@@ -168,9 +167,9 @@ pub(crate) fn unseal_stored_object_key(client_key: &[u8], metadata: &HashMap<Str
     Ok(key)
 }
 
-// Go compares the `Type` interface value against the package level singletons
-// (`kind == crypto.S3`); here the interface value is `Option<&dyn Type>` and the singletons are
-// distinct unit structs, so equality is "same variant" (compared through Type.String()).
+// The reference compares the `Type` interface value against the package level singletons (`kind ==
+// crypto.S3`); here the interface value is `Option<&dyn Type>` and the singletons are distinct unit
+// structs, so equality is "same variant" (compared through Type.String()).
 macro_rules! impl_type_eq {
     ($($t:ty),* $(,)?) => {$(
         impl<'a> PartialEq<$t> for Option<&'a dyn Type> {

@@ -1,5 +1,5 @@
 
-/// Destination buffer of DecryptBuffer (Go: `dst []byte`, nil allowed).
+/// Destination buffer of DecryptBuffer.
 pub trait DstBuffer {
     fn into_dst(self) -> Vec<u8>;
 }

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/pubsub/pubsub.go (196 lines)
 #![warn(unused_must_use)]
 use crate::domain::kernel::pubsub::mask::{Mask, Maskable};
 use anyhow::anyhow;
@@ -30,10 +29,9 @@ pub(crate) struct Sub<T: Maskable> {
 // SubFilter - optional per-subscriber filter applied before an item is delivered.
 pub type SubFilter<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
 
-// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter, a task tracker
-// that stays non-empty until the subscriber has been de-registered (`close()` + `wait()` waits for it) and the
-// source of the byte buffers the encoded items are sent in (Go: `pubsub.GetByteBuffer`, injected by the grid
-// package to break an import cycle; here the caller names it).
+// SubscribeJSONOpts - the optional parts of a SubscribeJSON subscription: an item filter, a task tracker that
+// stays non-empty until the subscriber has been de-registered (`close()` + `wait()` waits for it) and the
+// source of the byte buffers the encoded items are sent in.
 pub struct SubscribeJSONOpts<T> {
     pub filter: SubFilter<T>,
     pub tracker: Option<TaskTracker>,

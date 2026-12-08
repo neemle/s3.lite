@@ -1,5 +1,5 @@
-//! Unit tests of the duration texts and of the signed Go duration: what `Duration.String()` prints, what the
-//! parsers hand back, and how a signed value behaves for the consumers that hold a std duration.
+//! Unit tests of the duration texts and of the signed reference duration: what `Duration.String()` prints,
+//! what the parsers hand back, and how a signed value behaves for the consumers that hold a std duration.
 
 use super::{SignedDuration, duration_string, parse_duration, parse_duration_nanos, parse_signed_duration};
 use std::time::Duration;

@@ -21,7 +21,7 @@ use crate::object_api_utils::s2_read_closer::S2ReadCloser;
 pub fn get_hosts_slice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
     for (i, record) in records.iter().enumerate() {
-        // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
+        // NOTE: the reference does string(r.Port) (rune conversion); we use the decimal port.
         hosts[i] = net::join_host_port(&record.host, &record.port.as_ref().map_or_default(std::string::ToString::to_string));
     }
     hosts
@@ -186,14 +186,14 @@ async fn compress_stream(comp: &mut s2::Writer, reader: &mut (dyn tokio::io::Asy
     let cn = match comp.copy_from(reader).await {
         Ok(cn) => cn,
         Err(error) => {
-            let _ = comp.close().await; // Go ignores the returned error
+            let _ = comp.close().await;
             return Err(error);
         }
     };
     if on > 0 && on != cn {
         // if client didn't sent all data
         // from the client verify here.
-        let _ = comp.close().await; // Go ignores the returned error
+        let _ = comp.close().await;
         return Err(IncompleteBody { ..Default::default() }.into());
     }
     // Close the stream.

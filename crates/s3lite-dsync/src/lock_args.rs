@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/dsync/lock-args.go (58 lines)
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 
@@ -20,10 +19,7 @@ pub struct LockArgs {
     #[serde(rename = "Owner")]
     pub owner: String,
 
-    // Source contains the line number, function and file name of the code
-    // on the client node that requested the lock.
-    // Go: `msgp:"omitempty"` is NOT the msgp tag (that is `msg:"..."`), so the Go encoder always writes all five keys,
-    // an empty Source as "" and a nil Quorum as nil (captured from a live Go node): same here, byte for byte.
+    // Source contains the line number, function and file name of the code on the client node that requested the lock.
     #[serde(rename = "Source")]
     #[serde(default)]
     pub source: String,

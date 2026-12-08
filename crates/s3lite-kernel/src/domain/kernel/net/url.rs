@@ -9,7 +9,7 @@ use crate::domain::kernel::net::Userinfo;
 #[path = "url_ipv6_tests.rs"]
 mod ipv6_tests;
 
-/// URL - a parsed URL with the field layout of Go's net/url.URL.
+/// URL - a parsed URL with the field layout of the reference's net/url.URL.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct URL {
     pub scheme: String,
@@ -89,7 +89,7 @@ impl URL {
         result
     }
 
-/// goString - Go's url.URL.String().
+/// goString - url.URL.String().
     pub(super) fn wire_string(&self) -> String {
         let mut buffer = String::new();
         if !self.scheme.is_empty() {

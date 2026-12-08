@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/etag/reader.go (198 lines)
 #![warn(unused_must_use)]
 use crate::internal::etag::etag::{ETag, equal};
 use std::sync::Arc;
@@ -71,15 +70,14 @@ impl AsyncRead for WrapReader {
 // It is mainly used to provide a high-level io.Reader
 // access to the ETag computed by a low-level io.Reader:
 //
-//	content := etag.NewReader(r.Body, nil)
+// 	content := etag.NewReader(r.Body, nil)
 //
-//	compressedContent := Compress(content)
-//	encryptedContent := Encrypt(compressedContent)
+// 	compressedContent := Compress(content)
+// 	encryptedContent := Encrypt(compressedContent)
 //
-//	// Now, we need an io.Reader that can access
-//	// the ETag computed over the content.
-//	reader := etag.Wrap(encryptedContent, content)
-// TODO(port): Go does `content.(Tagger)` on an io.Reader; Rust cannot downcast, so the caller passes the Tagger (if any) explicitly.
+// // Now, we need an io.Reader that can access // the ETag computed over the content. reader := etag.Wrap(encryptedContent,
+// content) TODO(port): the reference does `content.(Tagger)` on an io.Reader; Rust cannot downcast, so the caller passes the Tagger
+// (if any) explicitly.
 pub fn wrap(wrapped: IoReader, content: Option<Arc<dyn Tagger + Send + Sync>>) -> WrapReader {
     if let Some(tagger) = content {
         return WrapReader {

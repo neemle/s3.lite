@@ -86,12 +86,12 @@ impl NamespaceScan {
         let mut shuffled: Vec<&BucketInfo> = buckets.iter().collect();
         shuffled.shuffle(&mut rand::rng());
         for bucket in shuffled.iter().filter(|bucket| previous.find(&bucket.name).is_none()) {
-            let _ = queue_sender.send((*bucket).clone()).await; // Go ignores the returned error
+            let _ = queue_sender.send((*bucket).clone()).await;
         }
         for bucket in &shuffled {
             if let Some(known) = previous.find(&bucket.name) {
                 cache.replace(&bucket.name, DATA_USAGE_ROOT, known.clone());
-                let _ = queue_sender.send((*bucket).clone()).await; // Go ignores the returned error
+                let _ = queue_sender.send((*bucket).clone()).await;
             }
         }
         Arc::new(tokio::sync::Mutex::new(queue_receiver))
@@ -146,7 +146,7 @@ impl CacheSaver {
     async fn save_and_publish(&self, cache: &DataUsageCache, log_id: &str) {
         let saves = &self.set.deps.scanner.max_concurrent_scanner_saves;
         scanner_log_once_if(&self.ctx, cache.save(saves, &self.ctx.to_token(), self.set.shared_object_io(), DATA_USAGE_CACHE_NAME).await.err().as_ref(), log_id, &[]);
-        let _ = self.updates.send(cache.clone()).await; // Go ignores the returned error
+        let _ = self.updates.send(cache.clone()).await;
     }
 }
 

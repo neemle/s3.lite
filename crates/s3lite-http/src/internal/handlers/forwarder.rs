@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/handlers/forwarder.go (234 lines)
 #![warn(unused_must_use)]
 use crate::internal::handlers::proxy::{
     FORWARDED, RemoteAddr, SourceReq, SourceTrust, TlsInfo, X_FORWARDED_HOST, X_FORWARDED_PORT,
@@ -118,7 +117,7 @@ impl Forwarder {
 
     // customErrHandler is originally implemented to avoid having the following error
     //
-    //	`http: proxy error: context canceled` printed by Golang
+    // `http: proxy error: context canceled` printed by the reference
     pub(crate) fn custom_err_handler(&self, _r: &http::Request<Bytes>, err: Error) -> http::Response<Bytes> {
         if let Some(logger) = &self.logger {
             logger(&err);

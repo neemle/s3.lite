@@ -1,4 +1,5 @@
-//! Hand written decode-only helper that reads just the data dir of a version (the Go codec of xlMetaDataDirDecoder is hand written, too).
+//! Hand written decode-only helper that reads just the data dir of a version (the codec of xlMetaDataDirDecoder is hand written,
+//! too).
 use crate::cmd::xl_storage_format_v2::{XlMetaDataDirDecoder, XlMetaDataDirDecoderObjectV2};
 use crate::prelude::Result;
 use crate::reloc::usage_cache::msgp;

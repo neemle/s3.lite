@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 pub struct SRRemoveReq {
     #[serde(rename = "requestingDepID")]
     pub requesting_dep_id: String,
-    // Go: a nil []string, which is what a remove-all request sends, encodes as `null`.
     #[serde(rename = "sites", deserialize_with = "crate::nullable_map::vec_null_ok")]
     pub site_names: Vec<String>,
     #[serde(rename = "all")]

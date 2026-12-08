@@ -20,8 +20,8 @@ impl std::fmt::Debug for Workers {
     }
 }
 
-/// New - returns a new Workers with a given number of tickets.
-/// Accepts any integer type (Go: int) within the semaphore's permit range.
+/// New - returns a new Workers with a given number of tickets. Accepts any integer type within the
+/// semaphore's permit range.
 pub fn new<N: TryInto<i64>>(n: N) -> Result<Workers> {
     let n = n.try_into()
         .ok()
@@ -58,10 +58,10 @@ impl Workers {
 
     /// Wait for all workers to retire (all tickets returned).
     ///
-    /// Go's Wait only watches the ticket count: it never takes tickets, so Take() callers that are still running
-    /// (a lister that calls Take() for every entry while the owner already sits in Wait()) are not queued behind it.
-    /// A fair `acquire_many(size)` would park those Take() calls behind the waiter, which in turn waits for the lister
-    /// that is blocked in Take(): a deadlock (decommission / rebalance walks stalled with it).
+    /// The reference's Wait only watches the ticket count: it never takes tickets, so Take() callers that are still
+    /// running (a lister that calls Take() for every entry while the owner already sits in Wait()) are not queued
+    /// behind it. A fair `acquire_many(size)` would park those Take() calls behind the waiter, which in turn waits for
+    /// the lister that is blocked in Take(): a deadlock (decommission / rebalance walks stalled with it).
     pub async fn wait(&self) {
         while self.sem.available_permits() < self.size {
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;

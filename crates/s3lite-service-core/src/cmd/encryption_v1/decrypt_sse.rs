@@ -20,10 +20,7 @@ use s3lite_types::reloc::api_errors::TamperError;
 use crate::cmd::encryption_v1::single_sealed_objects::SingleSealedObjects;
 use crate::cmd::encryption_v1::rotate_key_request::RotateKeyRequest;
 
-// Go stdlib errors: Is / Join
- // Go path: Join
- // net/http
- // net/http (http.Request)
+ // The reference path: Join net/http net/http (http.Request)
 
 // Additional s3.lite errors for SSE-C requests.
 

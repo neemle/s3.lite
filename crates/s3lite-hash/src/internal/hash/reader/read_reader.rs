@@ -189,7 +189,7 @@ pub fn create_reader(ctx: CancellationToken, source: Box<dyn AnyReader>, opts: &
 // classifyRead splits the result of a read of a buffer of length plen into the number of bytes read,
 // whether EOF was reached, and the error, if any.
 //
-// Rust signals EOF with Ok(0); Go returns n (maybe > 0) together with io.EOF.
+// Rust signals EOF with Ok(0); the reference returns n (maybe > 0) together with io.EOF.
 pub(super) fn classify_read(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Option<std::io::Error>) {
     match res {
         Ok(0) if plen > 0 => (0, true, None),

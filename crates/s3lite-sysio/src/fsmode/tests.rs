@@ -1,4 +1,4 @@
-//! The Go bit layout of `FileMode` and the translation of POSIX modes and real files.
+//! The reference bit layout of `FileMode` and the translation of POSIX modes and real files.
 use super::*;
 use crate::tests::TempDir;
 use std::os::unix::fs::PermissionsExt;

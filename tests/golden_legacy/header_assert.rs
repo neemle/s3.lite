@@ -124,7 +124,7 @@ fn xl_meta_format_2_container_loads_and_is_upgraded_on_save() {
     assert_eq!(x.versions[0].header.signature, signal);
     assert_eq!((x.versions[0].header.ec_n, x.versions[0].header.ec_m), (0, 0));
     assert_eq!(x.meta_v, 2);
-    // saved as header 3 / meta 3 (what the current Go writer emits), same version
+    // saved as header 3 / meta 3 (what the current the reference writer emits), same version
     let out = x.append_to(Vec::new()).unwrap();
     assert_eq!(out, container(3, 3, &header_v3(signal), &version_body(), 3));
 }
@@ -202,8 +202,8 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     assert!(x.versions[0].header.type_ == LEGACY_TYPE);
     assert_legacy_file_info(json);
     assert_legacy_round_trip(&x);
-    // the same object with every key Go writes (stat.name/dir/mode, parts[].modTime, no `meta`): older files lack
-    // some keys, newer ones carry all of them, both load
+    // the same object with every key the reference writes (stat.name/dir/mode, parts[].modTime, no `meta`): older
+    // files lack some keys, newer ones carry all of them, both load
     let json_full = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z","name":"","dir":false,"mode":0},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4]},"minio":{"release":"DEVELOPMENT.GOGET"},"parts":[{"number":1,"size":3,"actualSize":3,"modTime":"0001-01-01T00:00:00Z"}]}"#;
     assert_full_key_json_loads(json_full);
     assert_garbage_json_is_corrupt();

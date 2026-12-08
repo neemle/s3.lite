@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage_noatime_supported.go (34 lines)
 #![warn(unused_must_use)]
 
 // Disallow updating access times

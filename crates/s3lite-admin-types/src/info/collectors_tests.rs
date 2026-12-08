@@ -95,7 +95,7 @@ fn cpufreq_stats_per_online_cpu() {
     assert_eq!(stats[0].name, "0");
     assert_eq!((stats[0].cpuinfo_current_frequency, stats[0].scaling_maximum_frequency, stats[0].cpuinfo_transition_latency), (Some(100), Some(290), Some(7)));
     assert_eq!((stats[0].governor.as_str(), stats[0].driver.as_str(), stats[0].set_speed.as_str()), ("powersave", "intel_pstate", "<unsupported>"));
-    assert_eq!(stats[1], CPUFreqStats::default()); // no cpufreq directory: stays zero valued, like Go
+    assert_eq!(stats[1], CPUFreqStats::default()); // no cpufreq directory: stays zero valued
 }
 
 #[test]

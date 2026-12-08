@@ -10,11 +10,10 @@ mod limit_tests;
 
 impl MetacacheReader {
 // readN will return all the requested number of entries in order
-    // or all if n < 0.
-    // Will return io.EOF if end of stream is reached.
-    // If requesting 0 objects nil error will always be returned regardless of at end of stream.
-    // Use peek to determine if at end of stream.
-    // NOTE: Go returns (metaCacheEntriesSorted, error) where partial results accompany io.EOF; kept as a tuple.
+    // or all if n < 0. Will return io.EOF if end of stream is reached. If requesting 0 objects nil error will
+    // always be returned regardless of at end of stream. Use peek to determine if at end of stream. NOTE: the
+    // reference returns (metaCacheEntriesSorted, error) where partial results accompany io.EOF; kept as a
+    // tuple.
     pub fn read_n(&mut self, n: i32, filter: ReadFilter<'_>) -> (MetaCacheEntriesSorted, Option<Error>) {
         self.check_init();
         if n == 0 {

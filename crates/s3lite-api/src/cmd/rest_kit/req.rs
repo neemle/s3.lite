@@ -91,7 +91,7 @@ impl RestReq {
     }
 }
 
-/// Go's `Request.ContentLength` for a server request.
+/// `Request.ContentLength` for a server request.
 fn declared_length(headers: &::http::HeaderMap, body: &Body) -> i64 {
     use hyper::body::Body as _;
     if let Some(n) = headers.get(::http::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok()).and_then(|value| value.trim().parse::<i64>().ok()) {

@@ -1,5 +1,3 @@
-//! PORT OF go-src/cmd/server-startup-msg.go (196 lines)
-//!
 //! What the server prints once it is up: the endpoints of its API, and a notice when the start was incomplete. (The copyright
 //! banner, the root credentials, the region, the documentation link and the notification ARNs of the original are not printed.)
 #![warn(unused_must_use)]

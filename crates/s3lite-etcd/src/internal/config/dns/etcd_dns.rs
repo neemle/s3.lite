@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/dns/etcd_dns.go (291 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::config::dns::dns_path::{msg_path, msg_un_path};

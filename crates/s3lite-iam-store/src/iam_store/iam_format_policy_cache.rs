@@ -52,8 +52,8 @@ pub async fn save_iam_format(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
 }
 
 /// The store ports take a dynamically typed record (`&dyn Any`); these two functions are the closed list of the
-/// persisted IAM record types and encode/decode them with Go's JSON conventions (the files are shared with Go servers).
-/// marshalIamAny encodes a persisted IAM record (the types the stores save).
+/// persisted IAM record types and encode/decode them with the reference's JSON conventions (the files are shared with
+/// the reference servers). marshalIamAny encodes a persisted IAM record (the types the stores save).
 pub fn marshal_iam_any(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
     macro_rules! enc {
         ($($t:ty),+) => { $( if let Some(record) = item.downcast_ref::<$t>() { return Ok(wire_json::to_vec(record)?); } )+ };

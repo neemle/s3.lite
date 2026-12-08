@@ -1,8 +1,8 @@
 //! s3client/pkg/set -- StringSet.
 //!
-//! Go's `StringSet` is `map[string]struct{}`; here it is a newtype over `BTreeSet<String>` (so `ToSlice()`
-//! is naturally sorted, like the Go implementation). `Deref`s to the BTreeSet so `len()`, `iter()`, ... work.
-//! `CreateStringSet` takes anything that iterates over string-like items (`Vec<String>`, `&Vec<String>`, `&[&str]`, ...).
+//! `StringSet` is `map[string]struct{}`; here it is a newtype over `BTreeSet<String>` (so `ToSlice()` is naturally
+//! sorted, like the reference implementation). `Deref`s to the BTreeSet so `len()`, `iter()`, ... work. `CreateStringSet`
+//! takes anything that iterates over string-like items (`Vec<String>`, `&Vec<String>`, `&[&str]`, ...).
 
 #![warn(unused_must_use)]
 

@@ -18,7 +18,7 @@ pub fn global_root_ca_ders(runtime: HostPorts<'_>) -> Option<Vec<Vec<u8>>> {
     runtime.tls.root_cas().clone().map(|cas| cas.iter().cloned().collect())
 }
 
-// cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
+// cfgHTTPClient is the HTTP client handed to config lookups.
 pub fn cfg_http_client(runtime: HostPorts<'_>) -> Option<reqwest::Client> {
     let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
     if let Some(cas) = runtime.tls.root_cas().as_ref() {

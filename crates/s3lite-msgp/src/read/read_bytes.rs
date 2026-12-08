@@ -119,7 +119,8 @@ pub fn read_map_key_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
     Ok((&rest[..size], &rest[size..]))
 }
 
-/// Reads a 'str' object (Go strings are arbitrary bytes: every byte is kept, see `wire_string_from_bytes`).
+/// Reads a 'str' object (the reference strings are arbitrary bytes: every byte is kept, see
+/// `wire_string_from_bytes`).
 pub fn read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
     let (value, rest) = read_map_key_zc(bytes)?;
     Ok((wire_string_from_bytes(value), rest))

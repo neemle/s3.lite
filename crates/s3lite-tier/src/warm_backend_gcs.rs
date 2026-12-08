@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/warm-backend-gcs.go (229 lines), on the `object_store` crate (see `warm_backend_objstore`).
 #![warn(unused_must_use)]
 use super::*;
 use s3lite_ports::cmd::{RemoteVersionID, WarmBackendGetOpts};

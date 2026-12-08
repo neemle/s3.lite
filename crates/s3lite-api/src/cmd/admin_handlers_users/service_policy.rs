@@ -108,7 +108,7 @@ pub(crate) fn set_req_info_policy_name(ctx: &Ctx, policy_name: &str) {
     req_info.set_tags("policyName", policy_name);
 }
 
-// ---- local stand-ins for Go std helpers used above (private to this file) ----
+// ---- local stand-ins for standard library helpers used above (private to this file) ----
 
 /// The JSON of a policy (or a policy document), indented with one space. A policy is a tree of strings, sets and lists that
 /// always serializes.

@@ -22,7 +22,8 @@ use crate::site_replication::unlink_plan::UnlinkPlan;
 impl SiteReplicationSys {
 /// RemovePeerCluster - removes one or more clusters from site replication configuration.
     pub async fn remove_peer_cluster(&self, replication: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
-        // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
+        // NOTE: the reference returns (st, err) where both may be set; here a returned Err drops
+        // the status.
         if !self.is_enabled() {
             return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
@@ -89,7 +90,6 @@ impl SiteReplicationSys {
         for (deployment_id, result) in errs.iter() {
             let Err(err) = result else { continue };
             if !rreq.remove_all && !local_targets_cleared {
-                // TODO(port): Go also returns the partial status alongside this error
                 return Err(err_sr_peer_resp(anyhow!("unable to update peer {}: {}", plan.site_name(deployment_id), err)));
             }
             failed_id = deployment_id.clone();

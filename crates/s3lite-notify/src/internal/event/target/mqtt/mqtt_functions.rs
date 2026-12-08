@@ -111,7 +111,6 @@ pub fn new_mqtt_target(id: &str, args: MQTTArgs, logger_once: logger::LogOnce) -
     let mut args = args;
     if args.max_reconnect_interval == Duration::ZERO {
         // Default interval
-        // https://github.com/eclipse/paho.mqtt.golang/blob/master/options.go#L115
         args.max_reconnect_interval = Duration::from_mins(10);
     }
 

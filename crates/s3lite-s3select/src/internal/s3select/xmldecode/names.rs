@@ -1,7 +1,7 @@
 //! XML name rules of encoding/xml (isName, isNameByte, isInCharacterRange).
 use super::tables::{FIRST, SECOND};
 
-/// unicode.Is for the Range16-only tables of xml.go.
+/// unicode.Is for the Range16-only tables.
 fn in_table(table: &[(u16, u16, u16)], character: char) -> bool {
     let code = character as u32;
     if code > 0xFFFF {

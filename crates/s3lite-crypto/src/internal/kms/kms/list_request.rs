@@ -22,7 +22,7 @@
 
 
 
- // TODO(port): kms-go/kms
+ // TODO(port): kms/kms
 
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).

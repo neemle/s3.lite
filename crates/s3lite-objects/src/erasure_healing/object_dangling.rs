@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use crate::erasure_healing::heal_meta_error::HealMetaError;
 use crate::erasure_healing::dangling_evidence::DanglingEvidence;
 
-// err == sentinel (Go error identity comparison)
+// err == sentinel (the reference error identity comparison)
 pub fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
     match err {
         Some(error) => sentinel.matches(error),
@@ -59,7 +59,6 @@ pub fn object_err_to_drive_state(reason: Option<&Error>) -> String {
 
 // Stat all directories.
 pub async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
-    // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let mut futs = Vec::with_capacity(storage_disks.len());
     for disk in storage_disks {
         futs.push(async move {

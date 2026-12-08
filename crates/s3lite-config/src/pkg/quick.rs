@@ -1,11 +1,10 @@
-//! pkg shim `quick` -- pkg/quick (v3.16.1: quick.go, encoding.go, errorutil.go)
-//! Versioned JSON config file helper: load a config struct from a local file or from etcd. The server only reads
-//! the legacy config files this way (the migration to the current format), so nothing here writes a file.
+//! pkg shim `quick` -- pkg/quick Versioned JSON config file helper: load a config struct from a local file or from etcd. The
+//! server only reads the legacy config files this way (the migration to the current format), so nothing here writes a file.
 //!
 //! Loading goes through `reflect_decode` (encoding/json's rules: case insensitive field names, a JSON array is not a struct, the
-//! Go type named in a type error is derived from what the serde visitor asks for: `int`, `main.Inner`, `[]string`,
-//! `map[string]string`). Differences from Go that remain (the Rust side has serde values instead of reflection): all Rust
-//! integer widths of 64 bits print as the Go `int`.
+//! type named in a type error is derived from what the serde visitor asks for: `int`, `main.Inner`, `[]string`,
+//! `map[string]string`). Differences from the reference that remain (the Rust side has serde values instead of reflection): all
+//! Rust integer widths of 64 bits print as the `int`.
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
@@ -18,7 +17,7 @@ mod reflect_decode;
 mod tests;
 
 // ------------------------------------------------------------------------------------------------
-// etcd client abstraction: Go passes `*clientv3.Client` (nil == use local files).
+// etcd client abstraction: the reference passes `*clientv3.Client` (nil == use local files).
 // ------------------------------------------------------------------------------------------------
 
 /// The key value store a config file lives in instead of the local disk: etcd, implemented by `s3lite-etcd` (this crate
@@ -31,7 +30,7 @@ pub trait ConfigStore: Send + Sync {
     fn endpoints(&self) -> Vec<String>;
 }
 
-/// goStructName - the short Go-style name of a type (`pkg::Config` -> `Config`).
+/// goStructName - the short reference-style name of a type (`pkg::Config` -> `Config`).
 fn wire_struct_name<T: ?Sized>() -> String {
     let path = std::any::type_name::<T>();
     path.rsplit("::").next().unwrap_or(path).trim_end_matches('>').to_string()
@@ -51,7 +50,7 @@ fn check_version(data: &serde_json::Value, name: &str) -> Result<()> {
 }
 
 // ------------------------------------------------------------------------------------------------
-// JSON syntax errors (errorutil.go)
+// JSON syntax errors
 // ------------------------------------------------------------------------------------------------
 
 // terminalWidth - pb.GetTerminalWidth: the columns of the terminal on stdout (None when it is not a terminal)
@@ -66,7 +65,7 @@ fn terminal_columns(status: libc::c_int, columns: u16) -> Option<i64> {
     (status == 0 && columns > 0).then_some(i64::from(columns))
 }
 
-// errorFmt of errorutil.go: "%5d: %s  <<<<"
+// errorFmt: "%5d: %s <<<<"
 fn error_line(number: usize, line: &str) -> String {
     format!("{:>5}: {}  <<<<", number, line)
 }
@@ -103,7 +102,7 @@ fn read_error_line(data: &[u8], offset: i64) -> (Vec<u8>, usize) {
                 read_line.clear();
                 err_line += 1;
             }
-            // Go writes the space and then falls through to write the tab byte itself
+            // The reference writes the space and then falls through to write the tab byte itself
             b'\t' => read_line.extend_from_slice(b" \t"),
             _ => read_line.push(byte),
         }
@@ -128,13 +127,14 @@ fn wire_json_error(bytes: &[u8], error: serde_json::Error) -> Error {
     anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(bytes, json_offset(bytes, &error)))
 }
 
-/// unmarshal - json.Unmarshal into a `T`. `None` is a document that is the JSON `null`, which Go decodes as a no-op.
+/// unmarshal - json.Unmarshal into a `T`. `None` is a document that is the JSON `null`, which reference decodes
+/// as a no-op.
 fn unmarshal<T: DeserializeOwned>(bytes: &[u8]) -> Result<Option<T>> {
     let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| wire_json_error(bytes, error))?;
     if parsed.is_null() {
         return Ok(None);
     }
-    // encoding/json fills the value: case insensitive field names, Go's type errors
+    // encoding/json fills the value: case insensitive field names, the reference's type errors
     reflect_decode::decode(parsed, &reflect_decode::Names::for_type::<T>()).map(Some).map_err(|error| anyhow!("{}", error))
 }
 
@@ -142,7 +142,8 @@ fn unmarshal<T: DeserializeOwned>(bytes: &[u8]) -> Result<Option<T>> {
 // File / etcd IO
 // ------------------------------------------------------------------------------------------------
 
-/// The text of an `os` error the way Go prints it: lower case, without the `(os error N)` suffix.
+/// The text of an `os` error the way the reference prints it: lower case, without the `(os error
+/// N)` suffix.
 fn wire_error_text(error: &std::io::Error) -> String {
     match error.kind() {
         std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
@@ -166,8 +167,8 @@ fn load_file_config(filename: &str) -> Result<Vec<u8>> {
     Ok(std::fs::read(filename).map_err(|error| wire_open_error(filename, error))?)
 }
 
-/// EtcdErrorFor - the error Load reports for a failed etcd call; `endpoints` print like a Go []string. A deadline
-/// error means no endpoint answered.
+/// EtcdErrorFor - the error Load reports for a failed etcd call; `endpoints` print like a reference []string. A
+/// deadline error means no endpoint answered.
 fn etcd_error_for(endpoints: &[String], err: &Error) -> Error {
     let endpoints = format!("[{}]", endpoints.join(" "));
     if err.to_string() == "context deadline exceeded" {

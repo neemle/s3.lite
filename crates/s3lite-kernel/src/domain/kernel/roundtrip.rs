@@ -1,4 +1,4 @@
-//! The HTTP client transport every layer shares (Go: `http.RoundTripper`), over the `http` crate types.
+//! The HTTP client transport every layer shares, over the `http` crate types.
 //!
 //! One method is required: [`RoundTripper::RoundTripStreaming`], request body and response body both streamed. The
 //! buffered forms are defaults on top of it; a transport that wants to treat buffered exchanges specially (the gzip
@@ -49,7 +49,7 @@ pub async fn collect_response(resp: http::Response<ReqBody>) -> Result<HttpRespo
     Ok(http::Response::from_parts(parts, data.to_bytes()))
 }
 
-/// Sends a buffered request until `ctx` ends (Go: a request built with `NewRequestWithContext`).
+/// Sends a buffered request until `ctx` ends.
 pub async fn round_trip_ctx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, request: HttpRequest) -> Result<HttpResponse> {
     tokio::select! {
         response = tr.round_trip(request) => response,

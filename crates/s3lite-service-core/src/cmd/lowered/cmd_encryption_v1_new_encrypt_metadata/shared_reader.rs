@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::io::Read;
 
-// helper for the Go pattern of wrapping one io.Reader repeatedly (io.LimitReader(d.reader, n))
+// helper for the reference pattern of wrapping one io.Reader repeatedly (io.LimitReader(d.reader,
+// n))
 pub struct SharedReader(pub Arc<parking_lot::Mutex<Box<dyn Read + Send>>>);
 
 impl Read for SharedReader {

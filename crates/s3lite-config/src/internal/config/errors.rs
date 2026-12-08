@@ -1,11 +1,10 @@
-//! PORT OF go-src/internal/config/errors.go (248 lines)
 #![warn(unused_must_use)]
 use crate::internal::config::constants::{ENV_ACCESS_KEY, ENV_ROOT_PASSWORD, ENV_ROOT_USER, ENV_SECRET_KEY};
 use crate::internal::config::errors_utils::{Err, new_err_fn};
 
-// UI errors
-// Go: `ErrXxx = newErrFn(msg, action, hint)` package vars of type ErrFn, called as `ErrXxx(err)`.
-// Rust: each var is a fn with the same name taking `Option<&anyhow::Error>` so call sites keep working.
+// UI errors the reference: `ErrXxx = newErrFn(msg, action, hint)` package vars of type ErrFn, called as
+// `ErrXxx(err)`. Rust: each var is a fn with the same name taking `Option<&anyhow::Error>` so call
+// sites keep working.
 
 pub fn err_invalid_xl_value(err: Option<&anyhow::Error>) -> Err {
     new_err_fn(

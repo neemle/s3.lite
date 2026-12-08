@@ -91,7 +91,7 @@ pub(crate) fn array_compare(op: CmpOp, left: &[Value], right: &[Value]) -> Resul
         }
         CmpOp::Ineq => {
             for (i, item) in left.iter().enumerate() {
-                // Go indexes the right array by the position in the left one
+                // The reference indexes the right array by the position in the left one
                 let Some(other) = right.get(i) else {
                     let message = format!("runtime error: index out of range [{i}] with length {}", right.len());
                     return Err(Error::new(crate::internal::s3select::RuntimeFault(message)));

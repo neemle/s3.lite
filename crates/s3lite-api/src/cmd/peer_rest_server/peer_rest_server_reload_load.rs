@@ -182,7 +182,7 @@ pub(crate) async fn handler_clear_upload_id(&self, mss: &mut grid::MSS) -> (grid
         // No need to return errors, this is not a highly strict operation.
         let upload_id = mss.get_value(PEER_REST_UPLOAD_ID);
         if !upload_id.is_empty() {
-            let _ = pools.clear_upload_id(&upload_id); // Go ignores the returned error
+            let _ = pools.clear_upload_id(&upload_id);
         }
         (grid::NoPayload::default(), None)
     }
@@ -191,7 +191,7 @@ pub(crate) async fn stop_rebalance_handler(&self, _mss: &mut grid::MSS) -> (grid
         let Some(object_api) = self.app.infra.object_layer() else {
             return (grid::NoPayload::default(), Self::not_initialized());
         };
-        let _ = pools_of(&object_api).stop_rebalance(); // Go ignores the returned error
+        let _ = pools_of(&object_api).stop_rebalance();
         (grid::NoPayload::default(), None)
     }
 

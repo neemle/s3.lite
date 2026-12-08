@@ -44,8 +44,9 @@ pub fn observe(&self, path: &str, data: &[u8]) {
         };
         revision.credentials = auth::Credentials { parent_user: revision.credentials.parent_user.clone(), expiration: revision.credentials.expiration.clone(), ..Default::default() };
         let mut state = self.mu.write();
-        // NOTE(port): Go defers the `parents` update (runs at function exit, before Unlock) when path is under
-        // iamConfigUsersPrefix; here the body runs in `observe` and the deferred part runs right after it.
+        // NOTE(port): the reference defers the `parents` update (runs at function exit, before Unlock) when
+        // path is under iamConfigUsersPrefix; here the body runs in `observe` and the deferred part runs right
+        // after it.
         state.observe(path, revision);
         state.refresh_parent(path);
     }

@@ -1,14 +1,15 @@
-//! JSON encoding with the byte-level conventions of Go's `encoding/json`.
+//! JSON encoding with the byte-level conventions of `encoding/json`.
 //!
-//! `serde_json` and Go agree on everything the persisted and admin/IAM documents use (field order follows the
-//! struct, compact output, `\u00XX` control escapes) except one rule: Go escapes `<`, `>`, `&`, U+2028 and U+2029
-//! inside strings by default (`SetEscapeHTML(true)`). Files that Go servers also read and write (format.json,
-//! bucket metadata, IAM records, admin payloads) are pinned by golden tests, so every document that crosses that
-//! boundary is encoded through [`to_vec`]; everything else uses `serde_json` directly.
+//! `serde_json` and the reference agree on everything the persisted and admin/IAM documents use (field order
+//! follows the struct, compact output, `\u00XX` control escapes) except one rule: the reference escapes `<`, `>`,
+//! `&`, U+2028 and U+2029 inside strings by default (`SetEscapeHTML(true)`). Files that the reference servers
+//! also read and write (format.json, bucket metadata, IAM records, admin payloads) are pinned by golden tests, so
+//! every document that crosses that boundary is encoded through [`to_vec`]; everything else uses `serde_json`
+//! directly.
 #![warn(unused_must_use)]
 use serde::Serialize;
 
-/// Formatter that writes strings the way Go's encoder does with HTML escaping on.
+/// Formatter that writes strings the way the reference's encoder does with HTML escaping on.
 struct HtmlSafe;
 
 impl serde_json::ser::Formatter for HtmlSafe {
@@ -31,7 +32,7 @@ impl serde_json::ser::Formatter for HtmlSafe {
     }
 }
 
-/// `json.Marshal`: compact JSON with Go's HTML escaping.
+/// `json.Marshal`: compact JSON with the reference's HTML escaping.
 pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<Vec<u8>> {
     let mut buffer = Vec::new();
     to_writer(&mut buffer, value)?;
@@ -44,8 +45,8 @@ pub fn to_writer<W: std::io::Write, T: Serialize + ?Sized>(writer: W, value: &T)
     value.serialize(&mut ser)
 }
 
-/// `json.Unmarshal`: like `serde_json::from_slice`, with Go's text for truncated input (the legacy format.json
-/// vectors pin it: `unexpected end of JSON input`).
+/// `json.Unmarshal`: like `serde_json::from_slice`, with the reference's text for truncated input (the legacy
+/// format.json vectors pin it: `unexpected end of JSON input`).
 pub fn from_slice<T: serde::de::DeserializeOwned>(data: &[u8]) -> anyhow::Result<T> {
     serde_json::from_slice(data).map_err(|error| {
         if error.is_eof() { anyhow::anyhow!("unexpected end of JSON input") } else { error.into() }

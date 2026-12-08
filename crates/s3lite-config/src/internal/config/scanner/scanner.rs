@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/config/scanner/scanner.go (202 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Result;

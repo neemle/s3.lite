@@ -1,5 +1,5 @@
 
-/// The Go JSON form of an amqp091.URI (Scheme, Host, Port, Username, Password, Vhost, ...).
+/// The reference JSON form of an amqp091.URI (Scheme, Host, Port, Username, Password, Vhost, ...).
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 pub(super) struct AmqpUriObj {

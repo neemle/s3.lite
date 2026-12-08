@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/bucket/lifecycle/expiration.go (211 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::internal::bucket::lifecycle::error::{
@@ -93,7 +92,7 @@ impl XmlUnmarshaler for ExpirationDate {
         // Allow only date timestamp specifying midnight GMT
         let (hr, minute, sec) = (exp_date.hour(), exp_date.minute(), exp_date.second());
         let nsec = exp_date.nanosecond();
-        // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in Go
+        // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in the reference
         let is_utc = date_str.ends_with('Z') || date_str.ends_with('z');
         if hr != 0 || minute != 0 || sec != 0 || nsec != 0 || !is_utc {
             return Err(err_lifecycle_date_not_midnight());

@@ -1,8 +1,9 @@
 //! The BZIP2 reader of S3 Select: github.com/cosnicolaou/pbzip2 (scanner + block decompressor + reassembly) run
-//! sequentially. In Go the scanner and the decompression workers run ahead of the reader; here the scanner runs a few
-//! blocks ahead and the blocks are decoded on demand, which gives the observable order of the Go pipeline: an error of
-//! the scanner (a stream that is cut, a trailer that is missing) is found before any data is read, a damaged block
-//! fails after the blocks before it were delivered, a bad stream CRC after the data of its last block. DOS-83.
+//! sequentially. In the reference the scanner and the decompression workers run ahead of the reader; here the scanner
+//! runs a few blocks ahead and the blocks are decoded on demand, which gives the observable order of the reference
+//! pipeline: an error of the scanner (a stream that is cut, a trailer that is missing) is found before any data is
+//! read, a damaged block fails after the blocks before it were delivered, a bad stream CRC after the data of its last
+//! block. DOS-83.
 mod bitstream;
 mod block;
 #[cfg(test)]
@@ -15,7 +16,8 @@ use scanner::{CompressedBlock, Scanner};
 use std::collections::VecDeque;
 use std::io::Read;
 
-// blocks the scanner is ahead of the reader (the queues of the Go pipeline are of the order of the number of workers)
+// blocks the scanner is ahead of the reader (the queues of the reference pipeline are of the order of the number of
+// workers)
 const SCAN_AHEAD: usize = 8;
 
 fn update_stream_crc(stream_crc: u32, block_crc: u32) -> u32 {

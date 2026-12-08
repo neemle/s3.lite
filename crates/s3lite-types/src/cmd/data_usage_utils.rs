@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/data-usage-utils.go (169 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::reloc::usage_cache::AllTierStats;
@@ -125,8 +124,9 @@ pub struct DataUsageInfo {
     pub tier_stats: Option<Box<AllTierStats>>,
 }
 
-// Go encodes nil maps as JSON `null` (e.g. "objectsReplicationInfo": null for a bucket without replication), which
-// serde's `default` alone rejects: read such values as the empty/default value, like encoding/json does.
+// The reference encodes nil maps as JSON `null` (e.g. "objectsReplicationInfo": null for a bucket without
+// replication), which serde's `default` alone rejects: read such values as the empty/default value, like
+// encoding/json does.
 fn null_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -135,7 +135,8 @@ where
     Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
-// Go only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`, never `{}`.
+// The reference only allocates the replication map when a target exists: an empty (nil) map is encoded as `null`,
+// never `{}`.
 fn null_if_empty<S, V>(map: &HashMap<String, V>, serializer: S) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,

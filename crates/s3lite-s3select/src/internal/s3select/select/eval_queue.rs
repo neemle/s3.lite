@@ -6,9 +6,9 @@ use crate::internal::s3select::sql;
 use crate::internal::s3select::select::constants::{BUF_POOL, MAX_RECORD_SIZE};
 use crate::internal::s3select::S3Select;
 
-/// The output records waiting to be sent (Go keeps a slice with len/cap; the records beyond len are
-/// reused later, so this is a fixed-size Vec of `cap` slots plus an explicit length), the message
-/// writer they go to and the error the evaluation ends with.
+/// The output records waiting to be sent (the reference keeps a slice with len/cap; the records
+/// beyond len are reused later, so this is a fixed-size Vec of `cap` slots plus an explicit
+/// length), the message writer they go to and the error the evaluation ends with.
 pub(super) struct EvalQueue {
     pub(super) writer: Arc<MessageWriter>,
     pub(super) records: Vec<Option<Box<dyn sql::Record>>>,
@@ -57,7 +57,7 @@ pub(super) fn push(&mut self, record: Box<dyn sql::Record>) {
         Ok(true)
     }
 
-// a record could not be marshaled: a Go panic is returned as it is, other errors end the evaluation
+// a record could not be marshaled: a panic is returned as it is, other errors end the evaluation
     fn marshal_failed(&mut self, error: Error) -> Result<bool> {
         if s3lite_errkit::find::<_, RuntimeFault>(&error).is_some() {
             return Err(error);

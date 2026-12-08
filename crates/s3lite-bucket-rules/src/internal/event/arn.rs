@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/arn.go (84 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::errors::ErrInvalidARN;
 use crate::internal::event::targetid::TargetID;
@@ -49,7 +48,7 @@ impl ARN {
 
 // parseARN - parses string to ARN.
 pub fn parse_arn(text: &str) -> Result<ARN> {
-    // ARN must be in the format of arn:minio:sqs:<REGION>:<ID>:<TYPE>
+    // ARN must be in the format of arn:<vendor>:sqs:<REGION>:<ID>:<TYPE>
     if !text.starts_with(SQS_ARN_PREFIX.as_str()) {
         return Err(ErrInvalidARN { arn: text.to_string() }.into());
     }

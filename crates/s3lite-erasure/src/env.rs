@@ -1,6 +1,6 @@
 //! The host services the erasure engine needs and cannot link itself.
 //!
-//! The Go engine reads several statics from inside the erasure code and calls `newStorageAPI`, `renameAll` and
+//! The reference engine reads several statics from inside the erasure code and calls `newStorageAPI`, `renameAll` and
 //! `healingTracker.save`, which live in sibling crates (`s3lite-xl-storage`, `s3lite-rpc-client`) or in the heal service
 //! of the root. The engine cannot link any of them, so it declares what it needs as the trait [`EngineHost`] and the
 //! functions that need a service take it as an argument (`newBitrotWriter` the drive timeout, `initStorageDisksWithErrors`

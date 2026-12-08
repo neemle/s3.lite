@@ -2,9 +2,9 @@
 //!
 //! Byte-slice helpers (`read_*_bytes`, `append_*`) follow tinylib encodings exactly (smallest-width choices, the signed
 //! and unsigned markers, the time extension 5, bin versus str) so xl.meta, the storage/peer/grid REST bodies, the
-//! persisted usage cache and the bucket metadata stay byte compatible with Go nodes. All `read_*_bytes` helpers return
-//! the decoded value together with the remaining slice. Generated codecs (`*_gen.rs`) reach this crate through one
-//! `use s3lite_msgp as msgp;` seam per module tree.
+//! persisted usage cache and the bucket metadata stay byte compatible with the reference nodes. All `read_*_bytes`
+//! helpers return the decoded value together with the remaining slice. Generated codecs (`*_gen.rs`) reach this crate
+//! through one `use s3lite_msgp as msgp;` seam per module tree.
 #![warn(unused_must_use)]
 mod append;
 mod codec_helpers;

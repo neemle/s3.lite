@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/csv/errors.go (76 lines)
 #![warn(unused_must_use)]
 use anyhow::anyhow;
 use crate::prelude::Error;

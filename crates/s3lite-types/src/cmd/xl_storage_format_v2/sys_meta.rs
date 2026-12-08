@@ -13,7 +13,8 @@ use crate::cmd::xl_storage_format_v2::bytes_version::bytes_contains;
 use crate::cmd::xl_storage_format_v2::no_data_reader::NoDataReader;
 use crate::cmd::xl_storage_format_v2::XlMetaBuf;
 
-// ---- local helpers (Go stdlib: time.Unix / UnixNano / uuid.UUID.String, msgp codegen replacement) ----
+// ---- local helpers (standard library: time.Unix / UnixNano / uuid.UUID.String, msgp codegen
+// replacement) ----
 
 // time.Unix(0, ns).UTC()
 pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
@@ -22,7 +23,7 @@ pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
 
 // t.UTC().Format(time.RFC3339Nano)
 pub(crate) fn rfc3339_nano(time: &Timestamp) -> String {
-    // Go's time.RFC3339Nano: the fraction has no trailing zeros
+    // time.RFC3339Nano: the fraction has no trailing zeros
     let utc = time.with_timezone(&chrono::Utc);
     let seconds = utc.format("%Y-%m-%dT%H:%M:%S");
     let nanoseconds = utc.timestamp_subsec_nanos();
@@ -169,8 +170,8 @@ pub fn decode_xl_headers(buffer: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
         return Err(anyhow!("decodeXLHeaders: Negative version count {}", versions));
     }
     // Every version is a header and a metadata 'bin' object of at least two bytes each: a larger count cannot be
-    // satisfied by the bytes that follow. Go would try to allocate it; here it is a damaged xl.meta (the drive
-    // is reported as corrupt for this object, never a panic or an allocation abort).
+    // satisfied by the bytes that follow. The reference would try to allocate it; here it is a damaged xl.meta
+    // (the drive is reported as corrupt for this object, never a panic or an allocation abort).
     if (versions as u64) > (buffer.len() as u64) / 4 {
         return Err(StorageError::FileCorrupt.into());
     }

@@ -256,8 +256,8 @@ impl Index {
     }
 }
 
-/// Trims the headers and trailers from a given index (a saving of 20 bytes). Returns an empty vector (nil in Go) when
-/// the index is not valid.
+/// Trims the headers and trailers from a given index (a saving of 20 bytes). Returns an empty vector (nil in the
+/// reference) when the index is not valid.
 pub fn remove_index_headers(bytes: &[u8]) -> Vec<u8> {
     const MIN_CHUNK_LEN: usize = S2_INDEX_HEADER.len() + S2_INDEX_TRAILER.len() + 4;
     if bytes.len() <= SKIPPABLE_FRAME_HEADER + MIN_CHUNK_LEN || bytes[0] != CHUNK_TYPE_INDEX {

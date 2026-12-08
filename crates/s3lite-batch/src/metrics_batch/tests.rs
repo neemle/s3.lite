@@ -1,5 +1,5 @@
-//! The realtime metrics report: its JSON form (the one of the Go server, with the outer `aggregated` and `by_host` winning
-//! over the embedded ones), what merging reports does and the report of the batch jobs.
+//! The realtime metrics report: its JSON form (the one of the reference server, with the outer `aggregated` and `by_host`
+//! winning over the embedded ones), what merging reports does and the report of the batch jobs.
 use super::*;
 
 fn at(seconds: i64) -> Timestamp {

@@ -7,7 +7,7 @@
 //! * strict ([`validate_strict`]): `[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]` (what is accepted when a bucket is created).
 //!
 //! The error texts are part of the contract: they are what the S3 client reports for an invalid name. The
-//! Go-spelled wrappers ([`CheckValidBucketName`] and friends) keep the ported call sites unchanged.
+//! reference-spelled wrappers ([`CheckValidBucketName`] and friends) keep the ported call sites unchanged.
 #![warn(unused_must_use)]
 
 use super::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET};
@@ -93,22 +93,18 @@ pub fn is_valid_strict(name: &str) -> bool {
     validate_strict(name).is_ok()
 }
 
-/// Go spelling of [`validate`] (`s3utils.CheckValidBucketName`).
 pub fn check_valid_bucket_name(bucket_name: &str) -> anyhow::Result<()> {
     validate(bucket_name).map_err(Into::into)
 }
 
-/// Go spelling of [`validate_strict`] (`s3utils.CheckValidBucketNameStrict`).
 pub fn check_valid_bucket_name_strict(bucket_name: &str) -> anyhow::Result<()> {
     validate_strict(bucket_name).map_err(Into::into)
 }
 
-/// Go spelling of [`is_valid`] (`s3utils.IsValidBucketName`).
 pub fn is_valid_bucket_name(bucket_name: &str) -> bool {
     is_valid(bucket_name)
 }
 
-/// Go spelling of [`is_valid_strict`] (`s3utils.IsValidBucketNameStrict`).
 pub fn is_valid_bucket_name_strict(bucket_name: &str) -> bool {
     is_valid_strict(bucket_name)
 }

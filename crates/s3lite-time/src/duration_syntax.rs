@@ -1,5 +1,5 @@
-//! Exact port of Go's `time.ParseDuration` (and of the identical parser pkg/xtime falls back to with the extra
-//! `d` and `w` units), including the overflow rules and the error texts.
+//! Exact port of `time.ParseDuration` (and of the identical parser pkg/xtime falls back to with the extra `d`
+//! and `w` units), including the overflow rules and the error texts.
 
 /// Largest magnitude accepted while accumulating: std `time.ParseDuration` works on uint64 and allows 1<<63 (so that
 /// "-9223372036854775808ns" parses), the xtime copy works on int64 and stops at 1<<63-1.

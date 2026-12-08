@@ -7,7 +7,7 @@ use crate::internal::config::identity::plugin::config::MetricsInner;
 #[path = "plugin_metrics_tests.rs"]
 mod tests;
 
-// sync.Mutex embedded in Go struct -> Mutex wrapping the guarded fields
+// sync.Mutex embedded in the reference struct -> Mutex wrapping the guarded fields
 pub struct PluginMetrics {
     pub(crate) mutex: parking_lot::Mutex<MetricsInner>,
 }

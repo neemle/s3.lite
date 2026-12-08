@@ -18,10 +18,10 @@ use crate::prelude::{Error, Result};
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // ---------------------------------------------------------------------------
-// Rust-side helpers replacing third party / stdlib Go pieces used by this file
+// Rust-side helpers replacing third party / stdlib the reference pieces used by this file
 // ---------------------------------------------------------------------------
 
-// anything that may or may not hold an error (Go: a possibly nil `error`).
+// anything that may or may not hold an error.
 pub trait GridErr {
     fn as_err(&self) -> Option<&Error>;
 }

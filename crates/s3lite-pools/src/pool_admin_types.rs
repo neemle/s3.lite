@@ -37,9 +37,9 @@ pub enum RebalanceError {
 }
 
 // rebalanceSrcReader adapts the (async) GetObjectReader that rebalanceObject streams from to the sync
-// reader hash::NewReader reads from. `left` limits the bytes read (Go: io.LimitReader(gr, n)); a negative
-// value reads to the end. The caller keeps the GetObjectReader (and closes it) and uses the hash reader
-// only while it is alive, as in Go where both share the pointer.
+// reader hash::NewReader reads from. `left` limits the bytes read; a negative value reads to the end. The
+// caller keeps the GetObjectReader (and closes it) and uses the hash reader only while it is alive, as in
+// the reference where both share the pointer.
 pub struct RebalanceSrcReader {
     gr: *mut GetObjectReader,
     left: i64,

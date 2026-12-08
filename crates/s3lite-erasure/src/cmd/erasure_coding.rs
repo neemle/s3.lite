@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-coding.go (224 lines)
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::ShardIo;
 use crate::cmd::shard_coder::{ShardCoder, ShardError};
@@ -27,7 +26,7 @@ pub struct Erasure {
     pub pool: Arc<bpool::BytePoolCap>,
 }
 
-// The empty coder of a heal that finds nothing to rebuild (Go: the zero `Erasure`).
+// The empty coder of a heal that finds nothing to rebuild.
 impl Default for Erasure {
     fn default() -> Self {
         Erasure { coder: Default::default(), data_blocks: 0, parity_blocks: 0, block_size: 0, pool: default_byte_pool() }
@@ -41,13 +40,11 @@ pub fn new_erasure(_ctx: &Ctx, data_blocks: usize, parity_blocks: usize, block_s
         return Err(anyhow::Error::new(ShardError::InvShardNum));
     }
 
-    // blockSize reaches here from FileInfo.Erasure, i.e. from xl.meta, which a
-    // peer can write, and FileInfo.IsValid() does not check it. A coder with a
-    // non-positive block size cannot encode or decode anything, so refusing to
-    // build one loses nothing -- but building one leaves every division by
-    // e.blockSize downstream (ShardFileSize, ShardFileOffset, and the whole of
-    // erasure-decode.go) as an integer divide-by-zero. Reject at the single
-    // point where every Erasure value in the process is constructed.
+    // blockSize reaches here from FileInfo.Erasure, i.e. from xl.meta, which a peer can write, and
+    // FileInfo.IsValid() does not check it. A coder with a non-positive block size cannot encode or
+    // decode anything, so refusing to build one loses nothing -- but building one leaves every
+    // division by e.blockSize downstream as an integer divide-by-zero. Reject at the single point
+    // where every Erasure value in the process is constructed.
     if block_size <= 0 {
         return Err(RequestError::InvalidArgument.into());
     }

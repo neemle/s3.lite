@@ -19,8 +19,7 @@ use crate::notification::notification_deps::NotificationDeps;
 
 // github.com/klauspost/compress/zip
 
-// This file contains peer related notifications. For sending notifications to
-// external systems, see event-notification.go
+// This file contains peer related notifications. For sending notifications to external systems,
 
 // NotificationSys - notification system.
 pub struct NotificationSys {

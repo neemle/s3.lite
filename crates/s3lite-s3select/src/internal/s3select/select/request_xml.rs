@@ -1,7 +1,7 @@
-//! The select request decoded through the Go encoding/xml token stream (internal::s3select::xmldecode): `S3Select.UnmarshalXML`,
-//! `InputSerialization.UnmarshalXML`, `OutputSerialization.UnmarshalXML` and `CompressionType.UnmarshalXML` of
-//! internal/s3select/select.go, each step as the reflection based decoder takes it (repeated elements overwrite, unknown
-//! elements are skipped, number and entity errors read like Go's). DOS-83.
+//! The select request decoded through the encoding/xml token stream (internal::s3select::xmldecode): `S3Select.UnmarshalXML`,
+//! `InputSerialization.UnmarshalXML`, `OutputSerialization.UnmarshalXML` and `CompressionType.UnmarshalXML`, each step as the
+//! reflection based decoder takes it (repeated elements overwrite, unknown elements are skipped, number and entity errors read
+//! like the reference's). DOS-83.
 use crate::internal::s3select::errors::{S3Error, err_malformed_xml};
 use crate::internal::s3select::select::{
     CompressionType, InputSerialization, OutputSerialization, RequestProgress, ScanRangeArgs,

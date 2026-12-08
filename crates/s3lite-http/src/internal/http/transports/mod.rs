@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/http/transports.go (203 lines)
 
 #![warn(unused_must_use)]
 

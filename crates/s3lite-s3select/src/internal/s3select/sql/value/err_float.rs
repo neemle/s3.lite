@@ -183,8 +183,9 @@ fn infer_both_untyped(left: &mut Value, right: &mut Value) {
     right.set_string(s_b);
 }
 
-// inferNumericPair infers numbers for two untyped values; false if they are not both numeric. (Go also has the
-// combination of an int and a float: it is never reached, as everything that is an int is a float too.)
+// inferNumericPair infers numbers for two untyped values; false if they are not both numeric. (the reference
+// also has the combination of an int and a float: it is never reached, as everything that is an int is a float
+// too.)
 fn infer_numeric_pair(left: &mut Value, right: &mut Value) -> bool {
     // Check for numeric inference
     if let (Some(i_a), Some(i_b)) = (left.bytes_to_int(), right.bytes_to_int()) {

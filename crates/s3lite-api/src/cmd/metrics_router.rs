@@ -1,5 +1,6 @@
-//! The router of the metrics endpoints (`/minio/v2/metrics/...`, `/minio/prometheus/metrics`, `/minio/metrics/v3/...`).
-//! The scrape needs a prometheus bearer token unless `S3LITE_PROMETHEUS_AUTH_TYPE` is `public`.
+//! The router of the metrics endpoints (`/<vendor>/v2/metrics/...`, `/<vendor>/prometheus/metrics`,
+//! `/<vendor>/metrics/v3/...`). The scrape needs a prometheus bearer token unless `S3LITE_PROMETHEUS_AUTH_TYPE` is
+//! `public`.
 use super::rest_kit::{RestReq, json_error, named, set_header};
 use super::*;
 use crate::pkg::env;

@@ -33,15 +33,14 @@
 //!   trace block, an `EVENT` entry as its bare message, and every entry as one JSON line in JSON mode. An entry without
 //!   a trace (no stack frames could be resolved) is printed with an empty trace. It is not a `LogSink`; the server
 //!   registers its own console target.
-//! * `http::New(Config)` (`Target`, a `LogSink`): a bounded in-memory queue (or, with `QueueDir`, a persistent queue
-//!   store that is replayed) drained by 1..16 worker threads; entries are POSTed as JSON lines, one request per
-//!   `BatchSize` entries (`Content-Type: application/json` only for batch size 1), with the headers
-//!   `x-minio-webhook-payload-count`, `x-minio-deployment-id`, `x-minio-version`, `User-Agent` and `Authorization`.
-//!   2xx is success; failures count in `Stats().FailedMessages`, are retried every `RetryIntvl` (forever when
-//!   `MaxRetry` is 0) and mark the target offline. A full queue makes `Send` fail with `log buffer full`. `Cancel`
-//!   flushes the workers and closes the queue; later entries are dropped, or handed to the target assigned with
-//!   `AssignMigrateTarget`. `CreateOrAdjustGlobalBuffer` sizes the process-wide hand-over buffer of a re-configured
-//!   target (queue size + batch size x workers).
+//! * `http::New(Config)` (`Target`, a `LogSink`): a bounded in-memory queue (or, with `QueueDir`, a persistent queue store that is
+//!   replayed) drained by 1..16 worker threads; entries are POSTed as JSON lines, one request per `BatchSize` entries
+//!   (`Content-Type: application/json` only for batch size 1), with the headers `x-<vendor>-webhook-payload-count`,
+//!   `x-<vendor>-deployment-id`, `x-<vendor>-version`, `User-Agent` and `Authorization`. 2xx is success; failures count in
+//!   `Stats().FailedMessages`, are retried every `RetryIntvl` (forever when `MaxRetry` is 0) and mark the target offline. A full
+//!   queue makes `Send` fail with `log buffer full`. `Cancel` flushes the workers and closes the queue; later entries are dropped,
+//!   or handed to the target assigned with `AssignMigrateTarget`. `CreateOrAdjustGlobalBuffer` sizes the process-wide hand-over
+//!   buffer of a re-configured target (queue size + batch size x workers).
 //! * `kafka::New(Config)` (`Target`, a `LogSink`): the same queue model towards a Kafka topic (SASL plain/SCRAM,
 //!   TLS); `validate`, `Init`, `Send`, `Cancel`, `Stats`; `sasl_mechanism` selects the SCRAM mechanism; the producer is `s3lite-kafka` (rskafka).
 //!
@@ -61,9 +60,9 @@
 //! caller nor stops the other sinks; a console writer that panics while the sink holds its lock does not poison it.
 //!
 //! # Fixed on the way out of the monolith
-//! * The first http target of a name had no global hand-over buffer and its worker `unwrap`ped the missing entry
-//!   (the buffer was only created when a target was *re-configured*): the worker died and `Cancel` then waited for it
-//!   forever. The worker now selects on a never-written channel, like Go's receive from a nil channel.
+//! * The first http target of a name had no global hand-over buffer and its worker `unwrap`ped the missing entry (the buffer was
+//!   only created when a target was *re-configured*): the worker died and `Cancel` then waited for it forever. The worker now
+//!   selects on a never-written channel, like the reference's receive from a nil channel.
 //! * A request that was in flight while `Cancel` ran set the closed http target back to `online` when it finished (the
 //!   status was stored unconditionally); the target then kept entries instead of handing them to its replacement and
 //!   dropped them once its queue was closed. The result of a send no longer overwrites `closed`.

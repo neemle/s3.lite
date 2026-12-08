@@ -113,8 +113,8 @@ async fn a_write_over_a_version_is_refused_when_the_clock_cannot_say_whether_its
     let outcome = PutLockCheck { buckets: &server.app.buckets, ctx: &ctx, request_head: &versioned_head, bucket: BUCKET, object: "obj", get_object_info_fn: &get, retention_perm_err: ERR_NONE, legal_hold_perm_err: ERR_NONE, replica_trusted: false }.run().await;
     assert_eq!(outcome.err(), Some(ERR_OBJECT_LOCKED));
 
-    // the default retention of the bucket cannot be turned into a date: the configuration stays as it is, as in Go, and the
-    // write carries no retention
+    // the default retention of the bucket cannot be turned into a date: the configuration stays as it is, and the write
+    // carries no retention
     metadata_sys(&server).update(&ctx, BUCKET, OBJECT_LOCK_CONFIG, lock_with_default_retention("GOVERNANCE", 1).into_bytes()).await.unwrap();
     let nothing = stored(ObjectInfo::default());
     let outcome = PutLockCheck { buckets: &server.app.buckets, ctx: &ctx, request_head: &request, bucket: BUCKET, object: "obj", get_object_info_fn: &nothing, retention_perm_err: ERR_NONE, legal_hold_perm_err: ERR_NONE, replica_trusted: false }.run().await;

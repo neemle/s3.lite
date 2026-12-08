@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::internal::logger::reqinfo::KeyVal;
 use crate::internal::logger::reqinfo::ReqInfo;
 
-/// Go `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the
+/// `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the
 /// nil-tolerant method forwards on that pointer.
 pub trait ReqInfoPtr {
     fn set_tags(&self, key: &str, value: &str);

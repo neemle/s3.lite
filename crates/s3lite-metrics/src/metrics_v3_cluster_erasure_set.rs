@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/metrics-v3-cluster-erasure-set.go (117 lines)
 #![warn(unused_must_use)]
 
 use s3lite_service_core::cmd::{MetricDescriptor, MetricValues, MetricsCache};

@@ -21,7 +21,7 @@ pub(super) fn decimal(digits: &str) -> u32 {
     digits.bytes().fold(0, |value, digit| value * 10 + u32::from(digit - b'0'))
 }
 
-/// Go's `time.quote`: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`.
+/// `time.quote`: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`.
 pub(super) fn wire_quote(text: &str) -> String {
     let mut quoted = String::from("\"");
     for character in text.chars() {

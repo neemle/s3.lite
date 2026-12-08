@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/endpoint-ellipses.go (523 lines)
 
 #![warn(unused_must_use)]
 

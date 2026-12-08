@@ -31,11 +31,9 @@ pub fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 
-/// bgContext returns a context that can be used for async operations.
-/// Cancellation/timeouts are removed, so parent cancellations/timeout will
-/// not propagate from parent.
-/// Context values are preserved.
-/// This can be used for goroutines that live beyond the parent context.
+/// bgContext returns a context that can be used for async operations. Cancellation/timeouts are
+/// removed, so parent cancellations/timeout will not propagate from parent. Context values are
+/// preserved. This can be used for tasks that live beyond the parent context.
 pub fn bg_context(parent: &Ctx) -> Ctx {
     parent.without_cancel()
 }
@@ -255,11 +253,8 @@ pub fn parse_request_token(token: &str) -> (String, i32) {
 // IsDocker - returns if the environment s3.lite is running in docker or
 // not. The check is a simple file existence check.
 //
-// https://github.com/moby/moby/blob/master/daemon/initlayer/setup_unix.go
-// https://github.com/containers/podman/blob/master/libpod/runtime.go
-//
-//	"/.dockerenv":        "file",
-//	"/run/.containerenv": "file",
+// 	"/.dockerenv":        "file",
+// 	"/run/.containerenv": "file",
 pub fn is_docker() -> bool {
     container_marker_present(&["/.dockerenv", "/run/.containerenv"])
 }

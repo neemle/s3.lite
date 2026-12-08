@@ -6,9 +6,8 @@ use crate::internal::logger::reqinfo::KeyVal;
 use crate::internal::logger::reqinfo::ObjectVersion;
 use crate::internal::logger::reqinfo::ReqField;
 
-// ReqInfo stores the request info.
-// Reading/writing directly to struct requires appropriate R/W lock.
-// NOTE(port): the embedded sync.RWMutex guards `tags` here (see RLock/Lock below); the fields that Go assigns in
+// ReqInfo stores the request info. Reading/writing directly to struct requires appropriate R/W lock. NOTE(port):
+// the embedded sync.RWMutex guards `tags` here (see RLock/Lock below); the fields that the reference assigns in
 // place after the ReqInfo is shared (Cred, Owner, Region, BucketName, ObjectName, VersionID) are ReqFields.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ReqInfo {
@@ -19,7 +18,7 @@ pub struct ReqInfo {
     #[serde(rename = "UserAgent")]
     pub user_agent: String,    // User Agent
     #[serde(rename = "DeploymentID")]
-    pub deployment_id: String, // x-minio-deployment-id
+    pub deployment_id: String, // x-<vendor>-deployment-id
     #[serde(rename = "RequestID")]
     pub request_id: String,    // x-amz-request-id
     #[serde(rename = "API")]
@@ -51,7 +50,8 @@ pub struct ReqInfo {
     pub tags: parking_lot::RwLock<Vec<KeyVal>>, // Any additional info not accommodated by above fields (guarded by the embedded sync.RWMutex)
 }
 
-// Additive (compile-fix): Go copies ReqInfo by value; clone the tags under the read lock.
+// Additive (compile-fix): the reference copies ReqInfo by value; clone the tags under the read
+// lock.
 impl Clone for ReqInfo {
     fn clone(&self) -> ReqInfo {
         ReqInfo {
@@ -95,7 +95,8 @@ impl ReqInfo {
     }
 
 // SetTags - sets key/val to ReqInfo.tags
-    // (Go ranges over a copy of the tag, so an existing key keeps its old value there; the stored tag is updated here.)
+    // (the reference ranges over a copy of the tag, so an existing key keeps its old value there; the stored tag is
+    // updated here.)
     pub fn set_tags(&self, key: &str, value: &str) -> Option<&ReqInfo> {
         let mut tags = self.lock_exclusive();
         match tags.iter_mut().find(|tag| tag.key == key) {
@@ -134,8 +135,8 @@ impl ReqInfo {
     }
 }
 
-// Go mutates `logger.GetReqInfo(ctx).BucketName = ...` in place through the shared pointer; these setters are the
-// Rust spelling of those assignments (see ReqField).
+// The reference mutates `logger.GetReqInfo(ctx).BucketName = ...` in place through the shared pointer; these
+// setters are the Rust spelling of those assignments (see ReqField).
 impl ReqInfo {
 pub fn set_cred(&self, credentials: auth::Credentials) {
         self.cred.set(credentials);

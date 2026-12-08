@@ -216,7 +216,7 @@ pub(crate) fn init_sys_dirs(app: App) -> BootResult<()> {
 }
 
 /// Reads `S3LITE_INTERNAL_META_PREFIX` once (the prefix of internal metadata keys in `xl.meta` and between nodes; default
-/// `x-s3lite-internal-`, `x-minio-internal-` keeps upstream volumes and nodes compatible), validates it and records it
+/// `x-s3lite-internal-`, `x-<vendor>-internal-` keeps upstream volumes and nodes compatible), validates it and records it
 /// in the runtime state; an invalid value stops the server.
 pub(crate) fn init_meta_prefix(app: App) -> BootResult<()> {
     let prefix = MetaPrefix::from_lookup(|name| Some(env::get_value(name, ""))).or_boot_error("Invalid S3LITE_INTERNAL_META_PREFIX value in environment variable")?;

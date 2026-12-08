@@ -29,8 +29,8 @@ impl PoolEndpointList {
     pub(crate) fn update_is_local(&mut self, server: &EndpointCtx, tick_period: Duration) -> Result<()> {
         let ep_count: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
-        // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
-        // one endpoint instance; keyed here by its (pool, endpoint) position.
+        // map[Endpoint]bool: in the reference the key includes the *url.URL pointer, i.e. it
+        // identifies one endpoint instance; keyed here by its (pool, endpoint) position.
         let mut resolved_list: HashSet<(usize, usize)> = HashSet::new();
 
         // keepAliveTicker := time.NewTicker(tickPeriod)

@@ -135,7 +135,6 @@ pub(crate) fn listen_addresses(loopbacks: &[String], port: &str, srv_addr: &str,
     addrs.to_slice()
 }
 
-// Go: net.JoinHostPort
 pub(super) fn net_join_host_port(host: &str, port: &str) -> String {
     if host.contains(':') {
         return format!("[{host}]:{port}");

@@ -71,7 +71,7 @@ use s3lite_hash::internal::hash;
 use s3lite_kernel::internal::ioutil;
 use crate::cmd::lowered::cmd_api_errors_to_api_error_code::rule::Rule;
 
-// Sentinel errors (Go: switch err { ... }), checked in order.
+// Sentinel errors, checked in order.
 pub const SENTINEL_RULES: &[Rule] = &[
     by_value!(MultipartListingError::MultipartListingIdentity => ERR_MULTIPART_LISTING_IDENTITY),
     by_value!(MultipartChecksumError::CompleteMultipartChecksumMismatch => ERR_BAD_DIGEST),
@@ -133,7 +133,7 @@ pub const SENTINEL_RULES: &[Rule] = &[
     by_value!(hash::ERR_INVALID_CHECKSUM => ERR_INVALID_CHECKSUM),
 ];
 
-// Typed errors (Go: switch err.(type) { ... }), checked in order.
+// Typed errors, checked in order.
 pub const TYPED_RULES: &[Rule] = &[
     by_type!(SlowDown => ERR_SLOW_DOWN),
     by_type!(StorageFull => ERR_STORAGE_FULL),

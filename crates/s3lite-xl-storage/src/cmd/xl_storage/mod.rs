@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/xl-storage.go (3386 lines)
 
 #![warn(unused_must_use)]
 

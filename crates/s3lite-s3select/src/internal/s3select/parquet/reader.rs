@@ -1,6 +1,6 @@
-//! Parquet input: the rows of the file as records (the parquet reader of the Go reference S3 Select over the `parquet` crate's
-//! record API). The whole object is read into memory. Every leaf column of the schema is a field of the record, named by its
-//! dotted path in the schema; a value is the plain value of the column, except for what the annotations of the column
+//! Parquet input: the rows of the file as records (the parquet reader of the reference S3 Select over the `parquet`
+//! crate's record API). The whole object is read into memory. Every leaf column of the schema is a field of the record, named
+//! by its dotted path in the schema; a value is the plain value of the column, except for what the annotations of the column
 //! turn into a timestamp (a DATE, a TIMESTAMP in UTC); a column inside a LIST or a MAP is null, a repeated column is an array.
 use crate::internal::s3select::parquet::errors::err_parquet_parsing_error;
 use parquet::file::reader::FileReader as _;
@@ -170,7 +170,8 @@ fn field_of<'row>(row: &'row Row, first: &str, rest: &[String]) -> Option<&'row 
     })
 }
 
-/// The value of a field. The integers are what `meaning` says they are; the unsigned ones wrap like the Go reader's.
+/// The value of a field. The integers are what `meaning` says they are; the unsigned ones wrap like the reference
+/// reader's.
 fn convert(field: &Field, meaning: Meaning) -> serde_json::Value {
     match field {
         Field::Bool(flag) => serde_json::Value::Bool(*flag),

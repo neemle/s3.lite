@@ -22,7 +22,7 @@ impl IAMSys {
         self.initialized_store()?;
         let (mut identity, embedded_policy) = match self.get_temp_account(ctx, access_key).await {
             Err(error) if error.to_string() == IamError::NoSuchTempAccount.to_string() => {
-                let _ = self.store().load_user_by_access_key(ctx, access_key).await; // Go ignores the returned error
+                let _ = self.store().load_user_by_access_key(ctx, access_key).await;
                 self.get_temp_account(ctx, access_key).await?
             }
             other => other?,

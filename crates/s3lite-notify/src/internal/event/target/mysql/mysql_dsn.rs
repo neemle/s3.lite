@@ -80,7 +80,7 @@ fn mysql_host_port(address: &str) -> Result<(&str, u16)> {
     }
 }
 
-// The statement of a slot; a closed target has none (Go: "sql: statement is closed").
+// The statement of a slot; a closed target has none.
 pub(super) fn prepared(slot: &std::sync::Mutex<Option<String>>) -> Result<String> {
     slot.lock().unwrap().clone().ok_or_else(|| anyhow!("sql: statement is closed"))
 }

@@ -24,8 +24,8 @@ pub(crate) fn drive_speed_frames() -> impl FnMut(Frame<admin_types::DriveSpeedTe
     }
 }
 
-/// What runs when the speed test is over: Go runs the prefix clear first and the bucket delete after it (LIFO defers), so
-/// both happen in one task, in that order.
+/// What runs when the speed test is over: the reference runs the prefix clear first and the bucket delete after it (LIFO
+/// defers), so both happen in one task, in that order.
 pub(crate) async fn cleanup_object_perf_bucket(app: &'static AppState, object_api: Arc<dyn ObjectLayer>, bucket: String, no_clear: bool, drop_perf_bucket: bool) {
     if !no_clear {
         let prefix = SPEED_TEST.to_string() + SLASH_SEPARATOR;
@@ -56,7 +56,7 @@ pub(crate) async fn make_object_perf_bucket(app: &'static AppState, ctx: &Ctx, o
 }
 
 pub(crate) async fn delete_object_perf_bucket(repl: &'static ReplState, object_api: &dyn ObjectLayer) {
-    // Go ignores the DeleteBucket result here.
+    // The reference ignores the DeleteBucket result here.
     let _ = object_api.delete_bucket(&Ctx::background(), GLOBAL_OBJECT_PERF_BUCKET.get(), DeleteBucketOptions {
         force: true,
         sr_delete_op: get_sr_bucket_delete_op(repl.site_replication_sys.is_enabled()),

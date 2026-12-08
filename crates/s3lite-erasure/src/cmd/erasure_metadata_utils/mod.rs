@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-metadata-utils.go (381 lines)
 
 #![warn(unused_must_use)]
 

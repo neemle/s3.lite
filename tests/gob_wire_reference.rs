@@ -1,6 +1,6 @@
-//! encoding/gob wire compatibility with the Go peer REST handlers (DOS-83): the speed tests: object / drive / net /
-//! site speedtests, the replication MRF stream and the profiling data of a mixed Go / Rust cluster.
-//! tests/fixtures/reference_oracle/gob_vectors.json was written by Go's encoding/gob (generator: gob_gen/main.go).
+//! encoding/gob wire compatibility with the reference peer REST handlers (DOS-83): the speed tests: object / drive
+//! / net / site speedtests, the replication MRF stream and the profiling data of a mixed reference / Rust cluster.
+//! tests/fixtures/reference_oracle/gob_vectors.json was written by encoding/gob (generator: gob_gen/main.go).
 use serde_json::Value;
 use s3lite_api::cmd::SpeedTestResult;
 use s3lite_admin_types::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
@@ -16,7 +16,8 @@ fn vector(name: &str) -> (Vec<u8>, Value) {
     (bytes, all[name]["json"].clone())
 }
 
-// Go's omitempty / nil slice / zero value differences are not under test: drop empty members before comparing.
+// The reference's omitempty / nil slice / zero value differences are not under test: drop empty members before
+// comparing.
 fn canon(value: &Value) -> Value {
     match value {
         Value::Object(object) => {
@@ -66,8 +67,8 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Rust -> Rust round trip of every type; the bytes are also written to .check/perf/rust_gob.json for the Go side
-/// (`.check/perf/gobgo/run.sh check rust_gob.json` decodes them with encoding/gob).
+/// Rust -> Rust round trip of every type; the bytes are also written to .check/perf/rust_gob.json for the
+/// reference side (`.check/perf/gobgo/run.sh check rust_gob.json` decodes them with encoding/gob).
 #[test]
 fn rust_gob_round_trips_and_is_dumped_for_reference() {
     let drive = check::<DriveSpeedTestResult>("drive");

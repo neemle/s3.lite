@@ -1,5 +1,5 @@
 //! Contract of `s3lite-s2` through its public API only: block and stream round trips, the stream index, and rejection
-//! of corrupt input. Byte-level expectations against the Go library live in `golden_s2.rs`.
+//! of corrupt input. Byte-level expectations against the reference library live in `golden_s2.rs`.
 use std::io::Read;
 
 use super::Sink;

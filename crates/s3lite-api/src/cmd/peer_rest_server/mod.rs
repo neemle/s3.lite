@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/peer-rest-server.go (1454 lines)
 
 #![warn(unused_must_use)]
 

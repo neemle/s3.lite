@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/target/elasticsearch.go (584 lines)
 
 #![warn(unused_must_use)]
 

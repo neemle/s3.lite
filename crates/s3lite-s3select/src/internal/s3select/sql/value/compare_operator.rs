@@ -1,6 +1,6 @@
 use crate::internal::s3select::sql::value::CmpOp;
 
-// CompareOperator is the operator of a comparison as written in the statement. `<>` parses, but Go has no
+// CompareOperator is the operator of a comparison as written in the statement. `<>` parses, but the reference has no
 // implementation of it: evaluating it is an error. IS and IS NOT test for null and missing, and compare like = and !=
 // otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

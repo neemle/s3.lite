@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/sql/statement.go (348 lines)
 #![warn(unused_must_use)]
 use crate::internal::s3select::sql::errors::{
     err_bad_table_name, err_data_source, err_query_analysis_failure, err_query_parse_failure,
@@ -36,9 +35,8 @@ pub(crate) struct SelectStatement {
     table_alias: String,
 }
 
-// ParseSelectStatement - parses a select query from the given string
-// and analyzes it.
-// (Go returns (stmt, err) - here the stmt is only returned on success.)
+// ParseSelectStatement - parses a select query from the given string and analyzes it. (the
+// reference returns (stmt, err) - here the stmt is only returned on success.)
 pub(crate) fn parse_select_statement(text: &str) -> Result<SelectStatement> {
     let mut select_ast = SQL_PARSER.parse_string(text).map_err(err_query_parse_failure)?;
 
@@ -105,8 +103,6 @@ pub(crate) fn validate_table_name(from: &TableExpression) -> Result<()> {
 pub(crate) fn parse_limit(limit: Option<&LitValue>) -> Result<Option<i64>> {
     match limit {
         None => Ok(None),
-        // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64), which is
-        // refused like a negative limit (the literal has no sign: only that one is negative)
         Some(LitValue::Int(limit)) if *limit < 9.223372036854775808e18 => Ok(Some(*limit as i64)),
         Some(_) => Err(err_bad_limit_specified()),
     }
@@ -126,7 +122,7 @@ fn element_record(element: PathNode) -> Result<Box<dyn Record>> {
         Shape::Missing => "sql.Missing",
         Shape::Scalar(serde_json::Value::String(_)) => "string",
         Shape::Scalar(serde_json::Value::Bool(_)) => "bool",
-        // (the JSON numbers are all floats, as in Go)
+        // (the JSON numbers are all floats)
         Shape::Scalar(serde_json::Value::Number(_)) => "float64",
         Shape::Scalar(_) => "<nil>",
     };
@@ -201,10 +197,9 @@ impl SelectStatement {
         Ok(())
     }
 
-    // Eval - evaluates the Select statement for the given record. It
-    // applies only to non-aggregation queries.
-    // The function returns whether the statement passed the WHERE clause and should be outputted.
-    // (Ok(None) is Go's nil record.)
+    // Eval - evaluates the Select statement for the given record. It applies only to
+    // non-aggregation queries. The function returns whether the statement passed the WHERE clause
+    // and should be outputted. (Ok(None) is the reference's nil record.)
     pub fn evaluate(&mut self, input: &dyn Record, output: Box<dyn Record>) -> Result<Option<Box<dyn Record>>> {
         let mut output = output;
         let ok = self.is_passing_where_clause(input)?;

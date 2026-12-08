@@ -28,7 +28,7 @@ pub(super) fn like_text(value: &mut Value) -> Result<String> {
 // inElementEquals compares two values in terms of in-ness.
 pub(super) fn in_element_equals(mut left: Value, mut right: Value) -> bool {
     // Convert if needed.
-    let _ = infer_types_for_cmp(&mut left, &mut right); // Go ignores the returned error
+    let _ = infer_types_for_cmp(&mut left, &mut right);
 
     if left.equals(&right) {
         return true;

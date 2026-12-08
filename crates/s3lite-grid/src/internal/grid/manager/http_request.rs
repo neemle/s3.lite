@@ -2,7 +2,7 @@ use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use crate::internal::grid::manager::UpgradeFn;
 
-// "/minio/grid/lock/" + apiVersion
+// "/<vendor>/grid/lock/" + apiVersion
 
 // ---------------------------------------------------------------------------
 // net/http stand-ins used by Handler/AddToMux.

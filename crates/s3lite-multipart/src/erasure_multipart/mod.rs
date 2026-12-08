@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-multipart.go (1819 lines)
 
 #![warn(unused_must_use)]
 

@@ -46,7 +46,6 @@ impl ErasureObjects {
 
 // GetObjectNInfo - returns object info and an object
     // Read(Closer). When err != nil, the returned reader is always nil.
-    // TODO(port): Go sometimes returns a non-nil *GetObjectReader (with ObjInfo only) together with an error.
     pub async fn get_object_n_info(&self, object: ObjectRef<'_>, range: Option<&HTTPRangeSpec>, headers: &::http::HeaderMap, options: ObjectOptions) -> Result<GetObjectReader> {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObject", object.object, self);
@@ -79,12 +78,13 @@ pub async fn get_object_with_file_info(&self, object: ObjectRef<'_>, window: Rea
     pub async fn get_object_info(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         let (obj_info, error) = self.get_object_info_full(bucket, object, options).await;
         match error {
-            Some(error) => Err(with_object_info(obj_info, error)), // Go returns (objInfo, err)
+            Some(error) => Err(with_object_info(obj_info, error)), // The reference returns (objInfo, err)
             None => Ok(obj_info),
         }
     }
 
-// GetObjectInfoFull - like Go's GetObjectInfo, returns the ObjectInfo together with the error.
+// GetObjectInfoFull - like the reference's GetObjectInfo, returns the ObjectInfo together with the
+// error.
     pub async fn get_object_info_full(&self, bucket: &str, object: &str, options: ObjectOptions) -> (ObjectInfo, Option<Error>) {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObjectInfo", object, self);
@@ -238,13 +238,15 @@ pub async fn get_object_file_info(&self, bucket: &str, object: &str, options: &O
     }
 
 // getObjectInfo - wrapper for reading object metadata and constructs ObjectInfo.
-    // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
+    // The reference returns objInfo together with some errors (delete marker); use
+    // getObjectInfoFull for that.
     pub async fn read_object_info(&self, bucket: &str, object: &str, options: &ObjectOptions) -> Result<ObjectInfo> {
         let (obj_info, error) = self.read_object_info_with_error(bucket, object, options).await;
         error.map_or(Ok(obj_info), Err)
     }
 
-// getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
+// getObjectInfoFull - same as the reference getObjectInfo: ObjectInfo is returned together with the
+// error
     // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
     pub async fn read_object_info_with_error(&self, bucket: &str, object: &str, options: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
         let (file_info, _, _) = match self.get_object_file_info(bucket, object, options, false).await {

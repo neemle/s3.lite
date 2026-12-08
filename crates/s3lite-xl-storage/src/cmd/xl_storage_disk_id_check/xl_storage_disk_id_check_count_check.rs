@@ -207,14 +207,14 @@ impl XlStorageDiskIDCheck {
 /// Counts `count` more writes of the drive (the counter is kept in an attribute of its format file as well).
     pub(crate) fn add_writes(&self, count: u64) {
         if count > 0 {
-            let _ = self.storage.set_write_attribute(self.total_writes.fetch_add(count, Ordering::SeqCst) + count); // Go ignores the returned error
+            let _ = self.storage.set_write_attribute(self.total_writes.fetch_add(count, Ordering::SeqCst) + count);
         }
     }
 
 /// Counts `count` more deletes of the drive.
     pub(crate) fn add_deletes(&self, count: u64) {
         if count > 0 {
-            let _ = self.storage.set_delete_attribute(self.total_deletes.fetch_add(count, Ordering::SeqCst) + count); // Go ignores the returned error
+            let _ = self.storage.set_delete_attribute(self.total_deletes.fetch_add(count, Ordering::SeqCst) + count);
         }
     }
 

@@ -1,9 +1,10 @@
-//! The command line of the `s3lite` binary (clap): the global flags, the `server` and `healthcheck`
-//! sub-commands, the `S3LITE_*` environment fallbacks of their flags (the legacy `MINIO_*` and `SILO_*` spellings are accepted too) and the [`StartArgs`] the boot code reads.
+//! The command line of the `s3lite` binary (clap): the global flags, the `server` and `healthcheck` sub-commands, the `S3LITE_*`
+//! environment fallbacks of their flags (the legacy `<VENDOR>_*` and `SILO_*` spellings are accepted too) and the [`StartArgs`] the
+//! boot code reads.
 //!
-//! Surface kept from the Go server: global flags are accepted before and after the sub-command, long flags take
-//! `--name value` and `--name=value`, a flag with an environment variable uses it when the flag is absent (an empty
-//! value counts as absent), durations use the Go syntax (`30s`, `1h30m`).
+//! Surface kept from the reference server: global flags are accepted before and after the sub-command, long flags take `--name
+//! value` and `--name=value`, a flag with an environment variable uses it when the flag is absent (an empty value counts as
+//! absent), durations use the reference syntax (`30s`, `1h30m`).
 use clap::{CommandFactory, Args, FromArgMatches, Parser, Subcommand};
 use s3lite_kernel::pkg::envname;
 use std::time::Duration;
@@ -174,7 +175,7 @@ EXAMPLES:
   3. Ask whether this node can be taken down without losing HA:
      $ s3lite healthcheck --maintenance cluster";
 
-/// What the boot code reads of the command line of `server`: the values with the Go zero value for a flag
+/// What the boot code reads of the command line of `server`: the values with the zero value for a flag
 /// the command does not have (a duration or size of 0 means "the default of the server").
 #[derive(Debug, Clone, Default)]
 pub struct StartArgs {
@@ -247,7 +248,7 @@ pub(crate) fn app_binary_name() -> String {
 const NO_ENV: &str = "S3LITE_NO_SUCH_VARIABLE";
 
 // The variable of a flag is declared with its primary name; clap reads one name only, so the flag is pointed at the spelling
-// that carries the value (`S3LITE_X`, else the legacy `MINIO_X` / `SILO_X`, see `envname`). An empty environment variable
+// that carries the value (`S3LITE_X`, else the legacy `<VENDOR>_X` / `SILO_X`, see `envname`). An empty environment variable
 // is no value (clap would parse it, and fail on a duration or a number).
 fn resolve_env(arg: clap::Arg) -> clap::Arg {
     let Some(name) = arg.get_env().map(|n| n.to_string_lossy().into_owned()) else { return arg };

@@ -1,5 +1,6 @@
 //! Short opaque identifiers: a v4 UUID rendered in base57 (22 characters, no look-alike letters), the
-//! alphabet and digit order of the `shortuuid` library so ids read the same as those minted by Go peers.
+//! alphabet and digit order of the `shortuuid` library so ids read the same as those minted by the
+//! reference peers.
 
 const ALPHABET: &[u8; 57] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 

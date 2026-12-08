@@ -95,8 +95,8 @@ pub(super) fn raw_text<'de, D: Deserializer<'de>>(deserializer: D) -> std::resul
     Box::<serde_json::value::RawValue>::deserialize(deserializer).map(|raw| raw.get().as_bytes().to_vec())
 }
 
-/// decode_raw - the next JSON value of a serde_json deserializer, scanned like Go does it and handed to `decode`
-/// (with the node and the raw text); every failure is a custom error of the deserializer.
+/// decode_raw - the next JSON value of a serde_json deserializer, scanned like the reference does it and handed
+/// to `decode` (with the node and the raw text); every failure is a custom error of the deserializer.
 pub(crate) fn decode_raw<'de, D: Deserializer<'de>, T>(
     deserializer: D,
     decode: impl FnOnce(&Node, &[u8]) -> std::result::Result<T, String>,

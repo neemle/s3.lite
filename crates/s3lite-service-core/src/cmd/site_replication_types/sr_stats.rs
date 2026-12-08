@@ -9,9 +9,8 @@ use crate::cmd::site_replication_types::sr_metric::SRMetric;
 use crate::cmd::site_replication_types::sr_status::SRStatus;
 use crate::cmd::site_replication_types::sr_stats_on_wire::SrStatsOnWire;
 
-// SRStats has replication stats at site level
-// NOTE(port): not serde-derived (holds Arc<lock>); the shared fields are Arcs so a handle can be
-// cloned into the trackEWMA task (Go: `go s.trackEWMA()` on the escaping &s).
+// SRStats has replication stats at site level NOTE(port): not serde-derived (holds Arc<lock>); the
+// shared fields are Arcs so a handle can be cloned into the trackEWMA task.
 #[derive(Clone)]
 pub struct SRStats {
     // Total Replica size in bytes
@@ -84,9 +83,8 @@ impl SRStats {
     }
 }
 
-// PORTED(msgp): SRStats (Go: map of 3; M is map[string]*SRStatus: a nil entry is dropped on decode). The Rust
-// struct keeps the shared fields behind Arc handles, so both directions go through them; the unexported
-// ticker and lock are not part of the wire form.
+// PORTED(msgp): SRStats. The Rust struct keeps the shared fields behind Arc handles, so both directions go
+// through them; the unexported ticker and lock are not part of the wire form.
 impl SRStats {
     /// MarshalMsg implements msgp.Marshaler
     pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {

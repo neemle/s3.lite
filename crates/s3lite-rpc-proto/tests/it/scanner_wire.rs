@@ -1,6 +1,6 @@
-//! Byte-exact wire vectors of the namespace scanner messages. The expected bytes are the Go `msgp` encoding of
+//! Byte-exact wire vectors of the namespace scanner messages. The expected bytes are the `msgp` encoding of
 //! `nsScannerOptions{id, m, c}` / `nsScannerResp{u, f}` (fixmap header, fixstr keys in struct order, nil = 0xc0), derived
-//! from the msgpack specification and the generated `MarshalMsg` of go-src cmd/storage-rest-common_gen.go.
+//! from the msgpack specification and the generated `MarshalMsg` of the reference tree.
 use super::common::{cache, cache_hex, entry, entry_hex, hex, unhex};
 use s3lite_rpc_proto::cmd::{NsScannerOptions, NsScannerResp};
 

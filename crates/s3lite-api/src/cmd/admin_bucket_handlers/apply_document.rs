@@ -91,7 +91,6 @@ pub(super) fn store_document(metadata: &mut BucketMetadata, config: ImportedConf
 
 /// The document as the replication hooks carry it: base64, None when there is none.
 fn encode_document(document: &[u8]) -> Option<String> {
-    // TODO(port): Go distinguishes nil from empty slice
     (!document.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(document))
 }
 

@@ -153,7 +153,7 @@ pub fn new_with_claims(method: &dyn SigningMethod, claims: &dyn Claims) -> Token
 }
 
 pub(super) fn new_with_claims_json(method: &dyn SigningMethod, claims_json: Vec<u8>) -> Token {
-    // Go marshals header maps with sorted keys.
+    // The reference marshals header maps with sorted keys.
     let mut header = Map::new();
     header.insert("alg".to_string(), Value::String(method.alg()));
     header.insert("typ".to_string(), Value::String("JWT".to_string()));

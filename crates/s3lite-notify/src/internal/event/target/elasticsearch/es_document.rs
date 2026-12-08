@@ -15,7 +15,7 @@ use crate::internal::event::target::elasticsearch::EsClientV7;
 #[cfg(feature = "elasticsearch")]
 use super::es_client_v7::send_request;
 
-// Go blocking calls -> async reqwest; bridge with block_on.
+// The reference blocking calls -> async reqwest; bridge with block_on.
 #[cfg(feature = "elasticsearch")]
 pub(super) fn es_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)

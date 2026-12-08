@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/ioutil/ioutil.go (471 lines)
 
 #![warn(unused_must_use)]
 

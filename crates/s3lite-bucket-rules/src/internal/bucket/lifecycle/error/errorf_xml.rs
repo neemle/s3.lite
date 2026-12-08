@@ -8,7 +8,6 @@ use crate::internal::bucket::lifecycle::error::XmlEncoder;
 
 /// Errorf - formats according to a format specifier and returns
 /// the string as a value that satisfies error of type tagging.Error
-// Go: Errorf(format, a...) ; Rust callers pass an already formatted string (format!(..)).
 pub fn errorf(format: String) -> anyhow::Error {
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!(format)) })
 }

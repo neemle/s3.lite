@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/rulesmap.go (84 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::name::Name;
 use crate::internal::event::rules::Rules;
@@ -8,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 // RulesMap - map of rules for every event name.
-// (Go: map[Name]Rules)
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RulesMap(pub HashMap<Name, Rules>);
 

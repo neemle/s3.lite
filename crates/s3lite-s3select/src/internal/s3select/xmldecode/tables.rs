@@ -1,4 +1,5 @@
-// @generated from the Go standard library encoding/xml tables `first` and `second` (XML 1.0 Appendix B).
+// @generated from the reference standard library encoding/xml tables `first` and `second` (XML 1.0
+// Appendix B).
 // Each entry is (lo, hi, stride) like unicode.Range16.
 
 pub(super) static FIRST: &[(u16, u16, u16)] = &[

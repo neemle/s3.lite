@@ -19,7 +19,7 @@ pub async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
             Ok(()) => {
                 let _guard = self.rebal_mu.write().await;
                 *self.rebal_meta.write() = Some(meta);
-                let _ = self.update_rebalance_stats(ctx).await; // Go ignores the returned error
+                let _ = self.update_rebalance_stats(ctx).await;
             }
             Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => {
                 rebalance_log_if(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {error}")), &[]);

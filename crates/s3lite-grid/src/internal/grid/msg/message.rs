@@ -21,7 +21,7 @@ pub struct Message {
     pub handler: HandlerID, // ID of handler if invoking a remote handler.
     pub op: Op,          // Operation. Other fields change based on this value.
     pub flags: Flags,    // Optional flags.
-    // Optional payload. None == Go nil slice.
+    // Optional payload. None == nil slice.
     pub payload: Option<Vec<u8>>,
 }
 

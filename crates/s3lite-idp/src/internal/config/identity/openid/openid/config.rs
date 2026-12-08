@@ -34,7 +34,6 @@ pub struct Config {
 impl Config {
 /// Clone returns a cloned copy of OpenID config.
     pub fn duplicate(&self) -> Config {
-        // Go: if r == nil { return Config{} }
         let mut cfg = Config {
             enabled: self.enabled,
             arn_provider_cfgs_map: HashMap::with_capacity(self.arn_provider_cfgs_map.len()),
@@ -196,9 +195,9 @@ impl Config {
         if !self.enabled {
             return res;
         }
-        // Like the Go original, `enabled` is never set here: it stays false, so a site that has OpenID providers reports
-        // its provider settings but not the flag, and the region is never filled by the caller either.
-        // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
+        // Like the reference original, `enabled` is never set here: it stays false, so a site that has OpenID providers
+        // reports its provider settings but not the flag, and the region is never filled by the caller either. h :=
+        // sha256.New() (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut hasher = sha2::Sha256::new();
         for (arn, prov_cfg) in &self.arn_provider_cfgs_map {
@@ -229,7 +228,8 @@ impl Config {
         // Can safely ignore error here as empty or invalid ARNs will not be
         // mapped.
         let arn_val = arn::parse_text(role_arn).unwrap_or_default();
-        // A role without a vendor provider has no user directory to ask (Go would call a nil interface).
+        // A role without a vendor provider has no user directory to ask (the reference would call a nil
+        // interface).
         let Some((p_cfg, prov)) = self.arn_provider_cfgs_map.get(&arn_val).and_then(|provider_cfg| provider_cfg.provider.as_ref().map(|provider| (provider_cfg, provider))) else {
             // Without any specific logic for a provider, all accounts
             // are always enabled.

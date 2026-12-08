@@ -1,4 +1,4 @@
-//! Key and KeySet (key.go).
+//! Key and KeySet.
 use crate::domain::policy::condition::keyname::KeyName;
 use crate::domain::policy::condition::keynames_gen::ALL_SUPPORTED_KEYS;
 use std::fmt;
@@ -128,7 +128,8 @@ impl KeySet {
     }
 }
 
-/// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).
+/// keySetGoFmt - `%v` of a KeySet (slice form, sorted here since the reference's map order is
+/// random).
 pub(crate) fn key_set_wire_fmt(key_set: &KeySet) -> String {
     let texts: Vec<String> = key_set.0.iter().map(Key::string).collect();
     format!("[{}]", texts.join(" "))

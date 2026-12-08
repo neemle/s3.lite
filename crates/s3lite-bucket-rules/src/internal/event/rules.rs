@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/event/rules.go (113 lines)
 #![warn(unused_must_use)]
 use crate::internal::event::targetid::TargetID;
 use crate::internal::event::targetidset::{TargetIDSet, new_target_id_set};
@@ -34,7 +33,6 @@ pub fn new_pattern(prefix: &str, suffix: &str) -> String {
 }
 
 // Rules - event rules
-// (Go: map[string]TargetIDSet)
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rules(pub HashMap<String, TargetIDSet>);
 

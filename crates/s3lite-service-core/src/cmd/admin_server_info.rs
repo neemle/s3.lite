@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/admin-server-info.go (171 lines)
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
@@ -106,7 +105,7 @@ fn server_env_vars() -> HashMap<String, String> {
 
 // The properties of this process: version, uptime, memory, environment, and the nodes and pools of the local endpoints.
 fn process_properties(life: &LifeState, address: String, node_states: LocalNodeStates<'_>) -> admin_types::ServerProperties {
-    // Rust has no allocator statistics like Go's MemStats: report the resident set size.
+    // Rust has no allocator statistics like the reference's MemStats: report the resident set size.
     let resident = resident_set_bytes();
     let cpus = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
 

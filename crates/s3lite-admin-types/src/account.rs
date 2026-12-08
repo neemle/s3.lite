@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin-go v3 account info, server update status and bucket metadata import report types (part B).
+//! madmin v3 account info, server update status and bucket metadata import report types (part B).
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -155,7 +155,7 @@ pub struct BucketMetaImportErrs {
     pub buckets: HashMap<String, BucketStatus>,
 }
 
-// Go nil map marshals as `null`; the Rust map cannot tell nil from empty (prefix usage is only filled on request).
+// nil map marshals as `null`; the Rust map cannot tell nil from empty (prefix usage is only filled on request).
 fn ser_map_nil<S: serde::Serializer>(value: &HashMap<String, u64>, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     if value.is_empty() { serializer.serialize_none() } else { serde::Serialize::serialize(value, serializer) }
 }

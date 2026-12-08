@@ -1,7 +1,7 @@
-//! S3 Select S2 / SNAPPY compressed input (DOS-83): `newProgressReader` with CompressionType S2 and SNAPPY
-//! must decode what the real Go libraries wrote (klauspost/compress s2, golang/snappy), as Go's
-//! `s2.NewReader` does. Vectors: `tests/fixtures/reference_s2/` (`scripts/gen_go_s2.sh gen`). The plain data is
-//! checked through the SHA-256 the manifest carries (the generator is mirrored in `tests/golden_s2.rs`).
+//! S3 Select S2 / SNAPPY compressed input (DOS-83): `newProgressReader` with CompressionType S2 and SNAPPY must
+//! decode what the reference libraries wrote (klauspost/compress s2, snappy), as `s2.NewReader` does. Vectors:
+//! `tests/fixtures/reference_s2/`. The plain data is checked through the SHA-256 the manifest carries (the
+//! generator is mirrored in `tests/golden_s2.rs`).
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
@@ -64,7 +64,7 @@ fn s2_type_reads_reference_s2_streams() {
 
 #[test]
 fn s2_type_reads_reference_snappy_streams() {
-    // Go's s2.NewReader decodes the snappy framing too.
+    // s2.NewReader decodes the snappy framing too.
     for case in manifest().iter().filter(|case| case["kind"] == "snappystream") {
         let name = case["name"].as_str().unwrap();
         let (plain, _, _) = decode(case["file"].as_str().unwrap(), CompressionType::S2).unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -94,7 +94,8 @@ fn snappy_type_reads_s2_snappycompat_streams_within_64k_blocks() {
 
 #[test]
 fn s2_type_rejects_corrupt_stream() {
-    // flipped payload byte: the chunk CRC must fail, as in Go (and the error surfaces from read, not a panic)
+    // flipped payload byte: the chunk CRC must fail, as in the reference (and the error surfaces from read,
+    // not a panic)
     let case = manifest().into_iter().find(|case| case["name"] == "text100k_ref").expect("text100k_ref");
     let mut raw = std::fs::read(dir().join(case["file"].as_str().unwrap())).unwrap();
     let at = raw.len() / 2;

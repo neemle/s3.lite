@@ -191,9 +191,7 @@ pub async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
 
 impl ErasureObjects {
 // DeleteObject - deletes an object, this call doesn't necessary reply
-    // any error as it is not necessary for the handler to reply back a
-    // response to the client request.
-    // TODO(port): Go returns objInfo alongside several error paths (e.g. `return goi, LifecycleError::LifecycleNotApplicable`); only the error is returned here.
+    // any error as it is not necessary for the handler to reply back a response to the client request.
     pub async fn delete_object(&self, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         if options.delete_all_versions {
             return Err(err_delete_all_unsupported());

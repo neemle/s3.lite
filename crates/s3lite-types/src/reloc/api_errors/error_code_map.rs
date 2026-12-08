@@ -35,6 +35,6 @@ impl ErrorCodeMap {
     }
 }
 
-// maxEConfigJSONSize - max size of an encrypted admin config JSON body (Go `cmd/admin-handlers.go`; used by the
+// maxEConfigJSONSize - max size of an encrypted admin config JSON body (the reference; used by the
 // ErrAdminConfigTooLarge description below, `cmd::admin_handlers` re-exports it).
 pub const MAX_E_CONFIG_JSON_SIZE: usize = 262272;

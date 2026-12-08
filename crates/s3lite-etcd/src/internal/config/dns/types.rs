@@ -1,11 +1,10 @@
-//! PORT OF go-src/internal/config/dns/types.go (57 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_TTL: u32 = 30;
 
-// helper for serde: Go's `omitempty`
+// helper for serde: `omitempty`
 pub(crate) fn omitempty<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }

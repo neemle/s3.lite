@@ -2,12 +2,12 @@ use s3lite_service_core::cmd::CollectorPath;
 
 // Collector paths.
 //
-// These are paths under the top-level /minio/metrics/v3 metrics endpoint. Each
-// of these paths returns a set of V3 metrics.
+// These are paths under the top-level /<vendor>/metrics/v3 metrics endpoint. Each of these paths
+// returns a set of V3 metrics.
 //
-// Per-bucket metrics endpoints always start with /bucket and the bucket name is
-// appended to the path. e.g. if the collector path is /bucket/api, the endpoint
-// for the bucket "mybucket" would be /minio/metrics/v3/bucket/api/mybucket
+// Per-bucket metrics endpoints always start with /bucket and the bucket name is appended to the
+// path. e.g. if the collector path is /bucket/api, the endpoint for the bucket "mybucket" would be
+// /<vendor>/metrics/v3/bucket/api/mybucket
 pub(crate) const API_REQUESTS_COLLECTOR_PATH: CollectorPath = CollectorPath("/api/requests");
 
 pub(crate) const BUCKET_API_COLLECTOR_PATH: CollectorPath = CollectorPath("/bucket/api");

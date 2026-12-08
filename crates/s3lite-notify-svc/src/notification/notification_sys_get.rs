@@ -130,7 +130,7 @@ impl NotificationSys {
     }
 
 // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
-    // goroutine to stop.
+    // task to stop.
     pub async fn stop_rebalance(&self, ctx: &Ctx) {
         let Some(_obj_api) = self.deps.infrastructure.object_layer() else {
             internal_log_if(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
@@ -141,7 +141,7 @@ impl NotificationSys {
         log_peer_errors(ctx, &errs);
 
         if let Some(pools) = self.deps.infrastructure.pools.clone() {
-            let _ = pools.stop_rebalance(); // Go ignores the returned error
+            let _ = pools.stop_rebalance();
         }
     }
 

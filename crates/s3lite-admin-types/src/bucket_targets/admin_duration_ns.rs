@@ -1,4 +1,4 @@
-//! serde adapter for Go `time.Duration` (int64 nanoseconds) held as std `Duration`.
+//! serde adapter for `time.Duration` (int64 nanoseconds) held as std `Duration`.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::time::Duration;

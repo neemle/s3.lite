@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-// Go stdlib errors: Is / Join
 
 
 
@@ -8,9 +7,7 @@ use std::time::Duration;
 
 
 
-
- // Go os: FileMode, ModeDir
- // Go path: Dir, Base
+ // The reference os: FileMode, ModeDir the reference path: Dir, Base
 
 pub(crate) const DATA_SCANNER_SLEEP_PER_FOLDER: Duration = Duration::from_millis(1);
 

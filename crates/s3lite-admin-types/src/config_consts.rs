@@ -1,4 +1,4 @@
-//! madmin-go shim: config constants (config-commands / constants)
+//! madmin shim: config constants (config-commands / constants)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -17,4 +17,4 @@ pub struct ConfigHistoryEntry {
     pub data: String,
 }
 
-// CreateTimeFormatted returns the creation time formatted like Go's Time.Format(http.TimeFormat)-ish RFC3339.
+// CreateTimeFormatted returns the creation time formatted like Time.Format(http.TimeFormat)-ish RFC3339.

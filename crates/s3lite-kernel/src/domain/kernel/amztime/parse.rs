@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/amztime/parse.go (82 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use anyhow::anyhow;
@@ -24,8 +23,8 @@ pub const AMZ_DATE_FORMATS: &[&str] = &[
                                 // Add new AMZ date formats here.
 ];
 
-/// strip_weekday drops a leading "Mon, " the way Go's time.Parse treats the "Mon" layout element:
-/// the name must be a valid abbreviated weekday but is never checked against the date.
+/// strip_weekday drops a leading "Mon, " the way time.Parse treats the "Mon" layout element: the
+/// name must be a valid abbreviated weekday but is never checked against the date.
 fn strip_weekday(text: &str) -> Option<&str> {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     let day = text.get(..3)?;
@@ -72,10 +71,10 @@ fn parse_layout(layout: &str, text: &str) -> Option<Timestamp> {
 }
 
 /// The text must be exactly what the layout prints for the value it produced. chrono reads a short
-/// field where the layout names a wide one, so "20150830T12360Z" was read as 12:36:00 and
-/// "Mon, 03 Aug 15 12:36:00 GMT" as the year 15, while Go's time.Parse takes exactly the digits its
-/// layout names. "%e" is the one field the text may print shorter than chrono does: that layout
-/// exists for the unpadded day aws-sdk-java sends, and chrono prints the day space padded.
+/// field where the layout names a wide one, so "20150830T12360Z" was read as 12:36:00 and "Mon, 03
+/// Aug 15 12:36:00 GMT" as the year 15, while time.Parse takes exactly the digits its layout names.
+/// "%e" is the one field the text may print shorter than chrono does: that layout exists for the
+/// unpadded day aws-sdk-java sends, and chrono prints the day space padded.
 pub(super) fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
     printed == text || (layout.contains("%e") && printed == format!(" {text}"))
 }
@@ -84,8 +83,8 @@ pub(super) fn printed_as(layout: &str, text: &str, printed: &str) -> bool {
 /// them: the separator at byte 10 is an upper-case "T", and a zone that is not an offset is an
 /// upper-case "Z". chrono's RFC 3339 parser matches both case-insensitively and takes a space for the
 /// separator, so "2014-04-29t18:30:38.000z" and "2014-04-29 18:30:38.000Z" reached a timestamp while
-/// Go's time.Parse answers an error for them. Every other part of the shape (the width of each field,
-/// the colon of the zone, the trailing input) chrono already reads the way Go reads it.
+/// time.Parse answers an error for them. Every other part of the shape (the width of each field, the
+/// colon of the zone, the trailing input) chrono already reads the way the reference reads it.
 pub(super) fn separators_as_rfc3339_writes(text: &str) -> bool {
     text.as_bytes().get(10) == Some(&b'T') && !text.ends_with('z')
 }

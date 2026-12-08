@@ -47,7 +47,6 @@ pub fn is_all_buckets_not_found(errs: &[Option<Error>]) -> bool {
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
 pub async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys_dirs: &SysDirs) -> Result<()> {
-    // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
     let listings = storage_disks.iter().map(|disk| count_volumes_of_disk(ctx, disk.as_ref(), heal_buckets, sys_dirs));
     let mut gerrs: Vec<Option<Error>> = futures::future::join_all(listings).await;
     if let Some(err) = reduce_read_quorum_errs(ctx, &mut gerrs, &s3lite_errkit::as_matchers(&BUCKET_METADATA_OP_IGNORED_ERRS[..]), read_quorum) {
@@ -61,7 +60,6 @@ pub async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn Storage
 
 // listDeletedBuckets lists deleted buckets from all disks.
 pub async fn list_deleted_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], del_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: usize, sys_dirs: &SysDirs) -> Result<()> {
-    // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storage_disks.len()).map(|index| async move {
         let Some(disk) = &storage_disks[index] else {
             // we ignore disk not found errors

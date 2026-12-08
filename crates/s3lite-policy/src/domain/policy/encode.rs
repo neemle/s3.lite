@@ -1,4 +1,4 @@
-//! JSON encoding of Policy, BucketPolicy and their parts like Go's json.Marshal: field order, omitempty, the
+//! JSON encoding of Policy, BucketPolicy and their parts like json.Marshal: field order, omitempty, the
 //! errors of the custom marshalers (wrapped the way encoding/json wraps them) and HTML-escaped strings.
 use crate::domain::policy::condition;
 use crate::domain::policy::actionset::ActionSet;

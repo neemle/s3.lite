@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/iam-group-revision.go (164 lines)
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;

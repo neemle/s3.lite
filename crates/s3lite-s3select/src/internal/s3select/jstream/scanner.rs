@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/s3select/jstream/scanner.go (114 lines)
 #![warn(unused_must_use)]
 use crate::prelude::Error;
 use std::sync::Arc;
@@ -24,7 +23,7 @@ pub(crate) struct Scanner {
     pub fill_req: Sender<()>,
     pub fill_ready: Receiver<i64>,
     pub reader_err: Arc<PMutex<Option<std::sync::Arc<Error>>>>, // underlying reader error, if any
-    // reads the fill goroutine has completed, and how many fills were requested (see settleFill)
+    // reads the fill task has completed, and how many fills were requested (see settleFill)
     reads_done: Arc<AtomicI64>,
     fills_requested: i64,
     /// wait for the fill thread after each fill request (see settleFill); set for decoders over in-memory input
@@ -57,7 +56,7 @@ pub(crate) fn new_scanner(reader: Box<dyn Read + Send>) -> Scanner {
     sr
 }
 
-// the fill goroutine: reads the underlying reader into `nbuf` whenever a fill is requested
+// the fill task: reads the underlying reader into `nbuf` whenever a fill is requested
 struct FillWorker {
     reader: Box<dyn Read + Send>,
     nbuf: Arc<PMutex<Vec<u8>>>,
@@ -188,10 +187,11 @@ impl Scanner {
         }
     }
 
-    /// settleFill gives the fill thread the moment Go's scheduler gives its fill goroutine: the unbuffered `fillReq` send blocks the
-    /// decoder until the goroutine has taken the request and, on the same P, it runs on to the read and its EOF before the
-    /// decoder continues. So whether the end of a short input is known when `remaining()` is asked next is not left to a
-    /// thread race: wait until the requested read is done (an in-memory reader finishes at once; the bound only covers a descheduled fill thread).
+    /// settleFill gives the fill thread the moment the reference's scheduler gives its fill task: the unbuffered `fillReq` send
+    /// blocks the decoder until the task has taken the request and, on the same P, it runs on to the read and its EOF before the
+    /// decoder continues. So whether the end of a short input is known when `remaining()` is asked next is not left to a thread
+    /// race: wait until the requested read is done (an in-memory reader finishes at once; the bound only covers a descheduled fill
+    /// thread).
     fn settle_fill(&self) {
         let t0 = std::time::Instant::now();
         while self.reads_done.load(Ordering::SeqCst) < self.fills_requested && t0.elapsed() < std::time::Duration::from_millis(100) {

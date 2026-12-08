@@ -9,7 +9,7 @@ pub struct Node {
 }
 
 impl Node {
-/// kind - the word Go uses in UnmarshalTypeError.Value.
+/// kind - the word the reference uses in UnmarshalTypeError.Value.
     pub fn kind(&self) -> &'static str {
         match &self.k {
             K::Null => "null",

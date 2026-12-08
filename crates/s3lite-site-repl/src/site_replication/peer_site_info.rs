@@ -4,7 +4,7 @@ use crate::admin_types;
 #[derive(Clone, Debug, Default)]
 pub struct PeerSiteInfo {
     pub peer_site: admin_types::PeerSite,
-    pub self_site: bool, // Go field `self`
+    pub self_site: bool, // The reference field `self`
     pub deployment_id: String,
     pub empty: bool,      // true if cluster has no buckets
 }

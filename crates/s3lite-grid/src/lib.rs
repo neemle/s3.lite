@@ -1,36 +1,35 @@
-//! s3lite-grid (rank R6): the inter-node RPC transport of the cluster. It is the port of the Go package `internal/grid`:
-//! one long-lived websocket connection per node pair carries every internode call (storage, lock,
-//! peer, bootstrap) as multiplexed requests. The crate is infrastructure: it moves bytes between nodes and knows no
-//! business behaviour. The services that own a call register their handler (see "Handler registration") and call
-//! through the typed handler objects; the transport never names their business types.
+//! s3lite-grid (rank R6): the inter-node RPC transport of the cluster. It is the port of the package `internal/grid`: one
+//! long-lived websocket connection per node pair carries every internode call (storage, lock, peer, bootstrap) as multiplexed
+//! requests. The crate is infrastructure: it moves bytes between nodes and knows no business behaviour. The services that own a
+//! call register their handler (see "Handler registration") and call through the typed handler objects; the transport never names
+//! their business types.
 //!
 //! # Contract tier
-//! Tier 1, frozen inter-node wire contract (owner directives ef978715 and e3280055). The websocket handshake, the
-//! connect exchange, the message layout, the op and flag numbers, the handler ids, the route paths and the msgp
-//! encodings of the payload types are spoken between nodes of one cluster and with the Go build, byte for byte. A
-//! change needs a version bump (`apiVersion`, a new handler id) and a mixed-cluster test. The tests that pin them
-//! (`tests/grid_wire.rs`, `tests/grid_transport.rs`, `tests/contract.rs`, and the root's `tests/grid_captured.rs`
-//! with payloads captured from a live Go node pair) must stay green and are never weakened.
+//! Tier 1, frozen inter-node wire contract (owner directives ef978715 and e3280055). The websocket handshake, the connect exchange,
+//! the message layout, the op and flag numbers, the handler ids, the route paths and the msgp encodings of the payload types are
+//! spoken between nodes of one cluster and with the reference build, byte for byte. A change needs a version bump (`apiVersion`, a
+//! new handler id) and a mixed-cluster test. The tests that pin them (`tests/grid_wire.rs`, `tests/grid_transport.rs`,
+//! `tests/contract.rs`, and the root's `tests/grid_captured.rs` with payloads captured from a live the reference node pair) must
+//! stay green and are never weakened.
 //!
 //! # Public contract
-//! Everything is exported from [`internal::grid`] (the module tree of the Go package; the application crate `s3lite-services` keeps the path
-//! alive with `pub use s3lite_grid::internal::grid;`). Names keep the Go spelling; fallible functions return
+//! Everything is exported from [`internal::grid`] (the module tree of the package; the application crate `s3lite-services` keeps
+//! the path alive with `pub use s3lite_grid::internal::grid;`). Names keep the spelling; fallible functions return
 //! `anyhow::Result`.
 //!
 //! ## Connection and frames
-//! * Routes: `RoutePath = "/minio/grid/v1"` (storage, peer and bootstrap calls) and `RouteLockPath =
-//!   "/minio/grid/lock/v1"` (the dedicated lock grid). A `Manager` serves its route with `Manager::Handler`. A request
-//!   the validator refuses is answered 403, a request that is not a valid websocket upgrade is answered 400, 405 or
-//!   426 (with `Sec-WebSocket-Version: 13`), any other path is the router's 404.
+//! * Routes: `RoutePath = "/<vendor>/grid/v1"` (storage, peer and bootstrap calls) and `RouteLockPath = "/<vendor>/grid/lock/v1"`
+//!   (the dedicated lock grid). A `Manager` serves its route with `Manager::Handler`. A request the validator refuses is answered
+//!   403, a request that is not a valid websocket upgrade is answered 400, 405 or 426 (with `Sec-WebSocket-Version: 13`), any other
+//!   path is the router's 404.
 //! * Direction: for every pair of hosts exactly one side dials. `shouldConnect(local, remote)` compares
 //!   `xxh3_64(local ++ remote)` with `xxh3_64(remote ++ local)` (ties broken by host name), so both sides agree
 //!   without talking.
-//! * Handshake: RFC 6455 (`Sec-WebSocket-Accept` derived from the client key); then the client sends a `connectReq`
-//!   (msgp map: `ID` bin16, `Host`, `Time` ext 5 = Go `time.Time`, `Token`) inside an `OpConnect` message and the
-//!   server answers `connectResp {ID, Accepted, RejectedReason}`. Rejections carry their reason as text:
-//!   `unknown incoming host: <host>` (host not in the configured set), `time difference too large between servers`
-//!   (clock skew over 5 minutes), `auth token: <err>` (the `AuthToken` callback refused the token),
-//!   `error parsing connectReq: ..`, `unexpected connect op: ..`.
+//! * Handshake: RFC 6455 (`Sec-WebSocket-Accept` derived from the client key); then the client sends a `connectReq` (msgp map: `ID`
+//!   bin16, `Host`, `Time` ext 5 = `time.Time`, `Token`) inside an `OpConnect` message and the server answers `connectResp {ID,
+//!   Accepted, RejectedReason}`. Rejections carry their reason as text: `unknown incoming host: <host>` (host not in the configured
+//!   set), `time difference too large between servers` (clock skew over 5 minutes), `auth token: <err>` (the `AuthToken` callback
+//!   refused the token), `error parsing connectReq: ..`, `unexpected connect op: ..`.
 //! * Frames: every grid message is one FIN binary websocket frame (client frames are masked, server frames are not;
 //!   header up to `MaxHeaderSize` = 14 bytes). Several queued messages are merged into one `OpMerged` message (at
 //!   most `maxMergeMessages` = 50 messages, below the 32 KiB write buffer).
@@ -74,12 +73,12 @@
 //!   `WithSharedResponse`), then `.Register(&manager, handle, subroute)` on the server and `.Call(ctx, requester,
 //!   req)` on the client; streams with `newStreamHandler::<Payload, Req, Resp>(id)`. `Req` and `Resp` implement
 //!   `RoundTripper` (msgp `MarshalMsg` / `UnmarshalMsg` / `Msgsize`, optional recycling).
-//! * payload codecs: the grid owns the trait and three exported macros (`impl_RoundTripper_msgp!` for types that carry
-//!   the Go msgp codec as inherent methods, `impl_RoundTripper_inherent!` when the type also recycles,
-//!   `impl_RoundTripper_serde!` for types not yet ported to msgp). The crate registers the payloads of the crates
-//!   below it (`s3lite-types`, `s3lite-rpc-proto`, `s3lite-dsync`) and the generic containers `Bytes`, `MSS`,
-//!   `Array<T>`, `JSON<T>`, `URLValues`, `NoPayload`. A payload type that lives in a crate above the grid registers
-//!   itself with these macros next to its handler (the orphan rule allows `impl RoundTripper for <local type>`).
+//! * payload codecs: the grid owns the trait and three exported macros (`impl_RoundTripper_msgp!` for types that carry the
+//!   reference msgp codec as inherent methods, `impl_RoundTripper_inherent!` when the type also recycles,
+//!   `impl_RoundTripper_serde!` for types not yet ported to msgp). The crate registers the payloads of the crates below it
+//!   (`s3lite-types`, `s3lite-rpc-proto`, `s3lite-dsync`) and the generic containers `Bytes`, `MSS`, `Array<T>`, `JSON<T>`,
+//!   `URLValues`, `NoPayload`. A payload type that lives in a crate above the grid registers itself with these macros next to its
+//!   handler (the orphan rule allows `impl RoundTripper for <local type>`).
 //!
 //! ## Panic isolation
 //! A panicking handler never takes the connection or the process down. A single handler runs under `catch_unwind`:
@@ -92,17 +91,16 @@
 //! panic. The transport uses `parking_lot` locks, which are not poisoned by a panic.
 //!
 //! ## Back edges that were cut
-//! The grid reads no root global: deployment id, node name, TLS roots, tokens and dialers reach it through
-//! `ManagerOptions` / `ConnectWS`, down to the deadline of a single request that carries none
-//! (`ManagerOptions::SingleRequestTimeout`, 60 s by default). The Go function variables `GetByteBuffer` /
-//! `PutByteBuffer` are plain operations on the buffer pools.
-//! Back edges into `cmd` of the monolith and how each was resolved: the 23 payload types of `s3lite-types` and
-//! `s3lite-rpc-proto` are named by their crate paths (the grid ranks above both); `BucketOptions` moved from
-//! `s3lite-ports` into `s3lite-types` (pure data: three bools and its msgp codec); `lockRequesterInfo`,
-//! `ServerSystemConfig`, `MetricV2`, `SRMetricsSummary`, `DailyAllTierStats` and `realtimeMetrics` stay in the root
-//! crate and are registered there with the exported macros (inversion, `cmd::grid`); `listPathOptions` and the listing
-//! cache state `metacache` live in `s3lite-metacache` (R6, left of the grid) and are registered here; `LockArgs` /
-//! `LockResp` (dsync), `BucketBandwidthReport` (kernel) and the admin_types DTOs are lower crates and named directly.
+//! The grid reads no root global: deployment id, node name, TLS roots, tokens and dialers reach it through `ManagerOptions` /
+//! `ConnectWS`, down to the deadline of a single request that carries none (`ManagerOptions::SingleRequestTimeout`, 60 s by
+//! default). The function variables `GetByteBuffer` / `PutByteBuffer` are plain operations on the buffer pools. Back edges into
+//! `cmd` of the monolith and how each was resolved: the 23 payload types of `s3lite-types` and `s3lite-rpc-proto` are named by
+//! their crate paths (the grid ranks above both); `BucketOptions` moved from `s3lite-ports` into `s3lite-types` (pure data: three
+//! bools and its msgp codec); `lockRequesterInfo`, `ServerSystemConfig`, `MetricV2`, `SRMetricsSummary`, `DailyAllTierStats` and
+//! `realtimeMetrics` stay in the root crate and are registered there with the exported macros (inversion, `cmd::grid`);
+//! `listPathOptions` and the listing cache state `metacache` live in `s3lite-metacache` (R6, left of the grid) and are registered
+//! here; `LockArgs` / `LockResp` (dsync), `BucketBandwidthReport` (kernel) and the admin_types DTOs are lower crates and named
+//! directly.
 //!
 //! # Seams
 //! The moved files keep their `crate::vendor`, `crate::admin_types`, `crate::pkg::net` and `crate::internal::{logger,

@@ -6,7 +6,7 @@ use crate::*;
 /// reflects every result.
 pub struct ResyncResults {
     pub ch: Option<tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>>,
-    pub wg: Option<tokio::task::JoinHandle<()>>, // sync.WaitGroup for the consumer goroutine
+    pub wg: Option<tokio::task::JoinHandle<()>>, // sync.WaitGroup for the consumer task
 }
 
 impl ResyncResults {

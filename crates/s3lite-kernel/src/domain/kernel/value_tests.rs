@@ -140,14 +140,14 @@ fn html_escape_writes_report_an_exhausted_destination_at_each_stage() {
 
 #[test]
 fn iso8601_dates_are_read_with_the_width_the_layout_prints() {
-    // Go tries the millisecond layout, then the nanosecond one, then time.RFC3339, and each of them
-    // takes exactly the digits its layout names. chrono reads a short field where the layout prints
-    // a wide one, so the first three inputs below used to reach a timestamp.
+    // The reference tries the millisecond layout, then the nanosecond one, then time.RFC3339, and
+    // each of them takes exactly the digits its layout names. chrono reads a short field where the
+    // layout prints a wide one, so the first three inputs below used to reach a timestamp.
     for malformed in ["2014-4-29T18:30:38.000Z", "2014-04-29T18:30:3.000Z", "2014-04-29T18:3:38.000Z", "2014-4-29T18:30:38Z"] {
         assert!(amztime::iso8601_parse(malformed).is_err(), "{malformed:?} is not what the layout prints");
     }
     // the shapes the layouts print keep answering, and the RFC 3339 fallback keeps its own widths:
-    // a fraction the layouts do not print is still read there, as Go reads it.
+    // a fraction the layouts do not print is still read there, as the reference reads it.
     for (text, printed) in [("2014-04-29T18:30:38.000Z", "2014-04-29T18:30:38.000Z"), ("2014-04-29T18:30:38.123456Z", "2014-04-29T18:30:38.123Z"), ("2014-04-29T18:30:38Z", "2014-04-29T18:30:38.000Z"), ("2014-04-29T20:30:38+02:00", "2014-04-29T18:30:38.000Z"), ("2014-04-29T18:30:38.12Z", "2014-04-29T18:30:38.120Z")] {
         assert_eq!(amztime::iso8601_format(amztime::iso8601_parse(text).unwrap()), printed, "{text:?}");
     }
@@ -156,7 +156,7 @@ fn iso8601_dates_are_read_with_the_width_the_layout_prints() {
 #[test]
 fn rfc3339_dates_are_read_with_the_separators_the_layout_writes() {
     // chrono's RFC 3339 fallback matched the "T" separator and the "Z" zone case-insensitively and
-    // took a space for the separator, so all five inputs below used to reach a timestamp. Go's
+    // took a space for the separator, so all five inputs below used to reach a timestamp.
     // time.Parse takes the exact bytes its layout names and answers an error for every one of them.
     for malformed in ["2014-04-29t18:30:38.000z", "2014-04-29T18:30:38.000z", "2014-04-29t18:30:38.000Z", "2014-04-29 18:30:38.000Z", "2014-04-29T18:30:38z"] {
         assert!(amztime::iso8601_parse(malformed).is_err(), "{malformed:?} does not write the separators of time.RFC3339");

@@ -1,4 +1,4 @@
-//! stringer.go: the text participle prints for a node in "expected ..." and "sub-expression ..." messages.
+//! the text participle prints for a node in "expected ..." and "sub-expression ..." messages.
 use super::build::{Grammar, Mode, Node, NodeId};
 use super::quoting::quote;
 

@@ -1,4 +1,3 @@
-//! PORT OF go-src/internal/ioutil/hardlimitreader.go (56 lines)
 #![warn(unused_must_use)]
 use std::io::Read;
 

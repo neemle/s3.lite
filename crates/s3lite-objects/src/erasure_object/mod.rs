@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/erasure-object.go (2823 lines)
 
 #![warn(unused_must_use)]
 

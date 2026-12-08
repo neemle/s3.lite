@@ -1,4 +1,3 @@
-//! PORT OF go-src/cmd/batch-expire.go (1003 lines)
 
 #![warn(unused_must_use)]
 

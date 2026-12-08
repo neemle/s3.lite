@@ -42,7 +42,7 @@ impl MetricsGroupV2 {
     // to return the new values and updated.
     pub async fn get_value(&self) -> Vec<MetricV2> {
         let cached = self.metrics_cache.as_ref().unwrap().get_value().unwrap_or_default();
-        cached.iter().map(MetricV2::clone_).collect() // Go: m[i].clone()
+        cached.iter().map(MetricV2::clone_).collect()
     }
 }
 
