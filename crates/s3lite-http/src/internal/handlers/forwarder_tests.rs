@@ -184,3 +184,25 @@ async fn the_default_client_offers_a_tls_peer_http_1_1_only() {
     assert!(offers(b"\x08http/1.1"));
     assert!(!offers(b"\x02h2"));
 }
+
+async fn receive_upload(listener: tokio::net::TcpListener) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let (mut socket, _) = listener.accept().await.unwrap();
+    let mut received = Vec::new();
+    while !received.ends_with(b"payload") {
+        assert_ne!(socket.read_buf(&mut received).await.unwrap(), 0);
+    }
+    socket.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").await.unwrap();
+    String::from_utf8(received).unwrap()
+}
+
+#[tokio::test]
+async fn the_default_client_sends_the_body_with_its_length_to_the_peer() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let uri = format!("http://{}/bucket/object", listener.local_addr().unwrap());
+    let peer = tokio::spawn(receive_upload(listener));
+    let request = Request::put(uri).body(Bytes::from_static(b"payload")).unwrap();
+    let response = new_forwarder(Forwarder::default()).serve_http(request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(peer.await.unwrap().contains("content-length: 7"));
+}
