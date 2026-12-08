@@ -231,7 +231,7 @@ async fn ws_dial_tls(connection: NetConn, host: &str, config: Option<Arc<rustls:
         }
     };
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|error| anyhow!("tls: invalid server name {host:?}: {error}"))?;
-    let tls = tokio_rustls::TlsConnector::from(config).connect(name, connection).await.map_err(crate::internal::http::go_tls_connect_error)?;
+    let tls = tokio_rustls::TlsConnector::from(config).connect(name, connection).await.map_err(crate::internal::http::wire_tls_connect_error)?;
     Ok(Box::new(tls))
 }
 
@@ -259,7 +259,7 @@ async fn ws_connect(ctx: &Ctx, options: &WsDialOptions, target: &WsTarget, heade
         Some(value) => value
             .dial_context(ctx.clone(), "tcp".to_string(), target.address.clone())
             .await
-            .map_err(|error| crate::internal::http::go_dial_error(&target.address, error))?,
+            .map_err(|error| crate::internal::http::wire_dial_error(&target.address, error))?,
         None => {
             let stream = tokio::net::TcpStream::connect(target.address.clone()).await?;
             let _ = stream.set_nodelay(true);

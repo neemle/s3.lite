@@ -75,7 +75,7 @@ fn wildcard_match_basics() {
 }
 
 #[test]
-fn wildcard_go_table_cases() {
+fn wildcard_reference_table_cases() {
     use wildcard::{match_, match_simple};
     assert!(!match_("a?", "a"));
     assert!(!match_("my-bucket/mnop*?", "my-bucket/mnop"));

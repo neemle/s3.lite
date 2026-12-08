@@ -18,8 +18,8 @@ fn zero_json(schema: &Schema) -> Value {
 }
 
 fn struct_json(f: &[(&'static str, &'static str, Schema)], values: &[(String, Val)]) -> Value {
-    Value::Object(f.iter().map(|(go, js, field_schema)| {
-        let x = values.iter().find(|(n, _)| n == go).map(|(_, x)| from_val(field_schema, x));
+    Value::Object(f.iter().map(|(field_name, js, field_schema)| {
+        let x = values.iter().find(|(n, _)| n == field_name).map(|(_, x)| from_val(field_schema, x));
         (js.to_string(), x.unwrap_or_else(|| zero_json(field_schema)))
     }).collect())
 }

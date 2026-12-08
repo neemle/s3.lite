@@ -18,7 +18,7 @@ fn an_errorf_w_error_keeps_the_cause_in_the_chain() {
 }
 
 #[test]
-fn every_sse_error_carries_the_message_of_the_go_server() {
+fn every_sse_error_carries_the_message_of_the_reference_server() {
     let cases = [
         (SseError::InvalidEncryptionMethod, "The encryption method is not supported"),
         (SseError::InvalidCustomerAlgorithm, "The SSE-C algorithm is not supported"),

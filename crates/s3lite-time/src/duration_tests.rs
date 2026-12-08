@@ -14,7 +14,7 @@ fn parse_duration_nanos_hands_the_parsed_sum_to_the_caller() {
 }
 
 #[test]
-fn parse_duration_nanos_reports_the_go_error_text() {
+fn parse_duration_nanos_reports_the_reference_error_text() {
     assert_eq!(
         parse_duration_nanos("1d").unwrap_err().to_string(),
         r#"time: unknown unit "d" in duration "1d""#
@@ -69,7 +69,7 @@ fn a_whole_number_of_units_is_printed_without_a_fraction() {
 }
 
 #[test]
-fn a_signed_duration_prints_like_go_with_its_sign() {
+fn a_signed_duration_prints_like_the_reference_with_its_sign() {
     assert_eq!(SignedDuration(-5_000_000_000).to_string(), "-5s");
     assert_eq!(format!("{:?}", SignedDuration(1_500_000_000)), "1.5s");
     assert_eq!(SignedDuration::ZERO.to_string(), "0s");
@@ -136,7 +136,7 @@ fn the_sign_decides_what_a_std_consumer_sees() {
 }
 
 #[test]
-fn parse_signed_duration_keeps_the_sign_and_the_go_errors() {
+fn parse_signed_duration_keeps_the_sign_and_the_reference_errors() {
     assert_eq!(parse_signed_duration("-5s").unwrap(), SignedDuration(-5_000_000_000));
     assert_eq!(parse_signed_duration("1h2m3.5s").unwrap(), SignedDuration(3_723_500_000_000));
     assert_eq!(

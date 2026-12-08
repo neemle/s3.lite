@@ -35,8 +35,8 @@ fn a_payload_that_is_not_a_json_object_is_a_malformed_token() {
 
     let mut claims = MapClaims::default();
     let error = parse_unverified_map_claims(token(r#"{"alg":"HS256"}"#, "not-json").as_bytes(), &mut claims, &mut buffer).err().unwrap();
-    let validation = error.downcast_ref::<jwtgo::ValidationError>().unwrap();
-    assert_ne!(validation.errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0);
+    let validation = error.downcast_ref::<base_claims::ValidationError>().unwrap();
+    assert_ne!(validation.errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
 
     let mut claims = MapClaims::default();
     assert!(parse_unverified_map_claims(token(r#"{"alg":"HS256"}"#, "[1,2]").as_bytes(), &mut claims, &mut buffer).is_err(), "an array is not a set of claims");

@@ -38,11 +38,11 @@ async fn a_path_of_the_from_clause_that_cannot_be_followed_fails_the_statement()
 }
 
 /// The output delimiter that is empty is a panic of the Go server at the first record that is written.
-const GO_PANIC_OUT: &str = "<CSV><FieldDelimiter></FieldDelimiter></CSV>";
-const GO_PANIC: &str = "runtime error: index out of range [0] with length 0";
+const RUNTIME_FAULT_OUT: &str = "<CSV><FieldDelimiter></FieldDelimiter></CSV>";
+const RUNTIME_FAULT: &str = "runtime error: index out of range [0] with length 0";
 
 #[tokio::test]
-async fn a_go_panic_ends_the_evaluation_wherever_the_records_are_sent() {
+async fn a_runtime_fault_ends_the_evaluation_wherever_the_records_are_sent() {
     let rows: String = (0..250).map(|row| format!("{row},x\n")).collect();
     let cases: [(&str, &str, &str); 3] = [
         // the queue of 100 records is full
@@ -53,8 +53,8 @@ async fn a_go_panic_ends_the_evaluation_wherever_the_records_are_sent() {
         ("pending error", "1\n2\nx\n", "select cast(_1 as int) from s3object"),
     ];
     for (label, object, sql) in cases {
-        let outcome = run(object.as_bytes(), &request(sql, CSV_NONE, GO_PANIC_OUT)).await;
-        assert_eq!(outcome.go_panic.as_deref(), Some(GO_PANIC), "{label}: {outcome:?}");
+        let outcome = run(object.as_bytes(), &request(sql, CSV_NONE, RUNTIME_FAULT_OUT)).await;
+        assert_eq!(outcome.runtime_fault.as_deref(), Some(RUNTIME_FAULT), "{label}: {outcome:?}");
         assert!(outcome.records.is_empty(), "{label}: {outcome:?}");
     }
 }

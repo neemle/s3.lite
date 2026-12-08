@@ -1,7 +1,7 @@
 use crate::domain::policy::condition::key::Key;
 use crate::domain::policy::condition::name::Name;
 use crate::domain::policy::condition::value::ValueSet;
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use std::collections::BTreeMap;
 use crate::domain::policy::condition::func::Function;
 use crate::domain::policy::condition::func::Functions;

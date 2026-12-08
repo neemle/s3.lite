@@ -131,7 +131,7 @@ pub use constants::{
 };
 pub use user_auth_info::UserAuthInfo;
 pub use user_info::UserInfo;
-pub(crate) use ser_nil::{de_hmap_nil, de_vec_nil, ser_go_time, ser_hmap_nil, ser_vec_nil};
+pub(crate) use ser_nil::{de_hmap_nil, de_vec_nil, ser_rfc3339_time, ser_hmap_nil, ser_vec_nil};
 pub use add_or_update_user_req::AddOrUpdateUserReq;
 pub use group_add_remove::GroupAddRemove;
 pub use group_desc::GroupDesc;

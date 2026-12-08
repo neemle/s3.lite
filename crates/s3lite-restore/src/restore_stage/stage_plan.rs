@@ -93,7 +93,7 @@ pub(super) async fn prepare(erasure_objects: &'a ErasureObjects, ctx: &'a Ctx, b
         let sys = self.erasure_objects.sys().clone();
         for (slot_index, disk) in slots.iter().enumerate() {
             let Some(disk) = disk.clone() else { continue };
-            group.go(check_staged_drive(disk, self.ctx.clone(), sys.tmp().to_string(), self.state.tmp_id.clone(), check.clone()), slot_index);
+            group.spawn(check_staged_drive(disk, self.ctx.clone(), sys.tmp().to_string(), self.state.tmp_id.clone(), check.clone()), slot_index);
         }
         let errs = group.wait().await;
         self.state.staged = slots.iter().zip(&errs).map(|(slot, error)| slot.is_some() && error.is_none()).collect();

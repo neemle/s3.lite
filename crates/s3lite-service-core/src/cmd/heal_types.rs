@@ -61,7 +61,7 @@ impl PartialOperation {
         output = msgp::append_string(output, "PoolIndex");
         output = msgp::append_int(output, self.pool_index as i64);
         output = msgp::append_string(output, "Queued");
-        output = msgp::append_go_time(output, self.queued.clone());
+        output = msgp::append_wire_time(output, self.queued.clone());
         output = msgp::append_string(output, "BitrotScan");
         output = msgp::append_bool(output, self.bitrot_scan);
         Ok(output)
@@ -97,7 +97,7 @@ impl PartialOperation {
     }
 
     pub fn decode_field_queued<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.queued, msgp::read_go_time_bytes), &["Queued"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.queued, msgp::read_wire_time_bytes), &["Queued"])
     }
 
     pub fn decode_field_bitrot_scan<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

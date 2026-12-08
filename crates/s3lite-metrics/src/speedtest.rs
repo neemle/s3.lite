@@ -34,8 +34,8 @@ fn autotuned_start_concurrency(rt: HostPorts<'_>, start: isize) -> isize {
 
     // if GOMAXPROCS is set to a lower value then choose to use
     // concurrency == GOMAXPROCS instead.
-    let gomaxprocs = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
-    concurrency.min(gomaxprocs)
+    let parallelism_limit = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
+    concurrency.min(parallelism_limit)
 }
 
 /// One run of the object speed test: the concurrency is raised while the throughput grows, the best results are reported.

@@ -64,7 +64,7 @@
 //!   them).
 //! * `config::policy` -> http: `plugin::LookupConfig` took an `xhttp::ConnSettings` only to overwrite its
 //!   `EnableHTTP2` from the configuration; the parameter is gone (the two callers in the root stopped passing it).
-//! * The legacy `VerifyKey` entry point of the former `jwtgo` shim (RSA only) is deleted with the shim; the `jwt_v4`
+//! * The legacy `VerifyKey` entry point of the former `base_claims` shim (RSA only) is deleted with the shim; the `jwt_v4`
 //!   verifiers (`to_jwt_key`) are the only verification path.
 //! * Nothing in the server needs the OPA connector itself (`Opa`, `opa::new`, its decision decoding) or a
 //!   `login_with_user` of a vendor provider; they are gone.

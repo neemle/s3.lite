@@ -22,7 +22,7 @@ fn a_url_built_from_an_invalid_endpoint_keeps_the_host_for_diagnostics() {
     let endpoint = URL { scheme: "http".into(), host: "[2001:db8::a".into(), ..Default::default() };
     assert_eq!(endpoint.hostname(), "[2001:db8::a");
     assert!(endpoint.port().is_empty());
-    assert_eq!(endpoint.string(), endpoint.go_string());
+    assert_eq!(endpoint.string(), endpoint.wire_string());
     assert!(parse_host(&endpoint.host).is_err());
 }
 
@@ -103,7 +103,7 @@ fn http_endpoint_rendering_keeps_the_escaped_path_query_and_user_information() {
     assert_eq!(restored.string(), endpoint.string());
     assert_eq!("https://archive.example:9443".parse::<URL>().unwrap().port(), "9443");
 
-    let user_only = parse_go_url("https://automation@archive.example").unwrap();
+    let user_only = parse_wire_url("https://automation@archive.example").unwrap();
     assert_eq!(user_only.user.unwrap().password(), (String::new(), false));
     assert_eq!(serde_json::from_str::<URL>("\"\"").unwrap(), URL::default());
     assert!(serde_json::from_str::<URL>("12").is_err());
@@ -114,7 +114,7 @@ fn http_endpoint_rendering_keeps_the_escaped_path_query_and_user_information() {
 
 #[test]
 fn relative_references_and_absolute_urls_canonicalize_only_the_required_components() {
-    let relative = parse_go_url("//reader:token@archive.example/folder/leaf?").unwrap();
+    let relative = parse_wire_url("//reader:token@archive.example/folder/leaf?").unwrap();
     assert!(!relative.is_abs());
     assert_eq!(relative.request_uri(), "/folder/leaf?");
     assert_eq!(relative.string(), "//reader:token@archive.example/folder/leaf?");
@@ -122,22 +122,22 @@ fn relative_references_and_absolute_urls_canonicalize_only_the_required_componen
     assert_eq!(cleaned.string(), "http://archive.example/one/");
     assert_eq!(parse_url("../../archive/../other").unwrap().path, "../../other");
     assert_eq!(parse_url("report/..").unwrap().path, ".");
-    assert_eq!(parse_go_url("*").unwrap().escaped_path(), "*");
-    let opaque = parse_go_url("mailto:person@example.org?subject=notice").unwrap();
+    assert_eq!(parse_wire_url("*").unwrap().escaped_path(), "*");
+    let opaque = parse_wire_url("mailto:person@example.org?subject=notice").unwrap();
     assert_eq!(opaque.request_uri(), "person@example.org?subject=notice");
     assert_eq!(opaque.string(), "mailto:person@example.org?subject=notice");
     let relative_segment = URL { path: "backup:jan/summary".into(), ..Default::default() };
     assert_eq!(relative_segment.string(), "./backup:jan/summary");
-    let local = parse_go_url("file:/archive/a#heading").unwrap();
+    let local = parse_wire_url("file:/archive/a#heading").unwrap();
     assert!(local.omit_host);
     assert_eq!(local.string(), "file:/archive/a#heading");
-    assert_eq!(parse_go_url("///a?x=?").unwrap().raw_query, "x=?");
-    assert_eq!(parse_go_url("HTTP+v2://archive.example").unwrap().scheme, "http+v2");
-    let scoped = parse_go_url("http://[fe80::27%25storage0]:8080/p").unwrap();
+    assert_eq!(parse_wire_url("///a?x=?").unwrap().raw_query, "x=?");
+    assert_eq!(parse_wire_url("HTTP+v2://archive.example").unwrap().scheme, "http+v2");
+    let scoped = parse_wire_url("http://[fe80::27%25storage0]:8080/p").unwrap();
     assert_eq!(scoped.hostname(), "fe80::27%storage0");
     assert_eq!(scoped.string(), "http://[fe80::27%25storage0]:8080/p");
 
-    let decoded = parse_go_url("/archive/q [draft]#section%20two").unwrap();
+    let decoded = parse_wire_url("/archive/q [draft]#section%20two").unwrap();
     assert_eq!(decoded.escaped_path(), "/archive/q%20%5Bdraft%5D");
     assert_eq!(decoded.string(), "/archive/q%20%5Bdraft%5D#section%20two");
 }
@@ -148,19 +148,19 @@ fn bracketed_hosts_without_ports_and_relative_object_paths_keep_their_authority(
     assert_eq!(bare_host.name, "::1");
     assert!(!bare_host.is_port_set);
 
-    let loopback = parse_go_url("http://[::1]/").unwrap();
+    let loopback = parse_wire_url("http://[::1]/").unwrap();
     assert_eq!(loopback.hostname(), "::1");
     assert_eq!(loopback.port(), "");
     assert_eq!(loopback.string(), "http://[::1]/");
-    assert_eq!(parse_go_url("archive").unwrap().string(), "archive");
+    assert_eq!(parse_wire_url("archive").unwrap().string(), "archive");
 
-    let mut remote = parse_go_url("https://reader@archive.example").unwrap();
+    let mut remote = parse_wire_url("https://reader@archive.example").unwrap();
     remote.path = "backup/snapshot".into();
     assert_eq!(remote.string(), "https://reader@archive.example/backup/snapshot");
     assert_eq!(remote.user.unwrap().string(), "reader");
 
     for bad in ["https://[fe80::%zz%25ext0]/", "https://[fe80::1%25ext%zz]/"] {
-        assert!(parse_go_url(bad).unwrap_err().to_string().contains("invalid URL escape"), "{bad}");
+        assert!(parse_wire_url(bad).unwrap_err().to_string().contains("invalid URL escape"), "{bad}");
     }
     let error = std::panic::catch_unwind(|| must_parse_host("bad_host")).unwrap_err();
     assert!(crate::panics::panic_message(&*error).contains("invalid hostname"));
@@ -169,16 +169,16 @@ fn bracketed_hosts_without_ports_and_relative_object_paths_keep_their_authority(
 #[test]
 fn file_and_opaque_references_render_without_inventing_an_http_authority() {
     assert_eq!(URL::default().string(), "");
-    assert_eq!(parse_go_url("file:").unwrap().string(), "file:");
-    assert_eq!(parse_go_url("file:///var/archive").unwrap().string(), "file:///var/archive");
-    assert_eq!(parse_go_url("//reader@/archive").unwrap().string(), "//reader@/archive");
-    assert_eq!(parse_go_url("//reader@").unwrap().string(), "//reader@");
-    assert_eq!(parse_go_url("http://localhost/a[1]!$").unwrap().escaped_path(), "/a[1]!$");
+    assert_eq!(parse_wire_url("file:").unwrap().string(), "file:");
+    assert_eq!(parse_wire_url("file:///var/archive").unwrap().string(), "file:///var/archive");
+    assert_eq!(parse_wire_url("//reader@/archive").unwrap().string(), "//reader@/archive");
+    assert_eq!(parse_wire_url("//reader@").unwrap().string(), "//reader@");
+    assert_eq!(parse_wire_url("http://localhost/a[1]!$").unwrap().escaped_path(), "/a[1]!$");
     assert_eq!(parse_httpurl("https://archive.example/../../object").unwrap().path, "/object");
 
     let authority_form = URL { scheme: "https".into(), opaque: "//archive.example/path".into(), ..URL::default() };
     assert_eq!(authority_form.request_uri(), "https://archive.example/path");
-    let mut file = parse_go_url("file:/archive").unwrap();
+    let mut file = parse_wire_url("file:/archive").unwrap();
     file.host = "archive.example".into();
     assert_eq!(file.string(), "file://archive.example/archive");
     file.host.clear();

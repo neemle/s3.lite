@@ -1,5 +1,5 @@
 use crate::domain::policy::decode::{DocumentDecoder, policy_from_node};
-use crate::domain::policy::gojson::{Dec, Node, decode_first, unmarshal_node};
+use crate::domain::policy::wire_json::{Dec, Node, decode_first, unmarshal_node};
 use crate::domain::policy::statement::Statement;
 use crate::domain::policy::types::errorf;
 use crate::prelude::Result;

@@ -2,7 +2,7 @@
 
 use crate::ber::{El, cat as concat, int as enc_int, oct as enc_octets, parse, read_frame, tlv};
 use crate::fake::START_TLS_OID;
-use s3lite_ldap::pkg::go_ldap::{
+use s3lite_ldap::pkg::ldapv3::{
     CONTROL_TYPE_PAGING, Conn, DialOpt, ERROR_EMPTY_PASSWORD, LDAP_RESULT_CONNECT_ERROR,
     LDAP_RESULT_INVALID_CREDENTIALS, SCOPE_WHOLE_SUBTREE, SearchRequest, dial_url, get_ldap_error,
     is_error_with_code,

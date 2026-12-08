@@ -4,7 +4,7 @@ use s3lite_msgp as msgp;
 use s3lite_time::Timestamp;
 use crate::replication_assert::{assert_sr_metric_roundtrip, assert_sr_metrics_summary_roundtrip, bare_sr_stats, build_sr_metric, cat, msgp_str, own_state};
 use crate::xor_shift::XorShift;
-use crate::go_time_field::GoTimeField;
+use crate::time_field::TimeField;
 
 fn assert_sr_stats_roundtrip() {
     use std::sync::atomic::Ordering;
@@ -105,7 +105,7 @@ fn assert_warm_tier_decodes(encoded: &[u8]) {
     assert_eq!(other.marshal_msg(Vec::new()).unwrap(), encoded);
 }
 
-fn assert_go_spelled_tier_config_decodes() {
+fn assert_wire_spelled_tier_config_decodes() {
     // A Go writer that spells every key (no omitempty), including nil pointers, decodes the same
     let full = cat(&[
         &[0x81], &msgp_str("Tiers"), &[0x81], &msgp_str("COLD"),
@@ -131,10 +131,10 @@ fn assert_tier_config_hostile_input_is_an_error(encoded: &[u8]) {
 }
 
 #[test]
-fn tier_config_mgr_uses_the_go_key() {
+fn tier_config_mgr_uses_the_reference_key() {
     let encoded = encode_warm_tier_mgr();
     assert_warm_tier_decodes(&encoded);
-    assert_go_spelled_tier_config_decodes();
+    assert_wire_spelled_tier_config_decodes();
     assert_tier_config_hostile_input_is_an_error(&encoded);
 }
 
@@ -168,7 +168,7 @@ fn random_input_byte(rng: &mut XorShift) -> u8 {
     }
 }
 
-fn random_go_string_input(rng: &mut XorShift, index: i32) -> Vec<u8> {
+fn random_wire_string_input(rng: &mut XorShift, index: i32) -> Vec<u8> {
     let len = (rng.next_value() % 24) as usize;
     let mut input: Vec<u8> = (0..len).map(|_| random_input_byte(rng)).collect();
     if index % 7 == 0 {
@@ -177,9 +177,9 @@ fn random_go_string_input(rng: &mut XorShift, index: i32) -> Vec<u8> {
     input
 }
 
-fn assert_go_string_round_trip(input: &[u8]) {
-    let state = msgp::go_string_from_bytes(input);
-    assert_eq!(&msgp::go_string_to_bytes(&state)[..], input, "round trip of {input:02x?}");
+fn assert_wire_string_round_trip(input: &[u8]) {
+    let state = msgp::wire_string_from_bytes(input);
+    assert_eq!(&msgp::wire_string_to_bytes(&state)[..], input, "round trip of {input:02x?}");
     // and through the msgp string encoding
     let enc = msgp::append_string_from_bytes(Vec::new(), input);
     let (dec, rest) = msgp::read_string_bytes(&enc).unwrap();
@@ -189,15 +189,15 @@ fn assert_go_string_round_trip(input: &[u8]) {
 }
 
 #[test]
-fn go_string_bytes_roundtrip_for_any_bytes() {
+fn reference_string_bytes_roundtrip_for_any_bytes() {
     // deterministic pseudo random inputs, biased towards high bytes and the escape marker bytes (EF B7 90)
     let mut rng = XorShift { state: 0x9e3779b97f4a7c15 };
     for i in 0..20000 {
-        let input = random_go_string_input(&mut rng, i);
-        assert_go_string_round_trip(&input);
+        let input = random_wire_string_input(&mut rng, i);
+        assert_wire_string_round_trip(&input);
     }
     // valid UTF-8 without the marker is untouched
-    assert_eq!(msgp::go_string_from_bytes("plain é€".as_bytes()), "plain é€");
+    assert_eq!(msgp::wire_string_from_bytes("plain é€".as_bytes()), "plain é€");
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn non_utf8_user_metadata_survives_xl_meta() {
     // xl.meta written by Go with a MetaUser value that is not UTF-8 (a Go string holds any bytes)
     let raw: &[u8] = &[b'a', 0xff, 0xfe, b'z', 0xc3];
     let mut xl_meta_v2_object = XlMetaV2Object::default();
-    xl_meta_v2_object.meta_user.insert("x-amz-meta-bin".to_string(), msgp::go_string_from_bytes(raw));
+    xl_meta_v2_object.meta_user.insert("x-amz-meta-bin".to_string(), msgp::wire_string_from_bytes(raw));
     let mut xl_meta_v2_version = XlMetaV2Version::default();
     xl_meta_v2_version.type_ = OBJECT_TYPE;
     xl_meta_v2_version.object_v2 = Some(Box::new(xl_meta_v2_object));
@@ -218,7 +218,7 @@ fn non_utf8_user_metadata_survives_xl_meta() {
     assert_eq!(back.marshal_msg(Vec::new()).unwrap(), encoded);
     let file_info = back.to_file_info("bucket", "obj", true);
     if let Ok(file_info) = file_info {
-        assert_eq!(&msgp::go_string_to_bytes(&file_info.metadata["x-amz-meta-bin"])[..], raw);
+        assert_eq!(&msgp::wire_string_to_bytes(&file_info.metadata["x-amz-meta-bin"])[..], raw);
     }
     // the signature hashes the Go bytes, not the escaped spelling
     let h1 = back.header();
@@ -228,21 +228,21 @@ fn non_utf8_user_metadata_survives_xl_meta() {
 }
 
 #[test]
-fn unset_time_reads_like_go_zero_time() {
+fn unset_time_reads_like_the_reference_zero_time() {
     use chrono::TimeZone;
     // JSON: an unset value is Go's zero time, year 1, and year 1 reads back as unset
-    assert_eq!(serde_json::to_string(&GoTimeField::default()).unwrap(), r#"{"t":"0001-01-01T00:00:00Z"}"#);
-    let back: GoTimeField = serde_json::from_str(r#"{"t":"0001-01-01T00:00:00Z"}"#).unwrap();
-    assert_eq!(back, GoTimeField::default());
+    assert_eq!(serde_json::to_string(&TimeField::default()).unwrap(), r#"{"t":"0001-01-01T00:00:00Z"}"#);
+    let back: TimeField = serde_json::from_str(r#"{"t":"0001-01-01T00:00:00Z"}"#).unwrap();
+    assert_eq!(back, TimeField::default());
     // a real time uses Go's RFC3339Nano spelling (no trailing zeros of the fraction)
-    let w = GoTimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap().into() };
+    let w = TimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 120_000_000).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20.12Z"}"#);
-    let w = GoTimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
+    let w = TimeField { timestamp: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
     // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
-    assert!(msgp::time_is_go_zero(&Timestamp::default()));
-    assert!(!msgp::time_is_go_zero(&Timestamp::epoch()));
-    assert!(!msgp::time_is_go_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
+    assert!(msgp::time_is_wire_zero(&Timestamp::default()));
+    assert!(!msgp::time_is_wire_zero(&Timestamp::epoch()));
+    assert!(!msgp::time_is_wire_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
 }
 
 fn tier_manager_over(app: &'static AppState) -> TierConfigMgr {

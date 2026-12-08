@@ -25,7 +25,7 @@ use s3lite_ctx::Ctx;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
 
 // time.Time{} (year 1).
-pub fn go_zero_time() -> Timestamp {
+pub fn wire_zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 

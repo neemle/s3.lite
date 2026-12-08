@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 #[test]
-fn a_peer_prints_as_go_prints_it() {
+fn a_peer_prints_as_reference_prints_it() {
     assert_eq!(peer_text(None), "");
     assert_eq!(peer_text(Some("10.1.2.3:80".parse().unwrap())), "10.1.2.3:80");
     assert_eq!(peer_text(Some("[::ffff:10.1.2.3]:80".parse().unwrap())), "10.1.2.3:80");

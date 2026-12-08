@@ -10,7 +10,7 @@ use crate::cmd::{
     TOTAL_BYTES, TOTAL_METRIC, TRAFFIC_SUBSYSTEM,
     USAGE_SUBSYSTEM, USED_BYTES, VERSION_DISTRIBUTION, VERSION_TOTAL, get_batch_jobs_metrics, get_bucket_ttfb_metric, get_bucket_usage_metrics,
     get_cluster_health_metrics, get_cluster_storage_metrics,
-    get_cluster_tier_metrics, get_cluster_usage_metrics, get_dist_lock_metrics, get_go_metrics, get_http_metrics, get_iam_node_metrics, get_ilm_node_metrics,
+    get_cluster_tier_metrics, get_cluster_usage_metrics, get_dist_lock_metrics, get_runtime_task_metrics, get_http_metrics, get_iam_node_metrics, get_ilm_node_metrics,
     get_kms_metrics, get_kms_node_metrics, get_local_storage_metrics, get_network_metrics,
     get_node_health_metrics,
     get_notification_metrics, get_replication_node_metrics, get_replication_site_metrics, get_s3_ttfb_metric,
@@ -49,7 +49,7 @@ fn cluster_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
 /// The groups of the metrics that peers answer to each other.
 fn peer_metrics_groups(app: &'static AppState) -> Vec<Arc<MetricsGroupV2>> {
     vec![
-        get_go_metrics(app),
+        get_runtime_task_metrics(app),
         get_http_metrics(app, MetricsGroupOpts::default()),
         get_notification_metrics(app, MetricsGroupOpts::default()),
         get_srv_proc_metrics(app),

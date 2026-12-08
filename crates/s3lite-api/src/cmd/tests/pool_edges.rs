@@ -27,12 +27,12 @@ fn stats(participating: bool, start: Timestamp, end: Timestamp) -> RebalanceStat
 
 #[test]
 fn a_float_outside_the_range_of_a_duration_is_the_smallest_duration() {
-    assert_eq!(go_float_to_duration(f64::NAN), i64::MIN);
-    assert_eq!(go_float_to_duration(1e30), i64::MIN);
-    assert_eq!(go_float_to_duration(-1e30), i64::MIN);
-    assert_eq!(go_float_to_duration(9_223_372_036_854_775_808.0), i64::MIN);
-    assert_eq!(go_float_to_duration(12.9), 12);
-    assert_eq!(go_float_to_duration(-12.9), -12);
+    assert_eq!(wire_float_to_duration(f64::NAN), i64::MIN);
+    assert_eq!(wire_float_to_duration(1e30), i64::MIN);
+    assert_eq!(wire_float_to_duration(-1e30), i64::MIN);
+    assert_eq!(wire_float_to_duration(9_223_372_036_854_775_808.0), i64::MIN);
+    assert_eq!(wire_float_to_duration(12.9), 12);
+    assert_eq!(wire_float_to_duration(-12.9), -12);
 }
 
 #[test]

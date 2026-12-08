@@ -17,7 +17,7 @@ use crate::cmd::SRError;
 use s3lite_types::reloc::api_errors::http_status;
 use crate::cmd::to_api_error_code;
 use s3lite_ctx::Ctx;
-use s3lite_crypto::kms_go::kes;
+use s3lite_crypto::kes_client::kes;
 use s3lite_admin_types as admin_types;
 use crate::internal::config;
 use s3lite_policy::domain::policy;

@@ -46,7 +46,7 @@ fn elapsed_and_remaining_time_saturate_at_zero() {
 }
 
 #[test]
-fn a_gap_longer_than_292_years_saturates_like_go() {
+fn a_gap_longer_than_292_years_saturates_like_the_reference() {
     let gap = Timestamp::now().saturating_duration_since(Timestamp::zero());
     assert_eq!(gap, Duration::from_nanos(i64::MAX as u64));
 }
@@ -80,7 +80,7 @@ fn iso8601_basic_is_parsed_strictly() {
 }
 
 #[test]
-fn unix_nanoseconds_wrap_like_go() {
+fn unix_nanoseconds_wrap_like_the_reference() {
     assert_eq!(Timestamp::from_unix(1, 5).unwrap().unix_nanos(), 1_000_000_005);
     assert_eq!(Timestamp::zero().unix_nanos(), ZERO_TIME_UNIX.wrapping_mul(1_000_000_000));
 }
@@ -99,7 +99,7 @@ fn conversions_and_formatting() {
 }
 
 #[test]
-fn json_is_go_rfc3339_with_null_as_zero() {
+fn json_is_reference_rfc3339_with_null_as_zero() {
     let x = at("2023-11-14T22:13:20.5Z");
     assert_eq!(serde_json::to_string(&x).unwrap(), "\"2023-11-14T22:13:20.5Z\"");
     assert_eq!(serde_json::from_str::<Timestamp>("\"2023-11-14T22:13:20.5Z\"").unwrap(), x);

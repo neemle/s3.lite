@@ -11,12 +11,12 @@ use std::io;
 use std::path::Path;
 
 /// Error text as Go prints a failed os call: `<op> <path>: <errno text>` with the errno text in lower case.
-pub fn go_io_err(op: &str, path: &str, error: &io::Error) -> String {
-    format!("{} {}: {}", op, path, go_errno_text(error))
+pub fn wire_io_err(op: &str, path: &str, error: &io::Error) -> String {
+    format!("{} {}: {}", op, path, wire_errno_text(error))
 }
 
 /// The errno text of a syscall error as Go prints it (`no such file or directory`).
-pub fn go_errno_text(error: &io::Error) -> String {
+pub fn wire_errno_text(error: &io::Error) -> String {
     let text = error.to_string();
     let text = text.split(" (os error").next().unwrap_or("").to_string();
     let mut chars = text.chars();
@@ -27,7 +27,7 @@ pub fn go_errno_text(error: &io::Error) -> String {
 }
 
 pub(crate) fn read_text(path: &str) -> Res<String> {
-    std::fs::read_to_string(sys_path(path)).map_err(|error| go_io_err("open", path, &error))
+    std::fs::read_to_string(sys_path(path)).map_err(|error| wire_io_err("open", path, &error))
 }
 
 pub(crate) fn read_trim(path: &str) -> Option<String> {
@@ -69,13 +69,13 @@ pub(crate) fn read_uint_opt(path: &str) -> Res<Option<u64>> {
     match std::fs::read_to_string(sys_path(path)) {
         Ok(text) => text.trim().parse::<u64>().map(Some).map_err(|error| format!("strconv.ParseUint: {error}")),
         Err(error) if skip_missing(&error) => Ok(None),
-        Err(error) => Err(go_io_err("open", path, &error)),
+        Err(error) => Err(wire_io_err("open", path, &error)),
     }
 }
 
 /// util.SysReadFile: any error (also a missing file) is an error.
 fn sys_read(path: &str) -> Res<String> {
-    std::fs::read_to_string(sys_path(path)).map(|text| text.trim().to_string()).map_err(|error| go_io_err("open", path, &error))
+    std::fs::read_to_string(sys_path(path)).map(|text| text.trim().to_string()).map_err(|error| wire_io_err("open", path, &error))
 }
 
 /// The counters of a cpufreq directory (optional) and its text files (required), in the order of `CPUFreqStats`.
@@ -147,7 +147,7 @@ pub(crate) fn open_files_soft_limit() -> Res<u64> {
 fn capture_thp(configs: &mut serde_json::Map<String, serde_json::Value>, path: &str, name: &str) {
     match std::fs::read_to_string(sys_path(path)) {
         Ok(text) => configs.insert(name.to_string(), text.trim().into()),
-        Err(error) => configs.insert(format!("{name}_error"), go_io_err("open", path, &error).into()),
+        Err(error) => configs.insert(format!("{name}_error"), wire_io_err("open", path, &error).into()),
     };
 }
 
@@ -248,7 +248,7 @@ fn selinux_service() -> Res<SysService> {
             ss.status = SRV_NOT_INSTALLED.to_string();
             return Ok(ss);
         }
-        Err(error) => return Err(go_io_err("open", "/etc/selinux/config", &error)),
+        Err(error) => return Err(wire_io_err("open", "/etc/selinux/config", &error)),
     };
     for line in text.lines() {
         if let Some(("SELINUX", value)) = line.trim().split_once('=') {

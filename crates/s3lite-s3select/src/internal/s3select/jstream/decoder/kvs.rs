@@ -1,5 +1,5 @@
 use crate::internal::s3select::jstream::decoder::KV;
-use crate::internal::s3select::jstream::decoder::go_marshal::{go_marshal_key, go_marshal_value};
+use crate::internal::s3select::jstream::decoder::wire_marshal::{wire_marshal_key, wire_marshal_value};
 
 /// KVS - represents key values in an JSON object
 #[derive(Debug, Clone, Default)]
@@ -13,9 +13,9 @@ impl KVS {
         let mut bytes: Vec<u8> = Vec::new();
         bytes.extend_from_slice(b"{");
         for (i, kv) in kvs.iter().enumerate() {
-            go_marshal_key(&kv.key, &mut bytes);
+            wire_marshal_key(&kv.key, &mut bytes);
             bytes.push(b':');
-            go_marshal_value(&kv.value, &mut bytes);
+            wire_marshal_value(&kv.value, &mut bytes);
             if i < kvs.len() - 1 {
                 bytes.extend_from_slice(b",");
             }

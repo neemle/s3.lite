@@ -1,7 +1,7 @@
 //! `CompileFilter`: RFC 4515 string filters to the RFC 4511 BER `Filter`, checked against bytes built by the
 //! independent codec of `ber.rs`.
 use crate::ber::{cat, oct, tlv};
-use s3lite_ldap::pkg::go_ldap;
+use s3lite_ldap::pkg::ldapv3;
 
 fn pair(tag: u8, attribute: &str, value: &str) -> Vec<u8> {
     tlv(tag, &cat(&[oct(0x04, attribute.as_bytes()), oct(0x04, value.as_bytes())]))
@@ -32,7 +32,7 @@ fn ext(rule: &str, attribute: &str, match_value: &str, dn: bool) -> Vec<u8> {
 }
 
 fn compile(f: &str) -> Vec<u8> {
-    go_ldap::compile_filter(f).unwrap_or_else(|error| panic!("CompileFilter({:?}): {}", f, error))
+    ldapv3::compile_filter(f).unwrap_or_else(|error| panic!("CompileFilter({:?}): {}", f, error))
 }
 
 #[test]
@@ -114,8 +114,8 @@ fn syntax_errors() {
         ("(a=b\u{fffd})", "ldap: error reading rune at position 4"),
     ];
     for (f, want) in cases {
-        let error = go_ldap::compile_filter(f).expect_err(f);
-        assert!(go_ldap::is_error_with_code(&error, go_ldap::ERROR_FILTER_COMPILE), "{:?}: {}", f, error);
+        let error = ldapv3::compile_filter(f).expect_err(f);
+        assert!(ldapv3::is_error_with_code(&error, ldapv3::ERROR_FILTER_COMPILE), "{:?}: {}", f, error);
         assert_eq!(error.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }
@@ -134,7 +134,7 @@ fn escape_errors() {
         ("(a:=\\zz)", format!("{}encoding/hex: invalid byte: U+007A 'z'", pre)),
     ];
     for (f, want) in cases {
-        let error = go_ldap::compile_filter(f).expect_err(f);
+        let error = ldapv3::compile_filter(f).expect_err(f);
         assert_eq!(error.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }

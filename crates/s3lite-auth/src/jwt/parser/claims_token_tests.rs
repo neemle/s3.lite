@@ -43,8 +43,8 @@ fn signed(payload: &str) -> String {
     signed_with(CryptoHash::SHA256, HS256_HEADER, payload, SECRET)
 }
 
-fn validation(error: &anyhow::Error) -> &jwtgo::ValidationError {
-    error.downcast_ref::<jwtgo::ValidationError>().expect("the parser reports a validation error")
+fn validation(error: &anyhow::Error) -> &base_claims::ValidationError {
+    error.downcast_ref::<base_claims::ValidationError>().expect("the parser reports a validation error")
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn a_standard_claims_token_needs_a_key_to_be_verified() {
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&token, &mut claims, None).unwrap_err();
     assert_eq!(validation(&error).text, "no key was provided.");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_UNVERIFIABLE, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_UNVERIFIABLE, 0);
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn a_standard_claims_token_without_an_account_name_is_refused() {
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap_err();
     assert_eq!(validation(&error).text, "accessKey/sub missing");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_CLAIMS_INVALID, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_CLAIMS_INVALID, 0);
 
     let subject_only = signed(r#"{"sub":"minioadmin"}"#);
     let mut claims = StandardClaims::default();
@@ -132,7 +132,7 @@ fn a_token_whose_algorithm_is_not_hmac_cannot_be_verified() {
         let error = parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap_err();
         let algorithm = header.split('"').nth(3).unwrap();
         assert_eq!(error.to_string(), format!("signing method ({algorithm}) is unavailable."));
-        assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_UNVERIFIABLE, 0);
+        assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_UNVERIFIABLE, 0);
     }
 }
 
@@ -161,13 +161,13 @@ fn a_payload_that_is_not_json_is_reported_as_a_malformed_token() {
     let token = signed("not-json");
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&token, &mut claims, Some(SECRET)).unwrap_err();
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
 
     let array = signed("[1,2]");
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&array, &mut claims, Some(SECRET)).unwrap_err();
     assert_eq!(error.to_string(), "Value is not an object", "the reason for the malformed token is kept");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn a_header_that_carries_no_algorithm_or_no_valid_base64_is_malformed() {
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&no_alg, &mut claims, Some(SECRET)).unwrap_err();
     assert_eq!(error.to_string(), "Key path not found");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
 
     let broken = format!("!!!!!!.{}.{}", b64(br#"{"accessKey":"minioadmin"}"#), b64(b"junk"));
     let mut claims = StandardClaims::default();
@@ -189,12 +189,12 @@ fn a_signature_that_is_not_base64url_is_refused_by_both_parsers() {
 
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&body, &mut claims, Some(SECRET)).unwrap_err();
-    assert!(error.downcast_ref::<jwtgo::ValidationError>().is_none(), "the signature segment is read after the claims, so its own base64 failure is what the caller hears: {error}");
+    assert!(error.downcast_ref::<base_claims::ValidationError>().is_none(), "the signature segment is read after the claims, so its own base64 failure is what the caller hears: {error}");
 
     let key_func = |_claims: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) };
     let mut claims = new_map_claims();
     let error = parse_with_claims(&body, &mut claims, Some(&key_func)).unwrap_err();
-    assert!(error.downcast_ref::<jwtgo::ValidationError>().is_none(), "the map parser reads the signature segment at the same point of its work: {error}");
+    assert!(error.downcast_ref::<base_claims::ValidationError>().is_none(), "the map parser reads the signature segment at the same point of its work: {error}");
 }
 
 #[test]
@@ -203,12 +203,12 @@ fn a_payload_that_is_not_base64url_is_a_malformed_token_for_both_parsers() {
 
     let mut claims = StandardClaims::default();
     let error = parse_with_standard_claims(&body, &mut claims, Some(SECRET)).unwrap_err();
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0, "the payload is read before the signature, so the token is malformed");
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0, "the payload is read before the signature, so the token is malformed");
 
     let key_func = |_claims: &MapClaims| -> Result<Vec<u8>> { Ok(SECRET.to_vec()) };
     let mut claims = new_map_claims();
     let error = parse_with_claims(&body, &mut claims, Some(&key_func)).unwrap_err();
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0, "the map parser never reaches the key function of a token whose payload cannot be read");
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0, "the map parser never reaches the key function of a token whose payload cannot be read");
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn a_map_claims_token_needs_a_key_function() {
     let mut claims = new_map_claims();
     let error = parse_with_claims(&token, &mut claims, None).unwrap_err();
     assert_eq!(validation(&error).text, "no Keyfunc was provided.");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_UNVERIFIABLE, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_UNVERIFIABLE, 0);
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn the_header_and_payload_of_a_token_can_be_read_without_verifying_anything() {
 
     let mut buffer = vec![0u8; 4_096];
     let error = decode_unverified_parts(b"!!!.!!!.!!!", &mut buffer).unwrap_err();
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0, "a segment that is not base64url is a malformed token, not a bad signature");
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_MALFORMED, 0, "a segment that is not base64url is a malformed token, not a bad signature");
 }
 
 #[test]
@@ -351,7 +351,7 @@ fn a_decoding_failure_keeps_its_reason_inside_a_malformed_token_error() {
     let validation = validation(&error);
     assert_eq!(validation.inner.as_deref(), Some("unexpected character"));
     assert_eq!(validation.text, "");
-    assert_ne!(validation.errors & jwtgo::VALIDATION_ERROR_MALFORMED, 0);
+    assert_ne!(validation.errors & base_claims::VALIDATION_ERROR_MALFORMED, 0);
     assert_eq!(error.to_string(), "unexpected character");
 }
 

@@ -97,7 +97,7 @@ fn tier_credentials_carry_base64_json() {
 }
 
 #[test]
-fn trace_threshold_parameter_is_parsed_like_a_go_duration() {
+fn trace_threshold_parameter_is_parsed_like_a_reference_duration() {
     let mut service_trace_opts = ServiceTraceOpts::default();
     service_trace_opts.parse_form(&|key| match key {
         "threshold" => "1500ms".to_string(),

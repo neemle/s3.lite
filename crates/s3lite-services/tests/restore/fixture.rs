@@ -264,7 +264,7 @@ where
 
 /// Whether the version carries the expiry of a restored copy.
 pub fn has_restored_copy(info: &ObjectInfo) -> bool {
-    !s3lite_msgp::time_is_go_zero(&info.restore_expires)
+    !s3lite_msgp::time_is_wire_zero(&info.restore_expires)
 }
 
 /// A lock that a test holds against the restore.

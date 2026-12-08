@@ -2,7 +2,7 @@ use crate::fake::*;
 use crate::ber::tlv;
 use crate::{testdir, tls};
 use crate::testdir::{ALICE, PEOPLE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::go_ldap;
+use s3lite_ldap::pkg::ldapv3;
 use std::sync::Arc;
 use std::time::Duration;
 use crate::conn::constants::T5;
@@ -12,7 +12,7 @@ use crate::conn::controls_are::{assert_protocol_error, attribute, closed_port, c
 fn ldaps_with_a_trusted_certificate() {
     let srv = Server::dir_ldaps(testdir::standard());
     let url = format!("ldaps://127.0.0.1:{}", srv.port);
-    let mut value = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::TLSConfig(tls::client_config()), go_ldap::DialOpt::Timeout(T5)]).expect("trusted CA");
+    let mut value = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::TLSConfig(tls::client_config()), ldapv3::DialOpt::Timeout(T5)]).expect("trusted CA");
     value.set_timeout(T5);
     value.bind(SVC_DN, SVC_PW).unwrap();
     let res = value.search_entries(&search_all(PEOPLE, "(uid=alice)", &["cn"])).unwrap();
@@ -24,10 +24,10 @@ fn ldaps_with_a_trusted_certificate() {
     assert!(srv.requests().iter().any(|item| matches!(item.op, Op::Unbind)), "the unbind travels inside the TLS session");
 
     // DialTLS: same, with the host:port form
-    let mut value = go_ldap::dial_tls("tcp", &format!("127.0.0.1:{}", srv.port), tls::client_config()).unwrap();
+    let mut value = ldapv3::dial_tls("tcp", &format!("127.0.0.1:{}", srv.port), tls::client_config()).unwrap();
     value.set_timeout(T5);
     value.bind(SVC_DN, SVC_PW).unwrap();
-    let mut value = go_ldap::dial_tls("tcp", &format!("[127.0.0.1]:{}", srv.port), tls::client_config()).unwrap();
+    let mut value = ldapv3::dial_tls("tcp", &format!("[127.0.0.1]:{}", srv.port), tls::client_config()).unwrap();
     value.bind(SVC_DN, SVC_PW).unwrap();
 }
 
@@ -40,39 +40,39 @@ fn ldaps_with_an_untrusted_certificate() {
         .unwrap()
         .with_root_certificates(rustls::RootCertStore::empty())
         .with_no_client_auth();
-    let error = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::TLSConfig(Arc::new(empty.clone()))]).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::ERROR_NETWORK);
+    let error = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::TLSConfig(Arc::new(empty.clone()))]).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::ERROR_NETWORK);
     assert!(error.to_string().contains("TLS handshake failed"), "{}", error);
     // without any TLS option the system trust store decides, and it does not know the test CA
-    let error = go_ldap::dial_url(&url, vec![]).unwrap_err();
+    let error = ldapv3::dial_url(&url, vec![]).unwrap_err();
     assert!(error.to_string().contains("TLS handshake failed"), "{}", error);
-    let error = go_ldap::dial_tls("tcp", &format!("127.0.0.1:{}", srv.port), Arc::new(empty)).unwrap_err();
+    let error = ldapv3::dial_tls("tcp", &format!("127.0.0.1:{}", srv.port), Arc::new(empty)).unwrap_err();
     assert!(error.to_string().contains("TLS handshake failed"), "{}", error);
     // skipping verification works, even when a strict config is also given
-    let mut test_dial_url = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::InsecureSkipVerify(true), go_ldap::DialOpt::Timeout(T5)]).unwrap();
+    let mut test_dial_url = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::InsecureSkipVerify(true), ldapv3::DialOpt::Timeout(T5)]).unwrap();
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(SVC_DN, SVC_PW).unwrap();
-    let mut test_dial_url = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::TLSConfig(tls::client_config()), go_ldap::DialOpt::InsecureSkipVerify(true)]).unwrap();
+    let mut test_dial_url = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::TLSConfig(tls::client_config()), ldapv3::DialOpt::InsecureSkipVerify(true)]).unwrap();
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(SVC_DN, SVC_PW).unwrap();
 }
 
 #[test]
 fn dial_tls_rejects_bad_arguments() {
-    let error = go_ldap::dial_tls("udp", "127.0.0.1:636", tls::client_config()).unwrap_err();
+    let error = ldapv3::dial_tls("udp", "127.0.0.1:636", tls::client_config()).unwrap_err();
     assert!(error.to_string().ends_with("ldap: unsupported network \"udp\""), "{}", error);
-    let error = go_ldap::dial_tls("tcp", "127.0.0.1:abc", tls::client_config()).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::ERROR_NETWORK);
-    let error = go_ldap::dial_tls("tcp", &format!("127.0.0.1:{}", closed_port()), tls::client_config()).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR);
+    let error = ldapv3::dial_tls("tcp", "127.0.0.1:abc", tls::client_config()).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::ERROR_NETWORK);
+    let error = ldapv3::dial_tls("tcp", &format!("127.0.0.1:{}", closed_port()), tls::client_config()).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR);
     // no port: 636
-    match go_ldap::dial_tls("tcp", "127.0.0.1", tls::client_config()) {
+    match ldapv3::dial_tls("tcp", "127.0.0.1", tls::client_config()) {
         Ok(value) => assert!(!value.is_closing()),
-        Err(error) => assert!(go_ldap::is_error_any_of(&error, &[go_ldap::LDAP_RESULT_CONNECT_ERROR, go_ldap::ERROR_NETWORK]), "{}", error),
+        Err(error) => assert!(ldapv3::is_error_any_of(&error, &[ldapv3::LDAP_RESULT_CONNECT_ERROR, ldapv3::ERROR_NETWORK]), "{}", error),
     }
     // a name that cannot be resolved
-    let error = go_ldap::dial_tls("tcp", &format!("{}:636", "h".repeat(300)), tls::client_config()).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR);
+    let error = ldapv3::dial_tls("tcp", &format!("{}:636", "h".repeat(300)), tls::client_config()).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ fn start_tls_fails_cleanly() {
 
     // a dial that asked to skip verification keeps doing so for StartTLS
     let srv = Server::dir_starttls(testdir::standard());
-    let mut value = go_ldap::dial_url(&srv.url(), vec![go_ldap::DialOpt::InsecureSkipVerify(true), go_ldap::DialOpt::Timeout(T5)]).unwrap();
+    let mut value = ldapv3::dial_url(&srv.url(), vec![ldapv3::DialOpt::InsecureSkipVerify(true), ldapv3::DialOpt::Timeout(T5)]).unwrap();
     value.set_timeout(T5);
     let empty = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
@@ -143,7 +143,7 @@ fn start_tls_fails_cleanly() {
 fn start_tls_answered_with_the_wrong_operation() {
     let srv = Server::plain(|item| vec![bind_result(item.id, 0, "")]);
     let error = dial(&srv).start_tls(tls::client_config()).unwrap_err();
-    assert_protocol_error(&error, go_ldap::ERROR_UNEXPECTED_RESPONSE, "ldap: unexpected response op 0x61");
+    assert_protocol_error(&error, ldapv3::ERROR_UNEXPECTED_RESPONSE, "ldap: unexpected response op 0x61");
 }
 
 #[test]
@@ -151,10 +151,10 @@ fn ldaps_over_tls12() {
     // the certificate verifier of the "skip verification" mode also checks TLS 1.2 handshake signatures
     let srv = Server::dir_ldaps_tls12(testdir::standard());
     let url = format!("ldaps://127.0.0.1:{}", srv.port);
-    let mut test_dial_url = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::InsecureSkipVerify(true), go_ldap::DialOpt::Timeout(T5)]).unwrap();
+    let mut test_dial_url = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::InsecureSkipVerify(true), ldapv3::DialOpt::Timeout(T5)]).unwrap();
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(SVC_DN, SVC_PW).unwrap();
-    let mut test_dial_url = go_ldap::dial_url(&url, vec![go_ldap::DialOpt::TLSConfig(tls::client_config())]).expect("verified with the test CA");
+    let mut test_dial_url = ldapv3::dial_url(&url, vec![ldapv3::DialOpt::TLSConfig(tls::client_config())]).expect("verified with the test CA");
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(ALICE, "alicepw").unwrap();
 }
@@ -169,8 +169,8 @@ fn a_frame_that_is_cut_inside_its_length_is_an_error() {
 #[test]
 fn an_address_without_a_port_uses_the_default_port() {
     // nothing listens on the default port of the sandbox: the dial fails after the URL was understood
-    let error = go_ldap::dial_url("ldap://127.0.0.1", vec![go_ldap::DialOpt::Timeout(Duration::from_millis(200))]).err();
-    assert!(error.is_none_or(|error| code_of(&error) == go_ldap::LDAP_RESULT_CONNECT_ERROR));
+    let error = ldapv3::dial_url("ldap://127.0.0.1", vec![ldapv3::DialOpt::Timeout(Duration::from_millis(200))]).err();
+    assert!(error.is_none_or(|error| code_of(&error) == ldapv3::LDAP_RESULT_CONNECT_ERROR));
 }
 
 #[test]
@@ -178,5 +178,5 @@ fn start_tls_answered_with_a_malformed_result() {
     // an extended response without the three parts of an LDAPResult
     let srv = Server::plain(|item| vec![Out::Frame(message(item.id, tlv(0x78, &[]), vec![]))]);
     let error = dial(&srv).start_tls(tls::client_config()).unwrap_err();
-    assert_protocol_error(&error, go_ldap::ERROR_UNEXPECTED_RESPONSE, "malformed LDAPResult");
+    assert_protocol_error(&error, ldapv3::ERROR_UNEXPECTED_RESPONSE, "malformed LDAPResult");
 }

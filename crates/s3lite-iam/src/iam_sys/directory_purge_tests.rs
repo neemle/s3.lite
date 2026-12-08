@@ -1,5 +1,5 @@
 use super::test_support::stored_iam;
-use crate::pkg::{go_ldap, ldap};
+use crate::pkg::{ldapv3, ldap};
 use crate::*;
 use s3lite_ctx::Ctx;
 use serde_json::json;
@@ -16,7 +16,7 @@ async fn a_directory_that_cannot_be_reached_leaves_every_credential_and_group_al
     let base = ldap::BaseDNInfo {
         original: LDAP_BASE.to_owned(),
         server_dn: LDAP_BASE.to_owned(),
-        parsed: go_ldap::parse_dn(LDAP_BASE).unwrap(),
+        parsed: ldapv3::parse_dn(LDAP_BASE).unwrap(),
     };
     iam.ldap_config.write().ldap.user_dn_search_base_dist_names = vec![base];
     let options = NewServiceAccountOpts {

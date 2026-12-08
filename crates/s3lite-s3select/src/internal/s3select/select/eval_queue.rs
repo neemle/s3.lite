@@ -1,4 +1,4 @@
-use crate::internal::s3select::errors::GoPanic;
+use crate::internal::s3select::errors::RuntimeFault;
 use crate::internal::s3select::message::MessageWriter;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -59,7 +59,7 @@ pub(super) fn push(&mut self, record: Box<dyn sql::Record>) {
 
 // a record could not be marshaled: a Go panic is returned as it is, other errors end the evaluation
     fn marshal_failed(&mut self, error: Error) -> Result<bool> {
-        if s3lite_errkit::find::<_, GoPanic>(&error).is_some() {
+        if s3lite_errkit::find::<_, RuntimeFault>(&error).is_some() {
             return Err(error);
         }
         self.err = Some(error);

@@ -234,7 +234,7 @@ async fn a_legacy_empty_csv_delimiter_returns_the_typed_format_error() {
     });
     let sink: ResponseSink = Box::new(std::io::sink());
     let error = select.evaluate(Arc::new(Mutex::new(sink))).await.unwrap_err();
-    assert!(error.downcast_ref::<super::GoPanic>().is_some(), "{error:#}");
+    assert!(error.downcast_ref::<super::RuntimeFault>().is_some(), "{error:#}");
     assert!(error.to_string().contains("index out of range"));
 }
 
@@ -256,7 +256,7 @@ async fn format_errors_propagate_when_the_evaluator_flushes_a_limit_full_queue_o
         });
         let sink: ResponseSink = Box::new(std::io::sink());
         let error = select.evaluate(Arc::new(Mutex::new(sink))).await.unwrap_err();
-        assert!(error.is::<super::GoPanic>(), "{query}: {error:#}");
+        assert!(error.is::<super::RuntimeFault>(), "{query}: {error:#}");
     }
 }
 

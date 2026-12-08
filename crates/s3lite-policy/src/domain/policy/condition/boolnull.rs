@@ -6,8 +6,8 @@ use crate::domain::policy::condition::name::{BOOLEAN, NULL};
 use crate::domain::policy::condition::value::{Value, ValueSet, get_values_by_key, new_value_set};
 use std::collections::HashMap;
 
-/// go_parse_bool - strconv.ParseBool.
-pub fn go_parse_bool(text: &str) -> Option<bool> {
+/// wire_parse_bool - strconv.ParseBool.
+pub fn wire_parse_bool(text: &str) -> Option<bool> {
     match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Some(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Some(false),
@@ -54,7 +54,7 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
     match value {
         Value::Bool(_) => {}
         Value::Str(text) => {
-            if go_parse_bool(text).is_none() {
+            if wire_parse_bool(text).is_none() {
                 return Err("value must be a boolean string for boolean condition".to_string());
             }
         }
@@ -102,7 +102,7 @@ pub fn new_null_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Resu
     };
     let value = match value {
         Value::Bool(flag) => *flag,
-        Value::Str(text) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
+        Value::Str(text) => wire_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
         Value::Int(_) => return Err("value must be a boolean for Null condition".to_string()),
     };
     Ok(Function::Null(NullFunc { k: key, value }))

@@ -6,7 +6,7 @@ use crate::admin_types;
 use s3lite_time::Timestamp;
 use s3lite_services::cmd::get_local_background_heal_status;
 use tokio::sync::mpsc;
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use crate::cmd::peer_rest_server::peer_log::{pools_of, waiting_drives_node};
 use crate::cmd::peer_rest_server::PeerRESTServer;
 use crate::cmd::peer_rest_server::SignalError;
@@ -77,7 +77,7 @@ pub(super) async fn apply_signal(&self, vars: &grid::MSS) -> Option<grid::Remote
         let dry_run = vars.get_value("dry-run") == "true"; // This is only supported for `restart/stop`
         let waiting_disks = waiting_drives_node(&self.app.infra).await;
         if !waiting_disks.is_empty() {
-            let buffer = gojson::to_vec(&waiting_disks).expect("the metrics of the waiting drives are plain data that encode as JSON");
+            let buffer = wire_json::to_vec(&waiting_disks).expect("the metrics of the waiting drives are plain data that encode as JSON");
             return grid::new_remote_err_string(&String::from_utf8_lossy(&buffer));
         }
         if !dry_run {

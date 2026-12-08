@@ -280,7 +280,7 @@ fn grpc_options_accept_keepalive_credentials_and_empty_tls_configuration() {
 
 #[tokio::test]
 async fn grpc_tls_configuration_reports_missing_identity_files_before_dialing() {
-    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_tls");
+    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reference_tls");
     let cert = files.join("valid.crt").to_string_lossy().into_owned();
     let key = files.join("valid.key").to_string_lossy().into_owned();
     let missing = files.join("missing-identity.pem").to_string_lossy().into_owned();

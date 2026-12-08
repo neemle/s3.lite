@@ -1,12 +1,12 @@
 //! Durations with Go's text syntax and Go's signed arithmetic.
-use crate::go_syntax::{parse_duration_go, quote, LIMIT_STD};
+use crate::duration_syntax::{parse_duration_wire, quote, LIMIT_STD};
 use anyhow::{anyhow, Result};
 use std::time::Duration;
 
 /// Go's time.parse_duration returning signed nanoseconds: `[-+]?([0-9]*(\.[0-9]*)?[a-z]+)+` with the units "ns", "us" (or
 /// "\u{b5}s" / "\u{3bc}s"), "ms", "s", "m", "h" (the exact port in `goduration`: overflow rules and error texts included).
 pub fn parse_duration_nanos(text: &str) -> Result<i128> {
-    parse_duration_go(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|error| anyhow!("{}", error))
+    parse_duration_wire(text, LIMIT_STD, false, "time: ").map(|n| n as i128).map_err(|error| anyhow!("{}", error))
 }
 
 /// parse_duration parses a duration string (Go syntax). Negative durations are an error here since std::time::Duration
@@ -85,13 +85,13 @@ const SECOND: i64 = 1_000_000_000;
 
 impl std::fmt::Debug for SignedDuration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.go_string())
+        f.write_str(&self.wire_string())
     }
 }
 
 impl std::fmt::Display for SignedDuration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.go_string())
+        f.write_str(&self.wire_string())
     }
 }
 
@@ -185,7 +185,7 @@ impl SignedDuration {
     }
 
     /// String returns the duration as Go prints it: "72h3m0.5s", "1.5ms", "-5s", "0s".
-    pub(crate) fn go_string(self) -> String {
+    pub(crate) fn wire_string(self) -> String {
         signed_string(self.0)
     }
 }
@@ -199,7 +199,7 @@ fn less_than_half(x: i64, y: i64) -> bool {
 /// and h, the same overflow rules and the same error texts ("time: invalid duration \"x\"", "time: missing unit in
 /// duration ...", "time: unknown unit ... in duration ...").
 pub fn parse_signed_duration(text: &str) -> Result<SignedDuration> {
-    parse_duration_go(text, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|error| anyhow!("{}", error))
+    parse_duration_wire(text, LIMIT_STD, false, "time: ").map(SignedDuration).map_err(|error| anyhow!("{}", error))
 }
 
 // Duration.String of a signed value: the magnitude as the unsigned formatter prints it, behind a minus sign

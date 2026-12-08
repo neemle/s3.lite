@@ -171,7 +171,7 @@ pub async fn delete_if_dangling(&self, bucket: &str, object: &str, evidence: Dan
         let group = errgroup::with_n_errs(disks.len());
         for (index, disk) in disks.into_iter().enumerate() {
             let (bucket, object, file_info) = (bucket.to_string(), object.to_string(), file_info.clone());
-            group.go(async move {
+            group.spawn(async move {
                 let disk = disk.ok_or_else(|| anyhow::Error::new(StorageError::DiskNotFound))?;
                 disk.delete_version(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), file_info, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await
             }, index);

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use crate::gomap::GoMap;
+use crate::nullable_map::WireMap;
 use crate::site_replication::WorkerStat;
 use crate::site_replication::InQueueMetric;
 use crate::site_replication::ReplProxyMetric;
@@ -30,7 +30,7 @@ pub struct SRMetricsSummary {
     pub proxied: ReplProxyMetric,
     // replication metrics summary for each site replication peer
     #[serde(rename = "replMetrics")]
-    pub metrics: GoMap<String, SRMetric>,
+    pub metrics: WireMap<String, SRMetric>,
     // uptime of node being queried for site replication metrics
     #[serde(rename = "uptime")]
     pub uptime: i64,

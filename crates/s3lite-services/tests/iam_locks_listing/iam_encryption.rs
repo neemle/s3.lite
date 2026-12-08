@@ -50,7 +50,7 @@ async fn records_in_the_etcd_are_encrypted_too() {
 
 /// The vectors of records the Go server wrote: the root credentials and the encrypted records under them.
 fn vectors() -> serde_json::Value {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/go_iam/crypto_vectors.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/reference_iam/crypto_vectors.json");
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 

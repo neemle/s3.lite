@@ -102,7 +102,7 @@ fn the_active_workers_are_averaged_over_the_samples() {
 }
 
 #[test]
-fn queue_statistics_add_up_and_print_like_go() {
+fn queue_statistics_add_up_and_print_like_the_reference() {
     let first = QStat { count: 2.0, bytes: 10.0 };
     let second = QStat { count: 1.0, bytes: 5.5 };
     let sum = first.add(second);

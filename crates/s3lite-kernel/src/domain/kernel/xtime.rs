@@ -57,10 +57,10 @@ impl Duration {
 /// fails, the same grammar with the additional units "d" (24h) and "w" (7d) (there is no "y" unit). The error is the one
 /// of the second parser (no "time: " prefix). std durations are unsigned, a negative result is an error.
 pub fn parse_duration(text: &str) -> Result<Duration> {
-    use s3lite_time::go_syntax::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
-    let ns = match parse_duration_go(text, LIMIT_STD, false, "time: ") {
+    use s3lite_time::duration_syntax::{parse_duration_wire, LIMIT_INT64, LIMIT_STD};
+    let ns = match parse_duration_wire(text, LIMIT_STD, false, "time: ") {
         Ok(ns) => ns,
-        Err(_) => parse_duration_go(text, LIMIT_INT64, true, "").map_err(|error| anyhow!("{}", error))?,
+        Err(_) => parse_duration_wire(text, LIMIT_INT64, true, "").map_err(|error| anyhow!("{}", error))?,
     };
     if ns < 0 {
         return Err(anyhow!("negative duration {} is not representable", format!("{:?}", text)));

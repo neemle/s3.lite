@@ -57,7 +57,7 @@ fn the_default_credentials_are_the_well_known_pair() {
 }
 
 #[test]
-fn zero_time_is_the_go_zero_time_and_the_sentinel_is_the_epoch() {
+fn zero_time_is_the_reference_zero_time_and_the_sentinel_is_the_epoch() {
     assert_eq!(zero_time().0, chrono::DateTime::<chrono::Utc>::UNIX_EPOCH - chrono::TimeDelta::seconds(62_135_596_800), "Go time.Time of the zero value is year one, not the epoch");
     assert_eq!(time_sentinel().0, chrono::DateTime::<chrono::Utc>::UNIX_EPOCH, "Go time.Unix(0,0).UTC() is the epoch, and it means a credential with no expiry at all");
     assert_eq!(default_expiration(), zero_time(), "a credential read without an expiry field is the Go zero time");
@@ -213,7 +213,7 @@ fn a_token_signed_for_an_access_key_carries_it_and_the_claims_in_sorted_order() 
 }
 
 #[test]
-fn the_characters_go_escapes_in_json_stay_escaped_in_the_token() {
+fn the_characters_reference_escapes_in_json_stay_escaped_in_the_token() {
     let mut claims = serde_json::Map::new();
     claims.insert("policy".to_string(), serde_json::Value::from("<a>&"));
     let token = jwt_sign_with_access_key("minioadmin", &mut claims, "temp-secret");

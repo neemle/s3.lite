@@ -123,7 +123,7 @@ pub(crate) fn server(&self, server: &admin_types::ServerProperties) -> admin_typ
                 frees: server.mem_stats.frees,
                 heap_alloc: server.mem_stats.heap_alloc,
             },
-            go_max_procs: server.go_max_procs,
+            max_procs: server.max_procs,
             num_cpu: server.num_cpu,
             runtime_version: server.runtime_version.clone(),
             gc_stats: server.gc_stats.clone(),

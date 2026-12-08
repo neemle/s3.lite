@@ -144,10 +144,10 @@ fn parse_ellipses_range(pattern: &str) -> Result<Vec<String>> {
 
 /// Parses a range bound as decimal first, then as hexadecimal; the flag tells that hexadecimal was needed.
 fn parse_decimal_or_hex(text: &str) -> Result<(u64, bool)> {
-    match parse_uint_go(text, 10) {
+    match parse_uint_wire(text, 10) {
         Ok(value) => Ok((value, false)),
         // Look for hexadecimal conversions if any.
-        Err(_) => Ok((parse_uint_go(text, 16)?, true)),
+        Err(_) => Ok((parse_uint_wire(text, 16)?, true)),
     }
 }
 
@@ -227,7 +227,7 @@ pub fn find_list_patterns(arg: &str) -> Result<ArgPattern> {
 }
 
 // strconv.ParseUint(s, base, 64): digits of the base only (no sign, no underscores).
-fn parse_uint_go(text: &str, base: u32) -> Result<u64> {
+fn parse_uint_wire(text: &str, base: u32) -> Result<u64> {
     let fail = |why: &str| anyhow!("strconv.ParseUint: parsing {:?}: {}", text, why);
     if text.is_empty() || !text.chars().all(|character| character.is_digit(base)) {
         return Err(fail("invalid syntax"));

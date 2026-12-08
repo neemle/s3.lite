@@ -46,7 +46,7 @@ async fn status_after(app: App, effects: &RecordedStop) -> i32 {
 }
 
 #[test]
-fn signals_are_named_the_way_go_prints_them() {
+fn signals_are_named_the_way_reference_prints_them() {
     assert_eq!(os_signal_string(1), "hangup");
     assert_eq!(os_signal_string(2), "interrupt");
     assert_eq!(os_signal_string(3), "quit");

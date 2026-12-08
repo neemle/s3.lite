@@ -285,7 +285,7 @@
    "regions": [137, 137],
    "branches": [34, 34]
   },
-  "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/go_marshal.rs": {
+  "crates/s3lite-s3select/src/internal/s3select/jstream/decoder/wire_marshal.rs": {
    "lines": [78, 78],
    "functions": [10, 10],
    "regions": [93, 93],
@@ -843,7 +843,7 @@
    "regions": [189, 189],
    "branches": [24, 24]
   },
-  "crates/s3lite-s3select/src/vendor/participle/engine/goquote.rs": {
+  "crates/s3lite-s3select/src/vendor/participle/engine/quoting.rs": {
    "lines": [62, 62],
    "functions": [8, 8],
    "regions": [91, 91],

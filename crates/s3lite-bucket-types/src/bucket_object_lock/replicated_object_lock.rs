@@ -4,7 +4,7 @@ use crate::cmd::{
     PutObjectLock, legal_hold_key, legal_hold_timestamp_key, mode_key,
     retain_until_key, retention_timestamp_key,
 };
-use crate::object_lock_overwrite::go_zero_time;
+use crate::object_lock_overwrite::wire_zero_time;
 use crate::object_lock_put::ObjectLockStateOps;
 use std::collections::HashMap;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
@@ -63,7 +63,7 @@ fn apply_retention(&self, metadata: &mut HashMap<String, String>) {
 
 fn put_retention(&self, metadata: &mut HashMap<String, String>) {
         metadata.insert(mode_key(), self.lock.mode.to_string());
-        metadata.insert(retain_until_key(), amztime::iso8601_format(self.lock.retain_until.time.unwrap_or_else(go_zero_time)));
+        metadata.insert(retain_until_key(), amztime::iso8601_format(self.lock.retain_until.time.unwrap_or_else(wire_zero_time)));
     }
 
 // Legal hold has no removal in S3: an explicitly empty header is already

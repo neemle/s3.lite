@@ -1,5 +1,5 @@
 use super::admin_rawjson;
-use crate::ser_go_time;
+use crate::ser_rfc3339_time;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +15,8 @@ pub struct PolicyInfo {
     pub policy_name: String,
     #[serde(rename = "Policy", with = "admin_rawjson")]
     pub policy: Vec<u8>, // json.RawMessage
-    #[serde(rename = "CreateDate", serialize_with = "ser_go_time")]
+    #[serde(rename = "CreateDate", serialize_with = "ser_rfc3339_time")]
     pub create_date: Timestamp,
-    #[serde(rename = "UpdateDate", serialize_with = "ser_go_time")]
+    #[serde(rename = "UpdateDate", serialize_with = "ser_rfc3339_time")]
     pub update_date: Timestamp,
 }

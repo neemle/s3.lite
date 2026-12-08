@@ -1,5 +1,5 @@
 //! Golden tests for the non-object-data part of .minio.sys written by the real Go server (DOS-83 volume
-//! switch). tests/fixtures/go_iam/vol_plain.tgz and vol_kms.tgz are two 4-drive deployments (EC 2+2)
+//! switch). tests/fixtures/reference_iam/vol_plain.tgz and vol_kms.tgz are two 4-drive deployments (EC 2+2)
 //! created by scripts/gen_go_iam.sh with the Go binary built from go-src: users, groups, policies,
 //! service accounts, STS, bucket configuration, config.json, config history, tier config. vol_kms was
 //! created with S3LITE_KMS_SECRET_KEY so every IAM/config file is encrypted with config.EncryptBytes.
@@ -9,7 +9,7 @@
 //! Rust writes), msgp files byte identical or canonically equal.
 
 //! Golden tests for the non-object-data part of .minio.sys written by the real Go server (DOS-83 volume
-//! switch). tests/fixtures/go_iam/vol_plain.tgz and vol_kms.tgz are two 4-drive deployments (EC 2+2)
+//! switch). tests/fixtures/reference_iam/vol_plain.tgz and vol_kms.tgz are two 4-drive deployments (EC 2+2)
 //! created by scripts/gen_go_iam.sh with the Go binary built from go-src: users, groups, policies,
 //! service accounts, STS, bucket configuration, config.json, config history, tier config. vol_kms was
 //! created with S3LITE_KMS_SECRET_KEY so every IAM/config file is encrypted with config.EncryptBytes.

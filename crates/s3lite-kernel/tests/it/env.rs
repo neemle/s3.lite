@@ -163,7 +163,7 @@ fn lookup_env_falls_back_to_the_cached_value_when_the_server_is_down() {
 fn remote_lookup_supports_the_tls_scheme_and_global_cas() {
     let _g = guard();
     // an invalid DER is ignored, a valid one is added; the connection then fails (nothing speaks TLS there)
-    let pem = include_str!("../../../../tests/fixtures/go_tls/ca1.pem");
+    let pem = include_str!("../../../../tests/fixtures/reference_tls/ca1.pem");
     use base64::Engine;
     let body: String = pem.lines().filter(|item| !item.starts_with("-----")).collect();
     let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).unwrap();

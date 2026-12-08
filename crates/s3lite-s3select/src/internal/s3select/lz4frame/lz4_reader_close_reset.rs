@@ -107,7 +107,7 @@ impl Lz4Reader {
     }
 
 // Reader.Read: (bytes, error); the buffer is filled across blocks
-    pub(super) fn read_go(&mut self, buffer: &mut [u8]) -> (usize, Option<CompErr>) {
+    pub(super) fn read_wire(&mut self, buffer: &mut [u8]) -> (usize, Option<CompErr>) {
         if self.st == St::Error {
             return (0, self.sticky.clone());
         }

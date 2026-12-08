@@ -3,7 +3,7 @@ use crate::cmd::{
     BUCKET_HTTP_REQUESTS_DURATION, BUCKET_METRIC_NAMESPACE, CANCELED_TOTAL, CLUSTER_METRIC_NAMESPACE,
     COMMIT_INFO, COUNTER_METRIC, CPU_METRIC, ERRORS_TOTAL, EXPIRY_MISSED_FREE_VERSIONS, EXPIRY_MISSED_TASKS,
     EXPIRY_MISSED_TIER_JOURNAL_TASKS, EXPIRY_NUM_WORKERS, EXPIRY_PENDING_TASKS,
-    FILE_DESCRIPTOR_SUBSYSTEM, GAUGE_METRIC, GO_ROUTINES,
+    FILE_DESCRIPTOR_SUBSYSTEM, GAUGE_METRIC, RUNTIME_TASKS,
     HEAL_METRIC_NAMESPACE, HEAL_TOTAL, HTTP_REQUESTS_DURATION,
     ILM_SUBSYSTEM, INFLIGHT_TOTAL, INVALID_TOTAL,
     IO_SUBSYSTEM, IlmState, LAST_ACTIVITY_TIME, LIMIT_TOTAL, LifeState, MEMORY, MetricDescription, MetricV2, MetricsGroupV2, NODES_SUBSYSTEM,
@@ -103,8 +103,8 @@ pub fn get_srv_process_sys_call_wmd() -> MetricDescription {
     MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SYS_CALL_SUBSYSTEM, WRITE_TOTAL, "Total write SysCalls to the kernel. /proc/[pid]/io syscw".to_string(), COUNTER_METRIC)
 }
 
-pub fn get_srv_go_routine_count_md() -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), GO_ROUTINES, TOTAL_METRIC, "Total number of go routines running".to_string(), GAUGE_METRIC)
+pub fn get_srv_task_count_md() -> MetricDescription {
+    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), RUNTIME_TASKS, TOTAL_METRIC, "Total number of go routines running".to_string(), GAUGE_METRIC)
 }
 
 pub fn get_srv_process_start_time_md() -> MetricDescription {
@@ -171,14 +171,14 @@ pub(super) fn process_metrics_or_log(app: &AppState, ctx: &Ctx, stat: Result<pro
     }
 }
 
-pub fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub fn get_runtime_task_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
         cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        metrics.push(MetricV2::of(get_srv_go_routine_count_md(), tokio::runtime::Handle::try_current().map_or(1, |handle| handle.metrics().num_alive_tasks() + 1) as f64));
+        metrics.push(MetricV2::of(get_srv_task_count_md(), tokio::runtime::Handle::try_current().map_or(1, |handle| handle.metrics().num_alive_tasks() + 1) as f64));
         metrics
     });
     Arc::new(mg)

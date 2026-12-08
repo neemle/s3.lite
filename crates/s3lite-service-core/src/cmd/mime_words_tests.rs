@@ -32,10 +32,10 @@ fn a_long_value_is_split_into_words_that_keep_a_character_whole() {
 }
 
 #[test]
-fn the_bytes_of_a_go_string_that_were_stored_as_escapes_are_restored_before_they_are_encoded() {
+fn the_bytes_of_a_reference_string_that_were_stored_as_escapes_are_restored_before_they_are_encoded() {
     // U+FDD0 followed by U+F700+byte stands for one byte that is no UTF-8; a doubled U+FDD0 is the character itself
-    assert_eq!(Q_ENCODING.encode_go_str("UTF-8", "\u{FDD0}\u{F7C3}\u{FDD0}\u{F7A9}"), "=?UTF-8?q?=C3=A9?=");
-    assert_eq!(Q_ENCODING.encode_go_str("UTF-8", "\u{FDD0}\u{FDD0}"), "=?UTF-8?q?=EF=B7=90?=");
-    assert_eq!(Q_ENCODING.encode_go_str("UTF-8", "\u{FDD0}x"), "=?UTF-8?q?=EF=B7=90x?=");
-    assert_eq!(Q_ENCODING.encode_go_str("UTF-8", "\u{FDD0}\u{F600}"), "=?UTF-8?q?=EF=B7=90=EF=98=80?=", "an escape out of range is left as it is");
+    assert_eq!(Q_ENCODING.encode_wire_str("UTF-8", "\u{FDD0}\u{F7C3}\u{FDD0}\u{F7A9}"), "=?UTF-8?q?=C3=A9?=");
+    assert_eq!(Q_ENCODING.encode_wire_str("UTF-8", "\u{FDD0}\u{FDD0}"), "=?UTF-8?q?=EF=B7=90?=");
+    assert_eq!(Q_ENCODING.encode_wire_str("UTF-8", "\u{FDD0}x"), "=?UTF-8?q?=EF=B7=90x?=");
+    assert_eq!(Q_ENCODING.encode_wire_str("UTF-8", "\u{FDD0}\u{F600}"), "=?UTF-8?q?=EF=B7=90=EF=98=80?=", "an escape out of range is left as it is");
 }

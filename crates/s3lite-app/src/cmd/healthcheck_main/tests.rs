@@ -102,7 +102,7 @@ fn the_address_selects_the_host_and_the_certificates_select_the_scheme() {
 }
 
 #[test]
-fn host_and_port_are_split_and_joined_like_go_does() {
+fn host_and_port_are_split_and_joined_like_the_reference_does() {
     assert_eq!(net_split_host_port("node:9000").unwrap(), ("node".to_string(), "9000".to_string()));
     assert_eq!(net_split_host_port(":9000").unwrap(), (String::new(), "9000".to_string()));
     assert_eq!(net_split_host_port("[fe80::1]:9000").unwrap(), ("fe80::1".to_string(), "9000".to_string()));

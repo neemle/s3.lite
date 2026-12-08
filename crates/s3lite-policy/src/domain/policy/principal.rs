@@ -1,5 +1,5 @@
 //! Principal (principal.go).
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use crate::domain::kernel::{set, wildcard};
 
 /// Principal - policy principal.

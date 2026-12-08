@@ -166,7 +166,7 @@ fn iam_error_entities_keep_their_text_on_the_wire() {
 }
 
 #[test]
-fn raw_json_members_follow_go_json_raw_message() {
+fn raw_json_members_follow_reference_json_raw_message() {
     #[derive(serde::Serialize, serde::Deserialize, Default, Debug, PartialEq)]
     struct Holder {
         #[serde(with = "s3lite_admin_types::admin_rawjson")]

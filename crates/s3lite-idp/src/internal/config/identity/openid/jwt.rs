@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::internal::arn;
 use crate::internal::auth;
-use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4
+use crate::internal::jwt_v4 as base_claims; // github.com/golang-jwt/jwt/v4
 use crate::internal::pkg::net as xnet; // pkg/net
 use crate::internal::pkg::policy; // pkg/policy
 
@@ -126,8 +126,8 @@ pub(crate) const AUD_CLAIM: &str = "aud";
 pub(crate) const AZP_CLAIM: &str = "azp";
 
 // newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.
-fn new_jwt_parser() -> jwtgo::Parser {
-    let mut jwt_parser = jwtgo::Parser::default();
+fn new_jwt_parser() -> base_claims::Parser {
+    let mut jwt_parser = base_claims::Parser::default();
     jwt_parser.valid_methods = [
         "RS256", "RS384", "RS512",
         "ES256", "ES384", "ES512",
@@ -179,10 +179,10 @@ pub struct LoginTokens<'a> {
 }
 
 impl Config {
-    // publicKeyOf - the JWKS key (converted to jwtgo::PublicKey) the token header names with its kid.
+    // publicKeyOf - the JWKS key (converted to base_claims::PublicKey) the token header names with its kid.
     // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
     // behind `any`).
-    fn public_key_of(&self, role: &arn::ARN, jwt_token: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
+    fn public_key_of(&self, role: &arn::ARN, jwt_token: &base_claims::Token) -> Result<base_claims::PublicKey> {
         let kid = match jwt_token.header.get("kid").and_then(|value| value.as_str()) {
             Some(k) => k.to_string(),
             None => {
@@ -199,14 +199,14 @@ impl Config {
     /// Validate - validates the id_token.
     pub async fn ensure_valid(&self, arn: arn::ARN, tokens: LoginTokens<'_>, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         let jwt_parser = new_jwt_parser();
-        let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(&arn, jwt_token);
+        let key_func_callback = |jwt_token: &base_claims::Token| self.public_key_of(&arn, jwt_token);
 
         let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
             Some(provider) => provider.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
 
-        // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
+        // mclaims := base_claims.MapClaims(claims)  (same underlying map)
         if jwt_parser.parse_with_claims(tokens.id_token, claims, key_func_callback).is_err() {
             // Re-populate the public key in-case the JWKS
             // pubkeys are refreshed

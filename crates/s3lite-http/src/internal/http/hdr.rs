@@ -3,21 +3,21 @@
 //! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
 use http::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;
-use s3lite_msgp::{go_string_from_bytes, go_string_to_bytes};
+use s3lite_msgp::{wire_string_from_bytes, wire_string_to_bytes};
 
 /// The first value of the header ("" when it is absent).
 pub fn get(headers: &HeaderMap, name: &str) -> String {
-    headers.get(name).map(|header_value| go_string_from_bytes(header_value.as_bytes())).unwrap_or_default()
+    headers.get(name).map(|header_value| wire_string_from_bytes(header_value.as_bytes())).unwrap_or_default()
 }
 
 /// All values of the header in the order they were added.
 pub fn values(headers: &HeaderMap, name: &str) -> Vec<String> {
-    headers.get_all(name).iter().map(|header_value| go_string_from_bytes(header_value.as_bytes())).collect()
+    headers.get_all(name).iter().map(|header_value| wire_string_from_bytes(header_value.as_bytes())).collect()
 }
 
 fn entry(name: &str, value: &str) -> Option<(HeaderName, HeaderValue)> {
     let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
-    Some((name, HeaderValue::from_bytes(&go_string_to_bytes(value)).ok()?))
+    Some((name, HeaderValue::from_bytes(&wire_string_to_bytes(value)).ok()?))
 }
 
 /// Makes `value` the only value of the header (a name or value HTTP cannot carry is left out).
@@ -36,34 +36,34 @@ pub fn add(headers: &mut HeaderMap, name: impl AsRef<str>, value: impl AsRef<str
 
 /// The headers as Go's `http.Header` held them: names in their canonical spelling (`X-Amz-Meta-Key`), one entry per name with
 /// all its values as Go strings. For the code that matches or reports the names themselves (condition keys, user metadata).
-pub type GoMap = HashMap<String, Vec<String>>;
+pub type WireMap = HashMap<String, Vec<String>>;
 
-/// The headers as a [`GoMap`].
-pub fn go_map(headers: &HeaderMap) -> GoMap {
-    let mut out = GoMap::with_capacity(headers.keys_len());
+/// The headers as a [`WireMap`].
+pub fn wire_map(headers: &HeaderMap) -> WireMap {
+    let mut out = WireMap::with_capacity(headers.keys_len());
     for (name, value) in headers {
-        out.entry(canonical_key(name.as_str())).or_default().push(go_string_from_bytes(value.as_bytes()));
+        out.entry(canonical_key(name.as_str())).or_default().push(wire_string_from_bytes(value.as_bytes()));
     }
     out
 }
 
-/// The first value of a name in a [`GoMap`] ("" when it is absent).
-pub fn go_get(map: &GoMap, name: &str) -> String {
+/// The first value of a name in a [`WireMap`] ("" when it is absent).
+pub fn wire_get(map: &WireMap, name: &str) -> String {
     map.get(&canonical_key(name)).and_then(|values| values.first()).cloned().unwrap_or_default()
 }
 
-/// All values of a name in a [`GoMap`], if it has the name.
-pub fn go_values<'a>(map: &'a GoMap, name: &str) -> Option<&'a Vec<String>> {
+/// All values of a name in a [`WireMap`], if it has the name.
+pub fn wire_values<'a>(map: &'a WireMap, name: &str) -> Option<&'a Vec<String>> {
     map.get(&canonical_key(name))
 }
 
-/// Does the [`GoMap`] have the name?
-pub fn go_has(map: &GoMap, name: &str) -> bool {
+/// Does the [`WireMap`] have the name?
+pub fn wire_has(map: &WireMap, name: &str) -> bool {
     map.contains_key(&canonical_key(name))
 }
 
-/// Removes a name from a [`GoMap`].
-pub fn go_remove(map: &mut GoMap, name: &str) {
+/// Removes a name from a [`WireMap`].
+pub fn wire_remove(map: &mut WireMap, name: &str) {
     map.remove(&canonical_key(name));
 }
 

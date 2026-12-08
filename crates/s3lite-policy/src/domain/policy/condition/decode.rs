@@ -3,7 +3,7 @@ use crate::domain::policy::condition::func::{Functions, new_function};
 use crate::domain::policy::condition::key::parse_key;
 use crate::domain::policy::condition::name::parse_name;
 use crate::domain::policy::condition::value::{Value, ValueSet, new_value_set};
-use crate::domain::policy::gojson::{Dec, JsonErr, K, Node};
+use crate::domain::policy::wire_json::{Dec, JsonErr, K, Node};
 
 /// raw_bytes_text - fmt.Sprintf("%v", []byte): "[1 2 3]".
 fn raw_bytes_text(raw: &[u8]) -> String {

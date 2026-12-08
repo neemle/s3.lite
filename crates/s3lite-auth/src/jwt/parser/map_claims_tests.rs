@@ -5,8 +5,8 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64
 }
 
-fn validation(error: &anyhow::Error) -> &jwtgo::ValidationError {
-    error.downcast_ref::<jwtgo::ValidationError>().unwrap()
+fn validation(error: &anyhow::Error) -> &base_claims::ValidationError {
+    error.downcast_ref::<base_claims::ValidationError>().unwrap()
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn a_map_claims_set_is_valid_only_with_a_resolved_access_key_and_a_live_expiry()
     claims.set_access_key("minioadmin");
     let error = claims.valid().unwrap_err();
     assert_eq!(validation(&error).text, "accessKey/sub missing", "a claims object that was never parsed has no resolved account name");
-    assert_ne!(validation(&error).errors & jwtgo::VALIDATION_ERROR_CLAIMS_INVALID, 0);
+    assert_ne!(validation(&error).errors & base_claims::VALIDATION_ERROR_CLAIMS_INVALID, 0);
 
     claims.access_key = "minioadmin".to_string();
     assert!(claims.valid().is_ok(), "an account name and no time claim is a permanent credential");

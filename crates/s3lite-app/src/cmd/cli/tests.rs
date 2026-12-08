@@ -91,7 +91,7 @@ fn the_help_and_version_flags_exist() {
 }
 
 #[test]
-fn durations_use_the_go_syntax_and_sizes_are_plain_numbers() {
+fn durations_use_the_reference_syntax_and_sizes_are_plain_numbers() {
     let server_args = server("server /d --idle-timeout 1m30s --conn-user-timeout=250ms --send-buf-size 1024");
     assert_eq!(server_args.idle_timeout, Some(Duration::from_secs(90)));
     assert_eq!(server_args.conn_user_timeout, Some(Duration::from_millis(250)));
@@ -296,10 +296,10 @@ fn absent_server_flags_select_default_timeouts_and_leave_optional_features_empty
 }
 
 #[test]
-fn go_duration_preserves_fractional_units_and_reports_invalid_cli_values() {
-    assert_eq!(go_duration("0"), Ok(Duration::ZERO));
-    assert_eq!(go_duration("1m0.25s"), Ok(Duration::from_millis(60_250)));
-    assert_eq!(go_duration("1us500ns"), Ok(Duration::from_nanos(1_500)));
-    assert_eq!(go_duration("-1m").unwrap_err(), r#"time: negative duration "-1m" is not representable"#);
-    assert_eq!(go_duration("1x").unwrap_err(), r#"time: unknown unit "x" in duration "1x""#);
+fn reference_duration_preserves_fractional_units_and_reports_invalid_cli_values() {
+    assert_eq!(nanos_duration("0"), Ok(Duration::ZERO));
+    assert_eq!(nanos_duration("1m0.25s"), Ok(Duration::from_millis(60_250)));
+    assert_eq!(nanos_duration("1us500ns"), Ok(Duration::from_nanos(1_500)));
+    assert_eq!(nanos_duration("-1m").unwrap_err(), r#"time: negative duration "-1m" is not representable"#);
+    assert_eq!(nanos_duration("1x").unwrap_err(), r#"time: unknown unit "x" in duration "1x""#);
 }

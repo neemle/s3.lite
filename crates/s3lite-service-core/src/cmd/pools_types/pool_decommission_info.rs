@@ -162,7 +162,7 @@ impl PoolDecommissionInfo {
 
     fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "st");
-        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_wire_time(output, self.start_time.clone());
         output = msgp::append_string(output, "ss");
         output = msgp::append_int64(output, self.start_size as i64);
         output = msgp::append_string(output, "ts");
@@ -206,7 +206,7 @@ impl PoolDecommissionInfo {
     }
 
     pub(super) fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_wire_time_bytes), &["StartTime"])
     }
 
     pub(super) fn decode_field_start_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

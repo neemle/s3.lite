@@ -4,7 +4,7 @@
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-// jwtgo "github.com/golang-jwt/jwt/v4"
+// base_claims "github.com/golang-jwt/jwt/v4"
 // "internal/jwt"
 
 /// Minimum length for s3.lite access key.

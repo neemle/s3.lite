@@ -154,7 +154,7 @@ pub async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
         }
         let peer_metrics = self.deps().notification_sys().get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
         let mut summary = admin_types::SRMetricsSummary::default();
-        summary.metrics = crate::admin_types::gomap::GoMap::make();
+        summary.metrics = crate::admin_types::nullable_map::WireMap::make();
 
         for peer in peer_metrics.iter() {
             add_peer_metrics(&mut summary, peer);

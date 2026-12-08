@@ -13,7 +13,7 @@ impl FileInfoVersions {
         let mut output = msgp::append_array_header(bytes, 5);
         output = msgp::append_string(output, &self.volume);
         output = msgp::append_string(output, &self.name);
-        output = msgp::append_go_time(output, self.latest_mod_time.clone());
+        output = msgp::append_wire_time(output, self.latest_mod_time.clone());
         output = msgp::append_array_with(output, self.versions.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_array_with(output, self.free_versions.iter(), |output, item| item.encode_msg(output));
         output
@@ -44,7 +44,7 @@ impl FileInfoVersions {
     }
 
     fn decode_field_latest_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.latest_mod_time, msgp::read_go_time_bytes), &["LatestModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.latest_mod_time, msgp::read_wire_time_bytes), &["LatestModTime"])
     }
 
     fn decode_field_versions<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

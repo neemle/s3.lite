@@ -53,13 +53,13 @@ pub fn get_value(key: &str, default_value: &str) -> String {
         && let Ok((value, _, _)) = lookup_env(key)
         && !value.is_empty()
     {
-        return go_trim_space(&value).to_owned();
+        return wire_trim_space(&value).to_owned();
     }
-    go_trim_space(default_value).to_owned()
+    wire_trim_space(default_value).to_owned()
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
-fn go_trim_space(text: &str) -> &str {
+fn wire_trim_space(text: &str) -> &str {
     text.trim_matches(|character: char| matches!(character, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (character as u32 > 0xff && character.is_whitespace()))
 }
 
@@ -70,7 +70,7 @@ pub fn get_int(key: &str, default_value: i64) -> Result<i64> {
     if value.is_empty() {
         return Ok(default_value);
     }
-    go_atoi(&value)
+    wire_atoi(&value)
 }
 
 /// List all envs with a given prefix. The names are reported under their primary spelling (once, however many spellings are
@@ -248,7 +248,7 @@ fn lookup_env_with(
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, raw_value)) => (name, raw_value.to_string_lossy().into_owned()),
     };
-    let trimmed_value = go_trim_space(&resolved_value);
+    let trimmed_value = wire_trim_space(&resolved_value);
     if split_webhook_url(trimmed_value).is_some() {
         // If env value starts with `env*://` continue to parse and fetch from remote
         let cache_key = format!("_{key}");
@@ -274,7 +274,7 @@ fn lookup_env_with(
 }
 
 // strconv.Atoi (base 10, int64): optional sign, digits only, "invalid syntax" / "value out of range" errors.
-fn go_atoi(text: &str) -> Result<i64> {
+fn wire_atoi(text: &str) -> Result<i64> {
     let fail = |why: &str| anyhow!("strconv.Atoi: parsing {:?}: {}", text, why);
     let (neg, digits) = match text.as_bytes().first() {
         Some(b'+') => (false, &text[1..]),

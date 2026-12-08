@@ -97,7 +97,7 @@ fn comparison_inference_uses_timestamps_and_incorrect_shapes_report_type_errors(
     let mut short = from_array(vec![*from_int(1)]);
     let mut long = from_array(vec![*from_int(1), *from_int(8)]);
     let error = short.compare_cmp(CmpOp::Ineq, &mut long).unwrap_err();
-    assert!(error.is::<crate::internal::s3select::GoPanic>(), "{error:#}");
+    assert!(error.is::<crate::internal::s3select::RuntimeFault>(), "{error:#}");
 }
 
 #[test]

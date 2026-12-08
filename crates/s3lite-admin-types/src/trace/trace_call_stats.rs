@@ -1,4 +1,4 @@
-use crate::trace::go_duration;
+use crate::trace::nanos_duration;
 use serde::{Deserialize, Serialize};
 
 // TraceCallStats records request stats
@@ -8,8 +8,8 @@ pub struct TraceCallStats {
     pub input_bytes: isize,
     #[serde(rename = "outputbytes", default)]
     pub output_bytes: isize,
-    #[serde(rename = "latency", default, with = "go_duration")]
+    #[serde(rename = "latency", default, with = "nanos_duration")]
     pub latency: std::time::Duration,
-    #[serde(rename = "timetofirstbyte", default, with = "go_duration")]
+    #[serde(rename = "timetofirstbyte", default, with = "nanos_duration")]
     pub time_to_first_byte: std::time::Duration,
 }

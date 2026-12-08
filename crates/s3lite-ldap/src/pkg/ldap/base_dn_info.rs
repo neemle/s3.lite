@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 
 /// BaseDNInfo contains information about a base DN.
 #[derive(Clone, Debug, Default)]
@@ -8,5 +8,5 @@ pub struct BaseDNInfo {
     /// DN string returned by the LDAP server. This value is used as the canonical form of the DN.
     pub server_dn: String,
     /// Parsed DN (from `ServerDN` value, not `Original`; in offline validation from `Original`).
-    pub parsed: goldap::DN,
+    pub parsed: ldapv3::DN,
 }

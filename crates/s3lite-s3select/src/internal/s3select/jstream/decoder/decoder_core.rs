@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::internal::s3select::jstream::scratch::Scratch;
 use crossbeam_channel::Sender;
 use std::sync::atomic::Ordering;
-use crate::internal::s3select::jstream::decoder::go_marshal::{num_value, utf16_decode_rune};
+use crate::internal::s3select::jstream::decoder::wire_marshal::{num_value, utf16_decode_rune};
 use crate::internal::s3select::jstream::decoder::any_value::AnyValue;
 use crate::internal::s3select::jstream::decoder::string_state::StringState;
 

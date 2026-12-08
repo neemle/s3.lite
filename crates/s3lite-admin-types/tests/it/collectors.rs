@@ -3,13 +3,13 @@
 use s3lite_admin_types::*;
 
 #[test]
-fn go_style_io_errors() {
+fn reference_style_io_errors() {
     let raw_os_error = std::io::Error::from_raw_os_error(2);
-    assert_eq!(go_errno_text(&raw_os_error), "no such file or directory");
-    assert_eq!(go_io_err("open", "/nope", &raw_os_error), "open /nope: no such file or directory");
+    assert_eq!(wire_errno_text(&raw_os_error), "no such file or directory");
+    assert_eq!(wire_io_err("open", "/nope", &raw_os_error), "open /nope: no such file or directory");
     let custom = std::io::Error::new(std::io::ErrorKind::Other, "Boom");
-    assert_eq!(go_errno_text(&custom), "boom");
-    assert_eq!(go_errno_text(&std::io::Error::new(std::io::ErrorKind::Other, "")), "");
+    assert_eq!(wire_errno_text(&custom), "boom");
+    assert_eq!(wire_errno_text(&std::io::Error::new(std::io::ErrorKind::Other, "")), "");
 }
 
 #[tokio::test]

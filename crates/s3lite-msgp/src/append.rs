@@ -1,6 +1,6 @@
 //! Encoding into byte vectors: every `append_*` takes the output vec and returns it with the object appended, always
 //! in the smallest width tinylib/msgp chooses.
-use crate::go::go_string_to_bytes;
+use crate::values::wire_string_to_bytes;
 use crate::read::{read_map_header_bytes, read_string_bytes};
 use anyhow::Result;
 use s3lite_time::Timestamp;
@@ -127,9 +127,9 @@ pub fn append_bytes(mut bytes: Vec<u8>, data: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Appends a str object; a String made from Go string bytes (`go_string_from_bytes`) goes back out as the same bytes.
+/// Appends a str object; a String made from Go string bytes (`wire_string_from_bytes`) goes back out as the same bytes.
 pub fn append_string(bytes: Vec<u8>, text: &str) -> Vec<u8> {
-    append_string_from_bytes(bytes, &go_string_to_bytes(text))
+    append_string_from_bytes(bytes, &wire_string_to_bytes(text))
 }
 
 pub fn append_string_from_bytes(mut bytes: Vec<u8>, source: &[u8]) -> Vec<u8> {
@@ -161,7 +161,7 @@ pub fn append_time(mut bytes: Vec<u8>, time: impl Into<Timestamp>) -> Vec<u8> {
 }
 
 /// [`append_time`] for a Go `time.Time` field (the name the generated code uses).
-pub fn append_go_time(bytes: Vec<u8>, timestamp: Timestamp) -> Vec<u8> {
+pub fn append_wire_time(bytes: Vec<u8>, timestamp: Timestamp) -> Vec<u8> {
     append_time(bytes, timestamp)
 }
 

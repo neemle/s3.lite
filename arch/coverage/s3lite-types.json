@@ -969,7 +969,7 @@
    "regions": [105, 105],
    "branches": [24, 24]
   },
-  "crates/s3lite-types/src/reloc/iam/go_time_map.rs": {
+  "crates/s3lite-types/src/reloc/iam/wire_time_map.rs": {
    "lines": [12, 12],
    "functions": [6, 6],
    "regions": [16, 16],

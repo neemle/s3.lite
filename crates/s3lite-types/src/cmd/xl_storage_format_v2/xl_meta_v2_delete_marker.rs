@@ -41,7 +41,7 @@ pub fn to_file_info(&self, volume: &str, path: &str) -> FileInfo {
         let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.meta_sys.len());
         for (k, value) in j.meta_sys.iter() {
             let logical = to_logical(k).into_owned();
-            file_info.metadata.insert(logical.clone(), msgp::go_string_from_bytes(value));
+            file_info.metadata.insert(logical.clone(), msgp::wire_string_from_bytes(value));
             sys.insert(logical, value.clone());
         }
 

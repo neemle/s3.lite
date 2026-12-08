@@ -171,19 +171,19 @@
    "regions": [16, 16],
    "branches": [0, 0]
   },
-  "crates/s3lite-crypto/src/kms_go/api_error.rs": {
+  "crates/s3lite-crypto/src/kes_client/api_error.rs": {
    "lines": [6, 6],
    "functions": [2, 2],
    "regions": [6, 6],
    "branches": [0, 0]
   },
-  "crates/s3lite-crypto/src/kms_go/kes.rs": {
+  "crates/s3lite-crypto/src/kes_client/kes.rs": {
    "lines": [114, 114],
    "functions": [34, 34],
    "regions": [200, 200],
    "branches": [8, 8]
   },
-  "crates/s3lite-crypto/src/kms_go/kes_impl.rs": {
+  "crates/s3lite-crypto/src/kes_client/kes_impl.rs": {
    "lines": [181, 181],
    "functions": [33, 33],
    "regions": [327, 327],

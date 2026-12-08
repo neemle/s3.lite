@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::internal::config;
 use crate::internal::config::KVS;
 use crate::internal::event::target;
-use crate::internal::config::notify::legacy::notify_kvs::{check_legacy_database_target, enabled_kv, go_duration_string, insert_target, kv};
+use crate::internal::config::notify::legacy::notify_kvs::{check_legacy_database_target, enabled_kv, wire_duration_string, insert_target, kv};
 
 // SetNotifyNSQ - helper for config migration from older config.
 pub fn set_notify_nsq(config: &mut config::Config, nsq_name: &str, cfg: target::NSQArgs) -> Result<()> {
@@ -104,8 +104,8 @@ pub fn set_notify_mqtt(config: &mut config::Config, mqtt_name: &str, cfg: target
             kv(target::MQTT_QO_S, format!("{}", cfg.qo_s)),
             kv(target::MQTT_USERNAME, cfg.user.clone()),
             kv(target::MQTT_PASSWORD, cfg.password.clone()),
-            kv(target::MQTT_RECONNECT_INTERVAL, go_duration_string(cfg.max_reconnect_interval)),
-            kv(target::MQTT_KEEP_ALIVE_INTERVAL, go_duration_string(cfg.keep_alive)),
+            kv(target::MQTT_RECONNECT_INTERVAL, wire_duration_string(cfg.max_reconnect_interval)),
+            kv(target::MQTT_KEEP_ALIVE_INTERVAL, wire_duration_string(cfg.keep_alive)),
             kv(target::MQTT_QUEUE_DIR, cfg.queue_dir.clone()),
             kv(target::MQTT_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
         ]),

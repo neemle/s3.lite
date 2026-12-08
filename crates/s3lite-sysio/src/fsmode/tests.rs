@@ -4,7 +4,7 @@ use crate::tests::TempDir;
 use std::os::unix::fs::PermissionsExt;
 
 #[test]
-fn the_type_bits_have_the_go_layout() {
+fn the_type_bits_have_the_reference_layout() {
     assert_eq!(FileMode::DIR.0, 0x8000_0000);
     assert_eq!(FileMode::SYMLINK.0, 0x0800_0000);
     assert_eq!(FileMode::DEVICE.0, 0x0400_0000);
@@ -24,7 +24,7 @@ fn predicates_look_at_the_type_bits_only() {
 }
 
 #[test]
-fn every_posix_file_type_maps_to_its_go_type_bits() {
+fn every_posix_file_type_maps_to_its_reference_type_bits() {
     let cases = [
         (libc::S_IFREG, 0),
         (libc::S_IFDIR, FileMode::DIR.0),
@@ -34,8 +34,8 @@ fn every_posix_file_type_maps_to_its_go_type_bits() {
         (libc::S_IFIFO, FileMode::NAMED_PIPE.0),
         (libc::S_IFSOCK, FileMode::SOCKET.0),
     ];
-    for (posix, go) in cases {
-        assert_eq!(FileMode::from_posix(posix | 0o640), FileMode(go | 0o640), "st_mode {posix:#o}");
+    for (posix, reference) in cases {
+        assert_eq!(FileMode::from_posix(posix | 0o640), FileMode(reference | 0o640), "st_mode {posix:#o}");
     }
 }
 

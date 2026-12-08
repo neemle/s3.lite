@@ -233,7 +233,7 @@ fn the_payload_hash_a_request_declares_is_the_query_value_the_header_value_or_th
         if let Some(hash) = hash {
             map.insert(::http::HeaderName::from_static("x-amz-content-sha256"), hash.parse().unwrap());
         }
-        xhttp::hdr::go_map(&map)
+        xhttp::hdr::wire_map(&map)
     };
     let presigned = [(xhttp::AMZ_CREDENTIAL, "a/20240102/us-east-1/s3/aws4_request")];
     let presigned_with_hash = [(xhttp::AMZ_CREDENTIAL, "a/20240102/us-east-1/s3/aws4_request"), (xhttp::AMZ_CONTENT_SHA256, "from-query")];

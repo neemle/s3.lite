@@ -2,7 +2,7 @@
 //! Versioned JSON config file helper: load a config struct from a local file or from etcd. The server only reads
 //! the legacy config files this way (the migration to the current format), so nothing here writes a file.
 //!
-//! Loading goes through `godecode` (encoding/json's rules: case insensitive field names, a JSON array is not a struct, the
+//! Loading goes through `reflect_decode` (encoding/json's rules: case insensitive field names, a JSON array is not a struct, the
 //! Go type named in a type error is derived from what the serde visitor asks for: `int`, `main.Inner`, `[]string`,
 //! `map[string]string`). Differences from Go that remain (the Rust side has serde values instead of reflection): all Rust
 //! integer widths of 64 bits print as the Go `int`.
@@ -13,7 +13,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use serde::de::DeserializeOwned;
 
-mod godecode;
+mod reflect_decode;
 #[cfg(test)]
 mod tests;
 
@@ -32,7 +32,7 @@ pub trait ConfigStore: Send + Sync {
 }
 
 /// goStructName - the short Go-style name of a type (`pkg::Config` -> `Config`).
-fn go_struct_name<T: ?Sized>() -> String {
+fn wire_struct_name<T: ?Sized>() -> String {
     let path = std::any::type_name::<T>();
     path.rsplit("::").next().unwrap_or(path).trim_end_matches('>').to_string()
 }
@@ -123,19 +123,19 @@ fn json_offset(bytes: &[u8], error: &serde_json::Error) -> i64 {
 }
 
 /// goJSONError - jsonEncoding.Unmarshal's error text for a serde_json failure on `b`. Parsing into a `Value` fails
-/// only with syntax errors (type errors come later, from godecode).
-fn go_json_error(bytes: &[u8], error: serde_json::Error) -> Error {
+/// only with syntax errors (type errors come later, from reflect_decode).
+fn wire_json_error(bytes: &[u8], error: serde_json::Error) -> Error {
     anyhow!("unable to parse JSON schema due to a syntax error at '{}'", format_json_syntax_error(bytes, json_offset(bytes, &error)))
 }
 
 /// unmarshal - json.Unmarshal into a `T`. `None` is a document that is the JSON `null`, which Go decodes as a no-op.
 fn unmarshal<T: DeserializeOwned>(bytes: &[u8]) -> Result<Option<T>> {
-    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| go_json_error(bytes, error))?;
+    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| wire_json_error(bytes, error))?;
     if parsed.is_null() {
         return Ok(None);
     }
     // encoding/json fills the value: case insensitive field names, Go's type errors
-    godecode::decode(parsed, &godecode::Names::for_type::<T>()).map(Some).map_err(|error| anyhow!("{}", error))
+    reflect_decode::decode(parsed, &reflect_decode::Names::for_type::<T>()).map(Some).map_err(|error| anyhow!("{}", error))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ fn unmarshal<T: DeserializeOwned>(bytes: &[u8]) -> Result<Option<T>> {
 // ------------------------------------------------------------------------------------------------
 
 /// The text of an `os` error the way Go prints it: lower case, without the `(os error N)` suffix.
-fn go_error_text(error: &std::io::Error) -> String {
+fn wire_error_text(error: &std::io::Error) -> String {
     match error.kind() {
         std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
         std::io::ErrorKind::PermissionDenied => "permission denied".to_string(),
@@ -158,12 +158,12 @@ fn go_error_text(error: &std::io::Error) -> String {
 }
 
 /// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
-fn go_open_error(filename: &str, error: std::io::Error) -> Error {
-    std::io::Error::new(error.kind(), format!("open {}: {}", filename, go_error_text(&error))).into()
+fn wire_open_error(filename: &str, error: std::io::Error) -> Error {
+    std::io::Error::new(error.kind(), format!("open {}: {}", filename, wire_error_text(&error))).into()
 }
 
 fn load_file_config(filename: &str) -> Result<Vec<u8>> {
-    Ok(std::fs::read(filename).map_err(|error| go_open_error(filename, error))?)
+    Ok(std::fs::read(filename).map_err(|error| wire_open_error(filename, error))?)
 }
 
 /// EtcdErrorFor - the error Load reports for a failed etcd call; `endpoints` print like a Go []string. A deadline
@@ -201,5 +201,5 @@ pub fn load_config<S: ConfigStore + ?Sized, T: Serialize + DeserializeOwned>(
         *data = value;
     }
     // the structures of the configuration files have string keys only: they always become a JSON value
-    check_version(&serde_json::to_value(&*data).unwrap_or_default(), &go_struct_name::<T>())
+    check_version(&serde_json::to_value(&*data).unwrap_or_default(), &wire_struct_name::<T>())
 }

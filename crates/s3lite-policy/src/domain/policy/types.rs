@@ -109,8 +109,8 @@ pub(super) fn canonical_header_key(text: &str) -> String {
     out
 }
 
-/// go_to_lower - strings.ToLower: the simple (one rune to one rune) lower case mapping.
-pub(super) fn go_to_lower(text: &str) -> String {
+/// wire_to_lower - strings.ToLower: the simple (one rune to one rune) lower case mapping.
+pub(super) fn wire_to_lower(text: &str) -> String {
     text.chars()
         .map(|character| if character == '\u{130}' { 'i' } else { character.to_lowercase().next().unwrap_or(character) })
         .collect()

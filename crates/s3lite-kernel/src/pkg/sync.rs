@@ -113,7 +113,7 @@ use crate::prelude::{Error, Result};
 
         /// Go calls the given function in a new tokio task. The error (if any) is stored
         /// at errs[index].
-        pub fn go<M, T: GroupTask<M>>(&self, f: T, index: usize) {
+        pub fn spawn<M, T: GroupTask<M>>(&self, f: T, index: usize) {
             let errs = self.errs.clone();
             let limiter = self.limiter.clone();
             let fut = f.run();

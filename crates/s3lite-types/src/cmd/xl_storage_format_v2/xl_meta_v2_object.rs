@@ -214,7 +214,7 @@ fn copy_sys_metadata(&self, file_info: &mut FileInfo) {
                 continue;
             }
             if has_internal_prefix(k) {
-                file_info.metadata.insert(to_logical(k).into_owned(), msgp::go_string_from_bytes(value));
+                file_info.metadata.insert(to_logical(k).into_owned(), msgp::wire_string_from_bytes(value));
             }
         }
     }

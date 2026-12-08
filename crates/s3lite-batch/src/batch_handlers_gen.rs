@@ -30,7 +30,7 @@ impl BatchJobRequest {
         output = msgp::append_string(output, "User");
         output = msgp::append_string(output, &self.user);
         output = msgp::append_string(output, "Started");
-        output = msgp::append_go_time(output, self.started.clone());
+        output = msgp::append_wire_time(output, self.started.clone());
         output = msgp::append_string(output, "Replicate");
         output = msgp::append_option_with(output, self.replicate.as_ref(), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "KeyRotate");
@@ -61,7 +61,7 @@ impl BatchJobRequest {
     }
 
     fn decode_field_started<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_go_time_bytes), &["Started"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_wire_time_bytes), &["Started"])
     }
 
     fn decode_field_replicate<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -113,9 +113,9 @@ impl BatchJobInfo {
         output = msgp::append_string(output, "jt");
         output = msgp::append_string(output, &self.job_type);
         output = msgp::append_string(output, "st");
-        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_wire_time(output, self.start_time.clone());
         output = msgp::append_string(output, "lu");
-        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_wire_time(output, self.last_update.clone());
         output = msgp::append_string(output, "ra");
         output = msgp::append_int(output, self.retry_attempts as i64);
         output = msgp::append_string(output, "at");
@@ -173,11 +173,11 @@ impl BatchJobInfo {
     }
 
     fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_wire_time_bytes), &["StartTime"])
     }
 
     fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_wire_time_bytes), &["LastUpdate"])
     }
 
     fn decode_field_retry_attempts<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

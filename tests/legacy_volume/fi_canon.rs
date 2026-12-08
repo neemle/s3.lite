@@ -17,81 +17,81 @@ fn string_field<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_else(|| panic!("{} is not a string in {}", key, value))
 }
 
-fn time_eq(rust: &Timestamp, go: &str) -> bool {
-    **rust == DateTime::parse_from_rfc3339(go).unwrap().with_timezone(&chrono::Utc)
+fn time_eq(rust: &Timestamp, reference: &str) -> bool {
+    **rust == DateTime::parse_from_rfc3339(reference).unwrap().with_timezone(&chrono::Utc)
 }
 
-fn check_fi_identity(what: &str, file_info: &FileInfo, go: &Value) {
-    assert_eq!(file_info.volume, string_field(go, "volume"), "{what}: volume");
-    assert_eq!(file_info.name, string_field(go, "name"), "{what}: name");
-    assert_eq!(file_info.version_id, string_field(go, "versionId"), "{what}: versionId");
-    assert_eq!(file_info.is_latest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
-    assert_eq!(file_info.deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
+fn check_fi_identity(what: &str, file_info: &FileInfo, reference: &Value) {
+    assert_eq!(file_info.volume, string_field(reference, "volume"), "{what}: volume");
+    assert_eq!(file_info.name, string_field(reference, "name"), "{what}: name");
+    assert_eq!(file_info.version_id, string_field(reference, "versionId"), "{what}: versionId");
+    assert_eq!(file_info.is_latest, reference["isLatest"].as_bool().unwrap(), "{what}: isLatest");
+    assert_eq!(file_info.deleted, reference["deleted"].as_bool().unwrap(), "{what}: deleted");
 }
 
-fn check_fi_content(what: &str, file_info: &FileInfo, go: &Value) {
-    assert_eq!(file_info.data_dir, string_field(go, "dataDir"), "{what}: dataDir");
-    assert_eq!(file_info.xlv1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
-    assert!(time_eq(&file_info.mod_time, string_field(go, "modTime")), "{what}: modTime {:?} vs {}", file_info.mod_time, string_field(go, "modTime"));
-    assert_eq!(file_info.size, go["size"].as_i64().unwrap(), "{what}: size");
+fn check_fi_content(what: &str, file_info: &FileInfo, reference: &Value) {
+    assert_eq!(file_info.data_dir, string_field(reference, "dataDir"), "{what}: dataDir");
+    assert_eq!(file_info.xlv1, reference["xlv1"].as_bool().unwrap(), "{what}: xlv1");
+    assert!(time_eq(&file_info.mod_time, string_field(reference, "modTime")), "{what}: modTime {:?} vs {}", file_info.mod_time, string_field(reference, "modTime"));
+    assert_eq!(file_info.size, reference["size"].as_i64().unwrap(), "{what}: size");
 }
 
-fn check_fi_metadata(what: &str, file_info: &FileInfo, go: &Value) {
-    let want: std::collections::BTreeMap<String, String> = match go["metadata"].as_object() {
+fn check_fi_metadata(what: &str, file_info: &FileInfo, reference: &Value) {
+    let want: std::collections::BTreeMap<String, String> = match reference["metadata"].as_object() {
         // the Go fixture spells internal keys with the upstream prefix; FileInfo carries the logical one
-        Some(go_metadata) => go_metadata.iter().map(|(k, value)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), value.as_str().unwrap().to_string())).collect(),
+        Some(reference_metadata) => reference_metadata.iter().map(|(k, value)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), value.as_str().unwrap().to_string())).collect(),
         None => Default::default(),
     };
     let got: std::collections::BTreeMap<String, String> = file_info.metadata.iter().map(|(k, value)| (k.clone(), value.clone())).collect();
     assert_eq!(got, want, "{what}: metadata");
 }
 
-fn check_fi_parts(what: &str, file_info: &FileInfo, go: &Value) {
-    let parts = go["parts"].as_array().cloned().unwrap_or_default();
+fn check_fi_parts(what: &str, file_info: &FileInfo, reference: &Value) {
+    let parts = reference["parts"].as_array().cloned().unwrap_or_default();
     assert_eq!(file_info.parts.len(), parts.len(), "{what}: parts");
-    for (part, go_part) in file_info.parts.iter().zip(parts.iter()) {
-        assert_eq!(part.number as i64, go_part["number"].as_i64().unwrap(), "{what}: part number");
-        assert_eq!(part.e_tag, string_field(go_part, "etag"), "{what}: part etag");
-        assert_eq!(part.size, go_part["size"].as_i64().unwrap(), "{what}: part size");
-        assert_eq!(part.actual_size, go_part["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
+    for (part, reference_part) in file_info.parts.iter().zip(parts.iter()) {
+        assert_eq!(part.number as i64, reference_part["number"].as_i64().unwrap(), "{what}: part number");
+        assert_eq!(part.e_tag, string_field(reference_part, "etag"), "{what}: part etag");
+        assert_eq!(part.size, reference_part["size"].as_i64().unwrap(), "{what}: part size");
+        assert_eq!(part.actual_size, reference_part["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
     }
 }
 
-fn check_fi_erasure(what: &str, file_info: &FileInfo, go: &Value) {
+fn check_fi_erasure(what: &str, file_info: &FileInfo, reference: &Value) {
     let erasure = &file_info.erasure;
-    assert_eq!(erasure.algorithm, string_field(go, "algorithm"), "{what}: algorithm");
-    assert_eq!(erasure.data_blocks as i64, go["data"].as_i64().unwrap(), "{what}: data");
-    assert_eq!(erasure.parity_blocks as i64, go["parity"].as_i64().unwrap(), "{what}: parity");
-    assert_eq!(erasure.block_size, go["blockSize"].as_i64().unwrap(), "{what}: blockSize");
-    assert_eq!(erasure.index as i64, go["index"].as_i64().unwrap(), "{what}: index");
-    let dist: Vec<i64> = go["distribution"].as_array().cloned().unwrap_or_default().iter().map(|value| value.as_i64().unwrap()).collect();
+    assert_eq!(erasure.algorithm, string_field(reference, "algorithm"), "{what}: algorithm");
+    assert_eq!(erasure.data_blocks as i64, reference["data"].as_i64().unwrap(), "{what}: data");
+    assert_eq!(erasure.parity_blocks as i64, reference["parity"].as_i64().unwrap(), "{what}: parity");
+    assert_eq!(erasure.block_size, reference["blockSize"].as_i64().unwrap(), "{what}: blockSize");
+    assert_eq!(erasure.index as i64, reference["index"].as_i64().unwrap(), "{what}: index");
+    let dist: Vec<i64> = reference["distribution"].as_array().cloned().unwrap_or_default().iter().map(|value| value.as_i64().unwrap()).collect();
     assert_eq!(erasure.distribution.iter().map(|shard| *shard as i64).collect::<Vec<_>>(), dist, "{what}: distribution");
 }
 
-fn check_fi_checksums(what: &str, file_info: &FileInfo, go: &Value) {
+fn check_fi_checksums(what: &str, file_info: &FileInfo, reference: &Value) {
     let erasure = &file_info.erasure;
-    let sums = go["checksums"].as_array().cloned().unwrap_or_default();
+    let sums = reference["checksums"].as_array().cloned().unwrap_or_default();
     assert_eq!(erasure.checksums.len(), sums.len(), "{what}: checksums");
-    for (checksum, go_part) in erasure.checksums.iter().zip(sums.iter()) {
-        assert_eq!(checksum.part_number as i64, go_part["part"].as_i64().unwrap(), "{what}: checksum part");
-        assert_eq!(checksum.algorithm.string(), string_field(go_part, "algorithm"), "{what}: checksum algorithm");
-        assert_eq!(hex::encode(&checksum.hash), string_field(go_part, "hash"), "{what}: checksum hash");
+    for (checksum, reference_part) in erasure.checksums.iter().zip(sums.iter()) {
+        assert_eq!(checksum.part_number as i64, reference_part["part"].as_i64().unwrap(), "{what}: checksum part");
+        assert_eq!(checksum.algorithm.string(), string_field(reference_part, "algorithm"), "{what}: checksum algorithm");
+        assert_eq!(hex::encode(&checksum.hash), string_field(reference_part, "hash"), "{what}: checksum hash");
     }
 }
 
 /// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.
-fn check_fi(what: &str, file_info: &FileInfo, go: &Value) {
-    check_fi_identity(what, file_info, go);
-    check_fi_content(what, file_info, go);
-    check_fi_metadata(what, file_info, go);
-    check_fi_parts(what, file_info, go);
-    check_fi_erasure(what, file_info, go);
-    check_fi_checksums(what, file_info, go);
-    assert_eq!(file_info.num_versions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
+fn check_fi(what: &str, file_info: &FileInfo, reference: &Value) {
+    check_fi_identity(what, file_info, reference);
+    check_fi_content(what, file_info, reference);
+    check_fi_metadata(what, file_info, reference);
+    check_fi_parts(what, file_info, reference);
+    check_fi_erasure(what, file_info, reference);
+    check_fi_checksums(what, file_info, reference);
+    assert_eq!(file_info.num_versions as i64, reference["numVersions"].as_i64().unwrap(), "{what}: numVersions");
 }
 
 #[test]
-fn legacy_xl_json_decodes_like_go() {
+fn legacy_xl_json_decodes_like_the_reference() {
     crate::compat::install_compat();
     let test_vectors = vectors();
     let docs = test_vectors["xlJson"].as_array().unwrap();
@@ -114,13 +114,13 @@ fn legacy_xl_json_decodes_like_go() {
         let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
         xl.load_or_convert(buffer).unwrap();
         let rust = xl.append_to(Vec::new()).unwrap();
-        let go = hex::decode(string_field(doc, "xlMetaHex")).unwrap();
-        assert!(xl_meta_same(&rust, &go), "{what}: xl.meta bytes after conversion: {}", first_diff(&rust, &go));
+        let reference = hex::decode(string_field(doc, "xlMetaHex")).unwrap();
+        assert!(xl_meta_same(&rust, &reference), "{what}: xl.meta bytes after conversion: {}", first_diff(&rust, &reference));
     }
 }
 
 #[test]
-fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
+fn legacy_xl_json_variants_and_invalid_documents_behave_like_the_reference() {
     crate::compat::install_compat();
     let test_vectors = vectors();
     for document in test_vectors["documents"].as_array().unwrap() {
@@ -138,8 +138,8 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
                 let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&crate::compat::compat_vendor())); // the bytes Go writes carry the upstream prefix
                 xl.load_or_convert(buffer).unwrap();
                 let rust = xl.append_to(Vec::new()).unwrap();
-                let go = hex::decode(string_field(document, "xlMetaHex")).unwrap();
-                assert!(xl_meta_same(&rust, &go), "{name}: xl.meta bytes: {}", first_diff(&rust, &go));
+                let reference = hex::decode(string_field(document, "xlMetaHex")).unwrap();
+                assert!(xl_meta_same(&rust, &reference), "{name}: xl.meta bytes: {}", first_diff(&rust, &reference));
             }
         }
     }
@@ -195,15 +195,15 @@ fn canon(bytes: &[u8]) -> rmpv::Value {
 }
 
 /// xl_meta_same: byte-identical, or identical once map order is ignored (what a Go run against itself also gives).
-fn xl_meta_same(rust: &[u8], go: &[u8]) -> bool {
-    rust == go || (rust.len() == go.len() && rust[..8] == go[..8] && canon(rust) == canon(go))
+fn xl_meta_same(rust: &[u8], reference: &[u8]) -> bool {
+    rust == reference || (rust.len() == reference.len() && rust[..8] == reference[..8] && canon(rust) == canon(reference))
 }
 
 /// first_diff names the first differing byte of two buffers and shows both sides around it.
-fn first_diff(rust: &[u8], go: &[u8]) -> String {
-    let n = rust.iter().zip(go.iter()).position(|(x, y)| x != y).unwrap_or(rust.len().min(go.len()));
+fn first_diff(rust: &[u8], reference: &[u8]) -> String {
+    let n = rust.iter().zip(reference.iter()).position(|(x, y)| x != y).unwrap_or(rust.len().min(reference.len()));
     let around = |bytes: &[u8]| hex::encode(&bytes[n.saturating_sub(24)..(n + 40).min(bytes.len())]);
-    format!("len {} vs {}, first difference at {}: rust ..{} | go ..{}", rust.len(), go.len(), n, around(rust), around(go))
+    format!("len {} vs {}, first difference at {}: rust ..{} | go ..{}", rust.len(), reference.len(), n, around(rust), around(reference))
 }
 
 pub(super) fn rand_suffix() -> u128 {
@@ -211,7 +211,7 @@ pub(super) fn rand_suffix() -> u128 {
 }
 
 #[test]
-fn format_json_migration_matches_go() {
+fn format_json_migration_matches_the_reference() {
     crate::compat::install_compat();
     let test_vectors = vectors();
     for f in test_vectors["formatMigrate"].as_array().unwrap() {

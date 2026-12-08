@@ -8,7 +8,7 @@ use crate::{
 };
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::admin_types::gomap::GoMap;
+use crate::admin_types::nullable_map::WireMap;
 use s3lite_time::Timestamp;
 use crate::site_replication::SiteReplicationSys;
 use crate::site_replication::err_sr::err_sr_backend_issue;
@@ -48,7 +48,7 @@ pub(super) async fn collect_buckets(&self, info: &mut admin_types::SRInfo) -> Re
         let Some(buckets) = self.target_buckets().await? else {
             return Ok(BucketLookup::Missing);
         };
-        info.buckets = GoMap::make();
+        info.buckets = WireMap::make();
         for bucket_info in buckets.iter() {
             let report = self.bucket_report(bucket_info).await?;
             info.buckets.insert(bucket_info.name.clone(), report);
@@ -137,7 +137,7 @@ async fn collect_policies(&self, info: &mut admin_types::SRInfo) {
             // the cached policies are listed from memory, which cannot fail
             all_policies = store.list_cached_policy_docs(&GLOBAL_CONTEXT, "").await.unwrap_or_default();
         }
-        info.policies = GoMap::make();
+        info.policies = WireMap::make();
         for (policy_name, policy_doc) in all_policies.iter() {
             let policy_json = serde_json::to_vec(&policy_doc.policy).unwrap_or_default();
             info.policies.insert(policy_name.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
@@ -145,7 +145,7 @@ async fn collect_policies(&self, info: &mut admin_types::SRInfo) {
     }
 
 async fn collect_ilm_expiry_rules(&self, info: &mut admin_types::SRInfo) -> Result<()> {
-        info.ilm_expiry_rules = GoMap::make();
+        info.ilm_expiry_rules = WireMap::make();
         let buckets = self.object_layer.list_buckets(&GLOBAL_CONTEXT, self.list_options()).await.map_err(err_sr_backend_issue)?;
 
         let mut all_rules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
@@ -167,7 +167,7 @@ async fn collect_ilm_expiry_rules(&self, info: &mut admin_types::SRInfo) -> Resu
 async fn collect_user_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         // Replicate policy mappings on local to all peers.
         let maps = self.load_user_policy_maps().await?;
-        info.user_policies = GoMap::make();
+        info.user_policies = WireMap::make();
         for (user_type, policy_map) in maps.iter() {
             for (user, mapped_policy) in snapshot(policy_map) {
                 let mapping = admin_types::SRPolicyMapping {
@@ -185,7 +185,7 @@ async fn collect_user_policy_mappings(&self, info: &mut admin_types::SRInfo) -> 
 
 async fn collect_user_accounts(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         let deps = self.site.deps();
-        info.user_info_map = GoMap::make();
+        info.user_info_map = WireMap::make();
         if self.options.entity == admin_types::SR_USER_ENTITY {
             if let Ok(user_info) = deps.iam_sys().get_user_info(&GLOBAL_CONTEXT, &self.options.entity_value).await {
                 info.user_info_map.insert(self.options.entity_value.clone(), user_info);
@@ -224,7 +224,7 @@ async fn collect_group_policy_mappings(&self, info: &mut admin_types::SRInfo) ->
             store.load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, true, &group_policy_map).await.map_err(err_sr_backend_issue)?;
             store.load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, true, &group_policy_map).await.map_err(err_sr_backend_issue)?;
         }
-        info.group_policies = GoMap::make();
+        info.group_policies = WireMap::make();
         for (group, mapped_policy) in snapshot(&group_policy_map) {
             info.group_policies.insert(
                 group.clone(),
@@ -242,7 +242,7 @@ async fn collect_group_policy_mappings(&self, info: &mut admin_types::SRInfo) ->
 
 async fn collect_group_descriptions(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         let deps = self.site.deps();
-        info.group_desc_map = GoMap::make();
+        info.group_desc_map = WireMap::make();
         if self.options.entity == admin_types::SR_GROUP_ENTITY {
             if let Ok(description) = deps.iam_sys().get_group_description(&self.options.entity_value).await {
                 info.group_desc_map.insert(self.options.entity_value.clone(), description);

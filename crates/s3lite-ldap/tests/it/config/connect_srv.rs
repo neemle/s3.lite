@@ -1,7 +1,7 @@
 use crate::fake::*;
 use crate::{dnsstub, testdir, tls};
 use crate::testdir::{GROUPS, PEOPLE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::{go_ldap, ldap};
+use s3lite_ldap::pkg::{ldapv3, ldap};
 use s3lite_ldap::pkg::ldap::{Config, TlsConfig, Validation, dns_srv};
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,7 +36,7 @@ pub(super) fn closed_addr() -> String {
 }
 
 fn code_of(error: &anyhow::Error) -> u16 {
-    go_ldap::get_ldap_error(error).unwrap_or_else(|| panic!("not an LDAP error: {}", error)).result_code
+    ldapv3::get_ldap_error(error).unwrap_or_else(|| panic!("not an LDAP error: {}", error)).result_code
 }
 
 pub(super) fn expect_ok(validation: &Validation) {
@@ -75,7 +75,7 @@ fn connect_plain_and_address_forms() {
     bad.server_addr = "a:b:c:1".into();
     assert!(bad.open_connection().unwrap_err().to_string().contains("too many colons in address"));
     bad.server_addr = closed_addr();
-    assert_eq!(code_of(&bad.open_connection().unwrap_err()), go_ldap::LDAP_RESULT_CONNECT_ERROR);
+    assert_eq!(code_of(&bad.open_connection().unwrap_err()), ldapv3::LDAP_RESULT_CONNECT_ERROR);
     bad.server_addr = String::new();
     assert!(bad.open_connection().is_err(), "an empty address is no host");
 }
@@ -97,7 +97,7 @@ fn connect_without_a_port_uses_636() {
             connection.bind(SVC_DN, SVC_PW).unwrap();
             assert_eq!(srv.binds().len(), 1);
         }
-        None => assert_eq!(code_of(&config.open_connection().unwrap_err()), go_ldap::LDAP_RESULT_CONNECT_ERROR, "636 cannot be served here, nobody answers"),
+        None => assert_eq!(code_of(&config.open_connection().unwrap_err()), ldapv3::LDAP_RESULT_CONNECT_ERROR, "636 cannot be served here, nobody answers"),
     }
 }
 

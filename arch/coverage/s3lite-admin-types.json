@@ -225,7 +225,7 @@
     0
    ]
   },
-  "crates/s3lite-admin-types/src/gomap.rs": {
+  "crates/s3lite-admin-types/src/nullable_map.rs": {
    "lines": [
     58,
     58
@@ -819,7 +819,7 @@
     4
    ]
   },
-  "crates/s3lite-admin-types/src/metrics/go_systime.rs": {
+  "crates/s3lite-admin-types/src/metrics/rfc3339_systime.rs": {
    "lines": [
     8,
     8
@@ -1179,7 +1179,7 @@
     0
    ]
   },
-  "crates/s3lite-admin-types/src/site_replication/ser_go.rs": {
+  "crates/s3lite-admin-types/src/site_replication/ser_wire.rs": {
    "lines": [
     15,
     15
@@ -1359,7 +1359,7 @@
     10
    ]
   },
-  "crates/s3lite-admin-types/src/trace/go_bytes.rs": {
+  "crates/s3lite-admin-types/src/trace/base64_bytes.rs": {
    "lines": [
     8,
     8
@@ -1377,7 +1377,7 @@
     0
    ]
   },
-  "crates/s3lite-admin-types/src/trace/go_duration.rs": {
+  "crates/s3lite-admin-types/src/trace/nanos_duration.rs": {
    "lines": [
     7,
     7
@@ -1395,7 +1395,7 @@
     2
    ]
   },
-  "crates/s3lite-admin-types/src/trace/go_headers.rs": {
+  "crates/s3lite-admin-types/src/trace/header_lists.rs": {
    "lines": [
     17,
     17

@@ -2,19 +2,19 @@ use crate::fake::*;
 use crate::ber::{cat, int, oct, seq, tlv};
 use crate::testdir;
 use crate::testdir::{ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::go_ldap;
+use s3lite_ldap::pkg::ldapv3;
 use std::net::TcpListener;
 use crate::conn::constants::T5;
 use crate::conn::opaque::Opaque;
 
-pub(super) fn dial(srv: &Server) -> go_ldap::Conn {
-    let mut test_dial_url = go_ldap::dial_url(&srv.url(), vec![go_ldap::DialOpt::Timeout(T5)]).expect("dial");
+pub(super) fn dial(srv: &Server) -> ldapv3::Conn {
+    let mut test_dial_url = ldapv3::dial_url(&srv.url(), vec![ldapv3::DialOpt::Timeout(T5)]).expect("dial");
     test_dial_url.set_timeout(T5);
     test_dial_url
 }
 
 /// The first value of the named attribute of an entry, "" when it has none.
-pub(super) fn attribute(entry: &go_ldap::Entry, name: &str) -> String {
+pub(super) fn attribute(entry: &ldapv3::Entry, name: &str) -> String {
     entry.attributes.iter().find(|candidate| candidate.name == name).and_then(|found| found.values.first().cloned()).unwrap_or_default()
 }
 
@@ -22,10 +22,10 @@ pub(super) fn closed_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
-pub(super) fn search_all(base: &str, filter: &str, attrs: &[&str]) -> go_ldap::SearchRequest {
-    go_ldap::SearchRequest {
+pub(super) fn search_all(base: &str, filter: &str, attrs: &[&str]) -> ldapv3::SearchRequest {
+    ldapv3::SearchRequest {
         base_dn: base.into(),
-        scope: go_ldap::SCOPE_WHOLE_SUBTREE,
+        scope: ldapv3::SCOPE_WHOLE_SUBTREE,
         filter: filter.into(),
         attributes: attrs.iter().map(std::string::ToString::to_string).collect(),
         ..Default::default()
@@ -33,7 +33,7 @@ pub(super) fn search_all(base: &str, filter: &str, attrs: &[&str]) -> go_ldap::S
 }
 
 pub(super) fn code_of(error: &anyhow::Error) -> u16 {
-    go_ldap::get_ldap_error(error).unwrap_or_else(|| panic!("not an LDAP error: {}", error)).result_code
+    ldapv3::get_ldap_error(error).unwrap_or_else(|| panic!("not an LDAP error: {}", error)).result_code
 }
 
 // A server that answers the first request with fixed frames and then closes (or keeps) the connection.
@@ -57,7 +57,7 @@ fn bind_sends_the_credentials_and_reports_the_result() {
     conn.bind(SVC_DN, SVC_PW).expect("valid credentials");
     conn.bind(ALICE, "alicepw").expect("second bind on the same connection");
     let error = conn.bind(ALICE, "wrong").unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_INVALID_CREDENTIALS);
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_INVALID_CREDENTIALS);
     assert_eq!(error.to_string(), "LDAP Result Code 49 \"Invalid Credentials\": invalid credentials");
     assert_eq!(srv.binds(), vec![(SVC_DN.into(), SVC_PW.into()), (ALICE.into(), "alicepw".into()), (ALICE.into(), "wrong".into())]);
     let ids: Vec<i64> = srv.requests().iter().map(|request| request.id).collect();
@@ -69,16 +69,16 @@ fn empty_password_is_rejected_locally_and_unauthenticated_bind_is_explicit() {
     let srv = Server::dir(testdir::standard());
     let mut conn = dial(&srv);
     let error = conn.bind(SVC_DN, "").unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::ERROR_EMPTY_PASSWORD);
+    assert_eq!(code_of(&error), ldapv3::ERROR_EMPTY_PASSWORD);
     assert!(srv.requests().is_empty(), "nothing is sent for an empty password");
     conn.unauthenticated_bind(SVC_DN).expect("the server accepts it");
     assert_eq!(srv.binds(), vec![(SVC_DN.to_string(), String::new())]);
 
     let mut refusing = testdir::standard();
-    refusing.unauth_bind_code = Some(go_ldap::LDAP_RESULT_UNWILLING_TO_PERFORM as i64);
+    refusing.unauth_bind_code = Some(ldapv3::LDAP_RESULT_UNWILLING_TO_PERFORM as i64);
     let srv = Server::dir(refusing);
     let error = dial(&srv).unauthenticated_bind(SVC_DN).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_UNWILLING_TO_PERFORM);
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_UNWILLING_TO_PERFORM);
 }
 
 #[test]
@@ -87,14 +87,14 @@ fn search_errors_carry_the_result_code() {
     let srv = Server::dir(directory);
     let mut conn = dial(&srv);
     let error = conn.search_entries(&search_all(PEOPLE, "(uid=*)", &[])).unwrap_err();
-    assert!(go_ldap::is_error_with_code(&error, go_ldap::LDAP_RESULT_NO_SUCH_OBJECT), "{}", error);
+    assert!(ldapv3::is_error_with_code(&error, ldapv3::LDAP_RESULT_NO_SUCH_OBJECT), "{}", error);
     let error = conn.search_entries(&search_all(BASE, "(uid=*)", &[])).unwrap_err();
-    assert!(go_ldap::is_error_with_code(&error, go_ldap::LDAP_RESULT_UNWILLING_TO_PERFORM));
+    assert!(ldapv3::is_error_with_code(&error, ldapv3::LDAP_RESULT_UNWILLING_TO_PERFORM));
     assert_eq!(error.to_string(), "LDAP Result Code 53 \"Unwilling To Perform\": search failed");
     // a malformed filter never reaches the wire
     let before = srv.requests().len();
     let error = conn.search_entries(&search_all(BASE, "uid=x", &[])).unwrap_err();
-    assert!(go_ldap::is_error_with_code(&error, go_ldap::ERROR_FILTER_COMPILE));
+    assert!(ldapv3::is_error_with_code(&error, ldapv3::ERROR_FILTER_COMPILE));
     assert_eq!(srv.requests().len(), before);
 }
 
@@ -105,24 +105,24 @@ fn controls_are_sent_and_response_controls_are_returned() {
         _ => vec![],
     });
     let mut conn = dial(&srv);
-    let ctl: Vec<Box<dyn go_ldap::Control>> = vec![
-        Box::new(go_ldap::ControlString { control_type: "1.2.3.4".into(), criticality: true, control_value: "payload".into() }),
+    let ctl: Vec<Box<dyn ldapv3::Control>> = vec![
+        Box::new(ldapv3::ControlString { control_type: "1.2.3.4".into(), criticality: true, control_value: "payload".into() }),
         Box::new(Opaque),
-        Box::new(go_ldap::ControlString { control_type: "1.2.3.5".into(), criticality: false, control_value: String::new() }),
+        Box::new(ldapv3::ControlString { control_type: "1.2.3.5".into(), criticality: false, control_value: String::new() }),
     ];
-    let request = go_ldap::SearchRequest { base_dn: BASE.into(), scope: 2, filter: "(a=b)".into(), controls: ctl, ..Default::default() };
+    let request = ldapv3::SearchRequest { base_dn: BASE.into(), scope: 2, filter: "(a=b)".into(), controls: ctl, ..Default::default() };
     let res = conn.search_entries(&request).unwrap();
     let sent = &srv.requests()[0].controls;
     assert_eq!(sent.len(), 2, "the opaque control between them is not sent");
     assert_eq!((sent[0].oid.as_str(), sent[0].critical, sent[0].value.as_slice()), ("1.2.3.4", true, &b"payload"[..]));
     assert_eq!((sent[1].oid.as_str(), sent[1].critical, sent[1].value.len()), ("1.2.3.5", false, 0));
     assert_eq!(res.controls.len(), 1);
-    assert_eq!(res.controls[0].get_control_type(), go_ldap::CONTROL_TYPE_PAGING);
+    assert_eq!(res.controls[0].get_control_type(), ldapv3::CONTROL_TYPE_PAGING);
     let cs = res.controls[0].as_control_string().unwrap();
     assert!(!cs.criticality);
     assert_eq!(cs.control_value.as_bytes(), seq(&[int(0x02, 0), oct(0x04, b"cookie")]).as_slice());
     let dbg = format!("{:?}", res);
-    assert_eq!(dbg, format!("SearchResult {{ Entries: [], Referrals: [], Controls: [{:?}] }}", go_ldap::CONTROL_TYPE_PAGING));
+    assert_eq!(dbg, format!("SearchResult {{ Entries: [], Referrals: [], Controls: [{:?}] }}", ldapv3::CONTROL_TYPE_PAGING));
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn paging_stops_on_an_exact_multiple_and_on_odd_controls() {
 fn paging_reports_a_failing_page() {
     let srv = Server::dir(testdir::standard().fail_search(PEOPLE, 2, 11));
     let error = dial(&srv).search_with_paging(&search_all(PEOPLE, "(uid=*)", &[]), 2).unwrap_err();
-    assert!(go_ldap::is_error_with_code(&error, go_ldap::LDAP_RESULT_ADMIN_LIMIT_EXCEEDED), "{}", error);
+    assert!(ldapv3::is_error_with_code(&error, ldapv3::LDAP_RESULT_ADMIN_LIMIT_EXCEEDED), "{}", error);
 }
 
 #[test]
@@ -219,8 +219,8 @@ fn referrals_are_collected() {
         vec![Out::Frame(msg(item.id, tlv(0x65, &cat(&[int(0x0a, 10), oct(0x04, b"dc=example"), oct(0x04, b"try elsewhere"), referral]))))]
     });
     let error = dial(&srv).search_entries(&search_all(BASE, "(a=b)", &[])).unwrap_err();
-    let le = go_ldap::get_ldap_error(&error).unwrap();
-    assert_eq!((le.result_code, le.matched_dn.as_str(), le.unwrap()), (go_ldap::LDAP_RESULT_REFERRAL, "dc=example", Some("try elsewhere")));
+    let le = ldapv3::get_ldap_error(&error).unwrap();
+    assert_eq!((le.result_code, le.matched_dn.as_str(), le.unwrap()), (ldapv3::LDAP_RESULT_REFERRAL, "dc=example", Some("try elsewhere")));
 }
 
 #[test]
@@ -249,7 +249,7 @@ pub(super) fn assert_protocol_error(error: &anyhow::Error, code: u16, text: &str
 
 #[test]
 fn garbage_instead_of_an_ldap_message() {
-    let unexpected = go_ldap::ERROR_UNEXPECTED_RESPONSE;
+    let unexpected = ldapv3::ERROR_UNEXPECTED_RESPONSE;
     assert_protocol_error(&bind_error_for(vec![0x04, 0x00]), unexpected, "ldap: unexpected response tag 0x04");
     assert_protocol_error(&bind_error_for(vec![0x30, 0x80]), unexpected, "ldap: unsupported BER length");
     assert_protocol_error(&bind_error_for(vec![0x30, 0x85, 0, 0, 0, 0, 1]), unexpected, "ldap: unsupported BER length");

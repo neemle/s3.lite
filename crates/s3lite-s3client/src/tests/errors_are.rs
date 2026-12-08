@@ -1,7 +1,7 @@
 use s3lite_time::Timestamp;
 use crate::client::{check_part_number, drop_kms_key_for_amazon, optimal_part_info};
 use crate::pkg::credentials;
-use crate::request::{ClientInner, ReqMeta, Signing, canonical_header_key, check_bucket, check_object, err_invalid_argument, err_invalid_bucket_name, err_invalid_object_name, err_unexpected_eof, format_rfc3339_nano, go_time0, is_http_status_retryable, is_request_error_retryable, is_s3_code_retryable, new_http_client, parse_http_time, parse_iso_time, percent_decode, retry_sleep, trim_etag};
+use crate::request::{ClientInner, ReqMeta, Signing, canonical_header_key, check_bucket, check_object, err_invalid_argument, err_invalid_bucket_name, err_invalid_object_name, err_unexpected_eof, format_rfc3339_nano, wire_time0, is_http_status_retryable, is_request_error_retryable, is_s3_code_retryable, new_http_client, parse_http_time, parse_iso_time, percent_decode, retry_sleep, trim_etag};
 use crate::types::{
     BUCKET_LOOKUP_AUTO, BUCKET_LOOKUP_DNS, BUCKET_LOOKUP_PATH, BucketLookupType, ClientOptions,
     ErrorResponse, MAX_MULTIPART_PUT_OBJECT_SIZE, MAX_PARTS_COUNT, URL, to_error_response,
@@ -108,7 +108,7 @@ fn iso_dates_parse_and_times_format() {
     assert!(parse_iso_time("nope").is_none());
     assert_eq!(format_rfc3339_nano(&utc("2024-01-02T03:04:05Z")), "2024-01-02T03:04:05Z");
     assert_eq!(format_rfc3339_nano(&utc("2024-01-02T03:04:05.123456789Z")), "2024-01-02T03:04:05.123456789Z");
-    assert!(go_time0().is_zero());
+    assert!(wire_time0().is_zero());
 }
 
 #[test]

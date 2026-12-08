@@ -4,7 +4,7 @@ use super::bucket_targets_functions::is_zero_i64;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
-use crate::users::ser_go_time;
+use crate::users::ser_rfc3339_time;
 use crate::{Credentials, LatencyStat};
 
 #[cfg(test)]
@@ -51,7 +51,7 @@ pub struct BucketTarget {
     pub health_check_duration: Duration,
     #[serde(rename = "disableProxy")]
     pub disable_proxy: bool,
-    #[serde(rename = "resetBeforeDate", serialize_with = "ser_go_time")]
+    #[serde(rename = "resetBeforeDate", serialize_with = "ser_rfc3339_time")]
     pub reset_before_date: Timestamp,
     #[serde(rename = "resetID", skip_serializing_if = "String::is_empty")]
     pub reset_id: String,

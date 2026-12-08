@@ -31,7 +31,7 @@ impl Read for Lz4Reader {
         if let Some(error) = self.pending.take() {
             return if error == CompErr::Eof { Ok(0) } else { Err(error.into_io()) };
         }
-        match self.read_go(buffer) {
+        match self.read_wire(buffer) {
             (0, Some(CompErr::Eof)) => Ok(0),
             (0, Some(error)) => Err(error.into_io()),
             (n, Some(error)) => {

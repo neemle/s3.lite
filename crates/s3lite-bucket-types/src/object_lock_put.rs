@@ -12,7 +12,7 @@ use s3lite_types::cmd::ObjectInfo;
 use s3lite_ports::cmd::ObjectOptions;
 use crate::cmd::PoolObjInfo;
 use anyhow::Result;
-use crate::cmd::go_zero_time;
+use crate::cmd::wire_zero_time;
 use s3lite_types::cmd::is_err_object_not_found;
 use s3lite_types::cmd::is_err_version_not_found;
 use crate::cmd::lock_revision_time;
@@ -71,14 +71,14 @@ pub fn stored_object_lock_state(metadata: &HashMap<String, String>) -> ObjectLoc
 // Active COMPLIANCE takes precedence over revisions; among those copies the
 // longest retention wins. Only expired COMPLIANCE may lose to a removal.
 pub fn reduce_pool_lock_state(copies: &[PoolObjInfo], read_state: &dyn Fn(&HashMap<String, String>) -> ObjectLockState) -> ObjectLockState {
-    let mut now = go_zero_time();
+    let mut now = wire_zero_time();
     let mut clock_read = false;
     let mut state = read_state(&copies[0].obj_info.user_defined);
     for copy in copies[1..].iter() {
         let next = read_state(&copy.obj_info.user_defined);
         if !clock_read && (state.mode == objectlock::RET_COMPLIANCE.to_string() || next.mode == objectlock::RET_COMPLIANCE.to_string()) {
             // An unavailable clock cannot prove retention expired.
-            now = objectlock::utc_now_ntp().unwrap_or_else(|_| go_zero_time());
+            now = objectlock::utc_now_ntp().unwrap_or_else(|_| wire_zero_time());
             clock_read = true;
         }
         if compare_pool_retention(&next, &state, now) > 0 {

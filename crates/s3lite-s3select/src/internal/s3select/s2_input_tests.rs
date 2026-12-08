@@ -1,6 +1,6 @@
 //! S3 Select S2 / SNAPPY compressed input (DOS-83): `newProgressReader` with CompressionType S2 and SNAPPY
 //! must decode what the real Go libraries wrote (klauspost/compress s2, golang/snappy), as Go's
-//! `s2.NewReader` does. Vectors: `tests/fixtures/go_s2/` (`scripts/gen_go_s2.sh gen`). The plain data is
+//! `s2.NewReader` does. Vectors: `tests/fixtures/reference_s2/` (`scripts/gen_go_s2.sh gen`). The plain data is
 //! checked through the SHA-256 the manifest carries (the generator is mirrored in `tests/golden_s2.rs`).
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ impl IoCloser for Mem {
 }
 
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("tests").join("fixtures").join("go_s2")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("tests").join("fixtures").join("reference_s2")
 }
 
 fn manifest() -> Vec<Value> {
@@ -50,7 +50,7 @@ fn decode(file: &str, compression: CompressionType) -> std::io::Result<(Vec<u8>,
 }
 
 #[test]
-fn s2_type_reads_go_s2_streams() {
+fn s2_type_reads_reference_s2_streams() {
     let mut n = 0;
     for case in manifest().iter().filter(|case| case["kind"] == "s2stream") {
         let (name, file) = (case["name"].as_str().unwrap(), case["file"].as_str().unwrap());
@@ -63,7 +63,7 @@ fn s2_type_reads_go_s2_streams() {
 }
 
 #[test]
-fn s2_type_reads_go_snappy_streams() {
+fn s2_type_reads_reference_snappy_streams() {
     // Go's s2.NewReader decodes the snappy framing too.
     for case in manifest().iter().filter(|case| case["kind"] == "snappystream") {
         let name = case["name"].as_str().unwrap();
@@ -73,7 +73,7 @@ fn s2_type_reads_go_snappy_streams() {
 }
 
 #[test]
-fn snappy_type_reads_go_snappy_streams() {
+fn snappy_type_reads_reference_snappy_streams() {
     let mut n = 0;
     for case in manifest().iter().filter(|case| case["kind"] == "snappystream") {
         let name = case["name"].as_str().unwrap();

@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
-use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::base_claims;
 
 // MapClaims - implements custom unmarshaller
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9,7 +9,7 @@ pub struct MapClaims {
     #[serde(rename = "accessKey", default, skip_serializing_if = "String::is_empty")]
     pub access_key: String,
     #[serde(flatten)]
-    pub map_claims: jwtgo::MapClaims,
+    pub map_claims: base_claims::MapClaims,
 }
 
 impl MapClaims {
@@ -58,12 +58,12 @@ impl MapClaims {
 // Valid - implements https://godoc.org/github.com/golang-jwt/jwt#Claims compatible
     // claims interface, additionally validates "accessKey" fields.
     pub fn valid(&self) -> Result<()> {
-        jwtgo::map_claims_valid(&self.map_claims)?;
+        base_claims::map_claims_valid(&self.map_claims)?;
 
         if self.access_key == "" {
-            return Err(anyhow::Error::new(jwtgo::new_validation_error(
+            return Err(anyhow::Error::new(base_claims::new_validation_error(
                 "accessKey/sub missing",
-                jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
+                base_claims::VALIDATION_ERROR_CLAIMS_INVALID,
             )));
         }
 
@@ -71,7 +71,7 @@ impl MapClaims {
     }
 
 // Map returns underlying low-level map claims.
-    pub fn map(&self) -> jwtgo::MapClaims {
+    pub fn map(&self) -> base_claims::MapClaims {
         self.map_claims.clone()
     }
 

@@ -1,6 +1,6 @@
 use crate::domain::policy::actionset::ActionSet;
 use crate::domain::policy::bucket_policy::BucketPolicy;
-use crate::domain::policy::gojson::{Dec, JsonErr, K, Node, sprint_node, unmarshal_node};
+use crate::domain::policy::wire_json::{Dec, JsonErr, K, Node, sprint_node, unmarshal_node};
 use crate::domain::policy::policy::Policy;
 use crate::domain::policy::principal::{Principal, new_principal};
 use crate::domain::policy::resource::{ResourceSet, parse_resource};

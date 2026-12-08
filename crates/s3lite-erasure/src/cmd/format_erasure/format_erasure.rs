@@ -14,7 +14,7 @@ use crate::prelude::{Error, Result};
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use crate::domain::kernel::units;
 use crate::cmd::format_erasure::constants::{FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE, FORMAT_ERASURE_VERSION_V1, FORMAT_ERASURE_VERSION_V2, FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3};
 use crate::cmd::format_erasure::FormatErasureVersionDetect;
@@ -37,7 +37,7 @@ pub fn new_format_erasure_v3(num_sets: usize, set_len: usize) -> FormatErasureV3
 // Returns format Erasure version after reading `format.json`, returns
 // successfully the version only if the backend is Erasure.
 pub fn format_get_backend_erasure_version(bytes: &[u8]) -> Result<String> {
-    let metadata: FormatMetaV1 = gojson::from_slice(bytes)?;
+    let metadata: FormatMetaV1 = wire_json::from_slice(bytes)?;
     if metadata.version != FORMAT_META_VERSION_V1 {
         return Err(anyhow!("format.Version expected: {}, got: {}", FORMAT_META_VERSION_V1, metadata.version));
     }
@@ -45,7 +45,7 @@ pub fn format_get_backend_erasure_version(bytes: &[u8]) -> Result<String> {
         return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", metadata.format, FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE));
     }
     // Erasure backend found, proceed to detect version.
-    let format: FormatErasureVersionDetect = gojson::from_slice(bytes)?;
+    let format: FormatErasureVersionDetect = wire_json::from_slice(bytes)?;
     Ok(format.erasure.version)
 }
 
@@ -78,7 +78,7 @@ pub fn format_erasure_migrate_v1_to_v2(data: &[u8], version: &str) -> Result<Vec
         return Err(anyhow!("format version expected {FORMAT_ERASURE_VERSION_V1}, found {version}"));
     }
 
-    let format_v1: FormatErasureV1 = gojson::from_slice(data)?;
+    let format_v1: FormatErasureV1 = wire_json::from_slice(data)?;
 
     let mut format_v2 = FormatErasureV2::default();
     format_v2.format_meta_v1.version = FORMAT_META_VERSION_V1.to_string();
@@ -88,12 +88,12 @@ pub fn format_erasure_migrate_v1_to_v2(data: &[u8], version: &str) -> Result<Vec
     format_v2.erasure.this = format_v1.erasure.disk;
     format_v2.erasure.sets = vec![format_v1.erasure.jbod];
 
-    gojson::to_vec(&format_v2).map_err(Error::from)
+    wire_json::to_vec(&format_v2).map_err(Error::from)
 }
 
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
 fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
-    let format_v2: FormatErasureV2 = gojson::from_slice(data)?;
+    let format_v2: FormatErasureV2 = wire_json::from_slice(data)?;
 
     let sys = host.sys_dirs();
     let tmp_old = path_join(&[export, sys.trash(), &must_get_uuid()]);
@@ -114,7 +114,7 @@ fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, host: &dyn EngineH
     format_v3.erasure = format_v2.erasure;
     format_v3.erasure.version = FORMAT_ERASURE_VERSION_V3.to_string();
 
-    gojson::to_vec(&format_v3).map_err(Error::from)
+    wire_json::to_vec(&format_v3).map_err(Error::from)
 }
 
 // countErrs - count a specific error.
@@ -173,7 +173,7 @@ pub async fn save_format_erasure(disk: &Arc<dyn StorageAPI>, format: &FormatEras
 // writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
 pub(crate) async fn write_format_erasure(disk: &Arc<dyn StorageAPI>, format: &FormatErasureV3, sys_dirs: &SysDirs) -> Result<()> {
     // Marshal and write to disk (plain strings and vectors always serialize).
-    let format_data = gojson::to_vec(format).unwrap_or_default();
+    let format_data = wire_json::to_vec(format).unwrap_or_default();
 
     let tmp_format = must_get_uuid();
 
@@ -219,7 +219,7 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dir
     };
 
     // Try to decode format json into formatConfigV1 struct.
-    let format: FormatErasureV3 = gojson::from_slice(&data)?;
+    let format: FormatErasureV3 = wire_json::from_slice(&data)?;
 
     if heal {
         return disk.disk_info(&Ctx::background(), DiskInfoOptions { no_op: heal, ..Default::default() }).await.map(|info| FormatErasureV3 { info, ..format });

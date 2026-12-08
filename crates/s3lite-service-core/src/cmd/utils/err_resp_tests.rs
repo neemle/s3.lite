@@ -192,15 +192,15 @@ fn the_metadata_of_a_reply_is_a_copy_the_caller_can_change() {
 #[test]
 fn the_parse_error_of_a_uuid_names_its_length_or_its_prefix() {
     let uuid = "00000000-0000-0000-0000-000000000000";
-    assert_eq!(go_uuid_parse_err(uuid), "invalid UUID format", "36 characters are the shape google/uuid expects");
-    assert_eq!(go_uuid_parse_err(&format!("{{{uuid}}}")), "invalid UUID format", "38 characters are the same shape between braces");
-    assert_eq!(go_uuid_parse_err(&uuid.replace('-', "")), "invalid UUID format", "32 characters are the shape without hyphens");
-    assert_eq!(go_uuid_parse_err(&format!("urn:uuid:{uuid}")), "invalid UUID format", "45 characters whose first nine are the urn prefix are the urn shape");
-    assert_eq!(go_uuid_parse_err(&format!("URN:UUID:{uuid}")), "invalid UUID format", "the urn prefix is matched without regard to case");
-    assert_eq!(go_uuid_parse_err(&format!("uuid:abcd{uuid}")), "invalid urn prefix: \"uuid:abcd\"", "45 characters with another prefix report that prefix");
+    assert_eq!(wire_uuid_parse_err(uuid), "invalid UUID format", "36 characters are the shape google/uuid expects");
+    assert_eq!(wire_uuid_parse_err(&format!("{{{uuid}}}")), "invalid UUID format", "38 characters are the same shape between braces");
+    assert_eq!(wire_uuid_parse_err(&uuid.replace('-', "")), "invalid UUID format", "32 characters are the shape without hyphens");
+    assert_eq!(wire_uuid_parse_err(&format!("urn:uuid:{uuid}")), "invalid UUID format", "45 characters whose first nine are the urn prefix are the urn shape");
+    assert_eq!(wire_uuid_parse_err(&format!("URN:UUID:{uuid}")), "invalid UUID format", "the urn prefix is matched without regard to case");
+    assert_eq!(wire_uuid_parse_err(&format!("uuid:abcd{uuid}")), "invalid urn prefix: \"uuid:abcd\"", "45 characters with another prefix report that prefix");
     let broken = format!("12345678\u{e9}{}", "0".repeat(35));
-    assert_eq!(go_uuid_parse_err(&broken), format!("invalid urn prefix: {broken:?}"), "45 bytes whose ninth byte falls inside a character cannot be cut at nine, so the whole text is reported");
-    assert_eq!(go_uuid_parse_err("abc"), "invalid UUID length: 3", "any other length is reported as a length");
+    assert_eq!(wire_uuid_parse_err(&broken), format!("invalid urn prefix: {broken:?}"), "45 bytes whose ninth byte falls inside a character cannot be cut at nine, so the whole text is reported");
+    assert_eq!(wire_uuid_parse_err("abc"), "invalid UUID length: 3", "any other length is reported as a length");
 }
 
 #[test]

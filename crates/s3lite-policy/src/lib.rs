@@ -29,8 +29,8 @@
 //! * **`condition`**: keys (`Key`, `KeyName`, `KeySet`, the key name constants), operator names, `Value` /
 //!   `ValueSet`, `Function` / `Functions` with one constructor per operator (`NewStringEqualsFunc`,
 //!   `newIPAddressFunc`, ...), request value lookup and the JSON forms of all of them.
-//! * **`gojson`** (re-exported): the Go `encoding/json` emulation the codecs sit on (`unmarshal_node`, `valid`,
-//!   `go_quote`, `marshal_string`, `Dec`, ...). It is public because `condition` and the policy types share it; no
+//! * **`wire_json`** (re-exported): the Go `encoding/json` emulation the codecs sit on (`unmarshal_node`, `valid`,
+//!   `wire_quote`, `marshal_string`, `Dec`, ...). It is public because `condition` and the policy types share it; no
 //!   other crate should need it.
 //!
 //! # Behaviour that callers rely on
@@ -48,8 +48,8 @@
 //!
 //! # Generated code
 //! `tables.rs`, `constants_gen.rs` and `condition/keynames_gen.rs` were generated from the Go constants once and
-//! are plain source now (no generator): the differential test `tests/it/go_diff.rs` replays
-//! `tests/fixtures/go_policy` (cases and Go results) against them.
+//! are plain source now (no generator): the differential test `tests/it/reference_diff.rs` replays
+//! `tests/fixtures/reference_policy` (cases and Go results) against them.
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 

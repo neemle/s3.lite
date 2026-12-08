@@ -121,8 +121,8 @@ fn parse_url_fills_default_ports_and_cleans_the_path() {
     assert!(url.is_abs());
     assert_eq!(parse_url("https://h:8443/x/").unwrap().path, "/x/", "trailing slash is kept");
     assert_eq!(parse_url("https://h:8443/x/").unwrap().port(), "8443");
-    assert_eq!(parse_go_url("h:9000").unwrap().opaque, "9000", "scheme:opaque form");
-    assert_eq!(parse_go_url("//host/p").unwrap().host, "host");
+    assert_eq!(parse_wire_url("h:9000").unwrap().opaque, "9000", "scheme:opaque form");
+    assert_eq!(parse_wire_url("//host/p").unwrap().host, "host");
     // without a scheme there is no default port to fill in, and an empty port is invalid
     assert_eq!(parse_url("//host/p").unwrap_err().to_string(), "invalid port number");
     assert_eq!(parse_url("//host:9/p").unwrap().host, "host:9");
@@ -175,39 +175,39 @@ fn parse_url_errors() {
 }
 
 #[test]
-fn parse_go_url_is_the_raw_parser() {
-    let go_url = parse_go_url("*").unwrap();
-    assert_eq!(go_url.path, "*");
-    assert_eq!(go_url.escaped_path(), "*");
-    let go_url = parse_go_url("mailto:me@example.com").unwrap();
-    assert_eq!((go_url.scheme.as_str(), go_url.opaque.as_str()), ("mailto", "me@example.com"));
-    assert_eq!(go_url.string(), "mailto:me@example.com");
-    let go_url = parse_go_url("http://h/p?").unwrap();
-    assert!(go_url.force_query);
-    assert_eq!(go_url.request_uri(), "/p?");
-    assert_eq!(go_url.string(), "http://h/p?");
-    let go_url = parse_go_url("HTTP://H/p").unwrap();
-    assert_eq!(go_url.scheme, "http", "schemes are lower-cased");
-    let go_url = parse_go_url("file:/etc/hosts").unwrap();
-    assert!(go_url.omit_host);
-    assert_eq!(go_url.path, "/etc/hosts");
-    assert_eq!(go_url.string(), "file:/etc/hosts");
-    let go_url = parse_go_url("file:///etc/hosts").unwrap();
-    assert!(!go_url.omit_host);
-    assert_eq!(go_url.string(), "file:///etc/hosts");
-    let error = parse_go_url("http://h/%zz").unwrap_err().to_string();
+fn parse_reference_url_is_the_raw_parser() {
+    let wire_url = parse_wire_url("*").unwrap();
+    assert_eq!(wire_url.path, "*");
+    assert_eq!(wire_url.escaped_path(), "*");
+    let wire_url = parse_wire_url("mailto:me@example.com").unwrap();
+    assert_eq!((wire_url.scheme.as_str(), wire_url.opaque.as_str()), ("mailto", "me@example.com"));
+    assert_eq!(wire_url.string(), "mailto:me@example.com");
+    let wire_url = parse_wire_url("http://h/p?").unwrap();
+    assert!(wire_url.force_query);
+    assert_eq!(wire_url.request_uri(), "/p?");
+    assert_eq!(wire_url.string(), "http://h/p?");
+    let wire_url = parse_wire_url("HTTP://H/p").unwrap();
+    assert_eq!(wire_url.scheme, "http", "schemes are lower-cased");
+    let wire_url = parse_wire_url("file:/etc/hosts").unwrap();
+    assert!(wire_url.omit_host);
+    assert_eq!(wire_url.path, "/etc/hosts");
+    assert_eq!(wire_url.string(), "file:/etc/hosts");
+    let wire_url = parse_wire_url("file:///etc/hosts").unwrap();
+    assert!(!wire_url.omit_host);
+    assert_eq!(wire_url.string(), "file:///etc/hosts");
+    let error = parse_wire_url("http://h/%zz").unwrap_err().to_string();
     assert!(error.starts_with("parse \"http://h/%zz\": "), "{error}");
-    let error = parse_go_url("http://h/#%zz").unwrap_err().to_string();
+    let error = parse_wire_url("http://h/#%zz").unwrap_err().to_string();
     assert!(error.starts_with("parse \"http://h/#%zz\": "), "{error}");
 }
 
 #[test]
 fn escaped_path_keeps_a_canonical_raw_path() {
-    let go_url = parse_go_url("http://h/a%2Fb/c").unwrap();
-    assert_eq!(go_url.path, "/a/b/c");
-    assert_eq!(go_url.raw_path, "/a%2Fb/c");
-    assert_eq!(go_url.escaped_path(), "/a%2Fb/c");
-    let mut url = go_url;
+    let wire_url = parse_wire_url("http://h/a%2Fb/c").unwrap();
+    assert_eq!(wire_url.path, "/a/b/c");
+    assert_eq!(wire_url.raw_path, "/a%2Fb/c");
+    assert_eq!(wire_url.escaped_path(), "/a%2Fb/c");
+    let mut url = wire_url;
     url.raw_path = "/bogus".into();
     assert_eq!(url.escaped_path(), "/a/b/c", "a raw path that does not decode to Path is ignored");
     url.raw_path = String::new();

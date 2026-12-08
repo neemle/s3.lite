@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 mod api_batch;
 mod certs;
 mod common;
-mod godecode;
+mod reflect_decode;
 mod console;
 mod edges;
 mod kvs;

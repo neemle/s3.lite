@@ -159,7 +159,7 @@ impl ErasureObjectsErasureMultipart5 for ErasureObjects {
         for (index, disk) in online_disks.iter().enumerate() {
             let listing = Self::list_part_dir(disk.clone(), sys.clone(), part_path.to_string());
             let listings = listings.clone();
-            group.go(
+            group.spawn(
                 async move {
                     listings.lock().unwrap()[index] = listing.await?;
                     Ok(())

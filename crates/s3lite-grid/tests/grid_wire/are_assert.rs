@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use crate::message_connect::{hex, hx, t0};
 
 #[test]
-fn time_before_the_epoch_and_go_zero_time() {
+fn time_before_the_epoch_and_reference_zero_time() {
     // time.Time{} is year 1: seconds -62135596800 = 0xFFFFFFF1886E0900 (see DOS-83 inventory), nanoseconds 0.
     // The Rust "unset" time (UNIX_EPOCH) is written as that, and read back as UNIX_EPOCH.
     let ping_msg = PingMsg { time: SystemTime::UNIX_EPOCH };

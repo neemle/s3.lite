@@ -1,5 +1,5 @@
-// Name tables of the Go policy package (v3.16.1), kept as plain source; tests/it/go_diff.rs compares them with the
-// tables the Go program dumps (tests/fixtures/go_policy).
+// Name tables of the Go policy package (v3.16.1), kept as plain source; tests/it/reference_diff.rs compares them with the
+// tables the Go program dumps (tests/fixtures/reference_policy).
 use crate::domain::policy::actionset::{ActionSet, new_action_set};
 use crate::domain::policy::policy::{DEFAULT_VERSION, DefaultPolicy, Policy};
 use crate::domain::policy::resource::{ResourceSet, new_resource, new_resource_set, new_s3_tables_resource};

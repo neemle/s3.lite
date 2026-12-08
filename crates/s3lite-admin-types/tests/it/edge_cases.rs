@@ -70,7 +70,7 @@ fn a_static_name_prints_compares_and_converts() {
 }
 
 #[test]
-fn a_float_of_a_worker_stat_is_written_the_way_go_writes_it() {
+fn a_float_of_a_worker_stat_is_written_the_way_reference_writes_it() {
     let text = |avg: f32| serde_json::to_string(&WorkerStat { curr: 1, avg, max: 2 }).unwrap();
     assert_eq!(text(12.0), r#"{"curr":1,"avg":12,"max":2}"#);
     assert_eq!(text(1.5), r#"{"curr":1,"avg":1.5,"max":2}"#);
@@ -96,7 +96,7 @@ fn scanner_actions_of_two_nodes_keep_the_smallest_known_minimum_and_the_largest_
 }
 
 #[test]
-fn a_float_of_a_replication_stat_is_written_the_way_go_writes_it() {
+fn a_float_of_a_replication_stat_is_written_the_way_reference_writes_it() {
     let count = |count: f64| serde_json::to_value(RStat { count, ..Default::default() }).unwrap()["count"].clone();
     assert!(count(12.0).is_i64(), "an integral float is written as an integer");
     assert!(count(1.5).is_f64());
@@ -219,8 +219,8 @@ fn every_write_can_fail<T: serde::Serialize>(value: &T) -> usize {
 
 #[test]
 fn collections_and_durations_fail_with_the_writer_they_serialize_into() {
-    use s3lite_admin_types::gomap::GoMap;
-    let map = GoMap::from(std::collections::HashMap::from([("a".to_string(), 1u64), ("b".to_string(), 2u64)]));
+    use s3lite_admin_types::nullable_map::WireMap;
+    let map = WireMap::from(std::collections::HashMap::from([("a".to_string(), 1u64), ("b".to_string(), 2u64)]));
     assert!(every_write_can_fail(&map) > 3);
     let durations = TimeDurations(vec![Duration::from_nanos(5), Duration::from_nanos(7)]);
     assert!(every_write_can_fail(&durations) > 3);
@@ -251,5 +251,5 @@ fn json_helpers_read_their_kinds_and_refuse_the_wrong_ones() {
     assert!(serde_json::from_str::<TierCreds>(r#"{"creds":null}"#).is_ok() && serde_json::from_str::<TierCreds>(r#"{"creds":5}"#).is_err());
     // raw JSON members: null is empty, damaged JSON is an error, and a nil map is `null`
     assert!(serde_json::from_str::<AccountInfo>(r#"{"Policy":null}"#).is_ok() && serde_json::from_str::<AccountInfo>(r#"{"Policy":tru}"#).is_err());
-    serde_json::to_writer(FailingWriter { budget: 100 }, &s3lite_admin_types::gomap::GoMap::<String, u64>::default()).expect("a nil map is one null");
+    serde_json::to_writer(FailingWriter { budget: 100 }, &s3lite_admin_types::nullable_map::WireMap::<String, u64>::default()).expect("a nil map is one null");
 }

@@ -25,7 +25,7 @@ pub(crate) mod xmlcreds {
         #[serde(rename = "SessionToken")]
         session_token: String,
         // Go time.Time marshals as RFC3339Nano (fraction without trailing zeros), the zero time as year 1
-        #[serde(rename = "Expiration", with = "s3lite_time::go_json")]
+        #[serde(rename = "Expiration", with = "s3lite_time::rfc3339_field")]
         expiration: Timestamp,
     }
 

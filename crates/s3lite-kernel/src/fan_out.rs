@@ -34,7 +34,7 @@ where
     for (index, target) in targets.iter().enumerate() {
         let pending = call(target);
         let outputs = outputs.clone();
-        group.go(async move {
+        group.spawn(async move {
             let output = pending.await?;
             outputs.lock()[index] = output;
             Ok(())

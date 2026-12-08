@@ -130,7 +130,7 @@ impl ObjectPartInfo {
         output = msgp::append_string(output, "as");
         output = msgp::append_int64(output, self.actual_size as i64);
         output = msgp::append_string(output, "mt");
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         if !self.index.is_empty() {
             output = msgp::append_string(output, "i");
             output = msgp::append_bytes(output, &self.index[..]);
@@ -186,7 +186,7 @@ impl ObjectPartInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_index<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

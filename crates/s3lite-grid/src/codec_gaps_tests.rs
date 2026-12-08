@@ -29,9 +29,9 @@ fn flags_bytes(value: u8) -> Vec<u8> {
 }
 
 #[test]
-fn a_time_the_go_zero_time_with_a_fraction_is_not_the_zero_time() {
-    let go_zero = SystemTime::UNIX_EPOCH.checked_sub(Duration::from_secs(62_135_596_800)).expect("a time before the epoch");
-    for time in [go_zero, go_zero + Duration::from_nanos(5)] {
+fn a_time_the_reference_zero_time_with_a_fraction_is_not_the_zero_time() {
+    let wire_zero = SystemTime::UNIX_EPOCH.checked_sub(Duration::from_secs(62_135_596_800)).expect("a time before the epoch");
+    for time in [wire_zero, wire_zero + Duration::from_nanos(5)] {
         let request = ConnectReq { time, ..Default::default() };
         let bytes = request.marshal_msg(Vec::new()).unwrap();
         let mut back = ConnectReq::default();

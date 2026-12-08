@@ -127,7 +127,7 @@ impl BucketFederation {
         let group = errgroup::with_n_errs(to_update.len()).with_concurrency(50);
         for (index, bucket) in to_update.iter().cloned().enumerate() {
             let host = self.host;
-            group.go(async move { host.dns.put(&bucket).await }, index);
+            group.spawn(async move { host.dns.put(&bucket).await }, index);
         }
         let Some(error) = group.wait().await.into_iter().flatten().next() else {
             return true;

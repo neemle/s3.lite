@@ -23,7 +23,7 @@ mod url;
 
 pub use port::Port;
 pub use port_host::{get_free_port, join_host_and_port, must_parse_host, parse_host, parse_port, split_host_and_port};
-pub use parse_url::{parse_go_url, parse_query, parse_url};
+pub use parse_url::{parse_wire_url, parse_query, parse_url};
 pub use err_conn::{is_conn_refused_err, is_conn_reset_err, is_network_or_host_down, parse_httpurl};
 pub use host::Host;
 pub use userinfo::Userinfo;

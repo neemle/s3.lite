@@ -1,4 +1,4 @@
-use crate::internal::s3select::csv::args::nonempty_char::go_bool;
+use crate::internal::s3select::csv::args::nonempty_char::wire_bool;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -18,6 +18,6 @@ pub(super) struct SubReaderArgsDe {
     #[serde(rename = "Comments", default)]
     pub(super) comments: Option<String>,
     /// read for its syntax check only: the reader does not use it
-    #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "go_bool")]
+    #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "wire_bool")]
     pub(super) _allow_quoted_record_delimiter: (),
 }

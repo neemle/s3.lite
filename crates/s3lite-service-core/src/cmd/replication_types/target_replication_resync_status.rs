@@ -63,13 +63,13 @@ impl TargetReplicationResyncStatus {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 11);
         output = msgp::append_string(output, "st");
-        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_wire_time(output, self.start_time.clone());
         output = msgp::append_string(output, "lst");
-        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_wire_time(output, self.last_update.clone());
         output = msgp::append_string(output, "id");
         output = msgp::append_string(output, &self.resync_id);
         output = msgp::append_string(output, "rdt");
-        output = msgp::append_go_time(output, self.resync_before_date.clone());
+        output = msgp::append_wire_time(output, self.resync_before_date.clone());
         output = msgp::append_string(output, "rst");
         output = self.resync_status.encode_msg(output);
         output = msgp::append_string(output, "fs");
@@ -97,11 +97,11 @@ impl TargetReplicationResyncStatus {
     }
 
     pub(super) fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_wire_time_bytes), &["StartTime"])
     }
 
     pub(super) fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_wire_time_bytes), &["LastUpdate"])
     }
 
     pub(super) fn decode_field_resync_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -109,7 +109,7 @@ impl TargetReplicationResyncStatus {
     }
 
     pub(super) fn decode_field_resync_before_date<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.resync_before_date, msgp::read_go_time_bytes), &["ResyncBeforeDate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.resync_before_date, msgp::read_wire_time_bytes), &["ResyncBeforeDate"])
     }
 
     pub(super) fn decode_field_resync_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

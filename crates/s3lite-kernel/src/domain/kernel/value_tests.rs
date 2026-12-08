@@ -1,4 +1,4 @@
-use super::{amztime, gojson, metaprefix::MetaPrefix, mimedb, net::Port, objnames, parse, pathx, randreader};
+use super::{amztime, wire_json, metaprefix::MetaPrefix, mimedb, net::Port, objnames, parse, pathx, randreader};
 use std::io::{self, Read, Write};
 
 #[test]
@@ -120,21 +120,21 @@ fn persisted_json_distinguishes_unfinished_documents_and_writer_errors() {
         }
     }
 
-    assert_eq!(gojson::from_slice::<Vec<String>>(br#"["ready"]"#).unwrap(), ["ready"]);
-    assert_eq!(gojson::from_slice::<Vec<String>>(b"[").unwrap_err().to_string(), "unexpected end of JSON input");
-    let malformed = gojson::from_slice::<Vec<String>>(b"[?]").unwrap_err();
+    assert_eq!(wire_json::from_slice::<Vec<String>>(br#"["ready"]"#).unwrap(), ["ready"]);
+    assert_eq!(wire_json::from_slice::<Vec<String>>(b"[").unwrap_err().to_string(), "unexpected end of JSON input");
+    let malformed = wire_json::from_slice::<Vec<String>>(b"[?]").unwrap_err();
     assert!(malformed.downcast_ref::<serde_json::Error>().unwrap().is_syntax());
-    assert_eq!(gojson::to_writer(DiskFull, &"value").unwrap_err().io_error_kind(), Some(io::ErrorKind::StorageFull));
+    assert_eq!(wire_json::to_writer(DiskFull, &"value").unwrap_err().io_error_kind(), Some(io::ErrorKind::StorageFull));
 }
 
 #[test]
 fn html_escape_writes_report_an_exhausted_destination_at_each_stage() {
     let mut output = [0; 10];
-    assert_eq!(gojson::to_writer(&mut output[..1], &"a<b").unwrap_err().io_error_kind(), Some(io::ErrorKind::WriteZero));
+    assert_eq!(wire_json::to_writer(&mut output[..1], &"a<b").unwrap_err().io_error_kind(), Some(io::ErrorKind::WriteZero));
     assert_eq!(&output[..1], b"\"");
-    assert_eq!(gojson::to_writer(&mut output[..2], &"a<b").unwrap_err().io_error_kind(), Some(io::ErrorKind::WriteZero));
+    assert_eq!(wire_json::to_writer(&mut output[..2], &"a<b").unwrap_err().io_error_kind(), Some(io::ErrorKind::WriteZero));
     assert_eq!(&output[..2], b"\"a");
-    gojson::to_writer(&mut output[..], &"a<b").unwrap();
+    wire_json::to_writer(&mut output[..], &"a<b").unwrap();
     assert_eq!(&output, br#""a\u003cb""#);
 }
 

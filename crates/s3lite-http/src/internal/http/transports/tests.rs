@@ -54,8 +54,8 @@ fn peer_proxy_and_remote_replication_transports_use_their_own_timeouts() {
 async fn a_client_certificate_is_installed_only_when_both_paths_are_specified() {
     let settings = ConnSettings::default();
     let context = CancellationToken::new();
-    let cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt");
-    let key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key");
+    let cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt");
+    let key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key");
     for (cert, key) in [("", key), (cert, "")] {
         let transport = settings.new_http_transport_with_client_certs(context.clone(), cert, key).await.unwrap();
         assert!(transport.tls_client_config.unwrap().get_client_certificate.is_none());

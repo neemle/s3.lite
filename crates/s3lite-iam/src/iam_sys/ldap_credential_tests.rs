@@ -1,7 +1,7 @@
 use super::ldap_credential_index::LdapCredentialIndex;
 use super::test_support::{OutageRecords, iam_over_client, local_iam, stored_client, stored_iam, stored_iam_for};
 use crate::internal::auth;
-use crate::pkg::{go_ldap, ldap};
+use crate::pkg::{ldapv3, ldap};
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::EtcdClient;
@@ -20,7 +20,7 @@ fn directory_base(iam: &IAMSys) {
     iam.ldap_config.write().ldap.user_dn_search_base_dist_names = vec![ldap::BaseDNInfo {
         original: LDAP_BASE.to_owned(),
         server_dn: LDAP_BASE.to_owned(),
-        parsed: go_ldap::parse_dn(LDAP_BASE).unwrap(),
+        parsed: ldapv3::parse_dn(LDAP_BASE).unwrap(),
     }];
 }
 

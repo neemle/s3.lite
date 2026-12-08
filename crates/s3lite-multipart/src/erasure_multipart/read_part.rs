@@ -103,7 +103,7 @@ async fn read_parts_from_disks(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &s
         let reported = reported.clone();
         let bucket = bucket.to_string();
         let part_meta_paths = part_meta_paths.to_vec();
-        group.go(
+        group.spawn(
             async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));

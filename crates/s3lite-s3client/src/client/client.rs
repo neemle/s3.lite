@@ -6,7 +6,7 @@ use reqwest::Method;
 use tokio::sync::mpsc;
 use crate::pkg::tags::Tags;
 use crate::request::{
-    ClientInner, ReqMeta, check_bucket, check_object, err_invalid_argument, go_time0, parse_iso_time,
+    ClientInner, ReqMeta, check_bucket, check_object, err_invalid_argument, wire_time0, parse_iso_time,
 };
 use crate::xml;
 use crate::types::{
@@ -67,7 +67,7 @@ impl Client {
         let mut out = Vec::new();
         if let Some(buckets) = root.child("Buckets") {
             for bucket in buckets.all("Bucket") {
-                out.push(BucketInfo { name: bucket.text_of("Name"), creation_date: parse_iso_time(&bucket.text_of("CreationDate")).unwrap_or_else(go_time0) });
+                out.push(BucketInfo { name: bucket.text_of("Name"), creation_date: parse_iso_time(&bucket.text_of("CreationDate")).unwrap_or_else(wire_time0) });
             }
         }
         Ok(out)

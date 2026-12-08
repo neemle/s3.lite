@@ -126,7 +126,7 @@ impl Write {
             metadata.remove(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
             return;
         }
-        let headers = xhttp::hdr::go_map(&self.head.headers);
+        let headers = xhttp::hdr::wire_map(&self.head.headers);
         crate::sure::sure(extract_replication_metadata_from_mime(&self.cx.ctx, Some(&headers), metadata));
         let (prefix, replica) = (RESERVED_METADATA_PREFIX_LOWER, replication::REPLICA.to_string());
         metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), replica.clone());

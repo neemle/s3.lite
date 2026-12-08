@@ -8,9 +8,9 @@ use crate::batch_rotate::batch_rotate::{any_pair_matches, is_unset, since_ns};
 // BatchKeyRotateFilter holds all the filters currently supported for batch replication
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchKeyRotateFilter {
-    #[serde(rename = "newerThan", default, with = "crate::domain::types::batch_job_common_types::go_duration_ns")]
+    #[serde(rename = "newerThan", default, with = "crate::domain::types::batch_job_common_types::nanos_duration_ns")]
     pub newer_than: i64, // time.Duration (nanoseconds)
-    #[serde(rename = "olderThan", default, with = "crate::domain::types::batch_job_common_types::go_duration_ns")]
+    #[serde(rename = "olderThan", default, with = "crate::domain::types::batch_job_common_types::nanos_duration_ns")]
     pub older_than: i64, // time.Duration (nanoseconds)
     #[serde(rename = "createdAfter", default)]
     pub created_after: Timestamp,

@@ -1,4 +1,4 @@
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use crate::domain::policy::types::{errorf, path_clean};
 use crate::prelude::Result;
 use std::collections::HashMap;

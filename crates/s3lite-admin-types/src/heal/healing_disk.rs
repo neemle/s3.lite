@@ -20,9 +20,9 @@ pub struct HealingDisk {
     pub endpoint: String,
     #[serde(rename = "path", default)]
     pub path: String,
-    #[serde(rename = "started", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "started", default, with = "s3lite_time::rfc3339_field")]
     pub started: Timestamp,
-    #[serde(rename = "last_update", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "last_update", default, with = "s3lite_time::rfc3339_field")]
     pub last_update: Timestamp,
     #[serde(rename = "retry_attempts", default)]
     pub retry_attempts: u64,

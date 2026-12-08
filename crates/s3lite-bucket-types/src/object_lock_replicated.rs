@@ -4,7 +4,7 @@ use crate::cmd::ObjectLockStateOps;
 use crate::cmd::parse_rfc3339_nano;
 use std::collections::HashMap;
 use s3lite_ports::cmd::ObjectLockState;
-use crate::cmd::go_zero_time;
+use crate::cmd::wire_zero_time;
 use crate::cmd::legal_hold_key;
 use crate::cmd::legal_hold_timestamp_key;
 use crate::cmd::mode_key;
@@ -28,7 +28,7 @@ use crate::cmd::stored_object_lock_state;
 pub fn reconcile_stored_object_lock(metadata: &mut HashMap<String, String>, stored: ObjectLockState) {
     let incoming = stored_object_lock_state(metadata);
 
-    let incoming_retention_ts = parse_rfc3339_nano(&incoming.retention_timestamp).unwrap_or_else(|_| go_zero_time());
+    let incoming_retention_ts = parse_rfc3339_nano(&incoming.retention_timestamp).unwrap_or_else(|_| wire_zero_time());
     if !stored.retention_is_older_than(incoming_retention_ts) || stored.compliance_would_weaken(&incoming) {
         // The stored retention is at least as new as the incoming one (or the
         // incoming update is unordered): drop the incoming value and put the stored
@@ -40,7 +40,7 @@ pub fn reconcile_stored_object_lock(metadata: &mut HashMap<String, String>, stor
         stored.restore_retention(metadata);
     }
 
-    let incoming_legal_hold_ts = parse_rfc3339_nano(&incoming.legal_hold_timestamp).unwrap_or_else(|_| go_zero_time());
+    let incoming_legal_hold_ts = parse_rfc3339_nano(&incoming.legal_hold_timestamp).unwrap_or_else(|_| wire_zero_time());
     if incoming.legal_hold.is_empty() || !stored.legal_hold_is_older_than(incoming_legal_hold_ts) {
         metadata.remove(&legal_hold_key());
         metadata.remove(&legal_hold_timestamp_key());

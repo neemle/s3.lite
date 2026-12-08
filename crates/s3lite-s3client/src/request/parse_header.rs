@@ -31,7 +31,7 @@ pub(in super::super) fn parse_iso_time(text: &str) -> Option<Timestamp> {
     DateTime::parse_from_rfc3339(text.trim()).ok().map(|parsed| Timestamp(parsed.with_timezone(&Utc)))
 }
 
-pub(in super::super) fn go_time0() -> Timestamp {
+pub(in super::super) fn wire_time0() -> Timestamp {
     Timestamp::default()
 }
 
@@ -46,7 +46,7 @@ pub(in super::super) fn to_object_info(bucket_name: &str, object_name: &str, hea
     let size = if cl == "" { -1 } else { cl.parse::<i64>().map_err(|error| mk_err(format!("Content-Length is not an integer, failed with {error}")))? };
     let lm = header_str(headers, "last-modified");
     let mtime = if lm == "" {
-        go_time0()
+        wire_time0()
     } else {
         parse_http_time(&lm).ok_or_else(|| mk_err(format!("Last-Modified time format is invalid, failed with parsing time {lm:?}")))?
     };
@@ -56,7 +56,7 @@ pub(in super::super) fn to_object_info(bucket_name: &str, object_name: &str, hea
         size: size,
         last_modified: mtime,
         content_type: header_str(headers, "content-type").trim().to_string(),
-        expires: parse_http_time(&header_str(headers, "expires")).unwrap_or_else(go_time0),
+        expires: parse_http_time(&header_str(headers, "expires")).unwrap_or_else(wire_time0),
         version_id: header_str(headers, "x-amz-version-id"),
         is_delete_marker: header_str(headers, "x-amz-delete-marker") == "true",
         ..Default::default()
@@ -142,9 +142,9 @@ pub(in super::super) fn canonical_header_key(lk: &str) -> String {
 /// The expiry date of an x-amz-expiration value (`expiry-date="Fri, 21 Dec 2012 00:00:00 GMT", rule-id="..."`); the
 /// zero time when there is none.
 pub(in super::super) fn expiry_date_of(text: &str) -> Timestamp {
-    let Some(start) = text.find("expiry-date=\"") else { return go_time0() };
+    let Some(start) = text.find("expiry-date=\"") else { return wire_time0() };
     let rest = &text[start + "expiry-date=\"".len()..];
-    rest.find('"').and_then(|end| parse_http_time(&rest[..end])).unwrap_or_else(go_time0)
+    rest.find('"').and_then(|end| parse_http_time(&rest[..end])).unwrap_or_else(wire_time0)
 }
 
 pub(in super::super) fn header_map_of(headers: &reqwest::header::HeaderMap) -> Header {

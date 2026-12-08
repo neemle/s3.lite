@@ -64,7 +64,7 @@ impl BucketStatsMap {
         output = msgp::append_string(output, "Stats");
         output = msgp::append_map_with(output, self.stats.iter(), |output, key| msgp::append_string(output, key), |output, value| value.encode_msg(output));
         output = msgp::append_string(output, "Timestamp");
-        output = msgp::append_go_time(output, self.timestamp.clone());
+        output = msgp::append_wire_time(output, self.timestamp.clone());
         output
     }
 
@@ -83,7 +83,7 @@ impl BucketStatsMap {
     }
 
     fn decode_field_timestamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.timestamp, msgp::read_go_time_bytes), &["Timestamp"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.timestamp, msgp::read_wire_time_bytes), &["Timestamp"])
     }
 }
 

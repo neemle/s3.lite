@@ -1,5 +1,5 @@
 use crate::AccountStatus;
-use crate::ser_go_time;
+use crate::ser_rfc3339_time;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use crate::users::UserAuthInfo;
@@ -18,6 +18,6 @@ pub struct UserInfo {
     pub status: AccountStatus,
     #[serde(rename = "memberOf", skip_serializing_if = "Vec::is_empty")]
     pub member_of: Vec<String>,
-    #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "updatedAt", serialize_with = "ser_rfc3339_time")]
     pub updated_at: Timestamp,
 }

@@ -235,9 +235,9 @@ fn floats_widen_and_cut_short() {
 
 #[test]
 fn a_time_needs_the_12_byte_extension_5_and_a_valid_instant() {
-    let valid = msgp::append_go_time(Vec::new(), Timestamp::from_secs_nanos(1_700_000_000, 5));
+    let valid = msgp::append_wire_time(Vec::new(), Timestamp::from_secs_nanos(1_700_000_000, 5));
     assert_short_at_every_cut!(&valid, msgp::read_time_bytes);
-    assert_eq!(msgp::read_go_time_bytes(&valid).unwrap().0, Timestamp::from_secs_nanos(1_700_000_000, 5));
+    assert_eq!(msgp::read_wire_time_bytes(&valid).unwrap().0, Timestamp::from_secs_nanos(1_700_000_000, 5));
     for (index, wrong) in [(0, 0xc8), (1, 11), (2, 6)] {
         let mut bytes = valid.clone();
         bytes[index] = wrong;

@@ -109,7 +109,7 @@ fn expiration_elements_are_validated() {
 }
 
 #[test]
-fn delete_marker_flags_use_the_go_boolean_syntax() {
+fn delete_marker_flags_use_the_reference_boolean_syntax() {
     let spellings = [
         ("1", true),
         ("t", true),

@@ -237,37 +237,37 @@
    "regions": [197, 197],
    "branches": [26, 26]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/dec.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/dec.rs": {
    "lines": [23, 23],
    "functions": [6, 6],
    "regions": [32, 32],
    "branches": [4, 4]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/format_marshaler.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/format_marshaler.rs": {
    "lines": [40, 40],
    "functions": [9, 9],
    "regions": [60, 60],
    "branches": [10, 10]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/json_err.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/json_err.rs": {
    "lines": [17, 17],
    "functions": [4, 4],
    "regions": [29, 29],
    "branches": [6, 6]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/node.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/node.rs": {
    "lines": [12, 12],
    "functions": [2, 2],
    "regions": [14, 14],
    "branches": [0, 0]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/rune_quote.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/rune_quote.rs": {
    "lines": [169, 169],
    "functions": [26, 26],
    "regions": [226, 226],
    "branches": [44, 44]
   },
-  "crates/s3lite-policy/src/domain/policy/gojson/sc.rs": {
+  "crates/s3lite-policy/src/domain/policy/wire_json/sc.rs": {
    "lines": [214, 214],
    "functions": [29, 29],
    "regions": [296, 296],

@@ -56,7 +56,7 @@ fn bucket_serializes_name_and_creation_date() {
 }
 
 #[test]
-fn error_codes_keep_the_go_iota_numbering_and_names() {
+fn error_codes_keep_the_reference_iota_numbering_and_names() {
     assert_eq!((ERR_NONE.0, ERR_ACCESS_DENIED.0, ERR_INTERNAL_ERROR.0, ERR_NO_SUCH_BUCKET.0), (0, 1, 7, 34));
     assert_eq!((ERR_SLOW_DOWN.0, API_ERR_CODE_END.0), (333, 334));
     assert_eq!(ERR_NONE.string(), "None");

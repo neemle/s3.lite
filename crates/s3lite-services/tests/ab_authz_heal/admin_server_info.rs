@@ -24,7 +24,7 @@ async fn a_running_server_reports_its_state_its_drives_and_its_version() {
     assert_eq!(properties.version, VERSION);
     assert_eq!(properties.pool_numbers, vec![1]);
     assert_eq!(properties.pool_number, 1);
-    assert!(properties.num_cpu >= 1 && properties.go_max_procs == properties.num_cpu);
+    assert!(properties.num_cpu >= 1 && properties.max_procs == properties.num_cpu);
     assert!(properties.gc_stats.is_some());
     assert!(properties.uptime >= 0);
     assert!(properties.network.values().all(|state| *state == admin_types::ITEM_ONLINE.to_string()), "every endpoint of the pool is local");

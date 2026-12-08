@@ -102,7 +102,7 @@ fn date_zones_and_fractions() {
 }
 
 #[test]
-fn date_parse_errors_use_go_wording() {
+fn date_parse_errors_use_reference_wording() {
     let error = |text: &str| rejected(new_date_equals_func(now_key(), &strs(&[text]), ""));
     let prefix = |text: &str| format!("value {text} must be a time.Time string for DateEquals condition: parsing time ");
     for (input, needle) in [

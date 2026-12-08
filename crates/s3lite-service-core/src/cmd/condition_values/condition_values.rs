@@ -98,11 +98,11 @@ pub fn authentication_kind(kind: AuthType, authorized: bool) -> &'static str {
 
 // The payload hash the verification of the request is made against: the presigned query value (a presigned request is
 // unsigned-payload unless it says otherwise) or the first value of the header (the hash of the empty body without it).
-pub fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -> String {
+pub fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::WireMap) -> String {
     let (default, value) = if form.contains_key(xhttp::AMZ_CREDENTIAL) {
-        ("UNSIGNED-PAYLOAD", form.get(xhttp::AMZ_CONTENT_SHA256).or_else(|| xhttp::hdr::go_values(header, xhttp::AMZ_CONTENT_SHA256)))
+        ("UNSIGNED-PAYLOAD", form.get(xhttp::AMZ_CONTENT_SHA256).or_else(|| xhttp::hdr::wire_values(header, xhttp::AMZ_CONTENT_SHA256)))
     } else {
-        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", xhttp::hdr::go_values(header, xhttp::AMZ_CONTENT_SHA256))
+        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", xhttp::hdr::wire_values(header, xhttp::AMZ_CONTENT_SHA256))
     };
     value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
 }

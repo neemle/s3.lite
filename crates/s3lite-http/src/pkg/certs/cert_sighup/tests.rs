@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
-const CA1: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/ca1.pem");
-const VALID_CRT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt"));
+const CA1: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/ca1.pem");
+const VALID_CRT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt"));
 
 #[test]
 fn the_roots_are_the_first_file_that_holds_a_certificate() {
@@ -92,10 +92,10 @@ fn a_hangup_reloads_and_a_reloader_without_an_interval_waits_for_it() {
     token.cancel();
 }
 
-const CA2_PEM: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/ca2.pem"));
-const VALID_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key"));
-const SECOND_CERT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/san.crt"));
-const SECOND_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/san.key"));
+const CA2_PEM: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/ca2.pem"));
+const VALID_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key"));
+const SECOND_CERT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/san.crt"));
+const SECOND_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/san.key"));
 const CERTIFICATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
 #[test]
@@ -129,7 +129,7 @@ fn custom_certificate_roots_load_from_a_bundle_or_a_directory() {
     assert!(all.contains(&ca1) && all.contains(&ca2));
 
     let names = read_dir(CERTIFICATES).unwrap();
-    assert!(names.contains(&"go_tls/".into()) && names.contains(&"x509/".into()));
+    assert!(names.contains(&"reference_tls/".into()) && names.contains(&"x509/".into()));
     assert!(names.windows(2).all(|pair| pair[0] <= pair[1]));
     assert!(read_dir(CA1).is_err());
     let error = get_root_c_as(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap_err();

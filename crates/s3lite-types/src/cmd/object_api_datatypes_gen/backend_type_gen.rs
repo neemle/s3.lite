@@ -23,9 +23,9 @@ impl BucketInfo {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "Created");
-        output = msgp::append_go_time(output, self.created.clone());
+        output = msgp::append_wire_time(output, self.created.clone());
         output = msgp::append_string(output, "Deleted");
-        output = msgp::append_go_time(output, self.deleted.clone());
+        output = msgp::append_wire_time(output, self.deleted.clone());
         output = msgp::append_string(output, "Versioning");
         output = msgp::append_bool(output, self.versioning);
         output = msgp::append_string(output, "ObjectLocking");
@@ -48,11 +48,11 @@ impl BucketInfo {
     }
 
     fn decode_field_created<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_go_time_bytes), &["Created"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_wire_time_bytes), &["Created"])
     }
 
     fn decode_field_deleted<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.deleted, msgp::read_go_time_bytes), &["Deleted"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.deleted, msgp::read_wire_time_bytes), &["Deleted"])
     }
 
     fn decode_field_versioning<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -186,7 +186,7 @@ impl DeletedObjectInfo {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "ModTime");
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         output = msgp::append_string(output, "VersionID");
         output = msgp::append_string(output, &self.version_id);
         output = msgp::append_string(output, "IsLatest");
@@ -213,7 +213,7 @@ impl DeletedObjectInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_version_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

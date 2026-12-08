@@ -51,7 +51,7 @@ impl SRMetric {
         output = msgp::append_string(output, "TotalDowntime");
         output = msgp::append_duration(output, self.total_downtime.as_nanos() as i64);
         output = msgp::append_string(output, "LastOnline");
-        output = msgp::append_go_time(output, self.last_online.clone());
+        output = msgp::append_wire_time(output, self.last_online.clone());
         output = msgp::append_string(output, "Online");
         output = msgp::append_bool(output, self.online);
         output = msgp::append_string(output, "Latency");
@@ -83,7 +83,7 @@ impl SRMetric {
     }
 
     pub(super) fn decode_field_last_online<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_online, msgp::read_go_time_bytes), &["LastOnline"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_online, msgp::read_wire_time_bytes), &["LastOnline"])
     }
 
     pub(super) fn decode_field_online<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

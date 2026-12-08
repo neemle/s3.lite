@@ -1,5 +1,5 @@
-//! Peer REST payloads captured from the real Go implementation (DOS-83 oracle): tests/fixtures/go_oracle/peer_vectors.json is
-//! written by scripts/go_oracle/go/zz_oracle_peer_test.go (compiled into package cmd of go-src with `go test -overlay`):
+//! Peer REST payloads captured from the real Go implementation (DOS-83 oracle): tests/fixtures/reference_oracle/peer_vectors.json is
+//! written by scripts/reference_oracle/programs/zz_oracle_peer_test.go (compiled into package cmd of go-src with `go test -overlay`):
 //!   * getBandwidthRPC   *bandwidth.BucketBandwidthReport - the generated msgp code writes an EMPTY map (0x80), whatever the report
 //!                       holds, and skips every key it reads;
 //!   * getResourceMetricsRPC / getPeerMetricsRPC  *grid.Array[*MetricV2] - msgp, nil array is msgp nil;
@@ -11,7 +11,7 @@ use s3lite_api::internal::grid::{new_array_of, RoundTripper};
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-const VECTORS: &str = include_str!("fixtures/go_oracle/peer_vectors.json");
+const VECTORS: &str = include_str!("fixtures/reference_oracle/peer_vectors.json");
 
 fn vec_bytes(name: &str) -> Vec<u8> {
     let vectors: Value = serde_json::from_str(VECTORS).unwrap();
@@ -38,7 +38,7 @@ fn metric() -> MetricV2 {
 
 /// The report is written as an empty map and anything in a map is skipped on read.
 #[test]
-fn bucket_bandwidth_report_is_the_empty_msgp_map_of_go() {
+fn bucket_bandwidth_report_is_the_empty_msgp_map_of_reference() {
     let mut rpt = BucketReport::default();
     rpt.bucket_stats.insert(
         BucketOptions { name: "bkt".into(), replication_arn: "arn:minio:replication::id:bkt".into() },
@@ -58,17 +58,17 @@ fn bucket_bandwidth_report_is_the_empty_msgp_map_of_go() {
 type BucketReport = BucketBandwidthReport;
 
 #[test]
-fn metric_v2_msgp_is_what_go_writes() {
-    let go = vec_bytes("MetricV2");
-    assert_eq!(metric().marshal_msg(Vec::new()).unwrap(), go);
+fn metric_v2_msgp_is_what_reference_writes() {
+    let reference = vec_bytes("MetricV2");
+    assert_eq!(metric().marshal_msg(Vec::new()).unwrap(), reference);
     let mut back = MetricV2::default();
-    assert!(back.unmarshal_msg(&go).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&reference).unwrap().is_empty());
     assert_eq!(back.value, 12.5);
 }
 
 #[test]
-fn array_of_metric_v2_matches_go() {
-    let go = vec_bytes("ArrayMetricV2");
+fn array_of_metric_v2_matches_the_reference() {
+    let reference = vec_bytes("ArrayMetricV2");
     let second = MetricV2 {
         description: MetricDescription {
             namespace: Cow::Borrowed("minio"),
@@ -81,9 +81,9 @@ fn array_of_metric_v2_matches_go() {
     let ao = new_array_of(MetricV2::default);
     let mut arr = ao.new();
     arr.append(vec![metric(), second]);
-    assert_eq!(arr.marshal_msg(Vec::new()).unwrap(), go);
+    assert_eq!(arr.marshal_msg(Vec::new()).unwrap(), reference);
     let mut dec = ao.new();
-    assert!(dec.unmarshal_msg(&go).unwrap().is_empty());
+    assert!(dec.unmarshal_msg(&reference).unwrap().is_empty());
     assert_eq!(dec.value().len(), 2);
     // the nil array
     let nil = vec_bytes("ArrayMetricV2_nil");
@@ -93,9 +93,9 @@ fn array_of_metric_v2_matches_go() {
 
 /// grid.JSON[realtimeMetrics]: what Go's json.Marshal wrote must read back and write the same JSON text.
 #[test]
-fn realtime_metrics_json_is_the_go_text() {
-    let go = String::from_utf8(vec_bytes("realtimeMetrics_json")).unwrap();
-    let metrics: RealtimeMetrics = serde_json::from_str(&go).unwrap();
+fn realtime_metrics_json_is_the_reference_text() {
+    let reference = String::from_utf8(vec_bytes("realtimeMetrics_json")).unwrap();
+    let metrics: RealtimeMetrics = serde_json::from_str(&reference).unwrap();
     let rust = serde_json::to_string(&metrics).unwrap();
-    assert_eq!(rust, go);
+    assert_eq!(rust, reference);
 }

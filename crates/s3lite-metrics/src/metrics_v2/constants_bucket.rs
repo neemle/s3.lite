@@ -24,7 +24,7 @@ pub const STORAGE_CLASS_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("storage_clas
 
 pub const FILE_DESCRIPTOR_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("file_descriptor");
 
-pub const GO_ROUTINES: MetricSubsystem = Cow::Borrowed("go_routine");
+pub const RUNTIME_TASKS: MetricSubsystem = Cow::Borrowed("go_routine");
 
 pub const IO_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("io");
 

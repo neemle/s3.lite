@@ -27,7 +27,7 @@ async fn a_canceled_notification_keeps_its_error_and_does_not_retry() {
     ctx.cancel();
     let group = with_n_peers(1);
     group
-        .go(
+        .spawn(
             &ctx,
             move || {
                 attempts.fetch_add(1, Ordering::SeqCst);
@@ -54,7 +54,7 @@ async fn cancellation_during_the_last_attempt_preserves_its_error() {
     let call_ctx = ctx.clone();
     let peer = parse_host("peer.example.invalid:9000").unwrap();
     let group = with_n_peers(1).with_retries(1);
-    group.go(
+    group.spawn(
         &ctx,
         move || {
             call_ctx.cancel();

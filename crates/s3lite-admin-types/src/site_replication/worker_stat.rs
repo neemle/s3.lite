@@ -1,4 +1,4 @@
-use crate::ser_go_float32;
+use crate::ser_wire_float32;
 use serde::{Deserialize, Serialize};
 
 /// WorkerStat has stats on number of replication workers
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub struct WorkerStat {
     #[serde(rename = "curr")]
     pub curr: i32,
-    #[serde(rename = "avg", serialize_with = "ser_go_float32")]
+    #[serde(rename = "avg", serialize_with = "ser_wire_float32")]
     pub avg: f32,
     #[serde(rename = "max")]
     pub max: i32,

@@ -34,7 +34,7 @@ fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
 }
 
 #[test]
-fn the_wire_shape_is_the_go_format_json() {
+fn the_wire_shape_is_the_reference_format_json() {
     let mut f = new_format_erasure_v3(1, 2);
     f.erasure.this = f.erasure.sets[0][1].clone();
     let parsed: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&f).unwrap()).unwrap();

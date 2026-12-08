@@ -112,7 +112,7 @@ pub struct BatchJobResult {
     pub user: String,
     #[serde(rename = "started", default)]
     pub started: Timestamp,
-    #[serde(rename = "elapsed", default, skip_serializing_if = "is_zero_duration", with = "super::trace::go_duration")]
+    #[serde(rename = "elapsed", default, skip_serializing_if = "is_zero_duration", with = "super::trace::nanos_duration")]
     pub elapsed: std::time::Duration,
 }
 
@@ -124,7 +124,7 @@ fn is_zero_duration(duration: &std::time::Duration) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ListBatchJobsResult {
     // Go appends to a nil slice: no jobs is `"jobs": null`
-    #[serde(rename = "jobs", default, serialize_with = "crate::gomap::null_if_empty_vec", deserialize_with = "crate::gomap::vec_null_ok")]
+    #[serde(rename = "jobs", default, serialize_with = "crate::nullable_map::null_if_empty_vec", deserialize_with = "crate::nullable_map::vec_null_ok")]
     pub jobs: Vec<BatchJobResult>,
 }
 

@@ -56,7 +56,7 @@ pub(crate) fn destination_metadata(writer: &Write, source: &HashMap<String, Stri
 fn requested(writer: &Write) -> HashMap<String, String> {
     let mut metadata = crate::sure::sure(extract_metadata_from_req(&writer.cx.ctx, &writer.head));
     if writer.trust.replica {
-        let headers = xhttp::hdr::go_map(&writer.head.headers);
+        let headers = xhttp::hdr::wire_map(&writer.head.headers);
         crate::sure::sure(extract_replication_metadata_from_mime(&writer.cx.ctx, Some(&headers), &mut metadata));
     }
     metadata

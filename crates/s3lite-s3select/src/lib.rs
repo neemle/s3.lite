@@ -23,7 +23,7 @@
 //!    result is one run of the request, a [`internal::s3select::S3Select`].
 //! 3. `S3Select::evaluate` evaluates the statement for every record and writes the event stream to a
 //!    [`internal::ResponseSink`] (any `std::io::Write`). Errors that occur after the first byte are reported **in the stream** (an `error` message
-//!    with `:error-code` / `:error-message`, no `Stats`), never as `Err`; the only `Err` is a [`internal::s3select::GoPanic`],
+//!    with `:error-code` / `:error-message`, no `Stats`), never as `Err`; the only `Err` is a [`internal::s3select::RuntimeFault`],
 //!    the port of a Go runtime panic (index out of range in the CSV output quote handling), which the caller answers
 //!    with a 500 before the stream started.
 //! 4. `S3Select::close` closes the object.
@@ -54,7 +54,7 @@
 //! ## Wire rules
 //!
 //! The event-stream framing (prelude, header encoding, CRC-32), the event names, the XML `Stats` / `Progress`
-//! documents and the S3 error codes are AWS standards. `tests/it/e2e_go.rs` pins the answers of 2224 requests
+//! documents and the S3 error codes are AWS standards. `tests/it/e2e_reference.rs` pins the answers of 2224 requests
 //! (all formats, compressions, error paths) against what the Go server produced. Records are flushed in
 //! batches of up to 100 rows (1 row for aggregates); one output record may not exceed 1 MiB
 //! (`OverMaxRecordSize`).

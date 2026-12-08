@@ -67,11 +67,11 @@ fn an_answer_that_names_no_object_layer_error_is_kept_and_a_refused_method_and_a
 fn the_text_a_parse_of_an_id_fails_with_follows_its_length_and_prefix() {
     assert!(has_space_be(" a") && has_space_be("a ") && !has_space_be("a b"));
     for text in ["x".repeat(36), "x".repeat(38), "x".repeat(32)] {
-        assert_eq!(go_uuid_parse_err(&text), "invalid UUID format");
+        assert_eq!(wire_uuid_parse_err(&text), "invalid UUID format");
     }
-    assert_eq!(go_uuid_parse_err(&format!("URN:uuid:{}", "x".repeat(36))), "invalid UUID format");
-    assert_eq!(go_uuid_parse_err(&"x".repeat(45)), "invalid urn prefix: \"xxxxxxxxx\"");
-    assert_eq!(go_uuid_parse_err("short"), "invalid UUID length: 5");
+    assert_eq!(wire_uuid_parse_err(&format!("URN:uuid:{}", "x".repeat(36))), "invalid UUID format");
+    assert_eq!(wire_uuid_parse_err(&"x".repeat(45)), "invalid urn prefix: \"xxxxxxxxx\"");
+    assert_eq!(wire_uuid_parse_err("short"), "invalid UUID length: 5");
     assert!(!is_max_object_size(GLOBAL_MAX_OBJECT_SIZE) && is_max_object_size(GLOBAL_MAX_OBJECT_SIZE + 1));
 }
 

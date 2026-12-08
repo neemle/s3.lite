@@ -14,9 +14,9 @@ impl BatchReplicateFilter {
         output = msgp::append_string(output, "OlderThan");
         output = msgp::append_duration(output, self.older_than.0.as_nanos() as i64);
         output = msgp::append_string(output, "CreatedAfter");
-        output = msgp::append_go_time(output, self.created_after.clone());
+        output = msgp::append_wire_time(output, self.created_after.clone());
         output = msgp::append_string(output, "CreatedBefore");
-        output = msgp::append_go_time(output, self.created_before.clone());
+        output = msgp::append_wire_time(output, self.created_before.clone());
         output = msgp::append_string(output, "Tags");
         output = msgp::append_array_with(output, self.tags.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Metadata");
@@ -43,11 +43,11 @@ impl BatchReplicateFilter {
     }
 
     fn decode_field_created_after<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_after, msgp::read_go_time_bytes), &["CreatedAfter"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_after, msgp::read_wire_time_bytes), &["CreatedAfter"])
     }
 
     fn decode_field_created_before<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_before, msgp::read_go_time_bytes), &["CreatedBefore"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_before, msgp::read_wire_time_bytes), &["CreatedBefore"])
     }
 
     fn decode_field_tags<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

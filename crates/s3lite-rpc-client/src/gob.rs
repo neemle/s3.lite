@@ -14,7 +14,7 @@ mod wire;
 #[cfg(test)]
 #[path = "gob_tests.rs"]
 mod tests;
-use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncoder};
+use wire::{decode_value, encode_value, Decoder as WireDecoder, Encoder as WireEncoder};
 use serde::de::DeserializeOwned;
 use std::io::Read;
 
@@ -24,13 +24,13 @@ const MAX_FRAME: usize = 1 << 30;
 /// The types of `vendor::gobwire` (the peer REST results exchanged with Go nodes) are written in the real gob format.
 pub struct Encoder<W: std::io::Write> {
     w: W,
-    go: GoEncoder,
+    codec: WireEncoder,
     max_frame: usize,
 }
 
 /// NewEncoder returns a new encoder that will transmit on the writer.
 pub fn new_encoder<W: std::io::Write>(writer: W) -> Encoder<W> {
-    Encoder { w: writer, go: GoEncoder::new(), max_frame: MAX_FRAME }
+    Encoder { w: writer, codec: WireEncoder::new(), max_frame: MAX_FRAME }
 }
 
 impl<W: std::io::Write> Encoder<W> {
@@ -43,7 +43,7 @@ impl<W: std::io::Write> Encoder<W> {
     /// Encode transmits the data item represented by the argument.
     pub fn encode_value<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<()> {
         // (only the thin part is generic)
-        let native = encode_value(&mut self.go, value);
+        let native = encode_value(&mut self.codec, value);
         write_value(&mut self.w, self.max_frame, native, &|| rmp_serde::to_vec_named(value).map_err(|error| anyhow!("gob: encode: {error}")))
     }
 }
@@ -70,13 +70,13 @@ fn frame_of(body: &[u8], max_frame: usize) -> Result<Vec<u8>> {
 /// A Decoder manages the receipt of type and data information read from the remote side of a connection.
 pub struct Decoder<R: Read> {
     reader: R,
-    go: GoDecoder,
+    codec: WireDecoder,
     max_frame: usize,
 }
 
 /// NewDecoder returns a new decoder that reads from the reader.
 pub fn new_decoder<R: Read>(reader: R) -> Decoder<R> {
-    Decoder { reader, go: GoDecoder::new(), max_frame: MAX_FRAME }
+    Decoder { reader, codec: WireDecoder::new(), max_frame: MAX_FRAME }
 }
 
 /// The end of the input after `got` bytes of a frame header: a clean EOF between frames, else an unexpected one.
@@ -119,6 +119,6 @@ impl<R: Read> Decoder<R> {
     pub fn decode_value<T: DeserializeOwned>(&mut self) -> Result<T> {
         // (only the thin part is generic; the Go types answer from their own decoder, every other type from a frame)
         let (reader, max_frame) = (&mut self.reader, self.max_frame);
-        decode_value::<T>(&mut self.go, &mut *reader).unwrap_or_else(|| read_frame(reader, max_frame).and_then(|body| rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))))
+        decode_value::<T>(&mut self.codec, &mut *reader).unwrap_or_else(|| read_frame(reader, max_frame).and_then(|body| rmp_serde::from_slice::<T>(&body).map_err(|error| anyhow!("gob: decode: {error}"))))
     }
 }

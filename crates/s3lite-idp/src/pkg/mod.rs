@@ -4,5 +4,5 @@
 
 pub(crate) use s3lite_kernel::domain::kernel::net;
 pub(crate) use s3lite_kernel::pkg::env;
-pub(crate) use s3lite_ldap::pkg::{go_ldap, ldap};
+pub(crate) use s3lite_ldap::pkg::{ldapv3, ldap};
 pub(crate) use s3lite_policy::domain::policy;

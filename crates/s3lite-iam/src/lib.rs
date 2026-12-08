@@ -24,7 +24,7 @@ use s3lite_service_core::domain::kernel::dynamic_timeouts::*;
 pub use s3lite_service_core::cmd::*;
 pub use s3lite_request_auth::{action_uses_object_version, authorize_request_with_existing_tags_with, authorize_request_with_tags_with};
 pub use s3lite_batch::*;
-pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
+pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kes_client};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub use s3lite_iam_store::*;
 pub(crate) mod prelude {

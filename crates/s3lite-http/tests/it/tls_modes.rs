@@ -9,11 +9,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const VALID_CRT: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const VALID_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
-const CA2LEAF_CRT: &[u8] = include_bytes!("../fixtures/go_tls/ca2leaf.crt");
-const CA2LEAF_KEY: &[u8] = include_bytes!("../fixtures/go_tls/ca2leaf.key");
+const CA1: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const VALID_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const VALID_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
+const CA2LEAF_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/ca2leaf.crt");
+const CA2LEAF_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/ca2leaf.key");
 
 fn roots(pem: &[u8]) -> rustls::RootCertStore {
     let mut store = rustls::RootCertStore::empty();

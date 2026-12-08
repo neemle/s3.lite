@@ -309,61 +309,61 @@
    "regions": [167, 167],
    "branches": [20, 20]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/de_err.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/de_err.rs": {
    "lines": [6, 6],
    "functions": [2, 2],
    "regions": [6, 6],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/go_de.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/wire_de.rs": {
    "lines": [133, 133],
    "functions": [31, 31],
    "regions": [170, 170],
    "branches": [4, 4]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/go_map.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/wire_map.rs": {
    "lines": [13, 13],
    "functions": [3, 3],
    "regions": [15, 15],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/go_seq.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/wire_seq.rs": {
    "lines": [5, 5],
    "functions": [1, 1],
    "regions": [6, 6],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/kind_type.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/kind_type.rs": {
    "lines": [44, 44],
    "functions": [9, 9],
    "regions": [54, 54],
    "branches": [4, 4]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/mod.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/mod.rs": {
    "lines": [11, 11],
    "functions": [5, 5],
    "regions": [16, 16],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/names.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/names.rs": {
    "lines": [14, 14],
    "functions": [3, 3],
    "regions": [16, 16],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/probe.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/probe.rs": {
    "lines": [41, 41],
    "functions": [10, 10],
    "regions": [54, 54],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/probe_map.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/probe_map.rs": {
    "lines": [11, 11],
    "functions": [2, 2],
    "regions": [12, 12],
    "branches": [2, 2]
   },
-  "crates/s3lite-config/src/pkg/quick/godecode/probe_seq.rs": {
+  "crates/s3lite-config/src/pkg/quick/reflect_decode/probe_seq.rs": {
    "lines": [4, 4],
    "functions": [1, 1],
    "regions": [5, 5],

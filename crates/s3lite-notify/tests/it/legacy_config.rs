@@ -112,7 +112,7 @@ fn a_database_target_needs_a_connection_string_that_validates() {
 }
 
 #[test]
-fn durations_are_written_the_way_go_formats_them() {
+fn durations_are_written_the_way_reference_formats_them() {
     let cases = [
         (Duration::ZERO, "0s"),
         (Duration::from_nanos(500), "500ns"),

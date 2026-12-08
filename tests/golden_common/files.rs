@@ -5,19 +5,19 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// go_src returns the directory that carries the Go-produced golden fixtures (copied from the reference source).
+/// reference_src returns the directory that carries the Go-produced golden fixtures (copied from the reference source).
 // The fixtures live in the root package; a workspace member (crates/<name>) that shares this module finds them two levels up.
 fn fixtures_root() -> PathBuf {
     let path_buf = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     if path_buf.join("tests").join("fixtures").exists() { path_buf } else { path_buf.join("..").join("..") }
 }
 
-pub fn go_src() -> PathBuf {
-    fixtures_root().join("tests").join("fixtures").join("go_golden")
+pub fn reference_src() -> PathBuf {
+    fixtures_root().join("tests").join("fixtures").join("reference_golden")
 }
 
 pub fn testdata(name: &str) -> PathBuf {
-    go_src().join("cmd").join("testdata").join(name)
+    reference_src().join("cmd").join("testdata").join(name)
 }
 
 pub fn read(path: &Path) -> Vec<u8> {

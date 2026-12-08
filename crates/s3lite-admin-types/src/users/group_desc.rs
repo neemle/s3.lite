@@ -1,4 +1,4 @@
-use crate::ser_go_time;
+use crate::ser_rfc3339_time;
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,6 @@ pub struct GroupDesc {
     pub members: Vec<String>,
     #[serde(rename = "policy")]
     pub policy: String,
-    #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "updatedAt", serialize_with = "ser_rfc3339_time")]
     pub updated_at: Timestamp,
 }

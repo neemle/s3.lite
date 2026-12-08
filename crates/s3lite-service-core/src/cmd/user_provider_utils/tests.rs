@@ -143,7 +143,7 @@ async fn user_validation_checks_the_builtin_directory_and_refuses_an_unconfigure
 
 #[tokio::test]
 async fn ldap_user_validation_uses_the_directory_dn_and_allows_cleanup_by_an_exact_dn() {
-    use s3lite_ldap::pkg::{go_ldap, ldap::DNSearchResult};
+    use s3lite_ldap::pkg::{ldapv3, ldap::DNSearchResult};
 
     let directory = Arc::new(TestDirectory {
         initialized: true,
@@ -160,7 +160,7 @@ async fn ldap_user_validation_uses_the_directory_dn_and_allows_cleanup_by_an_exa
             return Ok(Some(DNSearchResult {
                 actual_dn: actual_dn.into(),
                 norm_dn: DN.into(),
-                parsed: go_ldap::parse_dn(actual_dn).unwrap(),
+                parsed: ldapv3::parse_dn(actual_dn).unwrap(),
                 ..Default::default()
             }));
         }

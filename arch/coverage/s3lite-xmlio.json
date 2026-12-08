@@ -27,7 +27,7 @@
   "uncovered": 0
  },
  "files": {
-  "crates/s3lite-xmlio/src/gostyle.rs": {
+  "crates/s3lite-xmlio/src/wire_style.rs": {
    "lines": [58, 58],
    "functions": [8, 8],
    "regions": [77, 77],

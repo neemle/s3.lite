@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
-use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::base_claims;
 use crate::jwt::parser::jsonparser;
 use crate::jwt::parser::claims_token::{claim_number, claim_string};
 
@@ -11,7 +11,7 @@ pub struct StandardClaims {
     #[serde(rename = "accessKey", default, skip_serializing_if = "String::is_empty")]
     pub access_key: String,
     #[serde(flatten)]
-    pub standard_claims: jwtgo::StandardClaims,
+    pub standard_claims: base_claims::StandardClaims,
 }
 
 impl StandardClaims {
@@ -67,9 +67,9 @@ impl StandardClaims {
         self.standard_claims.valid()?;
 
         if self.access_key == "" && self.standard_claims.subject == "" {
-            return Err(anyhow::Error::new(jwtgo::new_validation_error(
+            return Err(anyhow::Error::new(base_claims::new_validation_error(
                 "accessKey/sub missing",
-                jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
+                base_claims::VALIDATION_ERROR_CLAIMS_INVALID,
             )));
         }
 

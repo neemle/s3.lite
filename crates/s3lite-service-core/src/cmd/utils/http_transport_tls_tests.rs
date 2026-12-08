@@ -25,11 +25,11 @@ fn several_disks_on_each_host_contribute_one_node_to_cluster_size() {
 
 const CERT_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../s3lite-http/tests/fixtures/go_tls/valid.crt"
+    "/../s3lite-http/tests/fixtures/reference_tls/valid.crt"
 );
 const KEY_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../s3lite-http/tests/fixtures/go_tls/valid.key"
+    "/../s3lite-http/tests/fixtures/reference_tls/valid.key"
 );
 
 #[tokio::test]

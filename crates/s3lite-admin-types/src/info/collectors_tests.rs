@@ -233,7 +233,7 @@ fn updatedb_is_reported_as_a_system_error() {
 }
 
 #[test]
-fn mount_table_lines_are_parsed_like_gopsutil() {
+fn mount_table_lines_are_parsed_like_the_reference_collector() {
     let line = "36 35 98:0 /mnt1 /mnt/with\\040space rw,noatime master:1 - ext4 /dev/sda1 rw,errors=remount-ro";
     let mount = parse_mountinfo(line).unwrap();
     assert_eq!((mount.device.as_str(), mount.mountpoint.as_str(), mount.fstype.as_str()), ("/dev/sda1", "/mnt/with space", "ext4"));

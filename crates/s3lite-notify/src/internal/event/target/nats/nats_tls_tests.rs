@@ -29,8 +29,8 @@ fn a_nats_custom_tls_client_keeps_optional_client_certificate_authentication() {
     let mut settings = NATSArgs { tls: true, tls_skip_verify: true, ..Default::default() };
     settings.connect_options().unwrap();
 
-    settings.client_cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt").into();
-    settings.client_key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key").into();
+    settings.client_cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt").into();
+    settings.client_key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key").into();
     settings.connect_options().unwrap();
 
     let directory = QueueDirectory::new();
@@ -46,8 +46,8 @@ fn a_nats_connection_that_skips_server_verification_still_offers_the_client_cert
     assert!(without.insecure_skip_verify);
     assert!(without.get_client_certificate.is_none());
 
-    settings.client_cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt").into();
-    settings.client_key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key").into();
+    settings.client_cert = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt").into();
+    settings.client_key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key").into();
     let with = settings.insecure_tls_settings().unwrap();
 
     assert!(with.insecure_skip_verify);

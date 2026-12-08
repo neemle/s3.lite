@@ -4,7 +4,7 @@ use super::*;
 use s3lite_errkit::WireCode as _;
 
 #[test]
-fn the_credential_texts_are_the_answers_a_go_peer_sends() {
+fn the_credential_texts_are_the_answers_a_reference_peer_sends() {
     assert_eq!(AuthTokenError::InvalidAccessKeyID.to_string(), "The access key ID you provided does not exist in our records");
     assert_eq!(AuthTokenError::AccessKeyDisabled.to_string(), "The access key you provided is disabled");
     assert_eq!(AuthTokenError::Authentication.to_string(), "Authentication failed, check your access credentials");

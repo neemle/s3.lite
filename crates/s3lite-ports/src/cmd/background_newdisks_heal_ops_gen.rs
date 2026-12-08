@@ -34,9 +34,9 @@ impl HealingTracker {
         output = msgp::append_string(output, "Endpoint");
         output = msgp::append_string(output, &self.endpoint);
         output = msgp::append_string(output, "Started");
-        output = msgp::append_go_time(output, self.started.clone());
+        output = msgp::append_wire_time(output, self.started.clone());
         output = msgp::append_string(output, "LastUpdate");
-        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_wire_time(output, self.last_update.clone());
         output = msgp::append_string(output, "ObjectsTotalCount");
         output = msgp::append_uint64(output, self.objects_total_count as u64);
         output = msgp::append_string(output, "ObjectsTotalSize");
@@ -120,11 +120,11 @@ impl HealingTracker {
     }
 
     fn decode_field_started<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_go_time_bytes), &["Started"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_wire_time_bytes), &["Started"])
     }
 
     fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_wire_time_bytes), &["LastUpdate"])
     }
 
     fn decode_field_objects_total_count<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

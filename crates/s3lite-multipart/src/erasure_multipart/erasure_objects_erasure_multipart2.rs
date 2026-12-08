@@ -109,7 +109,7 @@ impl ErasureObjectsErasureMultipart2 for ErasureObjects {
             let disk = disk.clone().unwrap();
             let paths = paths.to_vec();
             let sys = self.sys().clone();
-            group.go(async move {
+            group.spawn(async move {
                 let _ = disk.delete_bulk(&GLOBAL_CONTEXT, sys.multipart().to_string(), paths).await;
                 Ok(())
             }, index);

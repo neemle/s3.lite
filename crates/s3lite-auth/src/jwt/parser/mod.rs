@@ -2,7 +2,7 @@
 
 #![warn(unused_must_use)]
 
-pub mod jwtgo;
+pub mod base_claims;
 pub mod jsonparser;
 mod crypto_hash;
 mod signing_method_hmac;

@@ -8,5 +8,5 @@
 mod replication_assert;
 mod assert_roundtrip;
 mod xor_shift;
-mod go_time_field;
+mod time_field;
 

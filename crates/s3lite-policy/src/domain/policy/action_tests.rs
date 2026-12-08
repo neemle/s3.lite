@@ -1,5 +1,5 @@
 use super::condition::{AWS_SOURCE_IP, S3_PREFIX, parse_key};
-use super::types::{canonical_header_key, go_to_lower, path_clean};
+use super::types::{canonical_header_key, wire_to_lower, path_clean};
 use super::*;
 
 #[test]
@@ -154,5 +154,5 @@ fn path_and_header_normalization_keep_policy_matching_consistent() {
     assert_eq!(path_clean("/../../logs"), "/logs");
     assert_eq!(canonical_header_key("x-amz-META-team"), "X-Amz-Meta-Team");
     assert_eq!(canonical_header_key("x-meta bad"), "x-meta bad");
-    assert_eq!(go_to_lower("İAM-ÉQUIPE"), "iam-équipe");
+    assert_eq!(wire_to_lower("İAM-ÉQUIPE"), "iam-équipe");
 }

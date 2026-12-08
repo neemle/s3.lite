@@ -135,7 +135,7 @@ fn response_info(ttfb: Duration) -> ResponseInfo {
 }
 
 #[test]
-fn audit_status_preserves_the_go_reason_phrases() {
+fn audit_status_preserves_the_reference_reason_phrases() {
     assert_eq!(status_text(413), "Request Entity Too Large");
     assert_eq!(status_text(414), "Request URI Too Long");
     assert_eq!(status_text(416), "Requested Range Not Satisfiable");

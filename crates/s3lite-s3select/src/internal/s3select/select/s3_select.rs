@@ -1,6 +1,6 @@
 use parking_lot::Mutex as PMutex;
 use crate::internal::s3select::errors::{
-    GoPanic, as_select_error,
+    RuntimeFault, as_select_error,
 };
 use crate::internal::s3select::message::{BytesBuffer, ProgressSource, new_message_writer};
 use crate::prelude::{Error, Result};
@@ -74,7 +74,7 @@ fn marshal_csv(buffer: &mut BytesBuffer, record: &dyn sql::Record, args: &csv::W
 fn csv_write_opts(args: &csv::WriterArgs) -> Result<sql::WriteCSVOpts> {
         // Go indexes []rune(arg)[0] here: an empty delimiter is a runtime panic (index out of range)
         let Some(field_delimiter) = args.field_delimiter else {
-            return Err(Error::new(GoPanic("runtime error: index out of range [0] with length 0".to_string())));
+            return Err(Error::new(RuntimeFault("runtime error: index out of range [0] with length 0".to_string())));
         };
         Ok(sql::WriteCSVOpts {
             field_delimiter,

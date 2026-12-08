@@ -4,7 +4,7 @@ use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::TierConfigError;
 use crate::prelude::*;
 use s3lite_services::internal::config;
-use s3lite_services::kms_go::kes;
+use s3lite_services::kes_client::kes;
 use s3lite_services::pkg::policy;
 
 fn answer(error: Error) -> APIError {

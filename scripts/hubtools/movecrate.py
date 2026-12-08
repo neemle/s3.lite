@@ -113,7 +113,7 @@ lib = '''//! %s (rank R7): %s
 // Name environment of the core `cmd` namespace.
 %s
 pub use s3lite_service_core::cmd::*;
-pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
+pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kes_client};
 pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub mod prelude {
     pub use s3lite_service_core::prelude::*;

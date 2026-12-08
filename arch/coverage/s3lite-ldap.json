@@ -27,115 +27,115 @@
   "uncovered": 0
  },
  "files": {
-  "crates/s3lite-ldap/src/pkg/go_ldap/attribute_type_and_value.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/attribute_type_and_value.rs": {
    "lines": [12, 12],
    "functions": [4, 4],
    "regions": [21, 21],
    "branches": [4, 4]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/compile_filter.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/compile_filter.rs": {
    "lines": [80, 80],
    "functions": [8, 8],
    "regions": [131, 131],
    "branches": [26, 26]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/conn.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/conn.rs": {
    "lines": [175, 175],
    "functions": [27, 27],
    "regions": [280, 280],
    "branches": [36, 36]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/conn_stream.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/conn_stream.rs": {
    "lines": [70, 70],
    "functions": [22, 22],
    "regions": [75, 75],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/control.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/control.rs": {
    "lines": [3, 3],
    "functions": [1, 1],
    "regions": [3, 3],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/control_string.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/control_string.rs": {
    "lines": [6, 6],
    "functions": [2, 2],
    "regions": [6, 6],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/decode_enc.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/decode_enc.rs": {
    "lines": [193, 193],
    "functions": [30, 30],
    "regions": [288, 288],
    "branches": [60, 60]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/dn.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/dn.rs": {
    "lines": [48, 48],
    "functions": [6, 6],
    "regions": [54, 54],
    "branches": [16, 16]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/dn_parser.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/dn_parser.rs": {
    "lines": [34, 34],
    "functions": [3, 3],
    "regions": [53, 53],
    "branches": [14, 14]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/elem.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/elem.rs": {
    "lines": [21, 21],
    "functions": [3, 3],
    "regions": [26, 26],
    "branches": [8, 8]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/error.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/error.rs": {
    "lines": [8, 8],
    "functions": [2, 2],
    "regions": [15, 15],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/error_fold.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/error_fold.rs": {
    "lines": [170, 170],
    "functions": [27, 27],
    "regions": [231, 231],
    "branches": [60, 60]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/ldap_result.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/ldap_result.rs": {
    "lines": [21, 21],
    "functions": [3, 3],
    "regions": [29, 29],
    "branches": [6, 6]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/no_verify.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/no_verify.rs": {
    "lines": [12, 12],
    "functions": [4, 4],
    "regions": [18, 18],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/pkt.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/pkt.rs": {
    "lines": [6, 6],
    "functions": [2, 2],
    "regions": [8, 8],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/relative_dn.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/relative_dn.rs": {
    "lines": [30, 30],
    "functions": [6, 6],
    "regions": [40, 40],
    "branches": [12, 12]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/search_result.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/search_result.rs": {
    "lines": [5, 5],
    "functions": [2, 2],
    "regions": [8, 8],
    "branches": [0, 0]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/simple_filter.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/simple_filter.rs": {
    "lines": [65, 65],
    "functions": [6, 6],
    "regions": [94, 94],
    "branches": [22, 22]
   },
-  "crates/s3lite-ldap/src/pkg/go_ldap/tls_dial.rs": {
+  "crates/s3lite-ldap/src/pkg/ldapv3/tls_dial.rs": {
    "lines": [279, 279],
    "functions": [44, 44],
    "regions": [361, 361],

@@ -125,24 +125,24 @@ fn non_utf8_strings_keep_every_byte() {
 }
 
 #[test]
-fn time_is_extension_5_with_go_zero_semantics() {
+fn time_is_extension_5_with_reference_zero_semantics() {
     // Go zero time: seconds -62135596800 = 0xFFFFFFF1886E0900, nanoseconds 0 (see the inventory / go-src fixtures).
     let zero = "c70c05fffffff1886e090000000000";
     assert_eq!(hex(&msgp::append_time(Vec::new(), Timestamp::default())), zero);
     let epoch: Timestamp = Utc.timestamp_opt(0, 0).unwrap().into();
     assert_eq!(hex(&msgp::append_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     // The default Time is Go's zero time: it is written as the zero time and the unix epoch stays a real time.
-    assert_eq!(hex(&msgp::append_go_time(Vec::new(), Timestamp::default())), zero);
-    assert_eq!(hex(&msgp::append_go_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
+    assert_eq!(hex(&msgp::append_wire_time(Vec::new(), Timestamp::default())), zero);
+    assert_eq!(hex(&msgp::append_wire_time(Vec::new(), epoch)), format!("c70c05{}", "00".repeat(12)));
     let zero_bytes = hex_to_bytes(zero);
-    let (token, rest) = msgp::read_go_time_bytes(&zero_bytes).unwrap();
+    let (token, rest) = msgp::read_wire_time_bytes(&zero_bytes).unwrap();
     assert_eq!((token, rest.len()), (Timestamp::default(), 0));
     assert_eq!(msgp::read_time_bytes(&hex_to_bytes(zero)).unwrap().0, Timestamp::default());
     // a real timestamp keeps seconds and nanoseconds: 1_700_000_000 = 0x6553F100, 123_456_789 = 0x075BCD15
     let ts: Timestamp = Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
-    let test_append_go_time = msgp::append_go_time(Vec::new(), ts);
-    assert_eq!(hex(&test_append_go_time), "c70c0500000000" .to_string() + "6553f100" + "075bcd15");
-    assert_eq!(msgp::read_go_time_bytes(&test_append_go_time).unwrap().0, ts);
+    let test_append_wire_time = msgp::append_wire_time(Vec::new(), ts);
+    assert_eq!(hex(&test_append_wire_time), "c70c0500000000" .to_string() + "6553f100" + "075bcd15");
+    assert_eq!(msgp::read_wire_time_bytes(&test_append_wire_time).unwrap().0, ts);
     // other extension types are rejected
     assert!(msgp::read_time_bytes(&hex_to_bytes("c70c06000000000000000000000000")).is_err());
 }
@@ -181,7 +181,7 @@ fn skip_handles_every_family() {
 }
 
 #[test]
-fn nilable_tracks_go_nil_semantics() {
+fn nilable_tracks_reference_nil_semantics() {
     let mut nilable: msgp::Nilable<Vec<u8>> = Default::default();
     assert!(nilable.is_nil() && nilable.is_empty());
     nilable.push(1);

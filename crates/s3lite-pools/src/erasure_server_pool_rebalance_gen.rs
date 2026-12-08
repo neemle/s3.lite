@@ -9,9 +9,9 @@ impl RebalanceInfo {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 3);
         output = msgp::append_string(output, "startTs");
-        output = msgp::append_go_time(output, self.start_time.clone());
+        output = msgp::append_wire_time(output, self.start_time.clone());
         output = msgp::append_string(output, "stopTs");
-        output = msgp::append_go_time(output, self.end_time.clone());
+        output = msgp::append_wire_time(output, self.end_time.clone());
         output = msgp::append_string(output, "status");
         output = self.status.encode_msg(output);
         output
@@ -23,11 +23,11 @@ impl RebalanceInfo {
     }
 
     fn decode_field_start_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_go_time_bytes), &["StartTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.start_time, msgp::read_wire_time_bytes), &["StartTime"])
     }
 
     fn decode_field_end_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.end_time, msgp::read_go_time_bytes), &["EndTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.end_time, msgp::read_wire_time_bytes), &["EndTime"])
     }
 
     fn decode_field_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -46,7 +46,7 @@ impl RebalanceMeta {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 4);
         output = msgp::append_string(output, "stopTs");
-        output = msgp::append_go_time(output, self.stopped_at.clone());
+        output = msgp::append_wire_time(output, self.stopped_at.clone());
         output = msgp::append_string(output, "id");
         output = msgp::append_string(output, &self.id);
         output = msgp::append_string(output, "pf");
@@ -62,7 +62,7 @@ impl RebalanceMeta {
     }
 
     fn decode_field_stopped_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.stopped_at, msgp::read_go_time_bytes), &["StoppedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.stopped_at, msgp::read_wire_time_bytes), &["StoppedAt"])
     }
 
     fn decode_field_id<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

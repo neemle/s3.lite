@@ -3,7 +3,7 @@
 use super::common::*;
 use super::kes::{api_key, start_mock};
 use s3lite_crypto::internal::kms::{self, ConnectionOptions, KMS};
-use s3lite_crypto::kms_go::kes;
+use s3lite_crypto::kes_client::kes;
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
 

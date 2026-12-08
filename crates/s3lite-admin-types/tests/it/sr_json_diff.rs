@@ -1,13 +1,13 @@
-//! Site replication admin JSON shapes against madmin-go v3.0.110 (DOS-83). tests/fixtures/go_sr/cases.json is produced by
-//! scripts/gen_go_sr.sh (tests/fixtures/go_sr/gen/main.go): what the real structs marshal to when a handler leaves a
+//! Site replication admin JSON shapes against madmin-go v3.0.110 (DOS-83). tests/fixtures/reference_sr/cases.json is produced by
+//! scripts/gen_go_sr.sh (tests/fixtures/reference_sr/gen/main.go): what the real structs marshal to when a handler leaves a
 //! map nil (`null`) or makes it (`{}`). `GET site-replication/status` printed `{}` for `ILMExpiryStats` where Go prints `null`.
-use s3lite_admin_types::gomap::GoMap;
+use s3lite_admin_types::nullable_map::WireMap;
 use s3lite_admin_types::{
     PeerInfo, SRBucketStatsSummary, SRGroupStatsSummary, SRILMExpiryStatsSummary, SRInfo, SRMetric, SRMetricsSummary, SRPolicyStatsSummary,
     SRSiteSummary, SRStateInfo, SRStatusInfo, SRUserStatsSummary,
 };
 
-const FIXTURE: &str = include_str!("../fixtures/go_sr/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/reference_sr/cases.json");
 
 fn want(name: &str) -> String {
     let parsed: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
@@ -20,13 +20,13 @@ fn eq<T: serde::Serialize>(name: &str, value: &T) {
 
 fn made_status() -> SRStatusInfo {
     SRStatusInfo {
-        sites: GoMap::make(),
-        stats_summary: GoMap::make(),
-        bucket_stats: GoMap::make(),
-        policy_stats: GoMap::make(),
-        user_stats: GoMap::make(),
-        group_stats: GoMap::make(),
-        ilm_expiry_stats: GoMap::make(),
+        sites: WireMap::make(),
+        stats_summary: WireMap::make(),
+        bucket_stats: WireMap::make(),
+        policy_stats: WireMap::make(),
+        user_stats: WireMap::make(),
+        group_stats: WireMap::make(),
+        ilm_expiry_stats: WireMap::make(),
         ..Default::default()
     }
 }
@@ -37,14 +37,14 @@ fn status_info_nil_and_made_maps() {
     eq("status_made", &made_status());
     // the handler sends a nil ILMExpiryStats when no site replicates ILM expiry
     let mut sr_status_info = made_status();
-    sr_status_info.ilm_expiry_stats = GoMap::nil();
+    sr_status_info.ilm_expiry_stats = WireMap::nil();
     eq("status_nil_ilm", &sr_status_info);
 }
 
 #[test]
 fn status_info_with_data() {
     // as in the Go fixture: only Sites, StatsSummary and BucketStats are made, the other maps stay nil
-    let mut sr_status_info = SRStatusInfo { enabled: true, max_buckets: 2, sites: GoMap::make(), stats_summary: GoMap::make(), bucket_stats: GoMap::make(), ..Default::default() };
+    let mut sr_status_info = SRStatusInfo { enabled: true, max_buckets: 2, sites: WireMap::make(), stats_summary: WireMap::make(), bucket_stats: WireMap::make(), ..Default::default() };
     sr_status_info.sites.insert(
         "d1".into(),
         PeerInfo {
@@ -71,13 +71,13 @@ fn status_info_with_data() {
 fn meta_info_nil_and_made_maps() {
     eq("info_zero", &SRInfo::default());
     let made = SRInfo {
-        buckets: GoMap::make(),
-        policies: GoMap::make(),
-        user_policies: GoMap::make(),
-        user_info_map: GoMap::make(),
-        group_desc_map: GoMap::make(),
-        group_policies: GoMap::make(),
-        ilm_expiry_rules: GoMap::make(),
+        buckets: WireMap::make(),
+        policies: WireMap::make(),
+        user_policies: WireMap::make(),
+        user_info_map: WireMap::make(),
+        group_desc_map: WireMap::make(),
+        group_policies: WireMap::make(),
+        ilm_expiry_rules: WireMap::make(),
         ..Default::default()
     };
     eq("info_made", &made);
@@ -97,16 +97,16 @@ fn summaries_have_the_api_version_key() {
 }
 
 #[test]
-fn go_map_distinguishes_nil_from_empty_and_sorts_keys() {
-    let nil: GoMap<String, i32> = GoMap::default();
-    let mut made: GoMap<String, i32> = GoMap::make();
+fn reference_map_distinguishes_nil_from_empty_and_sorts_keys() {
+    let nil: WireMap<String, i32> = WireMap::default();
+    let mut made: WireMap<String, i32> = WireMap::make();
     assert_eq!(serde_json::to_string(&nil).unwrap(), "null");
     assert_eq!(serde_json::to_string(&made).unwrap(), "{}");
     made.insert("b".into(), 2);
     made.insert("a".into(), 1);
     assert_eq!(serde_json::to_string(&made).unwrap(), r#"{"a":1,"b":2}"#);
-    assert!(serde_json::from_str::<GoMap<String, i32>>("null").unwrap().is_nil());
-    assert!(!serde_json::from_str::<GoMap<String, i32>>("{}").unwrap().is_nil());
+    assert!(serde_json::from_str::<WireMap<String, i32>>("null").unwrap().is_nil());
+    assert!(!serde_json::from_str::<WireMap<String, i32>>("{}").unwrap().is_nil());
 }
 
 // Live smoke: a remove-all request sends Go's nil []string as `null`; the decode answered InternalError

@@ -2,7 +2,7 @@
 use anyhow::anyhow;
 use crate::domain::policy::condition::decode;
 use crate::domain::policy::condition::key::Key;
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use crate::domain::policy::types::canonical_header_key;
 use crate::prelude::Result;
 use std::fmt;

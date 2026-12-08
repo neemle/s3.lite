@@ -14,11 +14,11 @@ impl CurrentScannerCycle {
         remaining = msgp::append_string(remaining, "next");
         remaining = msgp::append_uint64(remaining, (*(&z.next)) as u64);
         remaining = msgp::append_string(remaining, "started");
-        remaining = msgp::append_go_time(remaining, (*(&z.started)).clone());
+        remaining = msgp::append_wire_time(remaining, (*(&z.started)).clone());
         remaining = msgp::append_string(remaining, "cycleCompleted");
         remaining = msgp::append_array_header(remaining, z.cycle_completed.len() as u32);
         for zv1 in z.cycle_completed.iter() {
-            remaining = msgp::append_go_time(remaining, (*zv1).clone());
+            remaining = msgp::append_wire_time(remaining, (*zv1).clone());
         }
         remaining
     }
@@ -29,7 +29,7 @@ impl CurrentScannerCycle {
         read_map_fields(bytes, |field, bytes| match field {
             "current" => read_field(bytes, &["current"], msgp::read_uint64_bytes, |value| z.current = value as _),
             "next" => read_field(bytes, &["next"], msgp::read_uint64_bytes, |value| z.next = value as _),
-            "started" => read_field(bytes, &["started"], msgp::read_go_time_bytes, |value| z.started = value),
+            "started" => read_field(bytes, &["started"], msgp::read_wire_time_bytes, |value| z.started = value),
             "cycleCompleted" => z.read_cycle_completed(bytes),
             _ => msgp::wrap(msgp::skip(bytes), &[]),
         })
@@ -40,7 +40,7 @@ fn read_cycle_completed<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         let mut zv3 = std::mem::take(&mut self.cycle_completed);
         zv3.clear();
         for zv4 in 0..n {
-            let (value, rest) = msgp::wrap(msgp::read_go_time_bytes(bytes), &["cycleCompleted", &zv4.to_string()])?;
+            let (value, rest) = msgp::wrap(msgp::read_wire_time_bytes(bytes), &["cycleCompleted", &zv4.to_string()])?;
             bytes = rest;
             zv3.push(value);
         }

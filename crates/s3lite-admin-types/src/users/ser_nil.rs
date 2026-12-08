@@ -22,7 +22,7 @@ pub(crate) fn de_hmap_nil<'de, V: serde::Deserialize<'de>, D: serde::Deserialize
 
 // Go marshals the zero time.Time as "0001-01-01T00:00:00Z" (omitempty never drops a struct); the port also keeps the unix
 // epoch (Default) for an unset time.
-pub(crate) fn ser_go_time<S: serde::Serializer>(time: &Timestamp, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+pub(crate) fn ser_rfc3339_time<S: serde::Serializer>(time: &Timestamp, serializer: S) -> std::result::Result<S::Ok, S::Error> {
     serde::Serialize::serialize(time, serializer)
 }
 

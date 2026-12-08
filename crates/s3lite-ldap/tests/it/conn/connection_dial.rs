@@ -2,14 +2,14 @@ use crate::fake::*;
 use crate::ber::{cat, int, oct, seq, tlv};
 use crate::{testdir, tls};
 use crate::testdir::{ALICE, BASE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::go_ldap;
+use s3lite_ldap::pkg::ldapv3;
 use std::time::{Duration, Instant};
 use crate::conn::constants::T5;
 use crate::conn::controls_are::{assert_protocol_error, attribute, bind_error_for, closed_port, code_of, dial, msg, scripted, search_all};
 
 #[test]
 fn malformed_ldap_messages() {
-    let unexpected = go_ldap::ERROR_UNEXPECTED_RESPONSE;
+    let unexpected = ldapv3::ERROR_UNEXPECTED_RESPONSE;
     // only a message id
     assert_protocol_error(&bind_error_for(seq(&[int(0x02, 1)])), unexpected, "ldap: malformed LDAPMessage");
     // the inner element is cut off
@@ -35,7 +35,7 @@ fn malformed_ldap_messages() {
 #[test]
 fn malformed_search_responses() {
     let one = |frames: Vec<Vec<u8>>| dial(&scripted(frames)).search_entries(&search_all(BASE, "(a=b)", &[]));
-    let bad = go_ldap::ERROR_UNEXPECTED_RESPONSE;
+    let bad = ldapv3::ERROR_UNEXPECTED_RESPONSE;
     // a bind response where a search response belongs
     let error = one(vec![msg(1, result_op(0x61, 0, "", ""))]).unwrap_err();
     assert_protocol_error(&error, bad, "ldap: unexpected search response op 0x61");
@@ -86,12 +86,12 @@ fn a_silent_server_times_out() {
     value.set_timeout(Duration::from_millis(200));
     let test_now = Instant::now();
     let error = value.bind("cn=x", "pw").unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_TIMEOUT, "{}", error);
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_TIMEOUT, "{}", error);
     assert!(test_now.elapsed() >= Duration::from_millis(150) && test_now.elapsed() < Duration::from_secs(4), "{:?}", test_now.elapsed());
     assert!(!value.is_closing(), "a timeout does not close the connection");
     // a zero timeout means: wait; the answer arrives late but arrives
     let srv = Server::plain(|item| vec![Out::Sleep(Duration::from_millis(300)), bind_result(item.id, 0, "")]);
-    let mut value = go_ldap::dial_url(&srv.url(), vec![]).unwrap();
+    let mut value = ldapv3::dial_url(&srv.url(), vec![]).unwrap();
     value.set_timeout(Duration::ZERO);
     value.bind("cn=x", "pw").expect("no timeout set");
 }
@@ -101,7 +101,7 @@ fn a_dropped_connection_is_a_network_error() {
     let srv = Server::plain(|_| vec![Out::Close]);
     let mut conn = dial(&srv);
     let entry = conn.bind("cn=x", "pw").unwrap_err();
-    assert_eq!(code_of(&entry), go_ldap::ERROR_NETWORK);
+    assert_eq!(code_of(&entry), ldapv3::ERROR_NETWORK);
     assert!(entry.to_string().contains("ldap: could not read response"), "{}", entry);
 
     // the next writes hit the dead socket
@@ -115,7 +115,7 @@ fn a_dropped_connection_is_a_network_error() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let entry = send_error.expect("a write to the closed peer fails");
-    assert_eq!(code_of(&entry), go_ldap::ERROR_NETWORK);
+    assert_eq!(code_of(&entry), ldapv3::ERROR_NETWORK);
 
     // half a header, then the end
     let srv = Server::plain(|_| vec![Out::Frame(vec![0x30]), Out::Close]);
@@ -139,7 +139,7 @@ fn a_closed_connection_refuses_everything() {
         conn.search_with_paging(&search_all(BASE, "(a=b)", &[]), 2).unwrap_err(),
         conn.start_tls(tls::client_config()).unwrap_err(),
     ] {
-        assert_eq!(code_of(&item), go_ldap::ERROR_NETWORK);
+        assert_eq!(code_of(&item), ldapv3::ERROR_NETWORK);
         assert!(item.to_string().ends_with("ldap: connection closed"), "{}", item);
     }
     std::thread::sleep(Duration::from_millis(100));
@@ -149,11 +149,11 @@ fn a_closed_connection_refuses_everything() {
 
 #[test]
 fn a_default_connection_is_closed() {
-    let mut conn = go_ldap::Conn::default();
+    let mut conn = ldapv3::Conn::default();
     assert!(conn.is_closing());
     assert_eq!(format!("{:?}", conn), "Conn { host: \"\", isTLS: false, open: false }");
     conn.set_timeout(T5);
-    assert_eq!(code_of(&conn.bind("a", "b").unwrap_err()), go_ldap::ERROR_NETWORK);
+    assert_eq!(code_of(&conn.bind("a", "b").unwrap_err()), ldapv3::ERROR_NETWORK);
     conn.close().unwrap();
 }
 
@@ -182,23 +182,23 @@ fn message_ids_count_up_per_connection() {
 #[test]
 fn dial_plain_tcp() {
     let srv = Server::dir(testdir::standard());
-    let mut value = go_ldap::dial("tcp", &srv.addr()).unwrap();
+    let mut value = ldapv3::dial("tcp", &srv.addr()).unwrap();
     value.set_timeout(T5);
     value.bind(SVC_DN, SVC_PW).unwrap();
-    let mut value = go_ldap::dial("tcp4", &format!("[127.0.0.1]:{}", srv.port)).expect("brackets around the host are dropped");
+    let mut value = ldapv3::dial("tcp4", &format!("[127.0.0.1]:{}", srv.port)).expect("brackets around the host are dropped");
     value.set_timeout(T5);
     value.bind(SVC_DN, SVC_PW).unwrap();
 
-    let error = go_ldap::dial("udp", &srv.addr()).unwrap_err();
+    let error = ldapv3::dial("udp", &srv.addr()).unwrap_err();
     assert_eq!(error.to_string(), "LDAP Result Code 200 \"Network Error\": ldap: unsupported network \"udp\"");
-    let error = go_ldap::dial("tcp", "127.0.0.1:notaport").unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::ERROR_NETWORK);
-    let error = go_ldap::dial("tcp", &format!("127.0.0.1:{}", closed_port())).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR);
+    let error = ldapv3::dial("tcp", "127.0.0.1:notaport").unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::ERROR_NETWORK);
+    let error = ldapv3::dial("tcp", &format!("127.0.0.1:{}", closed_port())).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR);
     // no port: 389, which nobody serves here (but a host may)
-    match go_ldap::dial("tcp", "127.0.0.1") {
+    match ldapv3::dial("tcp", "127.0.0.1") {
         Ok(value) => assert!(!value.is_closing()),
-        Err(error) => assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR),
+        Err(error) => assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR),
     }
 }
 
@@ -214,23 +214,23 @@ fn dial_url_rejects_bad_addresses() {
         ("ldap://host:99999", "invalid port in URL"),
     ];
     for (url, want) in cases {
-        let error = go_ldap::dial_url(url, vec![]).unwrap_err();
-        assert_eq!(code_of(&error), go_ldap::ERROR_NETWORK, "{}", url);
+        let error = ldapv3::dial_url(url, vec![]).unwrap_err();
+        assert_eq!(code_of(&error), ldapv3::ERROR_NETWORK, "{}", url);
         assert!(error.to_string().contains(want), "{}: {}", url, error);
     }
-    let error = go_ldap::dial_url(&format!("ldap://127.0.0.1:{}", closed_port()), vec![go_ldap::DialOpt::Timeout(T5)]).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR);
-    let error = go_ldap::dial_url(&format!("ldap://{}:389", "h".repeat(300)), vec![]).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR, "a name that cannot be resolved: {}", error);
+    let error = ldapv3::dial_url(&format!("ldap://127.0.0.1:{}", closed_port()), vec![ldapv3::DialOpt::Timeout(T5)]).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR);
+    let error = ldapv3::dial_url(&format!("ldap://{}:389", "h".repeat(300)), vec![]).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR, "a name that cannot be resolved: {}", error);
 }
 
 #[test]
 fn dial_url_accepts_ipv6_literals_and_trailing_slashes() {
     // [::1] may not exist in the sandbox; a refused connection still proves the URL was understood
-    let error = go_ldap::dial_url(&format!("ldap://[::1]:{}/", closed_port()), vec![]).unwrap_err();
-    assert_eq!(code_of(&error), go_ldap::LDAP_RESULT_CONNECT_ERROR, "{}", error);
+    let error = ldapv3::dial_url(&format!("ldap://[::1]:{}/", closed_port()), vec![]).unwrap_err();
+    assert_eq!(code_of(&error), ldapv3::LDAP_RESULT_CONNECT_ERROR, "{}", error);
     let srv = Server::dir(testdir::standard());
-    let mut test_dial_url = go_ldap::dial_url(&format!("LDAP://127.0.0.1:{}/", srv.port), vec![]).unwrap();
+    let mut test_dial_url = ldapv3::dial_url(&format!("LDAP://127.0.0.1:{}/", srv.port), vec![]).unwrap();
     test_dial_url.set_timeout(T5);
     test_dial_url.bind(SVC_DN, SVC_PW).unwrap();
 }

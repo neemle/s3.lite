@@ -6,7 +6,7 @@
 #[path = "../../../tests/golden_common/files.rs"]
 mod golden_common;
 
-use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
+use golden_common::{reference_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
 use s3lite_types::cmd::*;
 
 /// Stats gathered while checking one xl.meta, printed with --nocapture.
@@ -133,7 +133,7 @@ fn check_xl_meta(label: &str, buffer: &[u8]) -> Stats {
 
 #[test]
 fn golden_cicd_corpus_xlmeta_decode_reencode() {
-    let root = go_src().join("buildscripts").join("cicd-corpus");
+    let root = reference_src().join("buildscripts").join("cicd-corpus");
     let mut n = 0;
     let mut two_versions = 0;
     for index in 1..=5 {

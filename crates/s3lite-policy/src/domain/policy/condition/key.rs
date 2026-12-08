@@ -124,12 +124,12 @@ impl KeySet {
 
     /// String - fmt.Sprintf("%v", set.ToSlice()).
     pub fn string(&self) -> String {
-        key_set_go_fmt(self)
+        key_set_wire_fmt(self)
     }
 }
 
 /// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).
-pub(crate) fn key_set_go_fmt(key_set: &KeySet) -> String {
+pub(crate) fn key_set_wire_fmt(key_set: &KeySet) -> String {
     let texts: Vec<String> = key_set.0.iter().map(Key::string).collect();
     format!("[{}]", texts.join(" "))
 }

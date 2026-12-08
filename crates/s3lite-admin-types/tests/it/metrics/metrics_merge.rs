@@ -24,10 +24,10 @@ fn metric_types_are_a_bit_mask() {
 }
 
 #[test]
-fn system_time_uses_the_go_time_encoding() {
+fn system_time_uses_the_reference_time_encoding() {
     #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
     struct Holder {
-        #[serde(rename = "t", with = "s3lite_admin_types::go_systime")]
+        #[serde(rename = "t", with = "s3lite_admin_types::rfc3339_systime")]
         system_time: SystemTime,
     }
     let holder = Holder { system_time: SystemTime::UNIX_EPOCH + Duration::from_secs(86_400) };

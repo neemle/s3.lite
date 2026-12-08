@@ -1,7 +1,7 @@
 use crate::domain::policy::condition::functions_from_node;
 use crate::domain::policy::condition::key::{KeySet, new_key_set};
 use crate::domain::policy::condition::value::ValueSet;
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
 use serde::de::Deserializer;

@@ -35,7 +35,7 @@ pub(super) fn assert_config_history(vol: &Vol, k: KmsRef<'_>) {
 }
 
 #[test]
-fn bucket_metadata_bin_from_go() {
+fn bucket_metadata_bin_from_reference() {
     crate::golden_common::install_compat();
     for name in VOLS {
         check_bucket_metadata_volume(name);
@@ -126,7 +126,7 @@ fn assert_kms_encryption_configs(vol: &Vol) {
 /// written an hour ago, must not be expired (regression: the volume switch run deleted every object of a
 /// bucket whose lifecycle had a prefix-filtered rule).
 #[test]
-fn lifecycle_from_go_evaluates_like_go() {
+fn lifecycle_from_reference_evaluates_like_the_reference() {
     crate::golden_common::install_compat();
     use s3lite_api::internal::bucket::lifecycle as lc;
     let vol = volume("vol_plain");
@@ -161,7 +161,7 @@ fn lifecycle_from_go_evaluates_like_go() {
 }
 
 #[test]
-fn tier_config_bin_from_go() {
+fn tier_config_bin_from_reference() {
     crate::golden_common::install_compat();
     for name in VOLS {
         check_tier_config_volume(name);
@@ -209,7 +209,7 @@ fn decrypt_tier_config(data: &[u8], metadata: &std::collections::HashMap<String,
 }
 
 #[test]
-fn site_replication_state_from_go() {
+fn site_replication_state_from_reference() {
     crate::golden_common::install_compat();
     let vol = volume("vol_sr");
     let raw = must_read(&vol, "config/site-replication/state.json");

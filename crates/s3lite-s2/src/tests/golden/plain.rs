@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use crate::tests::golden::gen_go::{gen_mixed, gen_random, gen_repeat, gen_text_v};
+use crate::tests::golden::gen_reference::{gen_mixed, gen_random, gen_repeat, gen_text_v};
 
 #[derive(Debug, Clone, Deserialize)]
 pub(super) struct Plain {

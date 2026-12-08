@@ -84,7 +84,7 @@ async fn the_data_of_an_object_is_renamed_to_another_name() {
 }
 
 #[test]
-fn the_flags_of_a_request_are_the_ones_go_reads() {
+fn the_flags_of_a_request_are_the_ones_reference_reads() {
     for text in ["1", "t", "T", "TRUE", "true", "True"] {
         assert!(strconv_parse_bool(text).unwrap(), "{text}");
     }

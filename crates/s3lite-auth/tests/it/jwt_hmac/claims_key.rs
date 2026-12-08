@@ -1,6 +1,6 @@
 use crate::common::{b64, hs_token, now, token_with_header};
 use s3lite_auth::jwt;
-use s3lite_auth::jwt::jwtgo;
+use s3lite_auth::jwt::base_claims;
 use crate::jwt_hmac::constants::KEY;
 
 fn parse_with(token: &str, key: &'static [u8]) -> (anyhow::Result<()>, jwt::MapClaims) {
@@ -15,7 +15,7 @@ pub(super) fn parse(token: &str) -> anyhow::Result<()> {
 }
 
 pub(super) fn flags(err: &anyhow::Error) -> u32 {
-    err.downcast_ref::<jwtgo::ValidationError>()
+    err.downcast_ref::<base_claims::ValidationError>()
         .expect("a ValidationError")
         .errors
 }
@@ -66,7 +66,7 @@ fn missing_access_key_and_sub_is_a_claims_error() {
     let token = hs_token("HS256", r#"{"exp":4102444800}"#, KEY);
     let error = parse(&token).unwrap_err();
     assert_eq!(error.to_string(), "accessKey/sub missing");
-    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_CLAIMS_INVALID);
+    assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_CLAIMS_INVALID);
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn no_key_function_is_unverifiable() {
     let mut claims = *jwt::new_map_claims();
     let error = jwt::parse_with_claims(&token, &mut claims, None).unwrap_err();
     assert_eq!(error.to_string(), "no Keyfunc was provided.");
-    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+    assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_UNVERIFIABLE);
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn the_key_function_sees_the_decoded_claims_and_its_error_is_returned_as_is() {
     let keyfn = |map_claims: &jwt::MapClaims| -> anyhow::Result<Vec<u8>> { anyhow::bail!("no secret for {}", map_claims.access_key) };
     let error = jwt::parse_with_claims(&token, &mut claims, Some(&keyfn)).unwrap_err();
     assert_eq!(error.to_string(), "no secret for AK");
-    assert!(error.downcast_ref::<jwtgo::ValidationError>().is_none());
+    assert!(error.downcast_ref::<base_claims::ValidationError>().is_none());
 }
 
 #[test]
@@ -120,17 +120,17 @@ fn time_claims_are_validated_after_the_signature() {
     let cases = [
         (
             format!(r#"{{"accessKey":"AK","exp":{}}}"#, now() - 10),
-            jwtgo::VALIDATION_ERROR_EXPIRED,
+            base_claims::VALIDATION_ERROR_EXPIRED,
             "Token is expired",
         ),
         (
             format!(r#"{{"accessKey":"AK","iat":{}}}"#, now() + 3600),
-            jwtgo::VALIDATION_ERROR_ISSUED_AT,
+            base_claims::VALIDATION_ERROR_ISSUED_AT,
             "Token used before issued",
         ),
         (
             format!(r#"{{"accessKey":"AK","nbf":{}}}"#, now() + 3600),
-            jwtgo::VALIDATION_ERROR_NOT_VALID_YET,
+            base_claims::VALIDATION_ERROR_NOT_VALID_YET,
             "Token is not valid yet",
         ),
     ];
@@ -157,7 +157,7 @@ fn malformed_tokens_are_classified() {
     ];
     for token in bad_inputs {
         let error = parse(&token).unwrap_err();
-        assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_MALFORMED, "{token}: {error}");
+        assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_MALFORMED, "{token}: {error}");
     }
 }
 
@@ -175,7 +175,7 @@ fn unknown_algorithms_are_unverifiable() {
         let token = token_with_header("HS256", &header, &claims_json(""), KEY);
         let error = parse(&token).unwrap_err();
         assert_eq!(error.to_string(), format!("signing method ({alg}) is unavailable."));
-        assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+        assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_UNVERIFIABLE);
     }
 }
 
@@ -235,7 +235,7 @@ fn standard_claims_need_a_key_and_a_valid_signature() {
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, None).unwrap_err();
     assert_eq!(
         (error.to_string().as_str(), flags(&error)),
-        ("no key was provided.", jwtgo::VALIDATION_ERROR_UNVERIFIABLE)
+        ("no key was provided.", base_claims::VALIDATION_ERROR_UNVERIFIABLE)
     );
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(b"wrong")).unwrap_err();
     assert_eq!(error.to_string(), "signature is invalid");

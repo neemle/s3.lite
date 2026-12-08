@@ -1,4 +1,4 @@
-use crate::internal::pkg::go_ldap as ldap;
+use crate::internal::pkg::ldapv3 as ldap;
 use crate::prelude::{Error, Result};
 use crate::internal::config::identity::ldap::ldap::auth_error::AuthError;
 use super::directory::Session;

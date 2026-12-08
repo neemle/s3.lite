@@ -101,6 +101,6 @@ pub(super) fn opt_map_is_empty<V>(map: &Option<HashMap<String, V>>) -> bool {
 }
 
 // Go zero time.Time (0001-01-01T00:00:00Z): what a never filled `time.Time` member of RPCMetrics holds and writes.
-pub(super) fn go_zero_time() -> SystemTime {
+pub(super) fn wire_zero_time() -> SystemTime {
     SystemTime::from(Timestamp::zero())
 }

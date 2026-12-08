@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const SERVER_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const SERVER_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 async fn broker_with(settings: BrokerSettings) -> FakeKafka {
     FakeKafka::start(BrokerSettings { topics: vec![("audit".to_string(), 2)], ..settings }).await

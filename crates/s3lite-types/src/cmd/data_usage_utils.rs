@@ -85,7 +85,7 @@ pub struct DataUsageInfo {
 
     // LastUpdate is the timestamp of when the data usage info was last updated.
     // This does not indicate a full scan.
-    #[serde(rename = "lastUpdate", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "lastUpdate", default, with = "s3lite_time::rfc3339_field")]
     pub last_update: Timestamp,
 
     // Objects total count across all buckets

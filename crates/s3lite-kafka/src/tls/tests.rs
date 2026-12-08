@@ -1,10 +1,10 @@
 use super::*;
 use rustls::internal::msgs::codec::{Codec, Reader};
 
-const CA_PEM: &[u8] = include_bytes!("../../tests/fixtures/go_tls/ca1.pem");
-const CLIENT_CERT: &[u8] = include_bytes!("../../tests/fixtures/go_tls/valid.crt");
-const CLIENT_KEY: &[u8] = include_bytes!("../../tests/fixtures/go_tls/valid.key");
-const OTHER_KEY: &[u8] = include_bytes!("../../tests/fixtures/go_tls/ca2leaf.key");
+const CA_PEM: &[u8] = include_bytes!("../../tests/fixtures/reference_tls/ca1.pem");
+const CLIENT_CERT: &[u8] = include_bytes!("../../tests/fixtures/reference_tls/valid.crt");
+const CLIENT_KEY: &[u8] = include_bytes!("../../tests/fixtures/reference_tls/valid.key");
+const OTHER_KEY: &[u8] = include_bytes!("../../tests/fixtures/reference_tls/ca2leaf.key");
 
 fn settings(client_cert_file: &str, client_key_file: &str) -> TlsSettings {
     TlsSettings {

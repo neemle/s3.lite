@@ -5,7 +5,7 @@
 )]
 mod common;
 mod credentials;
-mod go_session_tokens;
+mod reference_session_tokens;
 mod jwt_hmac;
 mod jwt_parts;
 mod keys;

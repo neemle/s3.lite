@@ -58,7 +58,7 @@ fn an_authority_is_printed_only_when_there_is_something_to_print() {
 }
 
 #[test]
-fn string_reassembles_the_url_the_way_go_prints_it() {
+fn string_reassembles_the_url_the_way_reference_prints_it() {
     let url = URL {
         scheme: "https".to_string(),
         user: user("user", Some("pw")),

@@ -51,7 +51,7 @@ async fn analysis_errors_and_limits() {
 }
 
 #[tokio::test]
-async fn floats_are_written_the_way_go_formats_them() {
+async fn floats_are_written_the_way_reference_formats_them() {
     let table: Table = &[
         ("select 100000.0 * 10000000000.0, 0.00001 * 1, 123456789.0 * 10, 1.0 / 3 from s3object s limit 1", "1e+15,1e-05,1.23456789e+09,0.3333333333333333\n"),
         ("select 100000.0 * 3, 1234567.0 * 1, 0.0 - 1234567.0, 0.5 / 4 from s3object s limit 1", "300000,1.234567e+06,-1.234567e+06,0.125\n"),
@@ -70,7 +70,7 @@ async fn typed_values_in_json_output() {
 }
 
 #[tokio::test]
-async fn json_numbers_are_written_like_go_and_nested_objects_cannot_be_csv() {
+async fn json_numbers_are_written_like_the_reference_and_nested_objects_cannot_be_csv() {
     let object = "{\"a\":1e-7,\"b\":1e21,\"c\":1.5e-7,\"d\":123456789012345680000,\"e\":0.000001,\"f\":-0.0}\n";
     let table: Table = &[("select * from s3object s", "{\"a\":1e-77,\"b\":1e+21,\"c\":1.5e-77,\"d\":123456789012345670000,\"e\":0.000001,\"f\":-0}\n")];
     check("json numbers", object, crate::sql_features::JSON_LINES, JSON_OUT, table).await;
@@ -83,7 +83,7 @@ async fn json_numbers_are_written_like_go_and_nested_objects_cannot_be_csv() {
 }
 
 #[tokio::test]
-async fn json_values_are_written_with_the_html_escapes_of_go() {
+async fn json_values_are_written_with_the_html_escapes_of_reference() {
     let object = "{\"a<b\":\"x&y>z\\u2028\\u2029\",\"k\":{\"n\":[1.5,{\"m\":null}],\"o\":{}},\"f\":3.0,\"t\":true,\"e\":\"\\u00e9\"}\n";
     let table: Table = &[(
         "select * from s3object s",

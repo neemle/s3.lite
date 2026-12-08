@@ -21,7 +21,7 @@ fn the_validation_flags_keep_their_v4_bits() {
 }
 
 #[test]
-fn the_package_level_errors_carry_the_message_of_their_go_original() {
+fn the_package_level_errors_carry_the_message_of_their_reference_original() {
     assert_eq!(ERR_INVALID_KEY.to_string(), "key is invalid");
     assert_eq!(ERR_INVALID_KEY_TYPE.to_string(), "key is of invalid type");
     assert_eq!(ERR_HASH_UNAVAILABLE.to_string(), "the requested hash function is unavailable");

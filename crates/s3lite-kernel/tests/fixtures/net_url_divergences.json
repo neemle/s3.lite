@@ -1,16 +1,16 @@
 {
   "http://[::1]:80/x": {
-    "go": "http://::1/x",
+    "reference": "http://::1/x",
     "rust": "http://[::1]/x",
     "reason": "An IPv6 authority requires brackets after the default HTTP port is omitted."
   },
   "https://[::1]:443/x": {
-    "go": "https://::1/x",
+    "reference": "https://::1/x",
     "rust": "https://[::1]/x",
     "reason": "An IPv6 authority requires brackets after the default HTTPS port is omitted."
   },
   "http://[fe80::1%25eth0]:80/": {
-    "go": "http://fe80::1%25eth0/",
+    "reference": "http://fe80::1%25eth0/",
     "rust": "http://[fe80::1%25eth0]/",
     "reason": "A zoned IPv6 authority requires brackets around the address and escaped zone."
   }

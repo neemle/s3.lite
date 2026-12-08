@@ -9,7 +9,7 @@
 //! connect exchange, the message layout, the op and flag numbers, the handler ids, the route paths and the msgp
 //! encodings of the payload types are spoken between nodes of one cluster and with the Go build, byte for byte. A
 //! change needs a version bump (`apiVersion`, a new handler id) and a mixed-cluster test. The tests that pin them
-//! (`tests/grid_wire.rs`, `tests/grid_transport.rs`, `tests/contract.rs`, and the root's `tests/grid_go_captured.rs`
+//! (`tests/grid_wire.rs`, `tests/grid_transport.rs`, `tests/contract.rs`, and the root's `tests/grid_captured.rs`
 //! with payloads captured from a live Go node pair) must stay green and are never weakened.
 //!
 //! # Public contract

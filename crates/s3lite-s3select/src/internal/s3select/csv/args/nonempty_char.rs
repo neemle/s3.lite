@@ -31,7 +31,7 @@ pub(super) fn single_char_or(text: &str, empty: char, what: &str) -> Result<char
 // serde based decoding (used through the restore request decoder; mirrors the token stream decoding above).
 // goBool - encoding/xml's bool decoding checked for its syntax: empty text is false, anything else goes through
 // strconv.ParseBool
-pub(super) fn go_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<(), D::Error> {
+pub(super) fn wire_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<(), D::Error> {
     Option::<String>::deserialize(deserializer).and_then(|text| match text.unwrap_or_default().trim() {
         "" | "0" | "f" | "F" | "FALSE" | "false" | "False" | "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(()),
         other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {other:?}: invalid syntax"))),

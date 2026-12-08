@@ -1,4 +1,4 @@
-use super::{Config, LoginTokens, arn, jwtgo, xnet};
+use super::{Config, LoginTokens, arn, base_claims, xnet};
 use crate::internal::config::endpoint::tests::{reply, with_http};
 use crate::internal::config::identity::openid::providercfg::ProviderCfg;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -54,14 +54,14 @@ async fn each_provider_keeps_its_key_when_two_publish_the_same_key_id() {
             for role in &roles {
                 config.populate_public_key(role.clone()).await.unwrap();
             }
-            let algorithm = jwtgo::get_signing_method("ES256").unwrap();
+            let algorithm = base_claims::get_signing_method("ES256").unwrap();
             for (index, role) in roles.iter().enumerate() {
                 let expires = s3lite_time::Timestamp::now().timestamp() + 600;
                 let claims = json!({"sub": "employee", "aud": clients[index], "exp": expires});
-                let mut token = jwtgo::new_with_claims(algorithm.as_ref(), claims.as_object().unwrap());
+                let mut token = base_claims::new_with_claims(algorithm.as_ref(), claims.as_object().unwrap());
                 token.header.insert("kid".into(), json!(KID));
                 let signer: Box<dyn std::any::Any + Send + Sync> =
-                    Box::new(jwtgo::EcdsaPrivateKey::P256(keys[index].clone()));
+                    Box::new(base_claims::EcdsaPrivateKey::P256(keys[index].clone()));
                 let signed = token.signed_string(signer).unwrap();
                 let mut received = Map::new();
 

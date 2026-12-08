@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::time::Duration;
@@ -52,7 +52,7 @@ pub struct Config {
 
 pub(super) trait DirectoryIo {
     fn lookup_srv(&self, resolver: Option<&DnsConf>, service: &str, transport: &str, name: &str) -> Result<(String, Vec<SRV>)>;
-    fn dial_url(&self, url: &str, options: Vec<goldap::DialOpt>) -> Result<goldap::Conn>;
+    fn dial_url(&self, url: &str, options: Vec<ldapv3::DialOpt>) -> Result<ldapv3::Conn>;
 }
 
 pub(super) struct SystemDirectoryIo;
@@ -62,8 +62,8 @@ impl DirectoryIo for SystemDirectoryIo {
         resolver.map_or_else(|| dns_srv::lookup_srv(service, transport, name), |conf| dns_srv::lookup_srv_with(conf, service, transport, name))
     }
 
-    fn dial_url(&self, url: &str, options: Vec<goldap::DialOpt>) -> Result<goldap::Conn> {
-        goldap::dial_url(url, options)
+    fn dial_url(&self, url: &str, options: Vec<ldapv3::DialOpt>) -> Result<ldapv3::Conn> {
+        ldapv3::dial_url(url, options)
     }
 }
 
@@ -73,8 +73,8 @@ impl Config {
         self.clone()
     }
 
-fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
-        let mut options: Vec<goldap::DialOpt> = vec![goldap::DialOpt::Timeout(Duration::from_secs(30))];
+fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<ldapv3::Conn> {
+        let mut options: Vec<ldapv3::DialOpt> = vec![ldapv3::DialOpt::Timeout(Duration::from_secs(30))];
         // StartTLS wins over ServerInsecure when both are set. Both settings dial plain either way; the difference
         // is whether the connection is then upgraded.
         let mut ldap_conn = if self.server_insecure && !self.server_start_tls {
@@ -87,12 +87,12 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
             let mut tls_config = self.tls.clone().unwrap_or_default();
             tls_config.server_name = host.to_string();
             if tls_config.insecure_skip_verify {
-                options.push(goldap::DialOpt::InsecureSkipVerify(true));
+                options.push(ldapv3::DialOpt::InsecureSkipVerify(true));
             }
             if self.server_start_tls {
                 dial_start_tls(ldap_addr, options, &tls_config, io)?
             } else {
-                options.push(goldap::DialOpt::TLSConfig(tls_config.to_rustls()));
+                options.push(ldapv3::DialOpt::TLSConfig(tls_config.to_rustls()));
                 io.dial_url(&format!("ldaps://{}", ldap_addr), options)?
             }
         };
@@ -101,11 +101,11 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
     }
 
 /// Connect connect to ldap server.
-    pub fn open_connection(&self) -> Result<goldap::Conn> {
+    pub fn open_connection(&self) -> Result<ldapv3::Conn> {
         self.open_connection_with(&SystemDirectoryIo)
     }
 
-    pub(super) fn open_connection_with(&self, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
+    pub(super) fn open_connection_with(&self, io: &dyn DirectoryIo) -> Result<ldapv3::Conn> {
         if !self.enabled {
             return Err(anyhow!("ldap is not configured"));
         }
@@ -127,7 +127,7 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
     }
 
 // connectSRV - looks the servers up with a DNS SRV query and returns a connection to the first one that answers
-    fn connect_srv(&self, srv_name: &str, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
+    fn connect_srv(&self, srv_name: &str, io: &dyn DirectoryIo) -> Result<ldapv3::Conn> {
         let (srv_service, srv_proto) = match self.srv_record_name.as_str() {
             "ldap" | "ldaps" => (self.srv_record_name.as_str(), "tcp"),
             _ => ("", ""),
@@ -155,14 +155,14 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
     }
 
 /// LookupBind connects to LDAP server using the bind user credentials.
-    pub fn lookup_bind(&self, connection: &mut goldap::Conn) -> Result<()> {
+    pub fn lookup_bind(&self, connection: &mut ldapv3::Conn) -> Result<()> {
         let res = if self.lookup_bind_password == "" {
             connection.unauthenticated_bind(&self.lookup_bind_dn)
         } else {
             connection.bind(&self.lookup_bind_dn, &self.lookup_bind_password)
         };
         if let Err(error) = res {
-            if goldap::is_error_with_code(&error, 49) {
+            if ldapv3::is_error_with_code(&error, 49) {
                 return Err(anyhow!("ldap lookup bind user invalid credentials error: {}", error));
             }
             return Err(anyhow!("ldap client: {}", error));
@@ -191,10 +191,10 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
     /// It is required that the search return at most one result.
     ///
     /// If the user does not exist, an error is returned that starts with: "user DN not found for:"
-    pub fn lookup_username(&self, connection: &mut goldap::Conn, username: &str) -> Result<DNSearchResult> {
+    pub fn lookup_username(&self, connection: &mut ldapv3::Conn, username: &str) -> Result<DNSearchResult> {
         let attrs_to_fetch = if self.user_dn_attributes_list.len() > 0 { self.user_dn_attributes_list.clone() } else { no_attrs_spec() };
 
-        let filter = self.user_dn_search_filter.replace("%s", &goldap::escape_filter(username));
+        let filter = self.user_dn_search_filter.replace("%s", &ldapv3::escape_filter(username));
         let mut found_dist_names: Vec<DNSearchResult> = Vec::new();
         for user_search_base in self.user_dn_search_base_dist_names.iter() {
             found_dist_names.extend(search_user_base(connection, user_search_base, &filter, &attrs_to_fetch)?);
@@ -209,7 +209,7 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
     }
 
 /// SearchForUserGroups finds the groups of the user.
-    pub fn search_for_user_groups(&self, connection: &mut goldap::Conn, username: &str, bind_dn: &str) -> Result<Vec<String>> {
+    pub fn search_for_user_groups(&self, connection: &mut ldapv3::Conn, username: &str, bind_dn: &str) -> Result<Vec<String>> {
         // User groups lookup.
         let mut groups: Vec<String> = Vec::new();
         if self.group_search_filter != "" {
@@ -228,8 +228,8 @@ fn connect(&self, host: &str, ldap_addr: &str, io: &dyn DirectoryIo) -> Result<g
 }
 
 fn expand_group_filter(template: &str, username: &str, bind_dn: &str) -> String {
-    let username = goldap::escape_filter(username);
-    let bind_dn = goldap::escape_filter(bind_dn);
+    let username = ldapv3::escape_filter(username);
+    let bind_dn = ldapv3::escape_filter(bind_dn);
     let mut filter = String::with_capacity(template.len());
     let mut remaining = template;
     while let Some((literal, placeholder)) = remaining.split_once('%') {

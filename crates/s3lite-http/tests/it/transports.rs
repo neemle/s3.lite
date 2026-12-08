@@ -80,8 +80,8 @@ async fn a_client_certificate_pair_wires_a_certificate_provider_into_the_transpo
     let directory = std::env::temp_dir().join(format!("s3lite-http-tr-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let (test_directory, k) = (directory.join("c.crt"), directory.join("c.key"));
-    std::fs::write(&test_directory, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
-    std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
+    std::fs::write(&test_directory, include_bytes!("../fixtures/reference_tls/valid.crt")).unwrap();
+    std::fs::write(&k, include_bytes!("../fixtures/reference_tls/valid.key")).unwrap();
     let tr = settings().new_http_transport_with_client_certs(CancellationToken::new(), &test_directory.to_string_lossy(), &k.to_string_lossy()).await.unwrap();
     let provider = tr.tls_client_config.as_ref().unwrap().get_client_certificate.clone().expect("a provider");
     assert!(!provider().unwrap().certificate.is_empty());
@@ -163,8 +163,8 @@ async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones
     let directory = std::env::temp_dir().join(format!("s3lite-http-tr2-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let (test_directory, k) = (directory.join("s.crt"), directory.join("s.key"));
-    std::fs::write(&test_directory, include_bytes!("../fixtures/go_tls/valid.crt")).unwrap();
-    std::fs::write(&k, include_bytes!("../fixtures/go_tls/valid.key")).unwrap();
+    std::fs::write(&test_directory, include_bytes!("../fixtures/reference_tls/valid.crt")).unwrap();
+    std::fs::write(&k, include_bytes!("../fixtures/reference_tls/valid.key")).unwrap();
     let manager = s3lite_http::pkg::certs::new_manager(&Ctx::background(), &test_directory.to_string_lossy(), &k.to_string_lossy(), s3lite_config::internal::config::load_x509_key_pair).unwrap();
     let address = start_https(&manager, ok_handler("secret")).await;
     let url = format!("https://{address}/");

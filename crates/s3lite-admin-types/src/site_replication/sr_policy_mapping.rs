@@ -1,6 +1,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use crate::users::ser_go_time;
+use crate::users::ser_rfc3339_time;
 
 // ---------------------------------------------------------------------------------------------
 // IAM items
@@ -18,6 +18,6 @@ pub struct SRPolicyMapping {
     pub is_group: bool,
     #[serde(rename = "policy")]
     pub policy: String,
-    #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "updatedAt", serialize_with = "ser_rfc3339_time")]
     pub updated_at: Timestamp,
 }

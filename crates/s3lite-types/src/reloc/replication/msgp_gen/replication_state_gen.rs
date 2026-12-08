@@ -11,13 +11,13 @@ impl ReplicationState {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_map_header(bytes, 10);
         output = msgp::append_string(output, "ReplicaTimeStamp");
-        output = msgp::append_go_time(output, self.replica_time_stamp.clone());
+        output = msgp::append_wire_time(output, self.replica_time_stamp.clone());
         output = msgp::append_string(output, "ReplicaStatus");
         output = msgp::append_string(output, &self.replica_status.0);
         output = msgp::append_string(output, "DeleteMarker");
         output = msgp::append_bool(output, self.delete_marker);
         output = msgp::append_string(output, "ReplicationTimeStamp");
-        output = msgp::append_go_time(output, self.replication_time_stamp.clone());
+        output = msgp::append_wire_time(output, self.replication_time_stamp.clone());
         output = msgp::append_string(output, "ReplicationStatusInternal");
         output = msgp::append_string(output, &self.replication_status_internal);
         output = msgp::append_string(output, "VersionPurgeStatusInternal");
@@ -44,7 +44,7 @@ impl ReplicationState {
     }
 
     fn decode_field_replica_time_stamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_time_stamp, msgp::read_go_time_bytes), &["ReplicaTimeStamp"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replica_time_stamp, msgp::read_wire_time_bytes), &["ReplicaTimeStamp"])
     }
 
     fn decode_field_replica_status<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -56,7 +56,7 @@ impl ReplicationState {
     }
 
     fn decode_field_replication_time_stamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_time_stamp, msgp::read_go_time_bytes), &["ReplicationTimeStamp"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_time_stamp, msgp::read_wire_time_bytes), &["ReplicationTimeStamp"])
     }
 
     fn decode_field_replication_status_internal<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -125,7 +125,7 @@ impl ResyncTargetDecision {
         output = msgp::append_string(output, "ResetID");
         output = msgp::append_string(output, &self.reset_id);
         output = msgp::append_string(output, "ResetBeforeDate");
-        output = msgp::append_go_time(output, self.reset_before_date.clone());
+        output = msgp::append_wire_time(output, self.reset_before_date.clone());
         output
     }
 
@@ -148,7 +148,7 @@ impl ResyncTargetDecision {
     }
 
     fn decode_field_reset_before_date<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.reset_before_date, msgp::read_go_time_bytes), &["ResetBeforeDate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.reset_before_date, msgp::read_wire_time_bytes), &["ResetBeforeDate"])
     }
 }
 

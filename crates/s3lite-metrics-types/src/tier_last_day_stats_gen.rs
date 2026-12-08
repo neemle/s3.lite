@@ -24,7 +24,7 @@ impl LastDayTierStats {
         output = msgp::append_string(output, "Bins");
         output = msgp::append_array_with(output, self.bins.iter(), |output, item| item.marshal_msg(output));
         output = msgp::append_string(output, "UpdatedAt");
-        output = msgp::append_go_time(output, self.updated_at.clone());
+        output = msgp::append_wire_time(output, self.updated_at.clone());
         Ok(output)
     }
 
@@ -38,7 +38,7 @@ impl LastDayTierStats {
     }
 
     pub fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_go_time_bytes), &["UpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_wire_time_bytes), &["UpdatedAt"])
     }
 }
 

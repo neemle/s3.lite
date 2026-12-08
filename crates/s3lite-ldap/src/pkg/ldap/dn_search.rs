@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ pub(super) fn no_attrs_spec() -> Vec<String> {
 
 /// NormalizeDN normalizes the DN. The ldap library here mainly lowercases the attribute type names in the DN.
 pub fn normalize_dn(dn: &str) -> Result<String> {
-    match goldap::parse_dn(dn) {
+    match ldapv3::parse_dn(dn) {
         Ok(parsed_dn) => Ok(parsed_dn.string()),
         Err(error) => Err(anyhow!("DN ({}) parse failure: {}", dn, error)),
     }
@@ -46,7 +46,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
     // If the escape character is the last character, it's a corrupted escaped character
     if i + 1 >= characters.len() {
         let all: String = characters.iter().collect();
-        return Err(goldap::new_error(34, format!("got corrupted escaped character: '{}'", all)));
+        return Err(ldapv3::new_error(34, format!("got corrupted escaped character: '{}'", all)));
     }
     // If the escaped character is a special character, just add it to the builder and continue
     if matches!(characters[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
@@ -56,7 +56,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
     // If the escaped character is not a special character, it should be a hex-encoded character of the form \XX
     // if it's not at least two characters long, it's a corrupted escaped character
     if i + 2 >= characters.len() {
-        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", characters[i + 1])));
+        return Err(ldapv3::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", characters[i + 1])));
     }
     // Get the runes for the two characters after the escape character and convert them to a byte slice
     let xx: String = characters[i + 1..i + 3].iter().collect();
@@ -64,13 +64,13 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
     // If the two runes are not hex characters and result in more than two bytes when converted to a byte slice,
     // it's a corrupted escaped character
     if xx.len() != 2 {
-        return Err(goldap::new_error(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
+        return Err(ldapv3::new_error(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
     }
     // Decode the hex-encoded character and add it to the builder
     let (Some(high), Some(low)) = (hex_digit(xx[0]), hex_digit(xx[1])) else {
         // hex.InvalidByteError: "encoding/hex: invalid byte: %#U" of the first invalid byte.
         let bad = if hex_digit(xx[0]).is_none() { xx[0] } else { xx[1] };
-        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmt_sharp_u(bad))));
+        return Err(ldapv3::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmt_sharp_u(bad))));
     };
     builder.push(high << 4 | low);
     Ok(3)
@@ -79,7 +79,7 @@ fn decode_escape(characters: &[char], i: usize, builder: &mut Vec<u8>) -> Result
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn decode_dn(str_: &str) -> Result<String> {
-    let characters: Vec<char> = goldap::trim_dn_padding(str_, |character| character == ' ').chars().collect();
+    let characters: Vec<char> = ldapv3::trim_dn_padding(str_, |character| character == ' ').chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < characters.len() {
@@ -108,13 +108,13 @@ fn fmt_sharp_u(byte: u8) -> String {
 /// LookupDN looks a given DN and returns its normalized form along with any requested attributes. It only performs
 /// a base object search to check if the DN exists. If the DN does not exist on the server, it returns a None result
 /// and no error.
-pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
+pub fn lookup_dn(connection: &mut ldapv3::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
     let attrs_to_fetch = if attrs.len() > 0 { attrs.to_vec() } else { no_attrs_spec() };
 
     // Check if the DN is valid.
-    let search_request = goldap::SearchRequest {
+    let search_request = ldapv3::SearchRequest {
         base_dn: dn.to_string(),
-        scope: goldap::SCOPE_BASE_OBJECT,
+        scope: ldapv3::SCOPE_BASE_OBJECT,
         filter: "(objectClass=*)".to_string(),
         attributes: attrs_to_fetch,
         ..Default::default()
@@ -128,7 +128,7 @@ pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> R
             // Ref: https://ldap.com/ldap-result-code-reference/
             //
             // Return no DN and nil error.
-            if goldap::is_error_with_code(&error, goldap::LDAP_RESULT_NO_SUCH_OBJECT) {
+            if ldapv3::is_error_with_code(&error, ldapv3::LDAP_RESULT_NO_SUCH_OBJECT) {
                 return Ok(None);
             }
             return Err(anyhow!("ldap client: {}", error));
@@ -143,8 +143,8 @@ pub fn lookup_dn(connection: &mut goldap::Conn, dn: &str, attrs: &[String]) -> R
 }
 
 // dnSearchResultOf - the normalized DN and the attributes of a search result entry.
-pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResult> {
-    let parsed = goldap::parse_dn(&entry.dn).map_err(|error| anyhow!("DN ({}) parse failure: {}", entry.dn, error))?;
+pub(super) fn dn_search_result_of(entry: &ldapv3::Entry) -> Result<DNSearchResult> {
+    let parsed = ldapv3::parse_dn(&entry.dn).map_err(|error| anyhow!("DN ({}) parse failure: {}", entry.dn, error))?;
     let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.attributes.len());
     for attribute in entry.attributes.iter() {
         attrs.insert(attribute.name.clone(), attribute.values.clone());
@@ -153,7 +153,7 @@ pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResul
 }
 
 // dialStartTLS - dials plain, then upgrades the connection with StartTLS.
-pub(super) fn dial_start_tls(ldap_addr: &str, options: Vec<goldap::DialOpt>, tls_config: &TlsConfig, io: &dyn DirectoryIo) -> Result<goldap::Conn> {
+pub(super) fn dial_start_tls(ldap_addr: &str, options: Vec<ldapv3::DialOpt>, tls_config: &TlsConfig, io: &dyn DirectoryIo) -> Result<ldapv3::Conn> {
     let mut connection = io.dial_url(&format!("ldap://{}", ldap_addr), options)?;
     // The timeout has to be armed before StartTLS, not after (see pkg).
     connection.set_timeout(Duration::from_secs(30));
@@ -178,10 +178,10 @@ pub(super) fn host_and_address(address: &str) -> Result<(String, String)> {
 }
 
 // wholeSubtreeSearch - a search of the subtree below `baseDN`.
-pub(super) fn whole_subtree_search(base_dn: &str, filter: &str, attributes: Vec<String>) -> goldap::SearchRequest {
-    goldap::SearchRequest {
+pub(super) fn whole_subtree_search(base_dn: &str, filter: &str, attributes: Vec<String>) -> ldapv3::SearchRequest {
+    ldapv3::SearchRequest {
         base_dn: base_dn.to_string(),
-        scope: goldap::SCOPE_WHOLE_SUBTREE,
+        scope: ldapv3::SCOPE_WHOLE_SUBTREE,
         filter: filter.to_string(),
         attributes: attributes,
         ..Default::default()
@@ -189,7 +189,7 @@ pub(super) fn whole_subtree_search(base_dn: &str, filter: &str, attributes: Vec<
 }
 
 // searchUserBase - the entries of the user DN search below one base DN.
-pub(super) fn search_user_base(connection: &mut goldap::Conn, base: &BaseDNInfo, filter: &str, attributes: &[String]) -> Result<Vec<DNSearchResult>> {
+pub(super) fn search_user_base(connection: &mut ldapv3::Conn, base: &BaseDNInfo, filter: &str, attributes: &[String]) -> Result<Vec<DNSearchResult>> {
     let search_request = whole_subtree_search(&base.server_dn, filter, attributes.to_vec());
     let search_result = connection.search_entries(&search_request).map_err(|error| {
         // For a search, if the base DN does not exist, we get a 32 error code.
@@ -197,7 +197,7 @@ pub(super) fn search_user_base(connection: &mut goldap::Conn, base: &BaseDNInfo,
         //
         // This situation is an error because the base DN should exist - it's existence is checked during
         // configuration validation but it is possible that the base DN was deleted after the validation.
-        if goldap::is_error_with_code(&error, 32) {
+        if ldapv3::is_error_with_code(&error, 32) {
             return anyhow!("base DN ({}) for user DN search does not exist: {}", search_request.base_dn, error);
         }
         error
@@ -205,14 +205,14 @@ pub(super) fn search_user_base(connection: &mut goldap::Conn, base: &BaseDNInfo,
     search_result.entries.iter().map(dn_search_result_of).collect()
 }
 
-pub(super) fn get_groups(connection: &mut goldap::Conn, sreq: &goldap::SearchRequest) -> Result<Vec<String>> {
+pub(super) fn get_groups(connection: &mut ldapv3::Conn, sreq: &ldapv3::SearchRequest) -> Result<Vec<String>> {
     let mut groups: Vec<String> = Vec::new();
     let sres = match connection.search_entries(sreq) {
         Ok(value) => value,
         Err(error) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
-            if goldap::is_error_with_code(&error, 32) {
+            if ldapv3::is_error_with_code(&error, 32) {
                 return Err(anyhow!("base DN ({}) for group search does not exist: {}", sreq.base_dn, error));
             }
             return Err(anyhow!("ldap client: {}", error));
@@ -236,7 +236,7 @@ pub(super) fn lookup_bind_failure(err: &anyhow::Error) -> Validation {
 }
 
 // parseBaseDNs - parses the base DN list; online it is also checked against the server.
-pub(super) fn parse_base_d_ns(offline: bool, connection: Option<&mut goldap::Conn>, list: &[String]) -> Result<Vec<BaseDNInfo>> {
+pub(super) fn parse_base_d_ns(offline: bool, connection: Option<&mut ldapv3::Conn>, list: &[String]) -> Result<Vec<BaseDNInfo>> {
     if offline { parse_base_dn_list_offline(list) } else { validate_and_parse_base_dn_list(connection.unwrap(), list) }
 }
 
@@ -252,7 +252,7 @@ pub(super) fn split_base_dn_list(text: &str) -> Vec<String> {
         escaped = character == '\\' && !escaped;
         separator
     })
-    .map(|part| goldap::trim_dn_padding(part, char::is_whitespace))
+    .map(|part| ldapv3::trim_dn_padding(part, char::is_whitespace))
     .filter(|part| !part.is_empty())
     .map(str::to_owned)
     .collect()

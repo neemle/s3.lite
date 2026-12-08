@@ -1,6 +1,6 @@
 //! stringer.go: the text participle prints for a node in "expected ..." and "sub-expression ..." messages.
 use super::build::{Grammar, Mode, Node, NodeId};
-use super::goquote::quote;
+use super::quoting::quote;
 
 /// stringer - `stringern(n, 1)`: depth 1, so a sequence is printed by its first element only.
 pub(crate) fn stringer(grammar: &Grammar, id: NodeId) -> String {

@@ -130,13 +130,13 @@ pub(super) fn has_ctl_byte(text: &str) -> bool {
 }
 
 /// url.Parse (Go semantics, without "viaRequest").
-pub fn parse_go_url(raw_url: &str) -> Result<URL> {
+pub fn parse_wire_url(raw_url: &str) -> Result<URL> {
     // Cut off #frag
     let (url_part, frag) = match raw_url.split_once('#') {
         Some((url_part, f)) => (url_part, f),
         None => (raw_url, ""),
     };
-    let mut url = parse_go_url_no_frag(url_part).map_err(|error| anyhow!("parse {:?}: {}", url_part, error))?;
+    let mut url = parse_wire_url_no_frag(url_part).map_err(|error| anyhow!("parse {:?}: {}", url_part, error))?;
     if frag.is_empty() {
         return Ok(url);
     }
@@ -152,7 +152,7 @@ pub fn parse_go_url(raw_url: &str) -> Result<URL> {
     Ok(url)
 }
 
-pub(super) fn parse_go_url_no_frag(raw_url: &str) -> Result<URL> {
+pub(super) fn parse_wire_url_no_frag(raw_url: &str) -> Result<URL> {
     if has_ctl_byte(raw_url) {
         return Err(anyhow!("net/url: invalid control character in URL"));
     }
@@ -220,7 +220,7 @@ fn split_authority(url: &mut URL, rest: &mut String) -> Result<()> {
 
 /// ParseURL - parses string into URL.
 pub fn parse_url(text: &str) -> Result<URL> {
-    let mut uu = parse_go_url(text)?;
+    let mut uu = parse_wire_url(text)?;
     if uu.hostname().is_empty() {
         if !uu.scheme.is_empty() {
             return Err(anyhow!("scheme appears with empty host"));

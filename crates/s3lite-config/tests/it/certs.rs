@@ -77,7 +77,7 @@ fn derive_legacy_key(mode: &str, password: &[u8], iv: &[u8]) -> Vec<u8> {
 
 /// CBC encryption of `plain` with the cipher of the DEK-Info `mode`, PKCS#7 padded or (`pad` false) not padded at all.
 fn encrypt_with_mode(mode: &str, key: &[u8], iv: &[u8], plain: &[u8], pad: bool) -> Vec<u8> {
-    macro_rules! go {
+    macro_rules! decrypt {
         ($c:ty) => {{
             let encryptor = cbc::Encryptor::<$c>::new_from_slices(key, iv).unwrap();
             if pad {
@@ -90,11 +90,11 @@ fn encrypt_with_mode(mode: &str, key: &[u8], iv: &[u8], plain: &[u8], pad: bool)
         }};
     }
     match mode {
-        "DES-CBC" => go!(des::Des),
-        "DES-EDE3-CBC" => go!(des::TdesEde3),
-        "AES-128-CBC" => go!(aes::Aes128),
-        "AES-192-CBC" => go!(aes::Aes192),
-        _ => go!(aes::Aes256),
+        "DES-CBC" => decrypt!(des::Des),
+        "DES-EDE3-CBC" => decrypt!(des::TdesEde3),
+        "AES-128-CBC" => decrypt!(aes::Aes128),
+        "AES-192-CBC" => decrypt!(aes::Aes192),
+        _ => decrypt!(aes::Aes256),
     }
 }
 

@@ -75,7 +75,7 @@
    "regions": [97, 97],
    "branches": [2, 2]
   },
-  "crates/s3lite-msgp/src/go.rs": {
+  "crates/s3lite-msgp/src/values.rs": {
    "lines": [116, 116],
    "functions": [24, 24],
    "regions": [122, 122],

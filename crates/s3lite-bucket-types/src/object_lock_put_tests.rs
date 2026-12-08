@@ -727,7 +727,7 @@ fn retention_is_conservative_when_configured_clock_address_cannot_be_parsed() {
     let retention = objectlock::ObjectRetention {
         mode: objectlock::RET_COMPLIANCE.clone(),
         retain_until_date: objectlock::RetentionDate {
-            time: Some(crate::go_zero_time()),
+            time: Some(crate::wire_zero_time()),
         },
         ..Default::default()
     };

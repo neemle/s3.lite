@@ -141,14 +141,14 @@ fn zero_is_read_normally_and_a_missing_exponent_remains_a_number_error() {
 
 #[test]
 fn object_serialization_keeps_order_and_escapes_json_line_separators() {
-    use super::go_marshal::{go_marshal_key, go_marshal_value};
+    use super::wire_marshal::{wire_marshal_key, wire_marshal_value};
 
     let mut bytes = Vec::new();
-    go_marshal_value(&json!({"z":[1.0, false], "a":"x\u{2028}y\u{2029}z"}), &mut bytes);
+    wire_marshal_value(&json!({"z":[1.0, false], "a":"x\u{2028}y\u{2029}z"}), &mut bytes);
     assert_eq!(bytes, br#"{"z":[1,false],"a":"x\u2028y\u2029z"}"#);
 
     bytes.clear();
     let key = crate::internal::s3select::rawbytes::bytes_to_string(b"k\xff");
-    go_marshal_key(&key, &mut bytes);
+    wire_marshal_key(&key, &mut bytes);
     assert_eq!(bytes, b"\"k\xff\"");
 }

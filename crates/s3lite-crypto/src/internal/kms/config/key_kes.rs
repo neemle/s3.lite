@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::sync::atomic::AtomicU64;
 use tokio_util::sync::CancellationToken;
-use crate::kms_go::{CertificateSource, KesHttp, kes};
+use crate::kes_client::{CertificateSource, KesHttp, kes};
 use crate::internal::pkg::{certs, env};
 use s3lite_kernel::pkg::envname;
 use crate::internal::kms::config::tls;

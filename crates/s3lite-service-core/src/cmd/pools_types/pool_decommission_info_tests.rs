@@ -40,7 +40,7 @@ fn a_copy_of_the_record_holds_the_same_walk_and_shares_nothing_with_it() {
 }
 
 #[test]
-fn a_decommission_starts_at_the_zero_time_of_the_go_format() {
+fn a_decommission_starts_at_the_zero_time_of_the_reference_format() {
     let fresh = PoolDecommissionInfo::default();
     assert!(fresh.queued_buckets.is_empty() && fresh.decommissioned_buckets.is_empty());
     assert!(!fresh.complete && !fresh.failed && !fresh.canceled);

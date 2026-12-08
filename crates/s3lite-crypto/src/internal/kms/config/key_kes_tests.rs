@@ -1,10 +1,10 @@
 //! The KMS configuration read from the environment: which combination of variables builds a KES connection, which a
 //! built-in static key, and which is refused. The KES server is the in-process HTTP double of
-//! `kms_go::kes::kes_tests`; no s3.lite server stands and nothing here is copied from the integration tests.
+//! `kes_client::kes::kes_tests`; no s3.lite server stands and nothing here is copied from the integration tests.
 use super::*;
 use crate::internal::kms::config::constants::ENV_KMS_REPLICATE_KEY_ID;
 use crate::internal::kms::conn::BUILTIN;
-use crate::kms_go::kes::kes_tests::{client_for, fake_kes, json_answer};
+use crate::kes_client::kes::kes_tests::{client_for, fake_kes, json_answer};
 use base64::Engine as _;
 use serde_json::json;
 use x509_parser::prelude::FromDer as _;
@@ -301,7 +301,7 @@ async fn a_kes_endpoint_and_an_api_key_open_a_kes_connection() {
     assert_eq!(kms.type_, MIN_KES, "the KES of the environment is a KES connection");
     assert_eq!(kms.default_key, "mykey", "the default key is the one the environment names");
     assert_eq!(kms.version().await.expect("the answer of the fake KES"), "mock-1");
-    assert_eq!(server.requests(), vec![crate::kms_go::kes::kes_tests::Seen { method: "GET".into(), target: "/version".into(), body: String::new() }], "the client talked to the endpoint of the environment");
+    assert_eq!(server.requests(), vec![crate::kes_client::kes::kes_tests::Seen { method: "GET".into(), target: "/version".into(), body: String::new() }], "the client talked to the endpoint of the environment");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -457,7 +457,7 @@ async fn the_keep_alive_task_describes_the_default_key_of_the_environment() {
         tokio::time::sleep(Duration::from_millis(5)).await;
         seen = server.requests();
     }
-    assert_eq!(seen, vec![crate::kms_go::kes::kes_tests::Seen { method: "GET".into(), target: "/v1/key/describe/mykey".into(), body: String::new() }], "the task keeps the default key alive at KES");
+    assert_eq!(seen, vec![crate::kes_client::kes::kes_tests::Seen { method: "GET".into(), target: "/v1/key/describe/mykey".into(), body: String::new() }], "the task keeps the default key alive at KES");
     token.cancel();
 }
 

@@ -108,13 +108,13 @@ fn numeric_limits_apply_each_comparison_at_the_boundary() {
     }
     let from_string = new_numeric_equals_func(key.clone(), &new_value_set([new_string_value("+100")]), "").unwrap();
     assert_eq!(from_string.to_string(), "NumericEquals:false:s3:max-keys:100");
-    assert_eq!(go_atoi("-100"), Ok(-100));
+    assert_eq!(wire_atoi("-100"), Ok(-100));
     for (input, diagnostic) in [
         ("-", "invalid syntax"),
         ("1e2", "invalid syntax"),
         ("9223372036854775808", "value out of range"),
     ] {
-        assert!(go_atoi(input).unwrap_err().ends_with(diagnostic));
+        assert!(wire_atoi(input).unwrap_err().ends_with(diagnostic));
     }
     assert!(
         new_numeric_equals_func(key.clone(), &ValueSet::default(), "")

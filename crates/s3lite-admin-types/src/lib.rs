@@ -9,7 +9,7 @@
 //! | Area | Items |
 //! |---|---|
 //! | Wire DTOs | ~250 `serde` structs and string/bit-mask newtypes, grouped like the Go package: accounts and buckets (`AccountInfo`, `BucketAccessInfo`), users, groups, service accounts and policy associations (`UserInfo`, `GroupDesc`, `AddServiceAccountReq`, `PolicyAssociationReq`, ...), server and storage info (`InfoMessage`, `ServerProperties`, `Disk`, `BackendDisks`), health info and node collectors, heal (`HealOpts`, `HealResultItem`, `BgHealState`), batch jobs, bucket targets and quotas (`BucketTarget`, `ARN`, `ParseARN`, `BucketQuota`), tiers (`TierConfig`, `TierType`), site replication (`PeerInfo`, `SRInfo`, `SRStatusInfo`, `SRMetric`, `ProxyMetric`, ...), metrics (`RealtimeMetrics`, `Metrics`, every family with a `Merge`), trace (`TraceType`, `TraceInfo`, `ServiceTraceOpts`), perf and speedtest results, KMS and IDP configuration |
-//! | Wire helpers | [`gomap::GoMap`] (Go map: `nil` is `null`, a made map is `{}`, keys are written sorted), `null_if_empty_vec` / `vec_null_ok`, `admin_rawjson` (`json.RawMessage`), `go_duration` / `admin_duration_ns` (Go durations are integer nanoseconds), `go_bytes` (base64), `go_systime` (RFC 3339) |
+//! | Wire helpers | [`nullable_map::WireMap`] (Go map: `nil` is `null`, a made map is `{}`, keys are written sorted), `null_if_empty_vec` / `vec_null_ok`, `admin_rawjson` (`json.RawMessage`), `nanos_duration` / `admin_duration_ns` (Go durations are integer nanoseconds), `base64_bytes` (base64), `rfc3339_systime` (RFC 3339) |
 //! | Node collectors | `GetCPUs`, `GetOSInfo`, `GetMemInfo`, `GetPartitions`, `GetProcInfo`, `GetSysConfig`, `GetSysServices`, `GetSysErrors`, `GetNetInfo`, `getCPUFreqStats`: read `/proc`, `/sys`, `/etc` and issue ethtool ioctls of the machine they run on (Linux only); a failing source is reported in the `NodeCommon.Error` field of the result, never as a panic |
 //! | Small helpers | `kernel::{VersionFromRelease, CurrentKernelVersion, OldKernelVersion}`, `logger::{log, audit}` entries and `LogMask` / `LogKind`, `SanitizeValue`, `HasSpace`, `GetTargetUpdateOps`, `GetSREntityType` |
 //!
@@ -20,7 +20,7 @@
 //!   `serde` tags are tier 2: they stay stable here, and the new API will not reuse these DTOs.
 //! * Rust field names are free to change, the names on the wire are not (`tests/it/dto_roundtrip.rs` round-trips every
 //!   DTO, `tests/it/sr_json_diff.rs` compares site replication shapes with fixtures produced by the Go build).
-//! * A Go `nil` slice or map is `null` on the wire and reads back as the empty value (`GoMap`, `ser_vec_nil`).
+//! * A Go `nil` slice or map is `null` on the wire and reads back as the empty value (`WireMap`, `ser_vec_nil`).
 //! * Legacy product spellings that are part of the wire (a tier section name, environment variable maps, access key
 //!   fields, ARNs, the admin URL prefix, a config header) are listed in `arch/legacy_names_allowlist.txt`.
 //!
@@ -54,7 +54,7 @@ pub(crate) mod account;
 pub mod batch;
 pub(crate) mod bucket_targets;
 pub(crate) mod config_consts;
-pub mod gomap;
+pub mod nullable_map;
 pub mod heal;
 pub(crate) mod idp;
 pub mod info;

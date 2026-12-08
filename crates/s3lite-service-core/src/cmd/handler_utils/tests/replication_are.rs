@@ -6,13 +6,13 @@ use s3lite_types::reloc::replication::REPLICATION_SSEC_CHECKSUM_HEADER;
 use s3lite_auth::auth;
 use http::HeaderMap;
 use s3lite_ctx::Ctx;
-use crate::cmd::handler_utils::tests::header_metadata::{go_map, head};
+use crate::cmd::handler_utils::tests::header_metadata::{wire_map, head};
 
 #[test]
 fn the_replication_headers_are_not_ordinary_metadata_but_are_restored_for_a_trusted_write() {
     let ctx = Ctx::background();
     let sealed = "X-S3lite-Replication-Server-Side-Encryption-Sealed-Key";
-    let headers = go_map(&[
+    let headers = wire_map(&[
         (sealed, &["sealed"]),
         ("X-S3lite-Replication-Actual-Object-Size", &["12"]),
         (REPLICATION_SSEC_CHECKSUM_HEADER.get(), &["crc", "more"]),
@@ -35,7 +35,7 @@ fn the_replication_headers_are_not_ordinary_metadata_but_are_restored_for_a_trus
     .collect();
     assert_eq!(restored, expected);
     // The spelling of the header names does not matter.
-    let lower = go_map(&[("x-s3lite-replication-encrypted-multipart", &["true"])]);
+    let lower = wire_map(&[("x-s3lite-replication-encrypted-multipart", &["true"])]);
     let mut restored = HashMap::new();
     extract_replication_metadata_from_mime(&ctx, Some(&lower), &mut restored).unwrap();
     assert_eq!(restored, HashMap::from([(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), "true".to_string())]));
@@ -120,7 +120,7 @@ fn aws_chunked_is_removed_from_a_content_encoding_and_nothing_else() {
 #[test]
 fn metadata_of_a_streamed_upload_omits_chunked_encoding_after_optional_whitespace() {
     let ctx = Ctx::background();
-    let headers = xhttp::hdr::GoMap::from([(xhttp::CONTENT_ENCODING.to_owned(), vec!["gzip, AWS-CHUNKED".to_owned()])]);
+    let headers = xhttp::hdr::WireMap::from([(xhttp::CONTENT_ENCODING.to_owned(), vec!["gzip, AWS-CHUNKED".to_owned()])]);
     let metadata = crate::cmd::extract_metadata(&ctx, &[&headers]);
     assert_eq!(metadata[&xhttp::CONTENT_ENCODING.to_lowercase()], "gzip");
 }

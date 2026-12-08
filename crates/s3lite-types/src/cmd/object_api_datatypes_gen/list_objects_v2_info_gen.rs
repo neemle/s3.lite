@@ -187,7 +187,7 @@ impl MultipartInfo {
         output = msgp::append_string(output, "UploadID");
         output = msgp::append_string(output, &self.upload_id);
         output = msgp::append_string(output, "Initiated");
-        output = msgp::append_go_time(output, self.initiated.clone());
+        output = msgp::append_wire_time(output, self.initiated.clone());
         output = msgp::append_string(output, "UserDefined");
         output = msgp::append_map_with(output, self.user_defined.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, value));
         output
@@ -216,7 +216,7 @@ impl MultipartInfo {
     }
 
     fn decode_field_initiated<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.initiated, msgp::read_go_time_bytes), &["Initiated"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.initiated, msgp::read_wire_time_bytes), &["Initiated"])
     }
 
     fn decode_field_user_defined<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

@@ -26,7 +26,7 @@ pub fn authenticate_node(access_key: &str, secret_key: &str) -> Result<String> {
     claims.set_expiry(std::time::SystemTime::now() + DEFAULT_INTER_NODE_JWT_EXPIRY);
     claims.set_access_key(access_key);
 
-    // Go: jwtgo.NewWithClaims(jwtgo.SigningMethodHS512, claims).SignedString(secret). Peers verify the claims and the
+    // Go: base_claims.NewWithClaims(base_claims.SigningMethodHS512, claims).SignedString(secret). Peers verify the claims and the
     // signature only, so the header member order of the JWT crate is as good as Go's.
     let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
     jsonwebtoken::encode(&header, &*claims, &jsonwebtoken::EncodingKey::from_secret(secret_key.as_bytes())).map_err(anyhow::Error::from)

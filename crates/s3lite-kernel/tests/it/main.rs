@@ -12,7 +12,7 @@ mod cachevalue;
 mod edge_cases;
 mod dynamic_sleeper;
 mod ellipses;
-mod go_diff;
+mod reference_diff;
 mod host_port;
 mod env;
 mod envname;

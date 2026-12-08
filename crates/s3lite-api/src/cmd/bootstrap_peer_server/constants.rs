@@ -19,7 +19,7 @@ pub static SKIP_ENVS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     names.insert("S3LITE_OPERATOR_VERSION");
     names.insert("S3LITE_VSPHERE_PLUGIN_VERSION");
     names.insert("S3LITE_CI_CD");
-    names.insert(BOOTSTRAP_GO_CHECKSUM_ENV);
+    names.insert(BOOTSTRAP_REFERENCE_CHECKSUM_ENV);
     names.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
     names.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
     names.insert("S3LITE_S3CLIENT_TRACE");
@@ -47,6 +47,6 @@ pub(crate) static SERVER_VERIFY_HANDLER: LazyLock<grid::SingleHandler<grid::MSS,
 // Not set: the real MD5 of this executable is used, as in Go. The variable is listed in skipEnvs: the compared environment
 // is every variable of the family, and a variable that no Go peer has made a Rust node report an extra entry (found by the
 // 4 node mixed run: every Go peer was then rejected with "Missing environment values").
-pub const BOOTSTRAP_GO_CHECKSUM_ENV: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
+pub const BOOTSTRAP_REFERENCE_CHECKSUM_ENV: &str = "S3LITE_BOOTSTRAP_GO_CHECKSUM";
 
 pub(crate) static BINARY_CHECKSUM: LazyLock<String> = LazyLock::new(|| declared_binary_checksum().unwrap_or_else(get_binary_checksum));

@@ -29,7 +29,7 @@ fn from_unix_accepts_a_real_instant_and_refuses_an_impossible_one() {
 }
 
 #[test]
-fn from_secs_nanos_carries_like_go_and_gives_the_zero_time_out_of_range() {
+fn from_secs_nanos_carries_like_the_reference_and_gives_the_zero_time_out_of_range() {
     let ahead = Timestamp::from_secs_nanos(0, 1_500_000_000);
     assert_eq!(ahead.unix(), 1);
     assert_eq!(ahead.timestamp_subsec_nanos(), 500_000_000);
@@ -65,7 +65,7 @@ fn elapsed_and_until_now_never_report_a_negative_wait() {
 }
 
 #[test]
-fn the_difference_of_two_instants_never_goes_negative_and_saturates_like_go() {
+fn the_difference_of_two_instants_never_goes_negative_and_saturates_like_the_reference() {
     let later = at("2020-01-01T00:00:00Z");
     let earlier = at("2019-01-01T00:00:00Z");
     assert_eq!(later.saturating_duration_since(earlier), Duration::from_nanos(365 * 86_400_000_000_000));
@@ -92,7 +92,7 @@ fn add_date_carries_an_impossible_day_into_the_next_month() {
 }
 
 #[test]
-fn the_text_forms_are_the_ones_go_prints() {
+fn the_text_forms_are_the_ones_reference_prints() {
     let stamp = at("2025-01-02T03:04:05Z");
     assert_eq!(stamp.to_rfc3339_nano(), "2025-01-02T03:04:05Z");
     assert_eq!(stamp.to_rfc3339_secs(), "2025-01-02T03:04:05Z");
@@ -163,7 +163,7 @@ fn the_operators_add_and_sub_in_both_duration_flavours() {
 }
 
 #[test]
-fn json_is_the_go_rfc3339_text_and_null_is_the_zero_time() {
+fn json_is_the_reference_rfc3339_text_and_null_is_the_zero_time() {
     assert_eq!(serde_json::to_string(&Timestamp::zero()).unwrap(), r#""0001-01-01T00:00:00Z""#);
     assert_eq!(serde_json::to_string(&at("2025-01-02T03:04:05.5Z")).unwrap(), r#""2025-01-02T03:04:05.5Z""#);
     assert_eq!(serde_json::from_str::<Timestamp>(r#""2025-01-02T03:04:05Z""#).unwrap(), at("2025-01-02T03:04:05Z"));

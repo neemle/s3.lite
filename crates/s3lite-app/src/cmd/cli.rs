@@ -14,7 +14,7 @@ const DEFAULT_ADDRESS: &str = ":9000";
 /// The names of the sub-commands (what a mistyped command is compared with).
 pub(crate) const COMMAND_NAMES: [&str; 2] = ["server", "healthcheck"];
 
-fn go_duration(text: &str) -> Result<Duration, String> {
+fn nanos_duration(text: &str) -> Result<Duration, String> {
     s3lite_time::parse_duration(text).map_err(|error| error.to_string())
 }
 
@@ -51,19 +51,19 @@ pub(crate) struct ServerArgs {
     #[arg(long = "console-dir", env = "S3LITE_CONSOLE_DIR", value_name = "DIR")]
     pub console_dir: Option<String>,
     /// idle timeout is the maximum amount of time to wait for the next request when keep-alive are enabled
-    #[arg(long = "idle-timeout", env = "S3LITE_IDLE_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "idle-timeout", env = "S3LITE_IDLE_TIMEOUT", hide = true, value_parser = nanos_duration)]
     pub idle_timeout: Option<Duration>,
     /// read header timeout is the amount of time allowed to read request headers
-    #[arg(long = "read-header-timeout", env = "S3LITE_READ_HEADER_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "read-header-timeout", env = "S3LITE_READ_HEADER_TIMEOUT", hide = true, value_parser = nanos_duration)]
     pub read_header_timeout: Option<Duration>,
     /// custom TCP_USER_TIMEOUT for socket buffers
-    #[arg(long = "conn-user-timeout", env = "S3LITE_CONN_USER_TIMEOUT", hide = true, value_parser = go_duration)]
+    #[arg(long = "conn-user-timeout", env = "S3LITE_CONN_USER_TIMEOUT", hide = true, value_parser = nanos_duration)]
     pub conn_user_timeout: Option<Duration>,
     /// bind to the VRF device used by s3.lite services
     #[arg(long, env = "S3LITE_INTERFACE", hide = true)]
     pub interface: Option<String>,
     /// custom DNS cache TTL
-    #[arg(long = "dns-cache-ttl", env = "S3LITE_DNS_CACHE_TTL", hide = true, value_parser = go_duration)]
+    #[arg(long = "dns-cache-ttl", env = "S3LITE_DNS_CACHE_TTL", hide = true, value_parser = nanos_duration)]
     pub dns_cache_ttl: Option<Duration>,
     /// set global memory limit per server
     #[arg(long, env = "S3LITE_MEMLIMIT", hide = true)]
@@ -102,7 +102,7 @@ pub(crate) struct HealthcheckArgs {
     #[arg(long)]
     pub maintenance: bool,
     /// overall probe deadline (default: 5s for live/ready, 15s for cluster checks)
-    #[arg(long, value_parser = go_duration)]
+    #[arg(long, value_parser = nanos_duration)]
     pub timeout: Option<Duration>,
     /// live (default), ready, cluster or cluster-read
     #[arg(value_name = "CHECK")]

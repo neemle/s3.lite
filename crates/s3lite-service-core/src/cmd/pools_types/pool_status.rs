@@ -60,7 +60,7 @@ impl PoolStatus {
         output = msgp::append_string(output, "cl");
         output = msgp::append_string(output, &self.cmd_line);
         output = msgp::append_string(output, "lu");
-        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_wire_time(output, self.last_update.clone());
         output = msgp::append_string(output, "dec");
         output = msgp::append_option_with(output, self.decommission.as_ref(), |output, value| value.encode_msg(output));
         output
@@ -80,7 +80,7 @@ impl PoolStatus {
     }
 
     pub(super) fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["LastUpdate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_wire_time_bytes), &["LastUpdate"])
     }
 
     pub(super) fn decode_field_decommission<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

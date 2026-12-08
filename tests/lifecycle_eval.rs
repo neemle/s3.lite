@@ -71,7 +71,7 @@ fn single(name: &'static str, age: i64) -> Vec<ObjectInfo> {
 const PREFIX_DAYS: &str = r#"<Rule><ID>a</ID><Filter><Prefix>logs/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>365</Days></Expiration><NoncurrentVersionExpiration><NoncurrentDays>30</NoncurrentDays></NoncurrentVersionExpiration></Rule>"#;
 
 #[test]
-fn unset_times_reach_the_lifecycle_package_as_go_zero() {
+fn unset_times_reach_the_lifecycle_package_as_reference_zero() {
     let opts = single("other", 1)[0].to_lifecycle_opts();
     assert!(is_zero_time(&opts.restore_expires), "RestoreExpires {:?}", opts.restore_expires);
     assert!(is_zero_time(&opts.successor_mod_time), "SuccessorModTime {:?}", opts.successor_mod_time);

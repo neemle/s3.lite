@@ -139,12 +139,12 @@ fn network_down_by_message() {
 #[test]
 fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded_specials() {
     // sub-delims and ':' are legal in an encoded path
-    let go_url = parse_go_url("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
-    assert_eq!(go_url.path, "/a/b:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(go_url.raw_path, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(go_url.escaped_path(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    let wire_url = parse_wire_url("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
+    assert_eq!(wire_url.path, "/a/b:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(wire_url.raw_path, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(wire_url.escaped_path(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
     // brackets are accepted in a raw path as well (the path itself is escaped when it is printed)
-    let mut url = go_url;
+    let mut url = wire_url;
     url.path = "/x[1]/y".into();
     url.raw_path = "/x[1]/y".into();
     assert_eq!(url.escaped_path(), "/x[1]/y");
@@ -156,22 +156,22 @@ fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded
 
 #[test]
 fn bad_ports_after_a_bracketed_host_are_rejected() {
-    let error = parse_go_url("http://[::1]x/").unwrap_err().to_string();
+    let error = parse_wire_url("http://[::1]x/").unwrap_err().to_string();
     assert!(error.contains("invalid port \"x\" after host"), "{error}");
-    let error = parse_go_url("http://[::1]:8a/").unwrap_err().to_string();
+    let error = parse_wire_url("http://[::1]:8a/").unwrap_err().to_string();
     assert!(error.contains("invalid port \":8a\" after host"), "{error}");
-    assert_eq!(parse_go_url("http://[::1]:80/").unwrap().host, "[::1]:80");
+    assert_eq!(parse_wire_url("http://[::1]:80/").unwrap().host, "[::1]:80");
     // an IPv6 zone is unescaped piecewise
-    assert_eq!(parse_go_url("http://[fe80::1%25en0]:80/").unwrap().host, "[fe80::1%en0]:80");
+    assert_eq!(parse_wire_url("http://[fe80::1%25en0]:80/").unwrap().host, "[fe80::1%en0]:80");
 }
 
 #[test]
 fn raw_fragments_are_kept_when_the_escaping_is_not_canonical() {
-    let go_url = parse_go_url("http://h/p#a%2Fb").unwrap();
-    assert_eq!(go_url.fragment, "a/b");
-    assert_eq!(go_url.raw_fragment, "a%2Fb");
-    assert_eq!(go_url.string(), "http://h/p#a%2Fb");
-    let plain = parse_go_url("http://h/p#abc").unwrap();
+    let wire_url = parse_wire_url("http://h/p#a%2Fb").unwrap();
+    assert_eq!(wire_url.fragment, "a/b");
+    assert_eq!(wire_url.raw_fragment, "a%2Fb");
+    assert_eq!(wire_url.string(), "http://h/p#a%2Fb");
+    let plain = parse_wire_url("http://h/p#abc").unwrap();
     assert_eq!(plain.raw_fragment, "");
 }
 
@@ -193,7 +193,7 @@ fn urls_with_only_a_scheme_or_only_userinfo_print_without_an_authority_marker() 
 #[test]
 fn escape_errors_in_userinfo_and_ipv6_zones_are_reported() {
     for bad in ["http://%zz@h/", "http://u:%zz@h/", "http://[a%zz%25b]/", "http://[a%25%zz]/"] {
-        let error = parse_go_url(bad).unwrap_err().to_string();
+        let error = parse_wire_url(bad).unwrap_err().to_string();
         assert!(error.contains("invalid URL escape"), "{bad}: {error}");
     }
 }

@@ -4,7 +4,7 @@
 //!   * config.EncryptBytes/DecryptBytes (builtin static-key KMS), used for IAM/config/history files when
 //!     S3LITE_KMS_SECRET_KEY / KES is configured;
 //!   * builtin KMS data keys, object key sealing, SSE-S3 metadata (internal/crypto).
-//! Every ciphertext in tests/fixtures/go_iam/crypto_vectors.json was produced by the real Go code
+//! Every ciphertext in tests/fixtures/reference_iam/crypto_vectors.json was produced by the real Go code
 //! (scripts/gen_go_iam.sh crypto). The test also writes what Rust produces into
 //! $GOLDEN_RUST_OUT/rust_out.json so the Go program can decrypt it (scripts/gen_go_iam.sh checkcrypto).
 
@@ -13,5 +13,5 @@ mod compat;
 mod b64;
 mod vectors;
 mod rust_out;
-mod kms_go;
+mod kms_reference;
 

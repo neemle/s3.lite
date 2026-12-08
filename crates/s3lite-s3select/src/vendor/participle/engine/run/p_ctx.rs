@@ -1,7 +1,7 @@
 use crate::vendor::participle::engine::build::{FieldRef, Grammar, Mode, Node, NodeId};
 use crate::vendor::participle::engine::stringer::stringer;
 use crate::vendor::participle::lexer::Token;
-use crate::vendor::participle::engine::goquote::quote;
+use crate::vendor::participle::engine::quoting::quote;
 use std::collections::HashSet;
 use crate::vendor::participle::engine::run::val::Val;
 use crate::vendor::participle::engine::run::out::Out;

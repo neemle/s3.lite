@@ -152,7 +152,7 @@ async fn the_keys_and_the_values_of_a_sub_system_are_checked_when_its_targets_ar
 }
 
 #[test]
-fn an_amqp_url_is_completed_like_the_go_client_does() {
+fn an_amqp_url_is_completed_like_the_reference_client_does() {
     let _e = clean();
     let url_of = |url: &str| {
         let mut kvs = notify::DEFAULT_NOTIFICATION_KVS[cfg::NOTIFY_AMQP_SUB_SYS].clone();

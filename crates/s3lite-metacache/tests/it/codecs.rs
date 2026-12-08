@@ -138,7 +138,7 @@ fn options() -> ListPathOptions {
 }
 
 #[test]
-fn the_list_options_are_a_msgp_map_with_go_field_names() {
+fn the_list_options_are_a_msgp_map_with_reference_field_names() {
     let list_path_options = options().marshal_msg(Vec::new()).unwrap();
     assert_eq!(list_path_options[..3], [0xde, 0x00, 19], "map16 of 19 entries (the in-memory bucket configuration is not sent)");
     assert_eq!(
@@ -195,7 +195,7 @@ fn list_options_are_sent_with_the_listing_not_with_its_configuration() {
 }
 
 #[test]
-fn the_display_of_list_options_is_the_go_percent_sharp_v_stand_in() {
+fn the_display_of_list_options_is_the_reference_percent_sharp_v_stand_in() {
     let list_path_options = options().to_string();
     assert!(list_path_options.starts_with("cmd.listPathOptions{ID:\"id1\", Bucket:\"bkt\""), "{}", list_path_options);
     assert!(list_path_options.ends_with("pool:3, set:9}"), "{}", list_path_options);

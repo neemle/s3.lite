@@ -8,9 +8,9 @@ pub struct ResyncTarget {
     pub arn: String,
     #[serde(rename = "resetid")]
     pub reset_id: String,
-    #[serde(rename = "startTime", with = "s3lite_time::go_json")]
+    #[serde(rename = "startTime", with = "s3lite_time::rfc3339_field")]
     pub start_time: Timestamp,
-    #[serde(rename = "endTime", with = "s3lite_time::go_json")]
+    #[serde(rename = "endTime", with = "s3lite_time::rfc3339_field")]
     pub end_time: Timestamp,
     /// Status of resync operation
     #[serde(rename = "resyncStatus", default, skip_serializing_if = "String::is_empty")]

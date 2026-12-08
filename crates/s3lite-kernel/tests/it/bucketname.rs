@@ -96,7 +96,7 @@ fn error_texts_are_the_ones_the_client_reports() {
 }
 
 #[test]
-fn go_spelled_wrappers_agree_with_the_idiomatic_functions() {
+fn reference_spelled_wrappers_agree_with_the_idiomatic_functions() {
     for n in ["", "ab", "abc", "MyBucket", "my_bucket", "10.0.0.1", "a..b", &"x".repeat(64), "ok-name"] {
         assert_eq!(check_valid_bucket_name(n).is_ok(), validate(n).is_ok(), "{n:?}");
         assert_eq!(check_valid_bucket_name_strict(n).is_ok(), validate_strict(n).is_ok(), "{n:?}");

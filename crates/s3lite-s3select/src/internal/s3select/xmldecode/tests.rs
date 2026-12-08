@@ -57,7 +57,7 @@ fn only_the_characters_of_the_char_production_are_allowed() {
 }
 
 #[test]
-fn errors_are_worded_like_go_and_convert_to_the_errors_of_the_port() {
+fn errors_are_worded_like_the_reference_and_convert_to_the_errors_of_the_port() {
     assert_eq!(XmlErr::Eof.to_string(), "EOF");
     assert_eq!(XmlErr::Syntax { msg: "unexpected EOF".to_string(), line: 3 }.to_string(), "XML syntax error on line 3: unexpected EOF");
     assert_eq!(XmlErr::Other("exceeded max depth".to_string()).to_string(), "exceeded max depth");

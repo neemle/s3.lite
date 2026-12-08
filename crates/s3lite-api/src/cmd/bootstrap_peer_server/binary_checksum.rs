@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use crate::cmd::bootstrap_peer_server::BootstrapRESTServer;
 use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
-use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, BOOTSTRAP_GO_CHECKSUM_ENV, SERVER_VERIFY_HANDLER, SKIP_ENVS};
+use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, BOOTSTRAP_REFERENCE_CHECKSUM_ENV, SERVER_VERIFY_HANDLER, SKIP_ENVS};
 use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
@@ -76,7 +76,7 @@ pub(crate) fn register_bootstrap_rest_handlers(runtime: HostPorts<'static>, gm: 
 
 // declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
 pub fn declared_binary_checksum() -> Option<String> {
-    declared_checksum_of(&s3lite_kernel::pkg::envname::var(BOOTSTRAP_GO_CHECKSUM_ENV)?)
+    declared_checksum_of(&s3lite_kernel::pkg::envname::var(BOOTSTRAP_REFERENCE_CHECKSUM_ENV)?)
 }
 
 // The checksum a declaration names: 32 hex digits, lower-cased; a declaration that is none of that is logged and ignored.
@@ -86,10 +86,10 @@ pub(crate) fn declared_checksum_of(raw: &str) -> Option<String> {
         return None;
     }
     if checksum.len() != 32 || !checksum.bytes().all(|character| character.is_ascii_hexdigit()) {
-        logger::error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", BOOTSTRAP_GO_CHECKSUM_ENV, checksum), &[]);
+        logger::error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", BOOTSTRAP_REFERENCE_CHECKSUM_ENV, checksum), &[]);
         return None;
     }
-    logger::info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", BOOTSTRAP_GO_CHECKSUM_ENV, checksum), &[]);
+    logger::info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", BOOTSTRAP_REFERENCE_CHECKSUM_ENV, checksum), &[]);
     Some(checksum)
 }
 

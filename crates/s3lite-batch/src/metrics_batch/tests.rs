@@ -84,7 +84,7 @@ fn sample_report() -> RealtimeMetrics {
 }
 
 #[test]
-fn the_report_is_written_in_the_member_order_of_the_go_server_with_sorted_maps() {
+fn the_report_is_written_in_the_member_order_of_the_reference_server_with_sorted_maps() {
     let json = serde_json::to_string(&sample_report()).unwrap();
     let positions: Vec<usize> = ["\"errors\"", "\"hosts\"", "\"by_disk\"", "\"final\"", "\"aggregated\"", "\"by_host\""].iter().map(|member| json.find(member).unwrap_or_else(|| panic!("{member} in {json}"))).collect();
     assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{json}");
@@ -112,7 +112,7 @@ fn the_written_report_reads_back() {
 }
 
 #[test]
-fn members_the_go_server_writes_as_null_read_as_empty() {
+fn members_the_reference_server_writes_as_null_read_as_empty() {
     let back: RealtimeMetrics = serde_json::from_str(r#"{"errors":null,"hosts":null,"by_disk":null,"final":null,"aggregated":null,"by_host":null}"#).unwrap();
     assert!(back.realtime_metrics.errors.is_empty() && back.realtime_metrics.hosts.is_empty() && back.realtime_metrics.by_disk.is_empty());
     assert!(!back.realtime_metrics.final_);

@@ -91,7 +91,7 @@ fn local_lock_map_bytes() {
 }
 
 #[test]
-fn walk_options_bytes_follow_the_go_body() {
+fn walk_options_bytes_follow_the_reference_body() {
     let walk_options = WalkOptions { marker: "m".into(), latest_only: true, ask_disks: "strict".into(), versions_sort: 1, limit: 5, ..Default::default() };
     let got = walk_options.marshal_msg(Vec::new()).unwrap();
     let want = cat(&[&[0x85], &msgp_str("Marker"), &msgp_str("m"), &msgp_str("LatestOnly"), &[0xc3], &msgp_str("AskDisks"), &msgp_str("strict"), &msgp_str("VersionsSort"), &[0x01], &msgp_str("Limit"), &[0x05]]);

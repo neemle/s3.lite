@@ -1,5 +1,5 @@
 //! Malformed input must never panic: SQL parser, CSV, JSON, compressed streams and Parquet. Every case runs
-//! under `catch_panic`; a panic (or the engine's own `GoPanic` conversion) fails the test with the input named.
+//! under `catch_panic`; a panic (or the engine's own `RuntimeFault` conversion) fails the test with the input named.
 use crate::contract::{CSV_IN, CSV_OBJECT, JSON_OUT};
 use crate::support::{request, run, Outcome, CSV_OUT};
 use s3lite_testkit::catch_panic;

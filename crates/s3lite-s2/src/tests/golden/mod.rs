@@ -2,14 +2,14 @@
 //! blocks, the S2 index, zstd and gzip, against vectors written by the real Go libraries
 //! (klauspost/compress v1.20.4, golang/snappy v1.0.0) with the options s3.lite uses.
 //!
-//! `tests/fixtures/go_s2/` holds the vectors the Go libraries wrote.
+//! `tests/fixtures/reference_s2/` holds the vectors the Go libraries wrote.
 //!
 //! The plain inputs are deterministic (splitmix64 + word list) and mirrored from the Go generator; the
 //! manifest carries their SHA-256 so a generator drift fails loudly.
 
 mod constants;
 mod sm;
-mod gen_go;
+mod gen_reference;
 mod rust_roundtrip;
 mod plain;
 mod find;

@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 use std::collections::HashMap;
 
 /// DNSearchResult contains the result of a DN search. The attibutes map may be empty if no attributes were requested
@@ -8,7 +8,7 @@ pub struct DNSearchResult {
     /// Normalized DN of the user.
     pub norm_dn: String,
     /// The parsed form of the DN (what `norm_dn` is the string of).
-    pub parsed: goldap::DN,
+    pub parsed: ldapv3::DN,
     /// Actual DN of the user.
     pub actual_dn: String,
     /// Attributes of the user.

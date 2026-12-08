@@ -36,7 +36,7 @@ fn startup_registers_every_sha3_signing_variant_allowed_by_the_token_parser() {
     rsa_sha3_contrib::init();
     let parser = new_jwt_parser();
     for algorithm in ["ES3256", "ES3384", "ES3512", "RS3256", "RS3384", "RS3512"] {
-        assert_eq!(jwtgo::get_signing_method(algorithm).unwrap().alg(), algorithm);
+        assert_eq!(base_claims::get_signing_method(algorithm).unwrap().alg(), algorithm);
         assert!(parser.valid_methods.iter().any(|registered| registered == algorithm));
     }
 }
@@ -65,7 +65,7 @@ fn claims_require_an_audience_and_allow_a_matching_authorized_party() {
 #[test]
 fn published_keys_are_shared_between_config_copies_and_selected_by_kid() {
     let fixtures: Value =
-        serde_json::from_str(include_str!("../../../../../tests/fixtures/go_jwt/tokens.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../tests/fixtures/reference_jwt/tokens.json")).unwrap();
     let config = Config::default();
     let copy = config.duplicate();
     let role = arn::new_iam_role_arn("backup-provider", "eu-west-1").unwrap();
@@ -77,8 +77,8 @@ fn published_keys_are_shared_between_config_copies_and_selected_by_kid() {
         .parse_and_add(&role, &serde_json::to_vec(published).unwrap())
         .unwrap();
     assert!(matches!(copy.pub_keys.get(kid), Some(CryptoPublicKey::Rsa { .. })));
-    let signing_method = jwtgo::get_signing_method("RS256").unwrap();
-    let mut token = jwtgo::new(signing_method.as_ref());
+    let signing_method = base_claims::get_signing_method("RS256").unwrap();
+    let mut token = base_claims::new(signing_method.as_ref());
     assert_eq!(
         copy.public_key_of(&role, &token).err().unwrap().to_string(),
         "Invalid kid value <nil>"
@@ -89,7 +89,7 @@ fn published_keys_are_shared_between_config_copies_and_selected_by_kid() {
         "Invalid kid value 123"
     );
     token.header.insert("kid".into(), json!(kid));
-    assert!(matches!(copy.public_key_of(&role, &token).unwrap(), jwtgo::PublicKey::Rsa(_)));
+    assert!(matches!(copy.public_key_of(&role, &token).unwrap(), base_claims::PublicKey::Rsa(_)));
     let bad_document = br#"{"keys":[{"kid":"incomplete","kty":"RSA","n":"AQ"}]}"#;
     assert!(config.pub_keys.parse_and_add(&role, b"{").is_err());
     assert!(config.pub_keys.parse_and_add(&role, bad_document).is_err());
@@ -181,11 +181,11 @@ async fn a_valid_signature_does_not_override_session_limits_or_userinfo_errors()
         "x":URL_SAFE_NO_PAD.encode(point.x().unwrap()), "y":URL_SAFE_NO_PAD.encode(point.y().unwrap()),
     }]});
     config.pub_keys.parse_and_add(&role, &serde_json::to_vec(&document).unwrap()).unwrap();
-    let algorithm = jwtgo::get_signing_method("ES256").unwrap();
+    let algorithm = base_claims::get_signing_method("ES256").unwrap();
     let claims = json!({"sub":"staff", "aud":"reports", "exp":Timestamp::now().timestamp() + 600});
-    let mut token = jwtgo::new_with_claims(algorithm.as_ref(), claims.as_object().unwrap());
+    let mut token = base_claims::new_with_claims(algorithm.as_ref(), claims.as_object().unwrap());
     token.header.insert("kid".into(), json!("reports-key"));
-    let signer: Box<dyn std::any::Any + Send + Sync> = Box::new(jwtgo::EcdsaPrivateKey::P256(key));
+    let signer: Box<dyn std::any::Any + Send + Sync> = Box::new(base_claims::EcdsaPrivateKey::P256(key));
     let signed = token.signed_string(signer).unwrap();
     let mut received = Map::new();
 

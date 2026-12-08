@@ -66,15 +66,15 @@ fn a_standard_claims_set_is_valid_with_either_of_the_two_names_for_the_account()
     claims.set_access_key("minioadmin");
     assert!(claims.valid().is_ok());
 
-    let subject_only = StandardClaims { standard_claims: jwtgo::StandardClaims { subject: "minioadmin".to_string(), ..Default::default() }, ..Default::default() };
+    let subject_only = StandardClaims { standard_claims: base_claims::StandardClaims { subject: "minioadmin".to_string(), ..Default::default() }, ..Default::default() };
     assert!(subject_only.valid().is_ok(), "a token that carries only sub names the account just as well");
 
-    let nobody = StandardClaims { standard_claims: jwtgo::StandardClaims { issuer: "issuer".to_string(), ..Default::default() }, ..Default::default() };
+    let nobody = StandardClaims { standard_claims: base_claims::StandardClaims { issuer: "issuer".to_string(), ..Default::default() }, ..Default::default() };
     let error = nobody.valid().unwrap_err();
-    let validation = error.downcast_ref::<jwtgo::ValidationError>().unwrap();
+    let validation = error.downcast_ref::<base_claims::ValidationError>().unwrap();
     assert_eq!(validation.text, "accessKey/sub missing");
-    assert_ne!(validation.errors & jwtgo::VALIDATION_ERROR_CLAIMS_INVALID, 0);
+    assert_ne!(validation.errors & base_claims::VALIDATION_ERROR_CLAIMS_INVALID, 0);
 
-    let expired = StandardClaims { access_key: "minioadmin".to_string(), standard_claims: jwtgo::StandardClaims { expires_at: 1, ..Default::default() }, ..Default::default() };
-    assert_eq!(expired.valid().unwrap_err().downcast_ref::<jwtgo::ValidationError>().unwrap().text, "Token is expired", "the time claims are checked first");
+    let expired = StandardClaims { access_key: "minioadmin".to_string(), standard_claims: base_claims::StandardClaims { expires_at: 1, ..Default::default() }, ..Default::default() };
+    assert_eq!(expired.valid().unwrap_err().downcast_ref::<base_claims::ValidationError>().unwrap().text, "Token is expired", "the time claims are checked first");
 }

@@ -28,7 +28,7 @@ mod tests {
     use super::canonical_mime_key;
 
     #[test]
-    fn canonicalises_like_go() {
+    fn canonicalises_like_the_reference() {
         assert_eq!(canonical_mime_key("x-amz-date"), "X-Amz-Date");
         assert_eq!(canonical_mime_key("CONTENT-type"), "Content-Type");
         assert_eq!(canonical_mime_key("etag"), "Etag");

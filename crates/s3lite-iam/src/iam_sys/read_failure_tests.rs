@@ -6,7 +6,7 @@ use crate::iam_sys::test_support;
 use crate::iam_sys::{LDAP_USERS_SYS_TYPE, SRV_USERS_SYS_TYPE};
 use crate::internal::auth;
 use crate::internal::config::identity::ldap::Config as LdapConfig;
-use crate::pkg::{go_ldap, ldap};
+use crate::pkg::{ldapv3, ldap};
 use crate::*;
 use serde_json::json;
 use s3lite_ctx::Ctx;
@@ -19,7 +19,7 @@ const PEOPLE: &str = "ou=people,dc=example";
 const READER_DN: &str = "uid=reader,ou=people,dc=example";
 
 fn base_dn(base: &str) -> ldap::BaseDNInfo {
-    ldap::BaseDNInfo { original: base.to_owned(), server_dn: base.to_owned(), parsed: go_ldap::parse_dn(base).unwrap() }
+    ldap::BaseDNInfo { original: base.to_owned(), server_dn: base.to_owned(), parsed: ldapv3::parse_dn(base).unwrap() }
 }
 
 fn directory_of(iam: &IAMSys) {

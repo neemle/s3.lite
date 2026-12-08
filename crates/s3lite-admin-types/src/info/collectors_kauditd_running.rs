@@ -3,7 +3,7 @@ use std::io;
 use crate::info::collectors::read_text;
 use crate::info::collectors::read_trim;
 
-use crate::info::collectors::{Res, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED, go_errno_text};
+use crate::info::collectors::{Res, SYS_ERR_AUDIT_ENABLED, SYS_ERR_UPDATEDB_INSTALLED, wire_errno_text};
 use crate::info::impl_timed_action_nodecommon::SysErrors;
 use crate::info::sys_config::{Partition, Partitions};
 use super::sysroot::sys_path;
@@ -106,7 +106,7 @@ pub(crate) fn disk_usage(path: &str) -> Res<DiskUsage> {
     let c_path = std::ffi::CString::new(path).map_err(|error| error.to_string())?;
     let mut state: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c_path.as_ptr(), &mut state) } != 0 {
-        return Err(go_errno_text(&io::Error::last_os_error()));
+        return Err(wire_errno_text(&io::Error::last_os_error()));
     }
     let bs = state.f_bsize as u64;
     Ok(DiskUsage {
@@ -295,7 +295,7 @@ impl IoctlSocket {
             return Err("name too long".to_string());
         }
         ifr.name[..iface.len()].copy_from_slice(iface.as_bytes());
-        (self.invoke)(self.fd, &mut ifr).map_err(|error| go_errno_text(&error))
+        (self.invoke)(self.fd, &mut ifr).map_err(|error| wire_errno_text(&error))
     }
 }
 

@@ -33,7 +33,7 @@ pub mod workers;
 pub mod randreader;
 pub mod mimedb;
 pub mod url;
-pub mod gojson;
+pub mod wire_json;
 pub mod headerkey;
 pub mod roundtrip;
 pub mod pathx;

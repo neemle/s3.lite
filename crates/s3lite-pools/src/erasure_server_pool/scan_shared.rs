@@ -40,7 +40,7 @@ impl ScanShared {
     // Therefore to get the exact bucket sizes we must merge before we can convert.
     async fn send_merged(&self, updates: &tokio::sync::mpsc::Sender<DataUsageInfo>, last_update: &mut Timestamp) {
         let snapshot = self.results.lock().clone();
-        if snapshot.iter().any(|info| msgp::time_is_go_zero(&info.info.last_update)) {
+        if snapshot.iter().any(|info| msgp::time_is_wire_zero(&info.info.last_update)) {
             // Not filled yet.
             return;
         }

@@ -115,7 +115,7 @@ pub(super) async fn scan_all_sets(&self, ctx: &Ctx, updates: &tokio::sync::mpsc:
         if options.force_create {
             metadata = load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, &bucket, true).await?;
         }
-        if msgp::time_is_go_zero(&metadata.created) {
+        if msgp::time_is_wire_zero(&metadata.created) {
             metadata.set_created_at(options.created_at);
         }
         if options.lock_enabled {

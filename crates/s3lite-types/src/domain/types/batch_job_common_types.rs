@@ -93,7 +93,7 @@ pub struct BatchJobNotification {
 
 /// serde helper of a Go `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
 /// integer (nanoseconds); JSON carries the integer.
-pub mod go_duration_ns {
+pub mod nanos_duration_ns {
     use serde::{Deserialize, Deserializer, Serializer};
 
     #[derive(Deserialize)]
@@ -136,7 +136,7 @@ pub struct BatchJobRetry {
     pub col: i64,
     #[serde(rename = "attempts", default)]
     pub attempts: i64, // number of retry attempts
-    #[serde(rename = "delay", default, with = "go_duration_ns")]
+    #[serde(rename = "delay", default, with = "nanos_duration_ns")]
     pub delay: i64, // delay between each retries (time.Duration, nanoseconds)
 }
 

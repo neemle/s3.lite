@@ -11,7 +11,7 @@ use s3lite_rpc_proto::cmd::{
 use std::collections::HashMap;
 use crate::prelude::Result;
 use tokio::sync::mpsc;
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use crate::cmd::peer_rest_client::constants::{CLEANUP_UPLOAD_ID_CACHE_META_RPC, CONSOLE_LOG_RPC, GET_BACKGROUND_HEAL_STATUS_RPC, LOAD_GROUP_RPC, LOAD_REBALANCE_META_RPC, LOAD_SVC_ACT_RPC, LOAD_TRANSITION_TIER_CONFIG_RPC, RELOAD_POOL_META_RPC, RELOAD_SITE_REPLICATION_CONFIG_RPC, STOP_REBALANCE_RPC};
 use crate::cmd::peer_rest_client::peer_rest::{as_requester, as_streamer, forward_log_frame, forward_trace_frame, pause_before_retry};
 use crate::cmd::peer_rest_client::PeerRESTClient;
@@ -130,7 +130,7 @@ pub(crate) async fn do_trace(&self, ctx: &grid::Ctx, trace_ch: &mpsc::Sender<Vec
         }
 
         // the trace options are plain data: they always serialize
-        let payload = gojson::to_vec(&trace_opts).unwrap_or_default();
+        let payload = wire_json::to_vec(&trace_opts).unwrap_or_default();
 
         let state = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
         let mut state = match state {

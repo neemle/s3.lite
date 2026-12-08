@@ -8,7 +8,7 @@ use s3lite_erasure::{
     cmd::new_format_erasure_v3,
     env::{EngineHost, StorageOpts},
 };
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::{
     cmd::{Endpoint, EndpointServerPools, Endpoints, PoolEndpoints, StorageError},
@@ -60,7 +60,7 @@ async fn formatted_pool(ctx: &Ctx, deps: &ObjectLayerDeps, pool: usize, layout: 
             drive.set_disk_id(id);
             let mut format = layout.clone();
             format.erasure.this = id.clone();
-            let bytes = gojson::to_vec(&format).expect("the layout of a pool is a document");
+            let bytes = wire_json::to_vec(&format).expect("the layout of a pool is a document");
             drive
                 .write_all(ctx, deps.sys.meta().into(), FORMAT_CONFIG_FILE.into(), bytes)
                 .await

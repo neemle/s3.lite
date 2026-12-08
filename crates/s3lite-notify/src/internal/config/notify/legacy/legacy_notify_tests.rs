@@ -24,7 +24,7 @@ fn expect_settings(current: &config::Config, subsystem: &str, settings: &[(&str,
 }
 
 #[test]
-fn migrating_mqtt_serializes_reconnect_intervals_with_go_duration_units() {
+fn migrating_mqtt_serializes_reconnect_intervals_with_reference_duration_units() {
     for (interval, formatted) in [
         (Duration::ZERO, "0s"),
         (Duration::from_nanos(125), "125ns"),

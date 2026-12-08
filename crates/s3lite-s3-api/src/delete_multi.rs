@@ -10,7 +10,7 @@ use crate::delete::target;
 use crate::delete_multi_reply::answer;
 use crate::delete_multi_run::{Rules, Sweepers};
 use s3lite_services::cmd::{
-    authorize_request_with, check_bucket_delete_metadata, delete_object_action, ErrorCodeMapExt, go_uuid_parse_err, has_replication_rules, new_obj_sweeper,
+    authorize_request_with, check_bucket_delete_metadata, delete_object_action, ErrorCodeMapExt, wire_uuid_parse_err, has_replication_rules, new_obj_sweeper,
     trim_leading_slash, update_req_context, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
 };
 use s3lite_services::internal::bucket::replication;
@@ -235,7 +235,7 @@ fn check_version(object: &ObjectToDelete) -> Result<(), s3s::dto::Error> {
         return Ok(());
     }
     let api = ERROR_CODES.to_api_err(ERR_NO_SUCH_VERSION);
-    let message = format!("{} ({})", api.description, go_uuid_parse_err(version));
+    let message = format!("{} ({})", api.description, wire_uuid_parse_err(version));
     Err(failure(&api, object, Some(message)))
 }
 

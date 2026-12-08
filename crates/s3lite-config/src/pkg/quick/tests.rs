@@ -48,13 +48,13 @@ fn the_offset_of_a_syntax_error_counts_the_bytes_read_up_to_the_offending_one() 
 }
 
 #[test]
-fn os_errors_read_like_go() {
-    assert_eq!(go_error_text(&std::io::Error::from(std::io::ErrorKind::NotFound)), "no such file or directory");
-    assert_eq!(go_error_text(&std::io::Error::from(std::io::ErrorKind::PermissionDenied)), "permission denied");
-    assert_eq!(go_error_text(&std::io::Error::from_raw_os_error(21)), "is a directory");
-    assert_eq!(go_error_text(&std::io::Error::other("Éclair burnt")), "éclair burnt");
-    assert_eq!(go_error_text(&std::io::Error::other("")), "");
-    let error = go_open_error("/x/y", std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+fn os_errors_read_like_the_reference() {
+    assert_eq!(wire_error_text(&std::io::Error::from(std::io::ErrorKind::NotFound)), "no such file or directory");
+    assert_eq!(wire_error_text(&std::io::Error::from(std::io::ErrorKind::PermissionDenied)), "permission denied");
+    assert_eq!(wire_error_text(&std::io::Error::from_raw_os_error(21)), "is a directory");
+    assert_eq!(wire_error_text(&std::io::Error::other("Éclair burnt")), "éclair burnt");
+    assert_eq!(wire_error_text(&std::io::Error::other("")), "");
+    let error = wire_open_error("/x/y", std::io::Error::from(std::io::ErrorKind::PermissionDenied));
     assert_eq!(error.to_string(), "open /x/y: permission denied");
     assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::PermissionDenied);
 }
@@ -71,9 +71,9 @@ fn etcd_errors_name_the_endpoints() {
 #[test]
 fn the_struct_name_is_the_last_path_segment() {
     struct Sample;
-    assert_eq!(go_struct_name::<Sample>(), "Sample");
-    assert_eq!(go_struct_name::<Vec<String>>(), "String", "a generic type names its last argument");
-    assert_eq!(go_struct_name::<u8>(), "u8");
+    assert_eq!(wire_struct_name::<Sample>(), "Sample");
+    assert_eq!(wire_struct_name::<Vec<String>>(), "String", "a generic type names its last argument");
+    assert_eq!(wire_struct_name::<u8>(), "u8");
 }
 
 #[test]

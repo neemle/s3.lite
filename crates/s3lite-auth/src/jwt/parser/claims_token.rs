@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 use anyhow::{anyhow, bail};
 use crate::prelude::Result;
 use base64::Engine;
-use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::base_claims;
 use crate::jwt::parser::jsonparser;
 use crate::jwt::parser::CryptoHash;
 use crate::jwt::parser::SigningMethodHMAC;
@@ -42,7 +42,7 @@ pub fn new_standard_claims() -> Box<StandardClaims> {
 pub fn new_map_claims() -> Box<MapClaims> {
     Box::new(MapClaims {
         access_key: String::new(),
-        map_claims: jwtgo::MapClaims::new(),
+        map_claims: base_claims::MapClaims::new(),
     })
 }
 
@@ -55,9 +55,9 @@ pub fn parse_with_standard_claims(token_str: &str, claims: &mut StandardClaims, 
     // Key is not provided.
     let Some(key) = key else {
         // keyFunc was not provided, return error.
-        return Err(anyhow::Error::new(jwtgo::new_validation_error(
+        return Err(anyhow::Error::new(base_claims::new_validation_error(
             "no key was provided.",
-            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
+            base_claims::VALIDATION_ERROR_UNVERIFIABLE,
         )));
     };
 
@@ -84,9 +84,9 @@ fn verify_standard_claims_token(
     verify_hmac(signer, key, signing_input, &bufp[..n])?;
 
     if claims.access_key == "" && claims.standard_claims.subject == "" {
-        return Err(anyhow::Error::new(jwtgo::new_validation_error(
+        return Err(anyhow::Error::new(base_claims::new_validation_error(
             "accessKey/sub missing",
-            jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
+            base_claims::VALIDATION_ERROR_CLAIMS_INVALID,
         )));
     }
 
@@ -120,9 +120,9 @@ pub fn parse_with_claims(
     // Key lookup function has to be provided.
     let Some(fn_) = fn_ else {
         // keyFunc was not provided, return error.
-        return Err(anyhow::Error::new(jwtgo::new_validation_error(
+        return Err(anyhow::Error::new(base_claims::new_validation_error(
             "no Keyfunc was provided.",
-            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
+            base_claims::VALIDATION_ERROR_UNVERIFIABLE,
         )));
     };
 
@@ -169,9 +169,9 @@ fn resolve_access_key(claims: &mut MapClaims) -> Result<()> {
     if ok {
         return Ok(());
     }
-    Err(anyhow::Error::new(jwtgo::new_validation_error(
+    Err(anyhow::Error::new(base_claims::new_validation_error(
         "accessKey/sub missing",
-        jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
+        base_claims::VALIDATION_ERROR_CLAIMS_INVALID,
     )))
 }
 
@@ -200,15 +200,15 @@ pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input:
     if valid {
         Ok(())
     } else {
-        Err(jwtgo::err_signature_invalid())
+        Err(base_claims::err_signature_invalid())
     }
 }
 
 /// malformed_token - wraps a decoding error into a "malformed" validation error.
 pub(super) fn malformed_token<E: std::fmt::Display>(err: E) -> anyhow::Error {
-    anyhow::Error::new(jwtgo::ValidationError {
+    anyhow::Error::new(base_claims::ValidationError {
         inner: Some(err.to_string()),
-        errors: jwtgo::VALIDATION_ERROR_MALFORMED,
+        errors: base_claims::VALIDATION_ERROR_MALFORMED,
         text: String::new(),
     })
 }
@@ -218,7 +218,7 @@ pub(super) fn split_token(token: &[u8]) -> Result<[&[u8]; 3]> {
     let mut segments = token.split(|&byte| byte == b'.');
     match (segments.next(), segments.next(), segments.next(), segments.next()) {
         (Some(header), Some(payload), Some(signature), None) => Ok([header, payload, signature]),
-        _ => Err(jwtgo::err_signature_invalid()),
+        _ => Err(base_claims::err_signature_invalid()),
     }
 }
 
@@ -243,9 +243,9 @@ pub(super) fn decode_unverified_parts<'a>(token: &[u8], buffer: &'a mut [u8]) ->
 /// find_signer - the HMAC signing method registered under the algorithm name `alg`.
 pub(super) fn find_signer(alg: &[u8]) -> Result<&'static SigningMethodHMAC> {
     HMAC_SIGNERS.iter().find(|signer| alg == signer.name.as_bytes()).ok_or_else(|| {
-        anyhow::Error::new(jwtgo::new_validation_error(
+        anyhow::Error::new(base_claims::new_validation_error(
             &format!("signing method ({}) is unavailable.", String::from_utf8_lossy(alg)),
-            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
+            base_claims::VALIDATION_ERROR_UNVERIFIABLE,
         ))
     })
 }

@@ -4,23 +4,23 @@
 use crate::ber::{cat, int, oct, seq, tlv};
 use crate::fake::*;
 use crate::testdir::{self, ALICE, BASE, PEOPLE, SVC_DN, SVC_PW};
-use s3lite_ldap::pkg::go_ldap;
+use s3lite_ldap::pkg::ldapv3;
 use s3lite_ldap::pkg::ldap::{self, Config};
 use s3lite_testkit::catch_panic;
 use std::time::{Duration, Instant};
 
 const T5: Duration = Duration::from_secs(5);
 
-fn dial(srv: &Server) -> go_ldap::Conn {
-    let mut test_dial_url = go_ldap::dial_url(&srv.url(), vec![go_ldap::DialOpt::Timeout(T5)]).expect("dial");
+fn dial(srv: &Server) -> ldapv3::Conn {
+    let mut test_dial_url = ldapv3::dial_url(&srv.url(), vec![ldapv3::DialOpt::Timeout(T5)]).expect("dial");
     test_dial_url.set_timeout(T5);
     test_dial_url
 }
 
-fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn go_ldap::Control>>>) -> go_ldap::SearchRequest {
-    go_ldap::SearchRequest {
+fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn ldapv3::Control>>>) -> ldapv3::SearchRequest {
+    ldapv3::SearchRequest {
         base_dn: base.into(),
-        scope: go_ldap::SCOPE_WHOLE_SUBTREE,
+        scope: ldapv3::SCOPE_WHOLE_SUBTREE,
         filter: filter.into(),
         controls: controls.unwrap_or_default(),
         ..Default::default()
@@ -28,11 +28,11 @@ fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn go_ldap::Contr
 }
 
 struct Exploding;
-impl go_ldap::Control for Exploding {
+impl ldapv3::Control for Exploding {
     fn get_control_type(&self) -> String {
         "1.2.3".into()
     }
-    fn as_control_string(&self) -> Option<&go_ldap::ControlString> {
+    fn as_control_string(&self) -> Option<&ldapv3::ControlString> {
         panic!("control exploded")
     }
 }
@@ -41,7 +41,7 @@ impl go_ldap::Control for Exploding {
 fn a_panicking_control_leaves_the_connection_usable() {
     let srv = Server::dir(testdir::standard());
     let mut conn = dial(&srv);
-    let boom: Vec<Box<dyn go_ldap::Control>> = vec![Box::new(Exploding)];
+    let boom: Vec<Box<dyn ldapv3::Control>> = vec![Box::new(Exploding)];
     let caught = catch_panic(|| conn.search_entries(&request(BASE, "(uid=alice)", Some(boom))).map(|caught| caught.entries.len()));
     assert_eq!(caught.err(), Some("control exploded".to_string()));
     assert!(srv.requests().is_empty(), "the request was never sent");
@@ -59,8 +59,8 @@ fn a_panic_on_one_thread_does_not_disturb_another_connection() {
     let victim = std::thread::spawn({
         let url = url;
         move || {
-            let mut conn = go_ldap::dial_url(&url, vec![]).unwrap();
-            let boom: Vec<Box<dyn go_ldap::Control>> = vec![Box::new(Exploding)];
+            let mut conn = ldapv3::dial_url(&url, vec![]).unwrap();
+            let boom: Vec<Box<dyn ldapv3::Control>> = vec![Box::new(Exploding)];
             let _ = conn.search_entries(&request(BASE, "(uid=alice)", Some(boom)));
         }
     });
@@ -177,11 +177,11 @@ fn text_parsers_never_panic() {
     assert!(inputs.len() > 300);
     for input in &inputs {
         let caught = catch_panic(|| {
-            let _ = go_ldap::parse_dn(input);
+            let _ = ldapv3::parse_dn(input);
             let _ = ldap::normalize_dn(input);
             let _ = ldap::decode_dn(input);
-            let _ = go_ldap::compile_filter(input);
-            (go_ldap::escape_dn(input), go_ldap::escape_filter(input))
+            let _ = ldapv3::compile_filter(input);
+            (ldapv3::escape_dn(input), ldapv3::escape_filter(input))
         });
         let (dn, filter) = caught.unwrap_or_else(|panic_message| panic!("input {:?} made a parser panic: {}", input, panic_message));
         assert!(dn.len() >= input.len() && filter.len() >= input.len(), "escaping never shortens");
@@ -192,8 +192,8 @@ fn text_parsers_never_panic() {
 fn escaped_values_round_trip_through_the_parsers() {
     // for every seed: EscapeDN output is accepted as a DN value and gives the original text back
     for seed in seeds() {
-        let dn = format!("cn={}", go_ldap::escape_dn(&seed));
-        let parsed = catch_panic(|| go_ldap::parse_dn(&dn)).unwrap_or_else(|error| panic!("{:?}: {}", dn, error));
+        let dn = format!("cn={}", ldapv3::escape_dn(&seed));
+        let parsed = catch_panic(|| ldapv3::parse_dn(&dn)).unwrap_or_else(|error| panic!("{:?}: {}", dn, error));
         match parsed {
             Ok(parsed_dn) => assert_eq!(parsed_dn.rd_ns[0].attributes[0].value, seed, "{:?}", seed),
             // NUL is escaped as \00, which the strict decoder rejects only when it cannot be a value: all must parse

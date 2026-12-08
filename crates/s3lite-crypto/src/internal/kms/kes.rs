@@ -28,7 +28,7 @@ use std::sync::Arc;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use super::Error; // kms::Error (shadows prelude::Error)
-use crate::kms_go::kes; // kms-go/kes
+use crate::kes_client::kes; // kms-go/kes
 use super::conn::Conn;
 use crate::internal::admin_types;
 

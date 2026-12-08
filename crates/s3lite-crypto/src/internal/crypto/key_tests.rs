@@ -23,7 +23,7 @@ fn path_join_drops_the_empty_elements_and_cleans_the_result() {
 }
 
 #[test]
-fn path_clean_follows_the_go_path_semantics() {
+fn path_clean_follows_the_reference_path_semantics() {
     assert_eq!(path_clean(""), ".", "the empty path is the current directory");
     assert_eq!(path_clean("."), ".", "a relative path that collapses is '.'");
     assert_eq!(path_clean("./a/./b"), "a/b", "'.' segments and duplicate separators disappear");

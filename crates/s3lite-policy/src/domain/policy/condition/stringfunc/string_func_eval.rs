@@ -6,8 +6,8 @@ use crate::domain::policy::condition::name::{
 use crate::domain::policy::condition::value::{
     ValueSet, get_values_by_key, new_string_value, new_value_set,
 };
-use crate::domain::policy::gojson::go_quote;
-use crate::domain::policy::types::go_to_lower;
+use crate::domain::policy::wire_json::wire_quote;
+use crate::domain::policy::types::wire_to_lower;
 use s3lite_kernel::domain::kernel::wildcard;
 use std::collections::HashMap;
 use crate::domain::kernel::set::StringSet;
@@ -30,8 +30,8 @@ fn eval_set(&self, values: &HashMap<String, Vec<String>>) -> bool {
         let mut rvalues = StringSet(get_values_by_key(values, &self.k).into_iter().collect());
         let mut fvalues = self.values.apply_func(|value| substitute(value, values));
         if self.ignore_case {
-            rvalues = rvalues.apply_func(go_to_lower);
-            fvalues = fvalues.apply_func(go_to_lower);
+            rvalues = rvalues.apply_func(wire_to_lower);
+            fvalues = fvalues.apply_func(wire_to_lower);
         }
         let ivalues = rvalues.intersection(&fvalues);
         if self.n.qualifier == FOR_ALL_VALUES {
@@ -64,7 +64,7 @@ fn eval_like(&self, values: &HashMap<String, Vec<String>>) -> bool {
 
 /// String - string representation (equality and statement hashing use it).
     pub fn string(&self) -> String {
-        let quoted: Vec<String> = self.values.0.iter().map(|value| go_quote(value)).collect();
+        let quoted: Vec<String> = self.values.0.iter().map(|value| wire_quote(value)).collect();
         format!("{}:{}:[{}]", self.n, self.k, quoted.join(" "))
     }
 

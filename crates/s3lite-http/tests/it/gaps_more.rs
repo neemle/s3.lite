@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const VALID_CRT: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const VALID_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const VALID_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const VALID_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 type Lines = Arc<parking_lot::Mutex<Vec<String>>>;
 

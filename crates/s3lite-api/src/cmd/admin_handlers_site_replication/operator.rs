@@ -77,7 +77,7 @@ impl AdminAPIHandlers {
         // Report the ILMExpiryStats only if at least one site has replication of ILM expiry enabled
         if !info.sites.values().any(|site| site.replicate_ilm_expiry) {
             // explicitly send nil for ILMExpiryStats
-            info.ilm_expiry_stats = admin_types::gomap::GoMap::nil();
+            info.ilm_expiry_stats = admin_types::nullable_map::WireMap::nil();
         }
         call.ok_json(&info)
     }

@@ -1,6 +1,6 @@
 use crate::domain::policy::condition;
 use crate::domain::policy::bucket_policy::{BPStatement, BucketPolicy};
-use crate::domain::policy::gojson::{Dec, JsonErr, K, Node, field_index, go_quote};
+use crate::domain::policy::wire_json::{Dec, JsonErr, K, Node, field_index, wire_quote};
 use crate::domain::policy::policy::Policy;
 use crate::domain::policy::statement::Statement;
 use crate::domain::policy::types::{Effect, ID, intern};
@@ -39,7 +39,7 @@ pub(crate) fn new(errors: &'a mut Dec, data: &'a [u8]) -> Self {
 /// unknown_field - a member the struct has no field for: an error only when unknown fields are disallowed.
     fn unknown_field(&mut self, name: &str) {
         if self.errors.disallow {
-            self.errors.fail(JsonErr::msg(format!("json: unknown field {}", go_quote(name))));
+            self.errors.fail(JsonErr::msg(format!("json: unknown field {}", wire_quote(name))));
         }
     }
 

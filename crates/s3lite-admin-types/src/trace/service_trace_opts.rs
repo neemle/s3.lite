@@ -1,4 +1,4 @@
-use crate::trace::go_duration;
+use crate::trace::nanos_duration;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 use crate::trace::TraceType;
@@ -43,7 +43,7 @@ pub struct ServiceTraceOpts {
     #[serde(rename = "OnlyErrors")]
     pub only_errors: bool,
     #[serde(rename = "Threshold")]
-    #[serde(with = "go_duration")]
+    #[serde(with = "nanos_duration")]
     pub threshold: std::time::Duration,
 }
 

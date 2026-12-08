@@ -196,7 +196,7 @@ async fn the_report_of_one_bucket_is_that_bucket_or_nothing_at_all() {
     assert!(report(&world, buckets_only()).await.is_err(), "a record that cannot be read fails the report instead of reporting a new bucket");
 }
 
-fn names<Entity>(map: &admin_types::gomap::GoMap<String, Entity>) -> Vec<String> {
+fn names<Entity>(map: &admin_types::nullable_map::WireMap<String, Entity>) -> Vec<String> {
     let mut names: Vec<String> = map.keys().cloned().collect();
     names.sort();
     names

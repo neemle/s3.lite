@@ -1,6 +1,6 @@
 //! The grammar compiler and the strconv texts of the engine, on small grammars of their own.
 use super::build::{FieldDef, Grammar, StructDef};
-use super::goquote::{check_float, parse_int_base0, quote, quote_rune};
+use super::quoting::{check_float, parse_int_base0, quote, quote_rune};
 use super::run::parse;
 use super::tags::{lex_tag, Tk};
 use crate::vendor::participle::lexer::Token;

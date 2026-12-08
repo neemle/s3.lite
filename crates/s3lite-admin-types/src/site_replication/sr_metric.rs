@@ -1,6 +1,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use crate::gomap::GoMap;
+use crate::nullable_map::WireMap;
 use std::time::Duration;
 use crate::site_replication::TimedErrStats;
 use crate::site_replication::LatencyStat;
@@ -36,7 +36,7 @@ pub struct SRMetric {
     pub failed: TimedErrStats,
 
     #[serde(rename = "transferSummary")]
-    pub xfer_stats: GoMap<crate::s3_client::pkg::replication::MetricName, XferStats>,
+    pub xfer_stats: WireMap<crate::s3_client::pkg::replication::MetricName, XferStats>,
     // MRFStats captures current backlog entries in the last 5 minutes
     #[serde(rename = "mrfStats")]
     pub mrf_stats: ReplMRFStats,

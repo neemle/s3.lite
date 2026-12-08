@@ -9,13 +9,13 @@
 mod append;
 mod codec_helpers;
 mod error;
-mod go;
+mod values;
 mod read;
 
 pub use append::*;
 pub use codec_helpers::*;
 pub use error::{err_short_bytes, wrap_error, ArrayError};
-pub use go::*;
+pub use values::*;
 pub use read::*;
 
 /// Size hints of the fixed headers, for the `msgsize` estimates of the generated codecs.
@@ -39,7 +39,7 @@ mod contract_tests;
 mod decode_errors_tests;
 
 #[cfg(test)]
-mod go_values_tests;
+mod wire_values_tests;
 
 #[cfg(test)]
 mod golden_msgp_primitives_tests;

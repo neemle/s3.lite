@@ -7,7 +7,7 @@ use crate::internal::s3select::sql::timestamp_text::Part::{
 use crate::internal::s3select::sql::timestamp_text::Time;
 use crate::internal::s3select::sql::timestamp_text::part::Part;
 use crate::internal::s3select::sql::timestamp_text::layout::Layout;
-use crate::internal::s3select::sql::timestamp_text::sql_timestamp::{decimal, go_quote};
+use crate::internal::s3select::sql::timestamp_text::sql_timestamp::{decimal, wire_quote};
 use crate::internal::s3select::sql::timestamp_text::fields::Fields;
 
 /// One parse of a value against a layout.
@@ -30,7 +30,7 @@ pub(super) fn parse(mut self) -> Result<Time> {
             self.read(*part)?;
         }
         if !self.rest.is_empty() {
-            return Err(anyhow!("parsing time {}: extra text: {}", go_quote(self.value), go_quote(self.rest)));
+            return Err(anyhow!("parsing time {}: extra text: {}", wire_quote(self.value), wire_quote(self.rest)));
         }
         self.finish()
     }
@@ -116,7 +116,7 @@ fn read(&mut self, part: Part) -> Result<()> {
         self.rest = after_colon;
         let minutes = self.zone_digits(start)?;
         if hours > 24 || minutes > 60 {
-            return Err(anyhow!("parsing time {}: time zone offset out of range", go_quote(self.value)));
+            return Err(anyhow!("parsing time {}: time zone offset out of range", wire_quote(self.value)));
         }
         self.fields.offset_seconds = sign * (hours as i32 * 3600 + minutes as i32 * 60);
         Ok(())
@@ -144,7 +144,7 @@ fn finish(self) -> Result<Time> {
     }
 
 pub(super) fn out_of_range(&self, what: &str) -> Error {
-        anyhow!("parsing time {}: {what} out of range", go_quote(self.value))
+        anyhow!("parsing time {}: {what} out of range", wire_quote(self.value))
     }
 
 pub(super) fn cannot_parse(&self, element: &str) -> Error {
@@ -153,6 +153,6 @@ pub(super) fn cannot_parse(&self, element: &str) -> Error {
 
 /// `rest` is the part of the value the element could not be read from.
     fn cannot_parse_from(&self, rest: &str, element: &str) -> Error {
-        anyhow!("parsing time {} as {}: cannot parse {} as {}", go_quote(self.value), go_quote(self.layout.text), go_quote(rest), go_quote(element))
+        anyhow!("parsing time {} as {}: cannot parse {} as {}", wire_quote(self.value), wire_quote(self.layout.text), wire_quote(rest), wire_quote(element))
     }
 }

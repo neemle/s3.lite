@@ -75,7 +75,7 @@
    "regions": [49, 49],
    "branches": [2, 2]
   },
-  "crates/s3lite-auth/src/jwt/parser/jwtgo.rs": {
+  "crates/s3lite-auth/src/jwt/parser/base_claims.rs": {
    "lines": [69, 69],
    "functions": [13, 13],
    "regions": [78, 78],

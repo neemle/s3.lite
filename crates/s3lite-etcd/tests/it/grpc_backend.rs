@@ -4,9 +4,9 @@ use crate::fake_etcd::FakeEtcd;
 use s3lite_etcd::{EtcdClient, EtcdConfig, EtcdTls, WatchEvent};
 use std::time::Duration;
 
-const CA_PEM: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const SERVER_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const CA_PEM: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const SERVER_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 fn config_for(fake: &FakeEtcd) -> EtcdConfig {
     EtcdConfig { endpoints: vec![fake.endpoint().to_string()], dial_timeout: Duration::from_secs(5), ..Default::default() }
@@ -160,7 +160,7 @@ async fn a_login_needs_the_auth_service_of_the_cluster() {
 }
 
 fn tls_files(name: &str) -> String {
-    format!("{}/tests/fixtures/go_tls/{name}", env!("CARGO_MANIFEST_DIR"))
+    format!("{}/tests/fixtures/reference_tls/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
 async fn tls_fake() -> FakeEtcd {

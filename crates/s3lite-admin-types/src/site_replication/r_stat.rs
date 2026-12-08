@@ -1,4 +1,4 @@
-use crate::ser_go_float;
+use crate::ser_wire_float;
 use s3lite_msgp as msgp;
 use serde::{Deserialize, Serialize};
 use crate::prelude::Result;
@@ -11,7 +11,7 @@ use crate::prelude::Result;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RStat {
-    #[serde(rename = "count", serialize_with = "ser_go_float")]
+    #[serde(rename = "count", serialize_with = "ser_wire_float")]
     pub count: f64,
     #[serde(rename = "bytes")]
     pub bytes: i64,

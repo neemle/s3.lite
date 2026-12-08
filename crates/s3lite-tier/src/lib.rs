@@ -7,7 +7,7 @@ use s3lite_ports::cmd::*;
 use s3lite_xl_storage::cmd::*;
 use s3lite_types::reloc::usage::*;
 pub use s3lite_service_core::cmd::*;
-pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kms_go};
+pub use s3lite_service_core::{admin_types, domain, envs, internal, pkg, ports, s3_client, sio, kes_client};
 /// The old `crate::cmd::...` paths of the moved stems.
 pub(crate) mod cmd {
     pub use super::*;

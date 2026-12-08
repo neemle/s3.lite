@@ -75,14 +75,14 @@ fn storage_route_suffixes_are_slash_prefixed() {
 }
 
 #[test]
-fn storage_go_aliases_keep_sharing_values() {
+fn storage_reference_aliases_keep_sharing_values() {
     // Go reuses "/rfile" for RenameFile and ReadFile, "dpath" for DirPath and DstPath: both must keep working.
     assert_eq!(STORAGE_REST_METHOD_RENAME_FILE, STORAGE_REST_METHOD_READ_FILE);
     assert_eq!(STORAGE_REST_DST_PATH, STORAGE_REST_DIR_PATH);
 }
 
 #[test]
-fn storage_method_and_query_names_are_unique_apart_from_the_go_aliases() {
+fn storage_method_and_query_names_are_unique_apart_from_the_reference_aliases() {
     let mut seen = std::collections::HashMap::new();
     for (name, actual, _) in wire_table().into_iter().filter(|(n, _, _)| n.starts_with("storageRESTMethod")) {
         seen.entry(actual).or_insert_with(Vec::new).push(name);

@@ -1,5 +1,5 @@
 use crate::prelude::Result;
-use crate::jwt::parser::jwtgo;
+use crate::jwt::parser::base_claims;
 use crate::jwt::parser::SigningMethodHMAC;
 use crate::jwt::parser::claims_token::{decode_unverified_parts, find_signer, malformed_token};
 use crate::jwt::parser::MapClaims;
@@ -16,7 +16,7 @@ pub fn parse_unverified_map_claims(
     buffer: &mut [u8],
 ) -> Result<&'static SigningMethodHMAC> {
     let (alg, payload) = decode_unverified_parts(token, buffer)?;
-    claims.map_claims = serde_json::from_slice::<jwtgo::MapClaims>(payload).map_err(malformed_token)?;
+    claims.map_claims = serde_json::from_slice::<base_claims::MapClaims>(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }
 #[cfg(test)]

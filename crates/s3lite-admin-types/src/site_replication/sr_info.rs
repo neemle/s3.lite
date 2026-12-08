@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use crate::users::{GroupDesc, UserInfo};
-use crate::gomap::GoMap;
+use crate::nullable_map::WireMap;
 use crate::site_replication::SRStateInfo;
 use crate::site_replication::SRBucketInfo;
 use crate::site_replication::SRPolicyMapping;
@@ -22,21 +22,21 @@ pub struct SRInfo {
     #[serde(rename = "DeploymentID")]
     pub deployment_id: String,
     #[serde(rename = "Buckets")]
-    pub buckets: GoMap<String, SRBucketInfo>, // map of bucket metadata info
+    pub buckets: WireMap<String, SRBucketInfo>, // map of bucket metadata info
     #[serde(rename = "Policies")]
-    pub policies: GoMap<String, SRIAMPolicy>, // map of IAM policy name to content
+    pub policies: WireMap<String, SRIAMPolicy>, // map of IAM policy name to content
     #[serde(rename = "UserPolicies")]
-    pub user_policies: GoMap<String, SRPolicyMapping>, // map of username -> user policy mapping
+    pub user_policies: WireMap<String, SRPolicyMapping>, // map of username -> user policy mapping
     #[serde(rename = "UserInfoMap")]
-    pub user_info_map: GoMap<String, UserInfo>, // map of user name to UserInfo
+    pub user_info_map: WireMap<String, UserInfo>, // map of user name to UserInfo
     #[serde(rename = "GroupDescMap")]
-    pub group_desc_map: GoMap<String, GroupDesc>, // map of group name to GroupDesc
+    pub group_desc_map: WireMap<String, GroupDesc>, // map of group name to GroupDesc
     #[serde(rename = "GroupPolicies")]
-    pub group_policies: GoMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
+    pub group_policies: WireMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
     #[serde(rename = "ReplicationCfg")]
-    pub replication_cfg: GoMap<String, serde_json::Value>, // map of bucket -> replication config (never populated by the server: always nil)
+    pub replication_cfg: WireMap<String, serde_json::Value>, // map of bucket -> replication config (never populated by the server: always nil)
     #[serde(rename = "ILMExpiryRules")]
-    pub ilm_expiry_rules: GoMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
+    pub ilm_expiry_rules: WireMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
     #[serde(rename = "State")]
     pub state: SRStateInfo, // peer state
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]

@@ -42,7 +42,7 @@ fn neutral_request_headers_are_copied_to_their_upstream_names() {
 }
 
 #[test]
-fn go_maps_keep_every_value_under_the_canonical_name() {
+fn reference_maps_keep_every_value_under_the_canonical_name() {
     use x::hdr;
     let mut headers = http::HeaderMap::new();
     hdr::add(&mut headers, "x-amz-meta-key", "one");
@@ -50,14 +50,14 @@ fn go_maps_keep_every_value_under_the_canonical_name() {
     hdr::set(&mut headers, "content-type", "text/plain");
     hdr::set(&mut headers, "x-broken", "a\nb");
     assert!(!headers.contains_key("x-broken"), "a value HTTP cannot carry is left out");
-    let mut map = hdr::go_map(&headers);
-    assert_eq!(hdr::go_get(&map, "x-amz-meta-key"), "one");
-    assert_eq!(hdr::go_values(&map, "X-AMZ-META-KEY").unwrap(), &vec!["one".to_string(), "two".to_string()]);
-    assert!(hdr::go_has(&map, "Content-Type"));
-    hdr::go_remove(&mut map, "content-type");
-    assert!(!hdr::go_has(&map, "Content-Type"));
-    assert_eq!(hdr::go_get(&map, "content-type"), "");
-    assert!(hdr::go_values(&map, "content-type").is_none());
+    let mut map = hdr::wire_map(&headers);
+    assert_eq!(hdr::wire_get(&map, "x-amz-meta-key"), "one");
+    assert_eq!(hdr::wire_values(&map, "X-AMZ-META-KEY").unwrap(), &vec!["one".to_string(), "two".to_string()]);
+    assert!(hdr::wire_has(&map, "Content-Type"));
+    hdr::wire_remove(&mut map, "content-type");
+    assert!(!hdr::wire_has(&map, "Content-Type"));
+    assert_eq!(hdr::wire_get(&map, "content-type"), "");
+    assert!(hdr::wire_values(&map, "content-type").is_none());
 }
 
 async fn listener() -> (tokio::net::TcpListener, String) {

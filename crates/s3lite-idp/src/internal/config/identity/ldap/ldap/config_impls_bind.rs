@@ -1,4 +1,4 @@
-use crate::internal::pkg::go_ldap as ldap;
+use crate::internal::pkg::ldapv3 as ldap;
 use crate::internal::pkg::ldap as xldap;
 use crate::prelude::Result;
 use crate::internal::config::identity::ldap::config::{Config, MAX_LDAP_EXPIRY, MIN_LDAP_EXPIRY};

@@ -258,7 +258,7 @@ pub fn jwt_sign_with_access_key(
         "accessKey".to_string(),
         serde_json::Value::String(access_key.to_string()),
     );
-    // jwtgo.NewWithClaims(jwtgo.SigningMethodHS512, jwtgo.MapClaims(m)).SignedString([]byte(tokenSecret))
+    // base_claims.NewWithClaims(base_claims.SigningMethodHS512, base_claims.MapClaims(m)).SignedString([]byte(tokenSecret))
     use base64::Engine;
     use hmac::{Hmac, Mac};
     let enc = base64::engine::general_purpose::URL_SAFE_NO_PAD;

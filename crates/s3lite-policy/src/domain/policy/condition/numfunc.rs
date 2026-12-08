@@ -7,7 +7,7 @@ use crate::domain::policy::condition::name::{
     NUMERIC_NOT_EQUALS, Name,
 };
 use crate::domain::policy::condition::value::{Value, ValueSet, get_values_by_key, new_value_set};
-use crate::domain::policy::gojson::go_quote;
+use crate::domain::policy::wire_json::wire_quote;
 use std::collections::HashMap;
 
 /// Cond - the comparison of a numeric / date function.
@@ -31,14 +31,14 @@ pub struct NumericFunc {
     pub if_exists: bool,
 }
 
-/// go_atoi - strconv.Atoi with Go's error text.
-pub fn go_atoi(text: &str) -> std::result::Result<i64, String> {
-    let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", go_quote(text));
+/// wire_atoi - strconv.Atoi with Go's error text.
+pub fn wire_atoi(text: &str) -> std::result::Result<i64, String> {
+    let syntax = || format!("strconv.Atoi: parsing {}: invalid syntax", wire_quote(text));
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(syntax());
     }
-    text.parse::<i64>().map_err(|_| format!("strconv.Atoi: parsing {}: value out of range", go_quote(text)))
+    text.parse::<i64>().map_err(|_| format!("strconv.Atoi: parsing {}: value out of range", wire_quote(text)))
 }
 
 impl NumericFunc {
@@ -48,7 +48,7 @@ impl NumericFunc {
         if rvalues.is_empty() {
             return self.if_exists;
         }
-        let Ok(rv) = go_atoi(&rvalues[0]) else {
+        let Ok(rv) = wire_atoi(&rvalues[0]) else {
             return false;
         };
         match self.comparison {
@@ -82,7 +82,7 @@ fn value_to_int(n: &str, values: &ValueSet) -> std::result::Result<i64, String> 
     };
     match value {
         Value::Int(i) => Ok(*i),
-        Value::Str(text) => go_atoi(text).map_err(|error| format!("value {} must be a int for {} condition: {}", value, n, error)),
+        Value::Str(text) => wire_atoi(text).map_err(|error| format!("value {} must be a int for {} condition: {}", value, n, error)),
         Value::Bool(_) => Err(format!("value {} must be a int for {} condition", value, n)),
     }
 }

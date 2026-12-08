@@ -91,7 +91,7 @@ pub async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bu
     for (index, disk) in disks.iter().enumerate() {
         let raw_file_infos = raw_file_infos.clone();
         let (disk, bucket, object) = (disk.clone(), bucket.to_string(), object.to_string());
-        group.go(async move {
+        group.spawn(async move {
             raw_file_infos.lock().unwrap()[index] = read_raw_file_info(disk, bucket, object, read_data).await?;
             Ok::<(), Error>(())
         }, index);

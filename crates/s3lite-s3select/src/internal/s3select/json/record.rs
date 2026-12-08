@@ -152,7 +152,7 @@ fn csv_column_value(value: &serde_json::Value) -> Result<String> {
         serde_json::Value::Null => String::new(),
         serde_json::Value::Array(_) => {
             let mut bytes = Vec::new();
-            jstream::go_marshal_value(value, &mut bytes);
+            jstream::wire_marshal_value(value, &mut bytes);
             String::from_utf8_lossy(&bytes).into_owned()
         }
         serde_json::Value::Object(_) => return Err(anyhow!("Cannot marshal unhandled type: jstream.KVS")),

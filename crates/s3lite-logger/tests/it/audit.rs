@@ -100,7 +100,7 @@ fn audit_log_sends_an_incoming_entry_with_the_response_statistics() {
 }
 
 #[test]
-fn the_status_text_is_the_one_go_prints() {
+fn the_status_text_is_the_one_reference_prints() {
     let _e = env();
     let sink = MemSink::http("audit");
     audit_targets(&[&sink]);

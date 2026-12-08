@@ -2,13 +2,13 @@ use crate as s2;
 use std::io::Read;
 use crate::tests::Sink;
 use s3lite_rt::block_on;
-use crate::tests::golden::gen_go::{decode_all, gen_mixed, gen_random, gen_repeat, gen_text_v, manifest, offsets, range_read, read, rust_compress};
+use crate::tests::golden::gen_reference::{decode_all, gen_mixed, gen_random, gen_repeat, gen_text_v, manifest, offsets, range_read, read, rust_compress};
 use crate::tests::golden::plain::Plain;
 use crate::tests::golden::variant::Variant;
 
 #[test]
 fn s2_decoder_rejects_corruption() {
-    let good = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/go_s2/text100k_ref.s2"));
+    let good = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/reference_s2/text100k_ref.s2"));
     // flipped payload byte => CRC / decode error, never silently wrong data
     let mut bad = good.to_vec();
     let at = bad.len() / 2;
@@ -67,7 +67,7 @@ fn rust_streams_roundtrip_all_variants() {
 }
 
 #[test]
-fn rust_writer_matches_go_semantics() {
+fn rust_writer_matches_reference_semantics() {
     let plain = mixed(1_100_000);
     // padding: output is a multiple of 256, index says TotalCompressed = -1, padding is a skippable chunk
     let (out, idx) = rust_compress(&plain, vec![s2::writer_padding(256), s2::writer_better_compression()], 32 << 10);
@@ -113,7 +113,7 @@ fn rust_blocks_roundtrip() {
 }
 
 #[test]
-fn queue_store_block_roundtrip_with_go_block() {
+fn queue_store_block_roundtrip_with_reference_block() {
     // internal/store/queuestore.go: os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
     let case = manifest().cases.into_iter().find(|case| case.name == "block_encode_text100").unwrap();
     assert_eq!(s2::decode_value(&read(&case.file)).unwrap(), case.plain.bytes());

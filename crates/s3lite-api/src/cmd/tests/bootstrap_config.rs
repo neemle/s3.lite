@@ -82,14 +82,14 @@ fn a_system_directory_other_than_the_one_the_vendor_derives_travels_under_any_pr
 
 #[test]
 fn the_variables_that_may_differ_between_nodes_are_not_compared() {
-    for name in ["S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_OPTS", BOOTSTRAP_GO_CHECKSUM_ENV] {
+    for name in ["S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_OPTS", BOOTSTRAP_REFERENCE_CHECKSUM_ENV] {
         assert!(SKIP_ENVS.contains(name), "{name}");
     }
 }
 
 #[test]
 fn a_declared_checksum_is_reported_in_lower_case_and_a_bad_one_is_ignored() {
-    let declare = |value: Option<&str>| s3lite_kernel::pkg::envname::override_var(BOOTSTRAP_GO_CHECKSUM_ENV, value);
+    let declare = |value: Option<&str>| s3lite_kernel::pkg::envname::override_var(BOOTSTRAP_REFERENCE_CHECKSUM_ENV, value);
     declare(None);
     assert_eq!(declared_binary_checksum(), None);
     declare(Some("  "));

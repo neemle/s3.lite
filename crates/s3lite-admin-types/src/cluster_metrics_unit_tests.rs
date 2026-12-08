@@ -64,7 +64,7 @@ fn sample(collected: Timestamp, factor: u64) -> Metrics {
             }),
             cpu_count: 2,
         }),
-        go: Some(RuntimeMetrics {
+        runtime: Some(RuntimeMetrics {
             uint_metrics: [("/gc/cycles/total:gc-cycles".into(), 4 * factor)].into(),
             float_metrics: [("/cpu/classes/total:cpu-seconds".into(), 15.0 * factor as f64)].into(),
             n: 1,
@@ -124,9 +124,9 @@ fn cluster_metrics_keep_per_host_details_and_aggregate_two_nodes() {
         ),
         (4, 15.0, 3.0)
     );
-    let go = data.go.as_ref().unwrap();
-    assert_eq!(go.uint_metrics["/gc/cycles/total:gc-cycles"], 12);
-    assert_eq!(go.float_metrics["/cpu/classes/total:cpu-seconds"], 45.0);
+    let runtime = data.runtime.as_ref().unwrap();
+    assert_eq!(runtime.uint_metrics["/gc/cycles/total:gc-cycles"], 12);
+    assert_eq!(runtime.float_metrics["/cpu/classes/total:cpu-seconds"], 45.0);
     let os = data.os.as_ref().unwrap();
     assert_eq!(os.life_time_ops.as_ref().unwrap()["open"], 21);
     assert_eq!(

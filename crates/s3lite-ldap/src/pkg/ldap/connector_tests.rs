@@ -1,6 +1,6 @@
 use super::{Config, DirectoryIo, DnsConf, SRV, TlsConfig};
-use crate::pkg::go_ldap::transport_tests::{CapturedStream, start_tls_peer_connection};
-use crate::pkg::go_ldap::{Conn, DialOpt, is_error_with_code};
+use crate::pkg::ldapv3::transport_tests::{CapturedStream, start_tls_peer_connection};
+use crate::pkg::ldapv3::{Conn, DialOpt, is_error_with_code};
 use crate::prelude::Result;
 use anyhow::anyhow;
 use s3lite_testkit::ldap_server::{ber, fake, tls};

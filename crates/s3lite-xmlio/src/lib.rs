@@ -2,9 +2,9 @@
 //!
 //! The S3 wire form is the byte form of Go's `encoding/xml` (golden_xml pins it): `<X></X>` for empty elements and
 //! `&#34;` `&#39;` `&#x9;` `&#xA;` `&#xD;` escapes. quick-xml serde writes `<X/>` and `&quot;`, so [`marshal`] rewrites its
-//! output once (module `gostyle`). The read side is quick-xml serde as it is; [`decode_first`] reads the first element of
+//! output once (module `wire_style`). The read side is quick-xml serde as it is; [`decode_first`] reads the first element of
 //! a stream like `xml.Decoder.Decode` does and [`root_name`] is the root element check of `XMLName`.
-mod gostyle;
+mod wire_style;
 mod read;
 
 use anyhow::{anyhow, Result};
@@ -38,7 +38,7 @@ impl std::error::Error for SyntaxError {}
 /// The XML encoding of `v` in Go's byte form.
 pub fn marshal<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
     let xml = quick_xml::se::to_string(value).map_err(|error| anyhow!("xml: {}", error))?;
-    Ok(gostyle::go_style(&xml).into_bytes())
+    Ok(wire_style::restyle(&xml).into_bytes())
 }
 
 #[cfg(test)]

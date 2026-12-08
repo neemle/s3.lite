@@ -4,7 +4,7 @@ use crate::prelude::Result;
 use reqwest::Method;
 use crate::object::Object;
 use crate::request::{
-    ReqMeta, check_bucket, check_object, go_time0,
+    ReqMeta, check_bucket, check_object, wire_time0,
     header_str, parse_iso_time, trim_etag,
 };
 use crate::xml;
@@ -75,7 +75,7 @@ impl Core {
         Ok(ObjectInfo {
             key: dest_object.to_string(),
             e_tag: trim_etag(&root.text_of("ETag")),
-            last_modified: parse_iso_time(&root.text_of("LastModified")).unwrap_or_else(go_time0),
+            last_modified: parse_iso_time(&root.text_of("LastModified")).unwrap_or_else(wire_time0),
             version_id: header_str(&reply.headers, "x-amz-version-id"),
             ..Default::default()
         })

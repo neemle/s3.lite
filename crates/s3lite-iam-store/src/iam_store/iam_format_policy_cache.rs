@@ -2,7 +2,7 @@ use crate::*;
 use crate::prelude::*;
 use std::any::Any;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use s3lite_types::reloc::iam::{
     GroupInfo, IAM_CONFIG_PREFIX, MappedPolicy, PolicyDoc, UserIdentity,
     default_policy_doc, new_mapped_policy,
@@ -56,7 +56,7 @@ pub async fn save_iam_format(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStora
 /// marshalIamAny encodes a persisted IAM record (the types the stores save).
 pub fn marshal_iam_any(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
     macro_rules! enc {
-        ($($t:ty),+) => { $( if let Some(record) = item.downcast_ref::<$t>() { return Ok(gojson::to_vec(record)?); } )+ };
+        ($($t:ty),+) => { $( if let Some(record) = item.downcast_ref::<$t>() { return Ok(wire_json::to_vec(record)?); } )+ };
     }
     enc!(UserIdentity, GroupInfo, MappedPolicy, PolicyDoc, IamFormat, IamRevision, serde_json::Value, String, Vec<u8>,
         HashMap<String, String>, HashMap<String, serde_json::Value>);

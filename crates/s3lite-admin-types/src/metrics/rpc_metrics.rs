@@ -1,14 +1,14 @@
-use super::go_systime;
+use super::rfc3339_systime;
 use crate::metrics::sorted;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::SystemTime;
-use crate::metrics::opt_merge::go_zero_time;
+use crate::metrics::opt_merge::wire_zero_time;
 
 // RPCMetrics contains metrics for RPC operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RPCMetrics {
-    #[serde(rename = "collectedAt", with = "go_systime")]
+    #[serde(rename = "collectedAt", with = "rfc3339_systime")]
     pub collected_at: SystemTime,
     #[serde(rename = "connected", default)]
     pub connected: i32,
@@ -30,14 +30,14 @@ pub struct RPCMetrics {
     pub incoming_messages: i64,
     #[serde(rename = "outQueue", default)]
     pub out_queue: i64,
-    #[serde(rename = "lastPongTime", with = "go_systime")]
+    #[serde(rename = "lastPongTime", with = "rfc3339_systime")]
     pub last_pong_time: SystemTime,
     #[serde(rename = "lastPingMS", default)]
     pub last_ping_ms: f64,
     // Maximum across all merged entries.
     #[serde(rename = "maxPingDurMS", default)]
     pub max_ping_dur_ms: f64,
-    #[serde(rename = "lastConnectTime", with = "go_systime")]
+    #[serde(rename = "lastConnectTime", with = "rfc3339_systime")]
     pub last_connect_time: SystemTime,
     #[serde(rename = "byDestination", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
     pub by_destination: HashMap<String, RPCMetrics>,
@@ -48,7 +48,7 @@ pub struct RPCMetrics {
 impl Default for RPCMetrics {
     fn default() -> Self {
         RPCMetrics {
-            collected_at: go_zero_time(),
+            collected_at: wire_zero_time(),
             connected: 0,
             reconnect_count: 0,
             disconnected: 0,
@@ -59,10 +59,10 @@ impl Default for RPCMetrics {
             outgoing_messages: 0,
             incoming_messages: 0,
             out_queue: 0,
-            last_pong_time: go_zero_time(),
+            last_pong_time: wire_zero_time(),
             last_ping_ms: 0.0,
             max_ping_dur_ms: 0.0,
-            last_connect_time: go_zero_time(),
+            last_connect_time: wire_zero_time(),
             by_destination: HashMap::new(),
             by_caller: HashMap::new(),
         }

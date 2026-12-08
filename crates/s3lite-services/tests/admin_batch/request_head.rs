@@ -44,7 +44,7 @@ fn the_session_token_prefers_the_header() {
 }
 
 #[test]
-fn headers_are_read_as_text_and_as_go_strings() {
+fn headers_are_read_as_text_and_as_reference_strings() {
     let request_head = head("GET", "/", &[("x-one", "1")]);
     assert_eq!(request_head.header("x-one"), "1");
     assert_eq!(request_head.header("x-two"), "");

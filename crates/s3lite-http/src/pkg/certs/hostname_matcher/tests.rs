@@ -22,7 +22,7 @@ fn a_wildcard_matches_exactly_one_label() {
 
 #[test]
 fn an_ip_address_is_matched_by_its_octets_and_never_by_a_dns_name() {
-    let valid = cert!("go_tls/valid.crt");
+    let valid = cert!("reference_tls/valid.crt");
     assert!(accepts(&valid, "127.0.0.1") && accepts(&valid, "node2") && accepts(&valid, "localhost"));
     assert!(!accepts(&valid, "127.0.0.2") && !accepts(&valid, "other"));
     let both = cert!("x509/ip6.crt");

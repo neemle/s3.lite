@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 use std::sync::Arc;
 
 // ---------------------------------------------------------------------------------------------
@@ -23,6 +23,6 @@ impl TlsConfig {
     // to the dialer as `DialOpt::InsecureSkipVerify` instead of being handled here.
     pub fn to_rustls(&self) -> Arc<rustls::ClientConfig> {
         let roots: rustls::RootCertStore = self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |roots| (**roots).clone());
-        goldap::tls_config_with_roots(roots)
+        ldapv3::tls_config_with_roots(roots)
     }
 }

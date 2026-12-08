@@ -29,7 +29,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_the_go_spellings() {
+    fn accepts_the_reference_spellings() {
         for text in ["1", "t", "T", "TRUE", "true", "True"] {
             assert_eq!(parse_bool(text), Ok(true), "{text}");
         }

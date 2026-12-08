@@ -4,7 +4,7 @@
 //! `cipher_suites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable); rustls implements
 //! TLS 1.2 and 1.3 only.
 #![warn(unused_must_use)]
-use super::GoVerifier;
+use super::WireVerifier;
 use anyhow::{anyhow, bail, Result};
 use std::sync::Arc;
 pub use s3lite_tlskit::TlsConfig;
@@ -235,14 +235,14 @@ impl rustls::client::ResolvesClientCert for ClientCertResolver {
 }
 
 // withGoVerifier - server certificates are checked against `roots` (webpki); a rejection reads like Go's crypto/x509.
-fn with_go_verifier(
+fn with_wire_verifier(
     builder: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
     roots: rustls::RootCertStore,
     crypto_provider: &Arc<CryptoProvider>,
 ) -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert> {
     let roots = Arc::new(roots);
     match rustls::client::WebPkiServerVerifier::builder_with_provider(roots.clone(), crypto_provider.clone()).build() {
-        Ok(inner) => builder.dangerous().with_custom_certificate_verifier(Arc::new(GoVerifier { inner })),
+        Ok(inner) => builder.dangerous().with_custom_certificate_verifier(Arc::new(WireVerifier { inner })),
         Err(_) => builder.with_root_certificates(roots), // no usable root: every certificate is rejected
     }
 }
@@ -251,7 +251,7 @@ fn with_go_verifier(
 pub fn roots_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
     let crypto_provider = Arc::new(aws_lc_rs::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(crypto_provider.clone()).with_protocol_versions(rustls::DEFAULT_VERSIONS);
-    with_go_verifier(builder.expect("default TLS versions"), roots, &crypto_provider).with_no_client_auth()
+    with_wire_verifier(builder.expect("default TLS versions"), roots, &crypto_provider).with_no_client_auth()
 }
 
 // NewClientConfig - the rustls client config of an http.TlsConfig. `h2` = http.Transport.ForceAttemptHTTP2.
@@ -273,7 +273,7 @@ fn client_config(config: &TlsConfig, h2: bool, crypto_provider: Arc<CryptoProvid
             Some(root_certificates) => root_certificates.clone(),
             None => crate::pkg::certs::get_root_c_as("").unwrap_or_default().to_root_cert_store(),
         };
-        with_go_verifier(builder, roots, &crypto_provider)
+        with_wire_verifier(builder, roots, &crypto_provider)
     };
     let mut certificate = match &config.get_client_certificate {
         Some(get) => builder.with_client_cert_resolver(Arc::new(ClientCertResolver { get: get.clone(), provider: crypto_provider, keys: CertKeyCache::default() })),

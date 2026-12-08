@@ -99,11 +99,11 @@ async fn options_of_the_output() {
 }
 
 #[tokio::test]
-async fn an_empty_output_field_delimiter_fails_the_way_the_go_server_does() {
+async fn an_empty_output_field_delimiter_fails_the_way_the_reference_server_does() {
     let outcome = select(b"a,b
 ", &csv_in(""), &csv_out("<FieldDelimiter></FieldDelimiter>"), ALL).await;
     assert!(outcome.records.is_empty(), "{outcome:?}");
-    assert_eq!(outcome.go_panic.as_deref(), Some("runtime error: index out of range [0] with length 0"));
+    assert_eq!(outcome.runtime_fault.as_deref(), Some("runtime error: index out of range [0] with length 0"));
 }
 
 #[tokio::test]

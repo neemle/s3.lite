@@ -49,7 +49,7 @@ impl PutRetentionRequest<'_> {
         let now = clock().ok()?;
         let mut conditions = get_condition_values(self.iam, self.request_head, "", self.cred);
         conditions.insert("object-lock-mode".to_string(), vec![self.retention.mode.to_string()]);
-        let until = self.retention.retain_until_date.time.unwrap_or_else(go_zero_time);
+        let until = self.retention.retain_until_date.time.unwrap_or_else(wire_zero_time);
         conditions.insert("object-lock-retain-until-date".to_string(), vec![until.to_rfc3339_opts(SecondsFormat::Secs, true)]);
         conditions.insert("object-lock-remaining-retention-days".to_string(), vec![remaining_retention_days(until, now).to_string()]);
         Some(policy::Args {

@@ -12,7 +12,7 @@ impl StatInfo {
         output = msgp::append_string(output, "Size");
         output = msgp::append_int64(output, self.size as i64);
         output = msgp::append_string(output, "ModTime");
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "Dir");
@@ -37,7 +37,7 @@ impl StatInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_name<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

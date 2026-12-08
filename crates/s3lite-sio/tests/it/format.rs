@@ -6,7 +6,7 @@ use s3lite_sio::*;
 const SIZES: [usize; 9] = [0, 1, 100, 65535, 65536, 65537, 131072, 131073, 200000];
 
 #[test]
-fn constants_match_the_go_package() {
+fn constants_match_the_reference_package() {
     assert_eq!((VERSION10, VERSION20), (0x10, 0x20));
     assert_eq!((AES_GCM, CHACHA20_POLY1305), (0, 1));
     assert_eq!(DEFAULT_BUF_SIZE, 16384);
@@ -141,7 +141,7 @@ fn invalid_configs_are_rejected_by_the_reader_and_decrypt_writer_constructors() 
 }
 
 #[test]
-fn error_messages_are_the_sio_go_messages() {
+fn error_messages_are_the_sio_reference_messages() {
     assert_eq!(NOT_AUTHENTIC.to_string(), "sio: data is not authentic");
     assert_eq!(ERR_NOT_AUTHENTIC, NOT_AUTHENTIC);
     let all = [

@@ -23,7 +23,7 @@ mod req_meta;
 pub(super) use http_err::{check_bucket, check_object, err_invalid_argument, err_invalid_object_name, err_unexpected_eof, header_str, new_http_client, new_http_client_with_timeout, percent_decode, resp_to_error, trim_etag};
 #[cfg(test)]
 pub(super) use http_err::{err_invalid_bucket_name, is_http_status_retryable, is_request_error_retryable, is_s3_code_retryable, retry_sleep};
-pub(super) use parse_header::{expiry_date_of, format_rfc3339_nano, go_time0, header_map_of, parse_http_time, parse_iso_time, read_some, to_object_info};
+pub(super) use parse_header::{expiry_date_of, format_rfc3339_nano, wire_time0, header_map_of, parse_http_time, parse_iso_time, read_some, to_object_info};
 #[cfg(test)]
 pub(super) use parse_header::canonical_header_key;
 #[cfg(test)]

@@ -11,7 +11,7 @@ use crate::info::proc_info::status_name;
 use crate::info::proc_info::times_of;
 use crate::info::proc_info::user_name;
 
-use crate::info::collectors::{Res, go_io_err};
+use crate::info::collectors::{Res, wire_io_err};
 use crate::info::proc_info::{
     IOCountersStat, MemoryInfoStat, MemoryMapsStat, NumCtxSwitchesStat, PageFaultsStat,
     ProcTimesStat,
@@ -29,7 +29,7 @@ impl Process {
 
     fn read(&self, file: &str) -> Res<String> {
         let path = self.path(file);
-        std::fs::read_to_string(&path).map_err(|error| go_io_err("open", &path, &error))
+        std::fs::read_to_string(&path).map_err(|error| wire_io_err("open", &path, &error))
     }
 
     /// /proc/<pid>/stat fields after `comm`: element i is field number i + 3 of proc(5) (state, ppid, pgrp, ...).
@@ -141,9 +141,9 @@ impl Process {
         info.num_connections = self.num_connections() as i64;
         info.create_time = create_time_of(&stat);
         let cwd = self.path("cwd");
-        info.cwd = std::fs::read_link(&cwd).map_err(|error| go_io_err("readlink", &cwd, &error))?.to_string_lossy().to_string();
+        info.cwd = std::fs::read_link(&cwd).map_err(|error| wire_io_err("readlink", &cwd, &error))?.to_string_lossy().to_string();
         let exe = self.path("exe");
-        info.exec_path = std::fs::read_link(&exe).map_err(|error| go_io_err("readlink", &exe, &error))?.to_string_lossy().to_string();
+        info.exec_path = std::fs::read_link(&exe).map_err(|error| wire_io_err("readlink", &exe, &error))?.to_string_lossy().to_string();
         Ok(())
     }
 

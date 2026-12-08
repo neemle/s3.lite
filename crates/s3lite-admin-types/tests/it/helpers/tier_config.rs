@@ -1,6 +1,6 @@
 use s3lite_admin_types::*;
 use std::time::Duration;
-use crate::helpers::go_trace::json;
+use crate::helpers::reference_trace::json;
 
 fn tier(tier_type: TierType, name: &str) -> TierConfig {
     let mut tier_config = TierConfig { version: TIER_CONFIG_VER.into(), type_: tier_type, name: name.into(), ..Default::default() };
@@ -226,7 +226,7 @@ fn trace_http_records_also_read_their_positional_form() {
 }
 
 #[test]
-fn trace_headers_travel_as_go_writes_them() {
+fn trace_headers_travel_as_reference_writes_them() {
     let mut header_map = http::HeaderMap::new();
     header_map.append("x-b", http::HeaderValue::from_static("1"));
     header_map.append("x-b", http::HeaderValue::from_static("2"));

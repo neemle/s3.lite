@@ -1,6 +1,6 @@
 //! JWT / JWKS verification (`internal/jwt_v4` + `internal/config/identity/openid` key handling) against tokens
 //! signed by the Go code (golang-jwt/v4 + the server's own SHA3 signing methods). The fixture
-//! `tests/fixtures/go_jwt/tokens.json` is produced by `scripts/go_oracle/go/jwtgen`: per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
+//! `tests/fixtures/reference_jwt/tokens.json` is produced by `scripts/reference_oracle/programs/jwtgen`: per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
 //! tokens together with the verdicts of the Go parser. Rust must give the same verdict for every one of them.
 use serde_json::Value;
 use s3lite_idp::internal::config::identity::openid::{self, JWKS};
@@ -15,7 +15,7 @@ const VALID_METHODS: [&str; 12] = [
 fn setup() -> Vec<Value> {
     openid::ecdsa_sha3_contrib::init();
     openid::rsa_sha3_contrib::init();
-    let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_jwt/tokens.json")).unwrap();
+    let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_jwt/tokens.json")).unwrap();
     serde_json::from_str(&raw).unwrap()
 }
 
@@ -44,7 +44,7 @@ fn verify(tok: &str, keys: &HashMap<String, jwt::PublicKey>, methods: &[&str]) -
 }
 
 #[test]
-fn go_signed_tokens_same_verdict_as_go() {
+fn reference_signed_tokens_same_verdict_as_reference() {
     let entries = setup();
     assert_eq!(entries.len(), 13, "12 Validate() algorithms + EdDSA");
     let mut good = 0;

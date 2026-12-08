@@ -8,7 +8,7 @@ pub use s3lite_kernel::pkg::os;
 pub use crate::domain::kernel::url;
 pub use crate::domain::kernel::workers;
 pub use s3lite_ldap::pkg::ldap;
-pub use s3lite_ldap::pkg::go_ldap;
+pub use s3lite_ldap::pkg::ldapv3;
 pub use s3lite_http::pkg::certs;
 pub use crate::domain::kernel::mimedb;
 pub use crate::domain::kernel::xtime;

@@ -166,7 +166,7 @@ fn binary_conditions_decode_standard_base64_and_report_the_corrupt_offset() {
         ("TWFu\r\n", &b"Man"[..]),
         ("TQ=\r\n=", &b"M"[..]),
     ] {
-        assert_eq!(go_base64_decode(encoded).unwrap(), decoded, "{encoded:?}");
+        assert_eq!(wire_base64_decode(encoded).unwrap(), decoded, "{encoded:?}");
     }
     for (encoded, offset) in [
         ("T WFu", 1),
@@ -176,7 +176,7 @@ fn binary_conditions_decode_standard_base64_and_report_the_corrupt_offset() {
         ("TQ=X", 2),
         ("TQ==X", 4),
     ] {
-        assert_eq!(go_base64_decode(encoded), Err(offset), "{encoded}");
+        assert_eq!(wire_base64_decode(encoded), Err(offset), "{encoded}");
     }
     let key = S3_PREFIX.to_key();
     let operands = new_value_set([new_string_value("cHJpdmF0ZS8=")]);

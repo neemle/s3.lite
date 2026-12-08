@@ -202,7 +202,7 @@ pub(super) fn validation_err(call: &AdminCall, err: &Error) -> AdminErr {
     call.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_VALIDATION_ERROR, Some(err)))
 }
 
-/// 200 with the JSON of an encoding of a value (in the encoding of the original: `gojson`).
+/// 200 with the JSON of an encoding of a value (in the encoding of the original: `wire_json`).
 pub(crate) fn json_reply(call: &AdminCall, encoded: serde_json::Result<Vec<u8>>) -> AdminResult {
     match encoded {
         Ok(body) => call.ok_bytes(body),

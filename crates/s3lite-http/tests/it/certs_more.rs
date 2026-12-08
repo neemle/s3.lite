@@ -4,8 +4,8 @@ use s3lite_ctx::Ctx;
 use s3lite_http::pkg::certs;
 use std::time::{Duration, Instant};
 
-const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const CA2: &[u8] = include_bytes!("../fixtures/go_tls/ca2.pem");
+const CA1: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const CA2: &[u8] = include_bytes!("../fixtures/reference_tls/ca2.pem");
 
 fn der(pem: &[u8]) -> Vec<u8> {
     CertificateDer::pem_slice_iter(pem).next().unwrap().unwrap().to_vec()

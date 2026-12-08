@@ -2,9 +2,9 @@
 
 #![warn(unused_must_use)]
 
-pub mod go_duration;
-pub(crate) mod go_bytes;
-pub(crate) mod go_headers;
+pub mod nanos_duration;
+pub(crate) mod base64_bytes;
+pub(crate) mod header_lists;
 pub(crate) mod sorted_map;
 mod trace_type;
 mod constants;

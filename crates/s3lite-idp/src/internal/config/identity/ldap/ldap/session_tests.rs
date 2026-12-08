@@ -1,7 +1,7 @@
 use super::directory::{Session, tests::with_connector};
 use super::is_auth_error;
 use crate::internal::config::identity::ldap::config::Config;
-use crate::internal::pkg::{go_ldap as ldap, ldap as xldap};
+use crate::internal::pkg::{ldapv3 as ldap, ldap as xldap};
 use crate::prelude::Result;
 use anyhow::anyhow;
 use std::cell::RefCell;

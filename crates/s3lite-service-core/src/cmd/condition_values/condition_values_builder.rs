@@ -17,7 +17,7 @@ use crate::cmd::condition_values::constants::{CONDITION_VALUE_FROM_HEADER, CONDI
 /// authorization of the request and the values so far.
 pub struct ConditionValues<'a> {
     pub head: &'a ReqHead,
-    pub header: xhttp::hdr::GoMap,
+    pub header: xhttp::hdr::WireMap,
     pub kind: AuthType,
     pub now: s3lite_time::Timestamp,
     pub args: HashMap<String, Vec<String>>,
@@ -25,7 +25,7 @@ pub struct ConditionValues<'a> {
 
 impl<'a> ConditionValues<'a> {
     pub fn new(head: &'a ReqHead) -> Self {
-        let header = xhttp::hdr::go_map(&head.headers);
+        let header = xhttp::hdr::wire_map(&head.headers);
         let kind = head.auth_type();
         ConditionValues { head, header, kind, now: utc_now(), args: HashMap::new() }
     }
@@ -35,7 +35,7 @@ impl<'a> ConditionValues<'a> {
     }
 
     pub fn authorized(&self) -> bool {
-        !xhttp::hdr::go_get(&self.header, xhttp::AUTHORIZATION).is_empty()
+        !xhttp::hdr::wire_get(&self.header, xhttp::AUTHORIZATION).is_empty()
     }
 
     pub fn add_time_and_transport(&mut self) {
@@ -43,8 +43,8 @@ impl<'a> ConditionValues<'a> {
         self.set("EpochTime", self.now.timestamp().to_string());
         self.set("SecureTransport", self.head.secure.to_string());
         self.set("SourceIp", handlers::get_source_ip_raw(&self.head.source()));
-        self.set("UserAgent", xhttp::hdr::go_get(&self.header, "User-Agent"));
-        self.set("Referer", xhttp::hdr::go_get(&self.header, "Referer"));
+        self.set("UserAgent", xhttp::hdr::wire_get(&self.header, "User-Agent"));
+        self.set("Referer", xhttp::hdr::wire_get(&self.header, "Referer"));
     }
 
     pub fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
@@ -69,7 +69,7 @@ impl<'a> ConditionValues<'a> {
     pub fn add_version(&mut self) {
         let mut vid = self.head.form().get_value(xhttp::VERSION_ID).trim().to_string();
         if vid.is_empty()
-            && let Ok(u) = url::parse_text(&xhttp::hdr::go_get(&self.header, xhttp::AMZ_COPY_SOURCE)) {
+            && let Ok(u) = url::parse_text(&xhttp::hdr::wire_get(&self.header, xhttp::AMZ_COPY_SOURCE)) {
             vid = u.query().get_value(xhttp::VERSION_ID).trim().to_string();
         }
         if !vid.is_empty() {
@@ -107,14 +107,14 @@ impl<'a> ConditionValues<'a> {
     // presigned query value takes precedence over the header, and a repeated header contributes only its first value.
     // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
     pub fn add_content_sha256(&mut self) {
-        if xhttp::hdr::go_has(&self.header, xhttp::AMZ_CONTENT_SHA256) {
+        if xhttp::hdr::wire_has(&self.header, xhttp::AMZ_CONTENT_SHA256) {
             self.set(xhttp::AMZ_CONTENT_SHA256, declared_payload_sha256(self.head.form(), &self.header));
-            xhttp::hdr::go_remove(&mut self.header, xhttp::AMZ_CONTENT_SHA256);
+            xhttp::hdr::wire_remove(&mut self.header, xhttp::AMZ_CONTENT_SHA256);
         }
     }
 
     pub fn add_tags(&mut self, tags: TagCtx<'_>) {
-        let user_tags = tags.request.map_or_else(|| xhttp::hdr::go_get(&self.header, xhttp::AMZ_OBJECT_TAGGING), str::to_string);
+        let user_tags = tags.request.map_or_else(|| xhttp::hdr::wire_get(&self.header, xhttp::AMZ_OBJECT_TAGGING), str::to_string);
         if !user_tags.is_empty()
             && let Ok(tag) = tags::parse_object_tags(&user_tags) {
             let tag_map = tag.to_map();
@@ -133,10 +133,10 @@ impl<'a> ConditionValues<'a> {
 
     pub fn add_object_lock(&mut self) {
         for obj_lock in [xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE] {
-            if let Some(values) = xhttp::hdr::go_values(&self.header, obj_lock) {
+            if let Some(values) = xhttp::hdr::wire_values(&self.header, obj_lock) {
                 self.args.insert(obj_lock.strip_prefix("X-Amz-").unwrap_or(obj_lock).to_string(), values.clone());
             }
-            xhttp::hdr::go_remove(&mut self.header, obj_lock);
+            xhttp::hdr::wire_remove(&mut self.header, obj_lock);
         }
     }
 

@@ -148,49 +148,49 @@ fn paths_split_into_bucket_and_object() {
 }
 
 #[test]
-fn go_style_scalar_parsers() {
+fn reference_style_scalar_parsers() {
     for item in ["1", "t", "T", "TRUE", "true", "True"] {
-        assert_eq!(go_parse_bool(item), Some(true), "{item}");
+        assert_eq!(wire_parse_bool(item), Some(true), "{item}");
     }
     for f in ["0", "f", "F", "FALSE", "false", "False"] {
-        assert_eq!(go_parse_bool(f), Some(false), "{f}");
+        assert_eq!(wire_parse_bool(f), Some(false), "{f}");
     }
     for bad in ["", "yes", "tRUE", "2"] {
-        assert_eq!(go_parse_bool(bad), None, "{bad}");
+        assert_eq!(wire_parse_bool(bad), None, "{bad}");
     }
-    assert_eq!(go_atoi("42"), Ok(42));
-    assert_eq!(go_atoi("-42"), Ok(-42));
-    assert_eq!(go_atoi("+42"), Ok(42));
-    assert_eq!(go_atoi("x").unwrap_err(), r#"strconv.Atoi: parsing "x": invalid syntax"#);
-    assert_eq!(go_atoi("").unwrap_err(), r#"strconv.Atoi: parsing "": invalid syntax"#);
-    assert_eq!(go_atoi("-").unwrap_err(), r#"strconv.Atoi: parsing "-": invalid syntax"#);
-    assert_eq!(go_atoi("4 2").unwrap_err(), r#"strconv.Atoi: parsing "4 2": invalid syntax"#);
-    assert_eq!(go_atoi("99999999999999999999").unwrap_err(), r#"strconv.Atoi: parsing "99999999999999999999": value out of range"#);
+    assert_eq!(wire_atoi("42"), Ok(42));
+    assert_eq!(wire_atoi("-42"), Ok(-42));
+    assert_eq!(wire_atoi("+42"), Ok(42));
+    assert_eq!(wire_atoi("x").unwrap_err(), r#"strconv.Atoi: parsing "x": invalid syntax"#);
+    assert_eq!(wire_atoi("").unwrap_err(), r#"strconv.Atoi: parsing "": invalid syntax"#);
+    assert_eq!(wire_atoi("-").unwrap_err(), r#"strconv.Atoi: parsing "-": invalid syntax"#);
+    assert_eq!(wire_atoi("4 2").unwrap_err(), r#"strconv.Atoi: parsing "4 2": invalid syntax"#);
+    assert_eq!(wire_atoi("99999999999999999999").unwrap_err(), r#"strconv.Atoi: parsing "99999999999999999999": value out of range"#);
 }
 
 #[test]
-fn base64_decoding_reports_the_go_error_offset() {
-    assert_eq!(go_base64_decode("aGVsbG8=").unwrap(), b"hello");
-    assert_eq!(go_base64_decode("aGVsbG8h").unwrap(), b"hello!");
-    assert_eq!(go_base64_decode("aGk=").unwrap(), b"hi");
-    assert_eq!(go_base64_decode("aA==").unwrap(), b"h");
-    assert_eq!(go_base64_decode("").unwrap(), b"");
-    assert_eq!(go_base64_decode("aGVs\nbG8=").unwrap(), b"hello", "newlines are skipped");
-    assert_eq!(go_base64_decode("aGVs\r\nbG8=\n").unwrap(), b"hello");
-    assert_eq!(go_base64_decode("aGVsbG8*").unwrap_err(), 7, "illegal symbol");
-    assert_eq!(go_base64_decode("aGV").unwrap_err(), 0, "truncated quantum");
-    assert_eq!(go_base64_decode("a=").unwrap_err(), 1, "padding after one symbol");
-    assert_eq!(go_base64_decode("=").unwrap_err(), 0);
-    assert_eq!(go_base64_decode("aA=").unwrap_err(), 3, "padding is cut short");
-    assert_eq!(go_base64_decode("aA=x").unwrap_err(), 2, "garbage where the second pad belongs");
-    assert_eq!(go_base64_decode("aA==\nx").unwrap_err(), 5, "garbage after the padding");
-    assert_eq!(go_base64_decode("aGk=\n").unwrap(), b"hi");
-    assert_eq!(go_base64_decode("aGk=\r\n").unwrap(), b"hi", "line breaks after the padding");
-    assert_eq!(go_base64_decode("aA=\r=").unwrap(), b"h", "a carriage return between the two pad characters");
-    assert_eq!(go_base64_decode("aA=\n=").unwrap(), b"h", "a line feed between the two pad characters");
-    assert_eq!(go_base64_decode("++++").unwrap(), [0xfb, 0xef, 0xbe], "plus is symbol 62");
-    assert_eq!(go_base64_decode("////").unwrap(), [0xff, 0xff, 0xff], "slash is symbol 63");
-    assert_eq!(go_base64_decode("\n\r\n").unwrap(), b"", "an input of line breaks only decodes to nothing");
+fn base64_decoding_reports_the_reference_error_offset() {
+    assert_eq!(wire_base64_decode("aGVsbG8=").unwrap(), b"hello");
+    assert_eq!(wire_base64_decode("aGVsbG8h").unwrap(), b"hello!");
+    assert_eq!(wire_base64_decode("aGk=").unwrap(), b"hi");
+    assert_eq!(wire_base64_decode("aA==").unwrap(), b"h");
+    assert_eq!(wire_base64_decode("").unwrap(), b"");
+    assert_eq!(wire_base64_decode("aGVs\nbG8=").unwrap(), b"hello", "newlines are skipped");
+    assert_eq!(wire_base64_decode("aGVs\r\nbG8=\n").unwrap(), b"hello");
+    assert_eq!(wire_base64_decode("aGVsbG8*").unwrap_err(), 7, "illegal symbol");
+    assert_eq!(wire_base64_decode("aGV").unwrap_err(), 0, "truncated quantum");
+    assert_eq!(wire_base64_decode("a=").unwrap_err(), 1, "padding after one symbol");
+    assert_eq!(wire_base64_decode("=").unwrap_err(), 0);
+    assert_eq!(wire_base64_decode("aA=").unwrap_err(), 3, "padding is cut short");
+    assert_eq!(wire_base64_decode("aA=x").unwrap_err(), 2, "garbage where the second pad belongs");
+    assert_eq!(wire_base64_decode("aA==\nx").unwrap_err(), 5, "garbage after the padding");
+    assert_eq!(wire_base64_decode("aGk=\n").unwrap(), b"hi");
+    assert_eq!(wire_base64_decode("aGk=\r\n").unwrap(), b"hi", "line breaks after the padding");
+    assert_eq!(wire_base64_decode("aA=\r=").unwrap(), b"h", "a carriage return between the two pad characters");
+    assert_eq!(wire_base64_decode("aA=\n=").unwrap(), b"h", "a line feed between the two pad characters");
+    assert_eq!(wire_base64_decode("++++").unwrap(), [0xfb, 0xef, 0xbe], "plus is symbol 62");
+    assert_eq!(wire_base64_decode("////").unwrap(), [0xff, 0xff, 0xff], "slash is symbol 63");
+    assert_eq!(wire_base64_decode("\n\r\n").unwrap(), b"", "an input of line breaks only decodes to nothing");
 }
 
 #[test]

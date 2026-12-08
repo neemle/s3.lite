@@ -65,7 +65,7 @@ fn a_scanner_that_is_dropped_tells_where_the_input_ends() {
 }
 
 #[test]
-fn the_characters_of_an_error_are_quoted_the_way_go_does() {
+fn the_characters_of_an_error_are_quoted_the_way_reference_does() {
     for (byte, quoted) in [
         (b'\'', "'\\''"),
         (b'"', "'\"'"),

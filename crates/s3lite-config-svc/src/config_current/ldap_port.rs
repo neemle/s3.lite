@@ -1,6 +1,6 @@
 use crate::cmd::{AppState, global_root_cert_store};
 use crate::internal::config;
-use crate::pkg::{go_ldap::Conn, ldap::Config as ConnectionConfig};
+use crate::pkg::{ldapv3::Conn, ldap::Config as ConnectionConfig};
 use anyhow::{Error, Result};
 use s3lite_idp::internal::config::identity::ldap as xldap;
 

@@ -32,7 +32,7 @@ fn free_space_above_total_is_a_corruption_error() {
 }
 
 #[test]
-fn statfs_arithmetic_wraps_like_go_instead_of_trapping() {
+fn statfs_arithmetic_wraps_like_the_reference_instead_of_trapping() {
     // bfree < bavail: the reserved block count wraps to 2^64 - 2, so blocks - reserved wraps back to 12
     let info = Info::from_statfs(&statfs_of(10, 3, 5, 4096), 0, "/").unwrap();
     assert_eq!((info.total, info.free), (4096 * 12, 4096 * 5));

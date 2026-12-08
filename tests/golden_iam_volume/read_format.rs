@@ -17,7 +17,7 @@ pub(super) fn own_state() -> &'static AppState {
 }
 
 fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go_iam").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reference_iam").join(name)
 }
 
 pub(super) fn volume(name: &str) -> Vol {
@@ -126,7 +126,7 @@ fn kms_for(name: &str) -> Option<Box<s3lite_api::internal::kms::KMS>> {
 /// same_json compares two JSON documents semantically (object key order is ignored: Go sorts map keys and
 /// writes struct fields in declaration order, Rust hash maps have no order) and, when the bytes differ
 /// only in such ways, reports it on stderr.
-pub(super) fn same_json(what: &str, go: &[u8], rust: &[u8]) {
+pub(super) fn same_json(what: &str, reference: &[u8], rust: &[u8]) {
     // Go omits an empty credentials.sessionToken (omitempty), the port writes `"sessionToken":""`: harmless
     // for a Go reader, ignored here.
     fn drop_empty_token(mut value: Value) -> Value {
@@ -150,18 +150,18 @@ pub(super) fn same_json(what: &str, go: &[u8], rust: &[u8]) {
             scalar => scalar,
         }
     }
-    let test_sort_string_arrays: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(go).unwrap_or_else(|error| panic!("{what}: go json: {error}"))));
+    let test_sort_string_arrays: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(reference).unwrap_or_else(|error| panic!("{what}: go json: {error}"))));
     let rust_sorted: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(rust).unwrap_or_else(|error| panic!("{what}: rust json: {error}"))));
-    assert_eq!(test_sort_string_arrays, rust_sorted, "{}", show_diff(what, go, rust));
-    if go != rust {
+    assert_eq!(test_sort_string_arrays, rust_sorted, "{}", show_diff(what, reference, rust));
+    if reference != rust {
         eprintln!("note: {} is not byte identical to Go's output:
   go:   {}
-  rust: {}", what, String::from_utf8_lossy(go), String::from_utf8_lossy(rust));
+  rust: {}", what, String::from_utf8_lossy(reference), String::from_utf8_lossy(rust));
     }
 }
 
-fn show_diff(what: &str, go: &[u8], rust: &[u8]) -> String {
-    format!("{}\n  go:   {}\n  rust: {}", what, String::from_utf8_lossy(go), String::from_utf8_lossy(rust))
+fn show_diff(what: &str, reference: &[u8], rust: &[u8]) -> String {
+    format!("{}\n  go:   {}\n  rust: {}", what, String::from_utf8_lossy(reference), String::from_utf8_lossy(rust))
 }
 
 #[test]

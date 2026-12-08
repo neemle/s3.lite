@@ -644,7 +644,7 @@ zone = "outbound"
 cargo = "s3lite-crypto"
 description = "MinKMS, KES, static key, stub"
 modules = [
-  "kms_go",
+  "kes_client",
 ]
 
 [crates.s3lite-adapter-tier]
@@ -684,7 +684,7 @@ modules = [
 [crates.s3lite-ldap]
 zone = "outbound"
 cargo = "s3lite-ldap"
-description = "LDAP client library (pkg::ldap, pkg::go_ldap); the directory-backed identity provider lives in s3lite-idp"
+description = "LDAP client library (pkg::ldap, pkg::ldapv3); the directory-backed identity provider lives in s3lite-idp"
 modules = [
   "pkg::ldap",
 ]
@@ -1414,7 +1414,7 @@ s3lite-config = [
   "internal::config", "pkg::console", "pkg::quick",
 ]
 s3lite-crypto = [
-  "internal::crypto", "internal::kms", "kms_go",
+  "internal::crypto", "internal::kms", "kes_client",
 ]
 s3lite-dsync = [
   "internal::dsync",

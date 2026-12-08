@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use s3lite_types::domain::types::RequestError;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::{gojson, pathx};
+use s3lite_kernel::domain::kernel::{wire_json, pathx};
 use s3lite_bucket_rules::internal::bucket::versioning;
 use crate::internal::{event, logger};
 use s3lite_crypto::internal::crypto::Type;
@@ -160,7 +160,7 @@ pub async fn encrypt_bucket_metadata(cfg: HostPorts<'_>, rt: HostPorts<'_>, buck
     // The steps chain: the encryption and the JSON of a map of texts have one failure between them, without an arm of their own.
     sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })
         .map_err(Error::from)
-        .and_then(|_written| gojson::to_vec(&metadata).map_err(Error::from))
+        .and_then(|_written| wire_json::to_vec(&metadata).map_err(Error::from))
         .map(|metabytes| (outbuf, metabytes))
 }
 

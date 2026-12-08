@@ -45,7 +45,7 @@ impl TransitionOptions {
             && self.tier.is_empty()
             && self.e_tag.is_empty()
             && self.restore_request.is_none()
-            && msgp::time_is_go_zero(&self.restore_expiry)
+            && msgp::time_is_wire_zero(&self.restore_expiry)
             && !self.expire_restored
             && self.attempt.is_none()
             && self.owner.is_none()

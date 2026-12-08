@@ -200,7 +200,7 @@ pub struct ServerProperties {
     #[serde(rename = "mem_stats")]
     pub mem_stats: MemStats,
     #[serde(rename = "go_max_procs", skip_serializing_if = "is_zero_isize")]
-    pub go_max_procs: isize,
+    pub max_procs: isize,
     #[serde(rename = "num_cpu", skip_serializing_if = "is_zero_isize")]
     pub num_cpu: isize,
     #[serde(rename = "runtime_version", skip_serializing_if = "String::is_empty")]

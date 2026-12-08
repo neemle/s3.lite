@@ -1,4 +1,4 @@
-use crate::pkg::go_ldap as goldap;
+use crate::pkg::ldapv3 as ldapv3;
 use crate::pkg::ldap::constants::{CONFIG_OK, CONNECTIVITY_ERROR, GROUP_MEMBERSHIPS_LOOKUP_ERROR, LOOKUP_CONNECT_SUGGESTION, USER_DN_LOOKUP_ERROR};
 use crate::pkg::ldap::dn_search::{failure, lookup_bind_failure};
 use crate::pkg::ldap::Validation;
@@ -40,7 +40,7 @@ impl Config {
         out
     }
 
-pub(super) fn validate_lookup_conn(&self, connection: &mut goldap::Conn, test_username: &str) -> (Option<UserLookupResult>, Validation) {
+pub(super) fn validate_lookup_conn(&self, connection: &mut ldapv3::Conn, test_username: &str) -> (Option<UserLookupResult>, Validation) {
         if let Err(error) = self.lookup_bind(connection) {
             return (None, lookup_bind_failure(&error));
         }

@@ -66,7 +66,7 @@ async fn peer_retries_clear_a_recovered_error_and_keep_the_exhausted_peers_error
     let attempts = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
     for (index, (address, recovers)) in peers.into_iter().enumerate() {
         let attempt = attempts[index].clone();
-        group.go(&ctx, move || {
+        group.spawn(&ctx, move || {
             let turn = attempt.fetch_add(1, Ordering::SeqCst);
             Box::pin(async move {
                 if recovers && turn > 0 { Ok(()) } else { Err(anyhow::anyhow!("{address} did not acknowledge the notification")) }

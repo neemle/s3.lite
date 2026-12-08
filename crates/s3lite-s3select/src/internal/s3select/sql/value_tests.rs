@@ -20,7 +20,7 @@ fn every_type_of_value_has_its_name() {
 }
 
 #[test]
-fn numbers_are_written_as_go_writes_them() {
+fn numbers_are_written_as_reference_writes_them() {
     for (number, text) in [
         (f64::NAN, "NaN"),
         (f64::INFINITY, "+Inf"),
@@ -40,7 +40,7 @@ fn numbers_are_written_as_go_writes_them() {
 }
 
 #[test]
-fn values_marshal_as_json_the_way_go_does() {
+fn values_marshal_as_json_the_way_reference_does() {
     let time = parse_sql_timestamp("2020-01-02T03:04:05Z").unwrap();
     for (value, text) in [
         (from_null(), "null"),

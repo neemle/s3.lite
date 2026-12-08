@@ -33,7 +33,7 @@ pub struct Metrics {
     #[serde(rename = "rpc", default, skip_serializing_if = "Option::is_none")]
     pub rpc: Option<RPCMetrics>,
     #[serde(rename = "go", default, skip_serializing_if = "Option::is_none")]
-    pub go: Option<RuntimeMetrics>,
+    pub runtime: Option<RuntimeMetrics>,
 }
 
 impl Metrics {
@@ -48,6 +48,6 @@ impl Metrics {
         merge_opt(&mut self.mem, &other.mem, super::MemMetrics::merge);
         merge_opt(&mut self.cpu, &other.cpu, super::CPUMetrics::merge);
         merge_opt_new(&mut self.rpc, &other.rpc, super::RPCMetrics::merge);
-        merge_opt(&mut self.go, &other.go, RuntimeMetrics::merge);
+        merge_opt(&mut self.runtime, &other.runtime, RuntimeMetrics::merge);
     }
 }

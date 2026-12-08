@@ -1,18 +1,18 @@
 //! Admin stream / peer metrics / healthinfo shapes against the Go binary (DOS-83, found with
 //! .check/tls/*: Go and Rust nodes next to each other, raw wire captures and grid payloads).
-//! The fixtures under tests/fixtures/go_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
+//! The fixtures under tests/fixtures/reference_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
 use serde_json::Value;
 use s3lite_api::cmd::RealtimeMetrics;
 use s3lite_admin_types as admin_types;
 use std::collections::BTreeSet;
 
-const METRICS: &str = include_str!("fixtures/go_oracle/realtime_metrics_all.json");
-const SYS: &str = include_str!("fixtures/go_oracle/healthinfo_sys_go.json");
+const METRICS: &str = include_str!("fixtures/reference_oracle/realtime_metrics_all.json");
+const SYS: &str = include_str!("fixtures/reference_oracle/healthinfo_sys_reference.json");
 
 /// The metrics call takes these bit values in `types=`: the scanner is bit 0 (a `1 << 1` here once made every
 /// `types=` request answer with the wrong collectors).
 #[test]
-fn metric_type_bits_are_the_go_values() {
+fn metric_type_bits_are_the_reference_values() {
     let all = [
         admin_types::METRICS_SCANNER,
         admin_types::METRICS_DISK,
@@ -41,20 +41,20 @@ fn canon(value: &Value) -> Value {
 }
 
 /// Path and both values of the first difference of two JSON values.
-fn first_diff(go_value: &Value, other_value: &Value, path: &str) -> Option<String> {
-    match (go_value, other_value) {
+fn first_diff(reference_value: &Value, other_value: &Value, path: &str) -> Option<String> {
+    match (reference_value, other_value) {
         (Value::Object(x), Value::Object(y)) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             keys.into_iter().find_map(|k| match (x.get(k), y.get(k)) {
-                (Some(go_field), Some(rust_field)) => first_diff(go_field, rust_field, &format!("{path}.{k}")),
-                (go_field, rust_field) => Some(format!("{path}.{k}: go {go_field:?} rust {rust_field:?}")),
+                (Some(reference_field), Some(rust_field)) => first_diff(reference_field, rust_field, &format!("{path}.{k}")),
+                (reference_field, rust_field) => Some(format!("{path}.{k}: go {reference_field:?} rust {rust_field:?}")),
             })
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            x.iter().zip(y).enumerate().find_map(|(i, (go_field, rust_field))| first_diff(go_field, rust_field, &format!("{path}[{i}]")))
+            x.iter().zip(y).enumerate().find_map(|(i, (reference_field, rust_field))| first_diff(reference_field, rust_field, &format!("{path}[{i}]")))
         }
-        (go_field, rust_field) if go_field == rust_field => None,
-        (go_field, rust_field) => Some(format!("{path}: go {go_field} rust {rust_field}")),
+        (reference_field, rust_field) if reference_field == rust_field => None,
+        (reference_field, rust_field) => Some(format!("{path}: go {reference_field} rust {rust_field}")),
     }
 }
 
@@ -62,16 +62,16 @@ fn first_diff(go_value: &Value, other_value: &Value, path: &str) -> Option<Strin
 /// ones, and the keys come in struct order. Rust used to write `aggregated` twice and then fail to read it back
 /// ("duplicate field `aggregated`") when a Rust node merged the answer of a Rust peer.
 #[test]
-fn realtime_metrics_round_trip_a_go_payload() {
+fn realtime_metrics_round_trip_a_reference_payload() {
     let metrics: RealtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
     let out = serde_json::to_string(&metrics).unwrap();
     assert_eq!(out.matches("\"aggregated\":").count(), 1, "{}", &out[..200.min(out.len())]);
     let pos = |k: &str| out.find(&format!("\"{k}\":")).unwrap_or_else(|| panic!("no {k}"));
     assert!(pos("hosts") < pos("by_disk") && pos("by_disk") < pos("final") && pos("final") < pos("aggregated"));
     assert!(pos("aggregated") < pos("by_host"));
-    let go_parsed: Value = serde_json::from_str(METRICS).unwrap();
+    let reference_parsed: Value = serde_json::from_str(METRICS).unwrap();
     let rust_parsed: Value = serde_json::from_str(&out).unwrap();
-    if let Some(test_first_diff) = first_diff(&canon(&go_parsed), &canon(&rust_parsed), "$") {
+    if let Some(test_first_diff) = first_diff(&canon(&reference_parsed), &canon(&rust_parsed), "$") {
         panic!("{}", test_first_diff);
     }
     // a Rust node reads what a Rust node wrote
@@ -131,22 +131,22 @@ fn rt() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
 }
 
-fn go_sys(name: &str) -> Value {
+fn reference_sys(name: &str) -> Value {
     serde_json::from_str::<Value>(SYS).unwrap()[name][0].clone()
 }
 
 /// Keys the Go node wrote that this node must write too, ignoring those Go leaves out when the value is zero
 /// (`omitempty`) and that depend on the machine (a process in the foreground, an ancestor).
 fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
-    let (go, rs) = (keyset(&go_sys(name)), keyset(&rust));
-    let missing: Vec<_> = go.difference(&rs).filter(|k| !optional.iter().any(|difference| k.ends_with(difference))).collect();
-    let extra: Vec<_> = rs.difference(&go).filter(|k| !optional.iter().any(|difference| k.ends_with(difference))).collect();
+    let (reference, rs) = (keyset(&reference_sys(name)), keyset(&rust));
+    let missing: Vec<_> = reference.difference(&rs).filter(|k| !optional.iter().any(|difference| k.ends_with(difference))).collect();
+    let extra: Vec<_> = rs.difference(&reference).filter(|k| !optional.iter().any(|difference| k.ends_with(difference))).collect();
     assert!(missing.is_empty() && extra.is_empty(), "{name}: missing {missing:?} extra {extra:?}");
 }
 
 /// admin_types.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
 #[test]
-fn healthinfo_procinfo_has_the_go_shape() {
+fn healthinfo_procinfo_has_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_proc_info(&(), "node1:9000"));
     assert_eq!(runtime.node_common.error, "");
     let value = serde_json::to_value(&runtime).unwrap();
@@ -156,14 +156,14 @@ fn healthinfo_procinfo_has_the_go_shape() {
 }
 
 #[test]
-fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
+fn healthinfo_sysconfig_services_errors_have_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_sys_config(&(), "node1:9000"));
     let json = serde_json::to_string(&runtime).unwrap();
     // keys sorted like Go's map encoding
     let pos: Vec<_> = ["proc-cmdline", "rlimit-max", "thp-config", "time-info"].iter().map(|k| json.find(k)).collect();
     assert!(pos.iter().all(std::option::Option::is_some) && pos.windows(2).all(|w| w[0] < w[1]), "{}", json);
     let value = serde_json::to_value(&runtime).unwrap();
-    assert_eq!(keyset(&value["config"]["time-info"]), keyset(&go_sys("config")["config"]["time-info"]));
+    assert_eq!(keyset(&value["config"]["time-info"]), keyset(&reference_sys("config")["config"]["time-info"]));
     let sv = rt().block_on(admin_types::get_sys_services(&(), "node1:9000"));
     assert_same_shape("services", serde_json::to_value(&sv).unwrap(), &[]);
     let se = serde_json::to_value(rt().block_on(admin_types::get_sys_errors(&(), "node1:9000"))).unwrap();
@@ -174,7 +174,7 @@ fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
 
 /// Partition keeps Go's key order and has `mount_fs_type` (statfs type name) instead of an invented `name`.
 #[test]
-fn healthinfo_partitions_have_the_go_shape() {
+fn healthinfo_partitions_have_the_reference_shape() {
     let runtime = rt().block_on(admin_types::get_partitions(&(), "node1:9000"));
     assert!(!runtime.partitions.is_empty());
     let value = serde_json::to_value(&runtime).unwrap();
@@ -196,7 +196,7 @@ fn healthinfo_partitions_have_the_go_shape() {
 /// NetInfo has `settings` (ethtool rings / channels), not invented mtu / addrs / flags; an interface that cannot be
 /// asked reports Go's `Error getting driver info for <if>: <errno>`.
 #[test]
-fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
+fn healthinfo_netinfo_reports_ethtool_errors_like_the_reference() {
     let n = admin_types::get_net_info("node1:9000", "does-not-exist0");
     let err = &n.node_common.error;
     assert!(err.starts_with("Error getting driver info for does-not-exist0: "), "{}", err);
@@ -207,7 +207,7 @@ fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
 
 /// DiskMetric / OSMetrics / ScannerMetrics / NetDevLine write Go's json keys (`last_minute`, `rx_bytes` ...).
 #[test]
-fn metrics_structs_use_the_go_json_names() {
+fn metrics_structs_use_the_reference_json_names() {
     let metrics: RealtimeMetrics = serde_json::from_str(METRICS).unwrap();
     let value = serde_json::to_value(&metrics).unwrap();
     let aggregated = &value["aggregated"];
@@ -224,7 +224,7 @@ fn metrics_structs_use_the_go_json_names() {
 /// Go appends to a nil slice: an object speedtest result without server results carries `"servers":null`, and a nil
 /// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's s3.lite.config).
 #[test]
-fn go_nil_slices_are_written_as_null() {
+fn reference_nil_slices_are_written_as_null() {
     let stats = admin_types::SpeedTestStats::default();
     assert_eq!(serde_json::to_value(&stats).unwrap()["servers"], Value::Null);
     let back: admin_types::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();

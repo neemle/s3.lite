@@ -1,12 +1,12 @@
-//! S3 Select request decoding against the real Go `NewS3Select` (DOS-83). tests/fixtures/go_s3select_req/cases.json is
-//! produced by scripts/gen_go_s3select_req.sh (tests/fixtures/go_s3select_req/gen/main.go): the error code and message (or
+//! S3 Select request decoding against the real Go `NewS3Select` (DOS-83). tests/fixtures/reference_s3select_req/cases.json is
+//! produced by scripts/gen_go_s3select_req.sh (tests/fixtures/reference_s3select_req/gen/main.go): the error code and message (or
 //! plain decoder error) Go gives for 280 request bodies: repeated elements, number and entity errors, comments / CDATA /
 //! directives, declarations, name spaces, attributes, bytes the decoder refuses. The Rust decoder (the encoding/xml token
 //! stream of internal::s3select::xmldecode) must give the same code and text for every one of them.
 use s3lite_s3select::internal::s3select::{as_select_error, new_s3_select};
 use std::io::Cursor;
 
-const FIXTURE: &str = include_str!("../fixtures/go_s3select_req/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/reference_s3select_req/cases.json");
 
 fn verdict(xml: &str) -> (bool, String, String) {
     let mut cursor = Cursor::new(xml.as_bytes().to_vec());
@@ -20,7 +20,7 @@ fn verdict(xml: &str) -> (bool, String, String) {
 }
 
 #[test]
-fn new_s3_select_matches_go() {
+fn new_s3_select_matches_the_reference() {
     let cases: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
     assert!(cases.len() > 250);
     let mut bad = Vec::new();

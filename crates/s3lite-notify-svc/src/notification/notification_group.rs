@@ -35,7 +35,7 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn go<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
+    pub async fn spawn<F>(&self, ctx: &Ctx, call: F, index: usize, address: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {

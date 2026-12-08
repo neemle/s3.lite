@@ -1,6 +1,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use crate::users::{admin_rawjson, ser_go_time};
+use crate::users::{admin_rawjson, ser_rfc3339_time};
 use crate::site_replication::SRPolicyMapping;
 use crate::site_replication::SRIAMUser;
 use crate::site_replication::SRGroupInfo;
@@ -46,6 +46,6 @@ pub struct SRIAMItem {
     pub ilm_expiry_rule: Option<ILMExpiryRule>,
 
     // Time at which the entity was updated
-    #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "updatedAt", serialize_with = "ser_rfc3339_time")]
     pub updated_at: Timestamp,
 }

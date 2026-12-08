@@ -29,7 +29,7 @@ impl NetPerfRX {
         let _g = self.rw_mutex.write();
         self.active_connections.fetch_sub(1, Ordering::SeqCst);
         // time.Time.IsZero
-        if msgp::time_is_go_zero(&self.first_to_disconnect.lock()) {
+        if msgp::time_is_wire_zero(&self.first_to_disconnect.lock()) {
             self.rx_sample.store(self.rx.load(Ordering::SeqCst), Ordering::SeqCst);
             *self.first_to_disconnect.lock() = Timestamp::now();
         }

@@ -127,7 +127,7 @@ fn process_properties(life: &LifeState, address: String, node_states: LocalNodeS
             frees: 0,
             heap_alloc: resident,
         },
-        go_max_procs: cpus,
+        max_procs: cpus,
         num_cpu: cpus,
         runtime_version: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
         // Rust has no garbage collector: report an empty GC history.

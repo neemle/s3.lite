@@ -1,4 +1,4 @@
-use crate::domain::policy::gojson::Dec;
+use crate::domain::policy::wire_json::Dec;
 use crate::domain::policy::statement::Statement;
 use serde::de::Deserializer;
 use crate::domain::policy::decode::DocumentDecoder;

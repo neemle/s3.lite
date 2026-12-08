@@ -195,8 +195,8 @@ impl VolInfo {
     pub fn encode_msg(&self, bytes: Vec<u8>) -> Vec<u8> {
         let mut output = msgp::append_array_header(bytes, 3);
         output = msgp::append_string(output, &self.name);
-        output = msgp::append_go_time(output, self.created.clone());
-        output = msgp::append_go_time(output, self.deleted.clone());
+        output = msgp::append_wire_time(output, self.created.clone());
+        output = msgp::append_wire_time(output, self.deleted.clone());
         output
     }
 
@@ -219,11 +219,11 @@ impl VolInfo {
     }
 
     fn decode_field_created<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_go_time_bytes), &["Created"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_wire_time_bytes), &["Created"])
     }
 
     fn decode_field_deleted<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.deleted, msgp::read_go_time_bytes), &["Deleted"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.deleted, msgp::read_wire_time_bytes), &["Deleted"])
     }
 }
 

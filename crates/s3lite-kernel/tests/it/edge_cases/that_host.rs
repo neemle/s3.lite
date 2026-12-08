@@ -84,7 +84,7 @@ fn hosts_and_urls_print_serialize_and_parse_from_their_text() {
 #[test]
 fn a_url_prints_its_authority_only_when_it_has_one() {
     for text in ["/a/b", "file:///tmp/x", "http://user@/path"] {
-        assert_eq!(net::parse_go_url(text).unwrap().string(), text, "{text}");
+        assert_eq!(net::parse_wire_url(text).unwrap().string(), text, "{text}");
     }
 }
 
@@ -99,23 +99,23 @@ async fn a_request_that_cannot_be_sent_is_not_a_down_host_and_a_missing_host_is(
 #[test]
 fn only_a_scheme_with_a_rooted_remainder_leaves_the_host_out() {
     for (text, omitted) in [("file:/tmp/data", true), ("file:data", false), ("/tmp/data", false), ("///tmp/data", false)] {
-        assert_eq!(net::parse_go_url(text).unwrap().omit_host, omitted, "{text}");
+        assert_eq!(net::parse_wire_url(text).unwrap().omit_host, omitted, "{text}");
     }
-    assert_eq!(net::parse_go_url("///tmp/data").unwrap().path, "///tmp/data");
+    assert_eq!(net::parse_wire_url("///tmp/data").unwrap().path, "///tmp/data");
 }
 
 #[test]
 fn a_url_that_omits_its_host_still_prints_the_host_or_the_user_it_has() {
     assert_eq!(net::URL { host: "server".to_string(), ..Default::default() }.string(), "//server");
-    let with_user = net::parse_go_url("//user@/x").unwrap();
+    let with_user = net::parse_wire_url("//user@/x").unwrap();
     assert_eq!(with_user.string(), "//user@/x");
 
-    let mut hidden_host = net::parse_go_url("file:/x").unwrap();
+    let mut hidden_host = net::parse_wire_url("file:/x").unwrap();
     assert_eq!(hidden_host.string(), "file:/x");
     hidden_host.host = "server".to_string();
     assert_eq!(hidden_host.string(), "file://server/x", "a host that is there is printed even when the host was omitted");
 
-    let mut hidden_user = net::parse_go_url("//user@/x").unwrap();
+    let mut hidden_user = net::parse_wire_url("//user@/x").unwrap();
     hidden_user.scheme = "file".to_string();
     hidden_user.omit_host = true;
     assert_eq!(hidden_user.string(), "file://user@/x", "a user keeps the authority");
@@ -149,16 +149,16 @@ fn a_writer_that_waits_for_the_previous_bytes_fails_when_the_reader_closes() {
 }
 
 #[test]
-fn go_json_marshal_reports_every_failing_write_and_a_failing_value() {
-    use s3lite_kernel::domain::kernel::gojson;
+fn reference_json_marshal_reports_every_failing_write_and_a_failing_value() {
+    use s3lite_kernel::domain::kernel::wire_json;
     // every write of the text can be the one that fails: the opening quote, each piece before an escape, each escape, the tail, the closing quote
     let text = "a<b>c&d\u{2028}e\u{2029}f";
     for budget in 0..13 {
-        let error = gojson::to_writer(FailingWriter { budget }, text).unwrap_err();
+        let error = wire_json::to_writer(FailingWriter { budget }, text).unwrap_err();
         assert!(error.to_string().contains("sink failed"), "{budget}: {error}");
     }
-    gojson::to_writer(FailingWriter { budget: 13 }, text).unwrap();
-    assert_eq!(gojson::to_vec("a<b&\u{2028}").unwrap(), br#""a\u003cb\u0026\u2028""#);
-    assert_eq!(gojson::to_vec(&Flaky { refuses: false }).unwrap(), br#""a\u003cb""#);
-    assert_eq!(gojson::to_vec(&Flaky { refuses: true }).unwrap_err().to_string(), "no way");
+    wire_json::to_writer(FailingWriter { budget: 13 }, text).unwrap();
+    assert_eq!(wire_json::to_vec("a<b&\u{2028}").unwrap(), br#""a\u003cb\u0026\u2028""#);
+    assert_eq!(wire_json::to_vec(&Flaky { refuses: false }).unwrap(), br#""a\u003cb""#);
+    assert_eq!(wire_json::to_vec(&Flaky { refuses: true }).unwrap_err().to_string(), "no way");
 }

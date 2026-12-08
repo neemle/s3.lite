@@ -7,7 +7,7 @@
 //!
 //! # Public contract
 //! The tree mirrors the monolith, so the application crate `s3lite-services` keeps every old path alive with one-line re-exports
-//! (`pub use s3lite_crypto::internal::{crypto, kms}; pub use s3lite_crypto::kms_go;`). Names keep the spelling of the
+//! (`pub use s3lite_crypto::internal::{crypto, kms}; pub use s3lite_crypto::kes_client;`). Names keep the spelling of the
 //! ported Go packages.
 //!
 //! ## `internal::crypto` (Go `internal/crypto`)
@@ -37,7 +37,7 @@
 //!   (`ErrKeyNotFound`, `ErrKeyExists`, `ErrDecrypt`, `ErrPermission`, `ErrNotSupported`); an error with code >= 500
 //!   counts as a failure, everything else as a defined error.
 //! * Implementations: `NewBuiltin` / `ParseSecretKey` (static key, `<name>:<base64 32 bytes>`), the KES client
-//!   (`kesConn` over `kms_go::kes`) and `NewStub` (tests; fixed data key, echoing `Decrypt`).
+//!   (`kesConn` over `kes_client::kes`) and `NewStub` (tests; fixed data key, echoing `Decrypt`).
 //!   A downstream crate may implement `Kms` and build a `KMS` around it.
 //! * `Context::MarshalText` is the canonical JSON of the associated data (sorted keys, Go HTML-safe escaping); the
 //!   bytes are authenticated by the KMS, so they are an on-disk contract. `DEK` has a text form (`keyid`, optional
@@ -53,7 +53,7 @@
 //!   disables replicating key IDs (`ReplicateKeyID`, read once). `Connect` spawns a keep-alive task for KES that
 //!   stops when the passed token is cancelled, and watches a KES client certificate file (SIGHUP / 15 min).
 //!
-//! ## `kms_go` (Go `kms-go`)
+//! ## `kes_client` (Go `kms-go`)
 //! `kes`: the KES REST client (`NewClient`, `ParseAPIKey`, `GenerateCertificate` for API keys, `Version`, `Status`,
 //! `CreateKey`, `ListKeys`, `GenerateKey`, `Decrypt`, ...; errors are `kes::Error` with the Go messages).
 //!
@@ -89,6 +89,6 @@ pub(crate) mod pkg {
 mod prelude;
 
 pub mod internal;
-pub mod kms_go;
+pub mod kes_client;
 #[cfg(test)]
 mod vendor_idents_tests;

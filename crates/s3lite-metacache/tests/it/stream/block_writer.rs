@@ -155,11 +155,11 @@ async fn the_block_writer_reports_the_error_of_the_store_callback() {
 }
 
 #[test]
-fn the_go_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identically() {
-    let test_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/go_golden/cmd/testdata/metacache.s2");
-    let go = std::fs::read(&test_path).unwrap_or_else(|error| panic!("read {}: {}", test_path.display(), error));
-    assert_eq!(&go[..10], b"\xff\x06\x00\x00S2sTwO", "Go writes the S2 stream identifier");
-    let (entries, end) = read_to_end(&mut reader(go));
+fn the_reference_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identically() {
+    let test_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/reference_golden/cmd/testdata/metacache.s2");
+    let reference = std::fs::read(&test_path).unwrap_or_else(|error| panic!("read {}: {}", test_path.display(), error));
+    assert_eq!(&reference[..10], b"\xff\x06\x00\x00S2sTwO", "Go writes the S2 stream identifier");
+    let (entries, end) = read_to_end(&mut reader(reference));
     assert!(entries.len() > 10, "only {} entries decoded", entries.len());
     assert!(!format!("{end:#}").contains("unexpected"), "the Go stream is complete: {end:#}");
     assert!(entries.windows(2).all(|w| w[0].0 <= w[1].0), "the stream is sorted");

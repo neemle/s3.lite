@@ -9,7 +9,7 @@ use crate::admin_types;
 /// Go `time.Duration(f)`: float64 -> int64 conversion on x86-64 (CVTTSD2SI) yields the "integer indefinite" value
 /// math.MinInt64 for NaN and for values outside the int64 range, where a Rust `as` cast saturates (and maps NaN to 0).
 /// Rebalance status shows it as the ETA of a pool that has not moved a byte yet (division by zero bytes).
-pub fn go_float_to_duration(f: f64) -> i64 {
+pub fn wire_float_to_duration(f: f64) -> i64 {
     if f.is_nan() || f >= 9_223_372_036_854_775_808.0 || f < -9_223_372_036_854_775_808.0 {
         return i64::MIN;
     }
@@ -57,7 +57,7 @@ pub(crate) struct RebalanceAdminStatus {
     pub id: String, // identifies the ongoing rebalance operation by a uuid
     #[serde(rename = "pools")]
     pub pools: Vec<RebalancePoolStatus>, // contains all pools, including inactive
-    #[serde(rename = "stoppedAt", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "stoppedAt", default, with = "s3lite_time::rfc3339_field")]
     pub stopped_at: Timestamp,
 }
 
@@ -133,7 +133,7 @@ impl RebalanceReport<'_> {
         // i.e. x = c_i*pfc -f_i
         let total_bytes_to_rebal = stats.init_capacity as f64 * self.metadata.percent_free_goal - stats.init_free_space as f64;
         let mut elapsed: i64 = (Timestamp::now() - stats.info.start_time).num_nanoseconds().unwrap_or(0);
-        let mut eta: i64 = go_float_to_duration(total_bytes_to_rebal * elapsed as f64 / stats.bytes as f64);
+        let mut eta: i64 = wire_float_to_duration(total_bytes_to_rebal * elapsed as f64 / stats.bytes as f64);
         if !time_is_zero(&stats.info.end_time) {
             self.stop_time = stats.info.end_time;
         }

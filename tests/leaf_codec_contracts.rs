@@ -34,7 +34,7 @@ fn self_test_sum(algo: BitrotAlgorithm) -> Vec<u8> {
 }
 
 #[test]
-fn bitrot_algorithms_reproduce_the_go_self_test_checksums() {
+fn bitrot_algorithms_reproduce_the_reference_self_test_checksums() {
     let want = [
         (SHA256, "a7677ff19e0182e4d52e3a3db727804abc82a5818749336369552e54b838b004"),
         (
@@ -184,7 +184,7 @@ fn domain_names_follow_the_liberal_dns_rules() {
 }
 
 #[test]
-fn path_join_matches_go_path_join_with_trailing_slash() {
+fn path_join_matches_reference_path_join_with_trailing_slash() {
     assert_eq!(path_join(&["a", "b"]), "a/b");
     assert_eq!(path_join(&["a", "b/"]), "a/b/");
     assert_eq!(path_join(&["a/", "/b"]), "a/b");

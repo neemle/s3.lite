@@ -90,7 +90,7 @@ async fn a_connection_that_is_gone_before_the_switch_completes_ends_the_handshak
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_headers_of_a_request_reach_the_grid_in_the_spelling_of_go_with_repeated_ones_joined() {
+async fn the_headers_of_a_request_reach_the_grid_in_the_spelling_of_reference_with_repeated_ones_joined() {
     let seen = std::sync::Arc::new(parking_lot::Mutex::new(None));
     let recorded = seen.clone();
     let handler: grid::HttpHandlerFunc = std::sync::Arc::new(move |request: grid::HttpRequest| {

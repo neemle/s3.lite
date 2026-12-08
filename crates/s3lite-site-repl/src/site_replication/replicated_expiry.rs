@@ -9,7 +9,7 @@ use crate::internal::bucket::replication as sreplication;
 use std::collections::HashMap;
 use crate::s3_client::pkg::set;
 use crate::pkg::policy;
-use crate::admin_types::gomap::GoMap;
+use crate::admin_types::nullable_map::WireMap;
 use crate::internal::bucket::lifecycle;
 use crate::site_replication::equal_site::{is_group_desc_equal, is_user_info_equal};
 use crate::site_replication::site_cells::SiteCells;
@@ -33,7 +33,7 @@ pub(super) fn bucket_stat_needs_report(state: &SrBucketStatsSummary) -> bool {
 pub(super) fn collect_site_cells<Entity, Cell: Clone + Default>(
     table: &mut SiteCells<Cell>,
     reports: &[admin_types::SRInfo],
-    entities: impl Fn(&admin_types::SRInfo) -> &GoMap<String, Entity>,
+    entities: impl Fn(&admin_types::SRInfo) -> &WireMap<String, Entity>,
     make_cell: impl Fn(&str, Option<&Entity>, &str) -> Cell,
 ) {
     let names: std::collections::HashSet<&String> = reports.iter().flat_map(|report| entities(report).keys()).collect();

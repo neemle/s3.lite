@@ -73,7 +73,7 @@ fn a_source_is_encrypted_when_its_metadata_names_an_sse_algorithm() {
 }
 
 #[test]
-fn the_sse_type_of_a_stored_object_is_found_in_the_order_of_the_go_server() {
+fn the_sse_type_of_a_stored_object_is_found_in_the_order_of_the_reference_server() {
     let (kind, encrypted) = is_encrypted(&map(&[]));
     assert!(!encrypted);
     assert!(kind.is_none());

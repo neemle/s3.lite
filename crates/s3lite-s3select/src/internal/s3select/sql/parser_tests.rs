@@ -1,12 +1,12 @@
 //! The SQL parser against the REAL Go `sql.ParseSelectStatement` (participle v0.7.1 grammar plus analysis, 2791 valid,
-//! malformed and mutated queries run by `scripts/gen_go_sqlparse.sh`, tests/fixtures/go_sqlparse/gen/main.go ->
+//! malformed and mutated queries run by `scripts/gen_go_sqlparse.sh`, tests/fixtures/reference_sqlparse/gen/main.go ->
 //! cases.json): the same verdict, the same S3 error code and the same error message for every one of them; and malformed
 //! queries never panic.
 use super::*;
 use crate::internal::s3select::as_select_error;
 use s3lite_testkit::catch_panic;
 
-const FIXTURE: &str = include_str!("../../../../tests/fixtures/go_sqlparse/cases.json");
+const FIXTURE: &str = include_str!("../../../../tests/fixtures/reference_sqlparse/cases.json");
 
 /// (ok, S3 error code, error message)
 fn verdict(query: &str) -> (bool, String, String) {
@@ -20,7 +20,7 @@ fn verdict(query: &str) -> (bool, String, String) {
 }
 
 #[test]
-fn parse_select_statement_matches_go() {
+fn parse_select_statement_matches_the_reference() {
     let cases: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
     assert!(cases.len() > 2000);
     let mut bad = Vec::new();

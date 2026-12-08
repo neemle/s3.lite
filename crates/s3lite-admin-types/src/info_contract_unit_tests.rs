@@ -164,7 +164,7 @@ fn node_collection_errors_keep_the_address_of_the_failing_collector() {
     assert_eq!(serde_json::to_value(errors).unwrap()["error"], "source unavailable");
     assert_eq!(serde_json::to_value(services).unwrap()["addr"], "node-3.example:9000");
     let empty = std::io::Error::other("");
-    assert_eq!(go_io_err("open", "/proc/cpuinfo", &empty), "open /proc/cpuinfo: ");
+    assert_eq!(wire_io_err("open", "/proc/cpuinfo", &empty), "open /proc/cpuinfo: ");
 }
 
 #[test]

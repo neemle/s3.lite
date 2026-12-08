@@ -176,7 +176,7 @@ fn replicas_with_older_erasure_headers_or_a_later_version_choose_the_correct_cop
 
 #[test]
 fn nonindexed_metadata_from_a_legacy_drive_is_checked_before_deciding_visibility() {
-    let old = include_bytes!("../../../../../tests/fixtures/go_golden/cmd/testdata/xl.meta");
+    let old = include_bytes!("../../../../../tests/fixtures/reference_golden/cmd/testdata/xl.meta");
     let mut cache = MetaCacheEntry { name: "historical".into(), metadata: old.to_vec(), ..Default::default() };
     assert!(s3lite_types::cmd::is_indexed_meta_v2(old).unwrap().0.is_none());
     let mut inspected = cache.clone();

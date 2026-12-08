@@ -5,7 +5,7 @@ async fn group_wait_keeps_results_in_task_order_across_the_supported_callback_sh
     let group = with_n_errs(5).with_concurrency(2);
 
     for (index, fail) in [(0, false), (2, true)] {
-        group.go::<ClosureMarker, _>(
+        group.spawn::<ClosureMarker, _>(
             move || {
                 assert!(!fail, "blocking metadata reader");
                 Ok(())
@@ -13,9 +13,9 @@ async fn group_wait_keeps_results_in_task_order_across_the_supported_callback_sh
             index,
         );
     }
-    group.go::<AsyncClosureMarker, _>(|| async { Err(anyhow::anyhow!("quota lookup unavailable")) }, 1);
-    group.go(async { panic!("scheduled status refresh") }, 3);
-    group.go(async { Ok(()) }, 4);
+    group.spawn::<AsyncClosureMarker, _>(|| async { Err(anyhow::anyhow!("quota lookup unavailable")) }, 1);
+    group.spawn(async { panic!("scheduled status refresh") }, 3);
+    group.spawn(async { Ok(()) }, 4);
 
     let errors = group.wait().await;
     assert_eq!(errors.len(), 5);
@@ -31,8 +31,8 @@ async fn group_wait_keeps_results_in_task_order_across_the_supported_callback_sh
 async fn a_default_group_waits_for_completion_without_allocating_error_slots() {
     let group = Group::default().with_concurrency(0);
     let (send, done) = tokio::sync::oneshot::channel();
-    group.go(async { Err(anyhow::anyhow!("a task without a reporting slot failed")) }, 1);
-    group.go(async move {
+    group.spawn(async { Err(anyhow::anyhow!("a task without a reporting slot failed")) }, 1);
+    group.spawn(async move {
         send.send(12).unwrap();
         Ok(())
     }, 0);

@@ -8,8 +8,8 @@ use s3lite_notify::internal::event::target::{self, is_kafka_conn_err, KafkaArgs,
 use s3lite_testkit::kafka_broker::{tls_server_config, BrokerSettings, FakeKafka};
 use std::sync::Arc;
 
-const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const SERVER_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const SERVER_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 async fn broker_with(settings: BrokerSettings) -> FakeKafka {
     FakeKafka::start(BrokerSettings { topics: vec![("events".to_string(), 4)], ..settings }).await

@@ -35,7 +35,7 @@ pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool
     }
 }
 
-pub(crate) fn go_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
+pub(crate) fn wire_null_vec<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
     use serde::Deserialize;
     Option::<Vec<String>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }

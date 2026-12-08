@@ -1,4 +1,4 @@
-use crate::internal::pkg::{go_ldap as ldap, ldap as xldap};
+use crate::internal::pkg::{ldapv3 as ldap, ldap as xldap};
 use crate::prelude::Result;
 
 pub(super) trait Session {

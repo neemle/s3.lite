@@ -90,7 +90,7 @@ impl URL {
     }
 
 /// goString - Go's url.URL.String().
-    pub(super) fn go_string(&self) -> String {
+    pub(super) fn wire_string(&self) -> String {
         let mut buffer = String::new();
         if !self.scheme.is_empty() {
             buffer.push_str(&self.scheme);
@@ -170,7 +170,7 @@ impl URL {
         if let Some(host) = self.host_without_default_port() {
             url.host = host;
         }
-        url.go_string()
+        url.wire_string()
     }
 
 /// hostWithoutDefaultPort - the host with the default port (80 for http, 443 for https) removed;

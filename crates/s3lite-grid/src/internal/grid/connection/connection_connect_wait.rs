@@ -222,7 +222,7 @@ pub async fn connect(self: &Arc<Self>) {
         if got_state != STATE_CONNECTING {
             // Don't print error on first attempt, and after that only once per hour.
             let sleep_text = s3lite_time::duration_string(Duration::from_millis(sleep.as_secs_f64().mul_add(1000.0, 0.5) as u64));
-            let err_type = crate::internal::http::go_err_type(&err);
+            let err_type = crate::internal::http::wire_err_type(&err);
             grid_log_once_if(&self.ctx, anyhow!("grid: {} re-connecting to {}: {} ({}) Sleeping {} ({})", self.local, self.remote_host, err, err_type, sleep_text, got_state), &self.remote_host);
         }
         self.update_state(STATE_CONNECTION_ERROR);

@@ -112,7 +112,7 @@ fn assert_wire_value_errors() {
     let garbage = text("x");
     assert!(msgp::read_value_into(&garbage, &mut false, msgp::read_bool_bytes).is_err());
     assert!(msgp::read_value_into(&garbage, &mut Vec::<u8>::new(), msgp::read_bytes_bytes).is_err());
-    assert!(msgp::read_value_into(&garbage, &mut Timestamp::default(), msgp::read_go_time_bytes).is_err());
+    assert!(msgp::read_value_into(&garbage, &mut Timestamp::default(), msgp::read_wire_time_bytes).is_err());
     assert!(msgp::read_value_into(&garbage, &mut std::time::Duration::default(), msgp::read_duration_bytes).is_err());
     assert!(msgp::read_value_into(&msgp::append_int64(Vec::new(), 1), &mut String::new(), msgp::read_string_bytes).is_err());
 }
@@ -126,7 +126,7 @@ fn assert_wire_values_read() {
     assert_eq!(data, [1, 2]);
     let mut time = Timestamp::default();
     let written = Timestamp::default();
-    msgp::read_value_into(&msgp::append_go_time(Vec::new(), written), &mut time, msgp::read_go_time_bytes).unwrap();
+    msgp::read_value_into(&msgp::append_wire_time(Vec::new(), written), &mut time, msgp::read_wire_time_bytes).unwrap();
     assert_eq!(time, written);
     let mut span = std::time::Duration::ZERO;
     msgp::read_value_into(&msgp::append_duration(Vec::new(), 1_500), &mut span, msgp::read_duration_bytes).unwrap();

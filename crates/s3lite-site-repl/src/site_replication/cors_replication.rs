@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use crate::{admin_types, s3_client};
 use crate::s3_client::pkg::{credentials, replication, set};
-use crate::admin_types::gomap::GoMap;
+use crate::admin_types::nullable_map::WireMap;
 use s3lite_time::Timestamp;
 use crate::site_replication::err_sr::{err_sr_config_missing_error, new_cors_replication_state};
 use crate::site_replication::replicated_expiry::bucket_stat_needs_report;
@@ -237,13 +237,13 @@ pub fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringS
 
 /// Copies the per site stats of the entities with a mismatch (all of them for the requested entity kind) into `target`.
 fn collect_stats<Stat, Summary>(
-    target: &mut GoMap<String, HashMap<String, Summary>>,
+    target: &mut WireMap<String, HashMap<String, Summary>>,
     source: &HashMap<String, HashMap<String, Stat>>,
     num_sites: usize,
     wanted: impl Fn(&Stat) -> bool,
     summary_of: impl Fn(&Stat) -> Summary,
 ) {
-    *target = GoMap::make();
+    *target = WireMap::make();
     for (name, per_site) in source.iter() {
         for (deployment_id, stat) in per_site.iter().filter(|(_, stat)| wanted(stat)) {
             target.entry(name.clone()).or_insert_with(|| HashMap::with_capacity(num_sites)).insert(deployment_id.clone(), summary_of(stat));

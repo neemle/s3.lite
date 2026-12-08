@@ -1,6 +1,6 @@
 use super::*;
 use crate::config_storage_fixture_tests::ConfigObjects;
-use crate::pkg::go_ldap::Conn;
+use crate::pkg::ldapv3::Conn;
 use s3lite_ctx::Ctx;
 use s3lite_idp::internal::config::identity::ldap as xldap;
 use std::cell::Cell;

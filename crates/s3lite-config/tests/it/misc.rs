@@ -3,7 +3,7 @@ use crate::common::{clean, env_with, kvs};
 use s3lite_config::internal::config::{self, BoolFlag};
 
 #[test]
-fn parse_bool_accepts_the_go_forms_plus_on_off_enabled() {
+fn parse_bool_accepts_the_reference_forms_plus_on_off_enabled() {
     for input in ["1", "t", "T", "true", "TRUE", "True", "on", "ON", "On", "enabled", "Enabled"] {
         assert!(config::parse_bool(input).unwrap(), "{input}");
     }

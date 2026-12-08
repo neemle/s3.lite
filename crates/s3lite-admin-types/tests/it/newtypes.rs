@@ -53,7 +53,7 @@ fn profiler_types_convert_from_names() {
         ("mutex", PROFILER_MUTEX),
         ("trace", PROFILER_TRACE),
         ("threads", PROFILER_THREADS),
-        ("goroutines", PROFILER_GOROUTINES),
+        ("goroutines", PROFILER_TASKS),
     ] {
         assert_eq!(ProfilerType::from(n), profiler);
         assert_eq!(ProfilerType::from(n.to_string()), profiler);

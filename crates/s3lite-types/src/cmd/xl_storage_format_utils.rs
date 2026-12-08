@@ -193,7 +193,7 @@ pub(crate) fn hash_deterministic_string<'a>(map: impl IntoIterator<Item = (&'a S
     for (k, value) in map {
         // Separate key and value with an individual xor with a random number.
         // Add values of each, so they cannot be trivially collided.
-        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::go_string_to_bytes(value)) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::wire_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::wire_string_to_bytes(value)) ^ 0x8da4c8da66194257);
     }
     crc
 }
@@ -203,7 +203,7 @@ pub(crate) fn hash_deterministic_string<'a>(map: impl IntoIterator<Item = (&'a S
 pub(crate) fn hash_deterministic_bytes<'a>(map: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
     let mut crc: u64 = 0x1bbc7e1dde654743;
     for (k, value) in map {
-        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(value) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::wire_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(value) ^ 0x8da4c8da66194257);
     }
     crc
 }

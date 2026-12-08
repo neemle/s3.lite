@@ -37,7 +37,7 @@ fn extract_claims_rejects_wrong_secrets_and_expired_tokens() {
 }
 
 #[test]
-fn session_token_claims_are_sorted_and_escaped_like_go() {
+fn session_token_claims_are_sorted_and_escaped_like_the_reference() {
     let mut claims = serde_json::Map::new();
     claims.insert("z".into(), json!({"b": 1, "a": ["<&>"]}));
     claims.insert("a".into(), json!("x\u{2028}y"));

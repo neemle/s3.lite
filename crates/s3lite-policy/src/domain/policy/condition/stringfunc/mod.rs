@@ -19,7 +19,7 @@ mod constants;
 mod quantum;
 
 pub use string_func::{
-    go_base64_decode, new_binary_equals_func, parse_binary_equals_func, parse_string_equals_func,
+    wire_base64_decode, new_binary_equals_func, parse_binary_equals_func, parse_string_equals_func,
     parse_string_equals_ignore_case_func, parse_string_like_func, parse_string_not_equals_func,
     parse_string_not_equals_ignore_case_func, parse_string_not_like_func,
 };

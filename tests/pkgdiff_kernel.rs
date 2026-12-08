@@ -1,7 +1,7 @@
 //! Differential tests of the pkg shims (DOS-83 shim fidelity audit). The kernel parts (wildcard, net, ellipses,
-//! mimedb, xtime, env) moved to crates/s3lite-kernel/tests/it/go_diff.rs, the LDAP ones to crates/s3lite-ldap/tests/it/go_diff.rs.
+//! mimedb, xtime, env) moved to crates/s3lite-kernel/tests/it/reference_diff.rs, the LDAP ones to crates/s3lite-ldap/tests/it/reference_diff.rs.
 //!
-//! The fixtures under tests/fixtures/go_pkgdiff/ are produced by small Go programs that import the REAL module
+//! The fixtures under tests/fixtures/reference_pkgdiff/ are produced by small Go programs that import the REAL module
 //! (pkg/ v3.16.1, the version pinned by go-src/go.mod) and print the results for a fixed
 //! (seeded) set of inputs; the Rust shims must give the same answers.
 use serde_json::Value;
@@ -65,7 +65,7 @@ fn check_reedsolomon_case(case: &Value, bad: &mut Vec<String>) {
 
 #[test]
 fn reedsolomon_parity_matches_klauspost() {
-    let fx = fixture(include_str!("fixtures/go_pkgdiff/reedsolomon.json"));
+    let fx = fixture(include_str!("fixtures/reference_pkgdiff/reedsolomon.json"));
     let mut bad = Vec::new();
     for case in fx.as_array().unwrap() {
         check_reedsolomon_case(case, &mut bad);

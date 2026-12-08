@@ -9,7 +9,7 @@ use anyhow::anyhow;
 use crate::internal::bucket::replication as sreplication;
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::admin_types::gomap::GoMap;
+use crate::admin_types::nullable_map::WireMap;
 use crate::site_replication::SiteReplicationSys;
 use crate::site_replication::site_replication_sys_update_peer::store_bucket_targets;
 use crate::site_replication::err_sr::{err_sr_backend_issue, err_sr_peer_resp};
@@ -228,8 +228,8 @@ impl SiteReplicationSys {
             max_policies: sinfo.max_policies,
             max_ilm_expiry_rules: sinfo.max_ilm_expiry_rules,
             // siteReplicationStatus leaves both maps nil until site replication is enabled
-            sites: if sinfo.enabled { sinfo.sites.clone().into() } else { GoMap::nil() },
-            stats_summary: if sinfo.enabled { sinfo.stats_summary.clone().into() } else { GoMap::nil() },
+            sites: if sinfo.enabled { sinfo.sites.clone().into() } else { WireMap::nil() },
+            stats_summary: if sinfo.enabled { sinfo.stats_summary.clone().into() } else { WireMap::nil() },
             metrics: sinfo.metrics.clone(),
             ..Default::default()
         };

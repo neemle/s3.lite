@@ -11,7 +11,7 @@ fn marshal(policy: &Policy) -> String {
 }
 
 #[test]
-fn policy_marshals_with_go_field_order_and_omitempty() {
+fn policy_marshals_with_reference_field_order_and_omitempty() {
     assert_eq!(marshal(&policy(READ_B)), READ_B);
     let mut test_policy = policy(READ_B);
     test_policy.id = ID::from("pid");
@@ -54,7 +54,7 @@ fn marshal_then_parse_round_trips() {
 }
 
 #[test]
-fn marshal_errors_are_wrapped_like_go() {
+fn marshal_errors_are_wrapped_like_the_reference() {
     let bad_resource = Policy {
         version: DEFAULT_VERSION.into(),
         statements: vec![Statement {

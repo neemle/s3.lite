@@ -13,7 +13,7 @@ use crate::info::collectors_kauditd_running::syscall_result;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
-use crate::info::collectors::{go_errno_text, Res};
+use crate::info::collectors::{wire_errno_text, Res};
 use crate::info::sys_config_procinfo::{NetInfo, NetSettings};
 // the unit tests of the collectors (`collectors_tests.rs`, a child of this module) name these through `use super::*`
 #[cfg(test)]
@@ -68,7 +68,7 @@ fn net_info(address: &str, iface: &str, ethtool: io::Result<&dyn Ethtool>) -> Ne
     ni.interface = iface.to_string();
     match ethtool {
         Ok(ethtool) => fill_net_info(ethtool, iface, &mut ni),
-        Err(error) => ni.node_common.error = go_errno_text(&error),
+        Err(error) => ni.node_common.error = wire_errno_text(&error),
     }
     ni
 }

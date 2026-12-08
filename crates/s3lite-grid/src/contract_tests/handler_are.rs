@@ -65,7 +65,7 @@ async fn a_corrupt_request_payload_is_a_remote_error_and_the_node_keeps_serving(
 }
 
 #[test]
-fn handler_ids_are_the_frozen_wire_numbers_and_print_their_go_names() {
+fn handler_ids_are_the_frozen_wire_numbers_and_print_their_reference_names() {
     assert_eq!(HANDLER_NAMES.len() as u8, HANDLER_LAST.0 + 1);
     for (i, name) in HANDLER_NAMES.iter().enumerate() {
         assert_eq!(HandlerID(i as u8).string(), *name, "id {i}");

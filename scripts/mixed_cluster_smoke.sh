@@ -22,7 +22,7 @@
 #                         cluster is observed (signature lines in tlsneg.sig: S3 status + health probes per node, log texts), the node is
 #                         fixed and the cluster must recover. Run each phase with go,go,go,go / rust,rust,rust,rust / go,rust,go,rust and
 #                         diff the tlsneg.sig files (kind names removed): the three clusters must fail the same way.
-# Needs: docker; the Go oracle binary .check/go_bin/silo-go (scripts/go_oracle); the Rust debug binary in the build volume
+# Needs: docker; the Go oracle binary .check/go_bin/silo-go (scripts/reference_oracle); the Rust debug binary in the build volume
 # (SILO_TARGET_VOL, default silo-target-mixed: scripts/dk.sh cargo build); image s3lite-grid-boto3 (built here if missing).
 # Containers, network and volumes are named s3lite-mixed-* (MIXED_PREFIX=<name> replaces the prefix) and are removed at the end (unless --keep).
 set -u

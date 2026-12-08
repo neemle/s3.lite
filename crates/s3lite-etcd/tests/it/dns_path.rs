@@ -120,7 +120,7 @@ fn an_srv_record_tolerates_missing_fields() {
 }
 
 #[test]
-fn the_error_types_read_like_the_go_ones() {
+fn the_error_types_read_like_the_reference_ones() {
     let error = dns::Error {
         bucket: "b".into(),
         err: anyhow::anyhow!("boom"),
@@ -139,7 +139,7 @@ fn the_error_types_read_like_the_go_ones() {
 }
 
 #[test]
-fn msg_path_cleans_the_path_like_go_does() {
+fn msg_path_cleans_the_path_like_the_reference_does() {
     assert_eq!(dns::msg_path("b.example.com.", "/a/./b/../c"), "/a/c/com/example/b");
     assert_eq!(dns::msg_path("b.example.com.", "../.."), "/com/example/b", "the root has no parent");
     assert_eq!(dns::msg_path("", ""), "/");

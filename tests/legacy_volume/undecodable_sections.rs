@@ -24,12 +24,12 @@ fn assert_compression_section(config: &ServerConfigV33) {
 }
 
 /// The pre-KV server config (.minio.sys/config/config.json of releases before 2020) as the real Go struct serverConfigV33
-/// marshals it (scripts/go_oracle/go/zz_oracle_legacysys_test.go): readConfigWithoutMigrate must be able to decode it, or the
+/// marshals it (scripts/reference_oracle/programs/zz_oracle_legacysys_test.go): readConfigWithoutMigrate must be able to decode it, or the
 /// whole persisted configuration is silently re-initialised.
 #[test]
-fn legacy_config_json_v33_written_by_go_decodes() {
+fn legacy_config_json_v33_written_by_reference_decodes() {
     crate::compat::install_compat();
-    let raw = include_str!("../fixtures/go_legacy/config_v33.json");
+    let raw = include_str!("../fixtures/reference_legacy/config_v33.json");
     let mut parsed: serde_json::Value = serde_json::from_str(raw).unwrap();
     strip_json_nulls(&mut parsed);
     // find the sections that do not decode (the whole document fails with one message)

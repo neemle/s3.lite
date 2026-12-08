@@ -63,7 +63,7 @@ async fn credentials_become_an_hs512_bearer_token_signed_with_the_password() {
 }
 
 #[tokio::test]
-async fn the_token_expiry_is_fifteen_minutes_counted_in_nanoseconds_like_go() {
+async fn the_token_expiry_is_fifteen_minutes_counted_in_nanoseconds_like_the_reference() {
     // Go parity, pinned as a known quirk: `ExpiresAt: int64(15 * time.Minute)` is a duration in nanoseconds used as a
     // unix timestamp, so the token expires thousands of years from now. Changing it changes what the operator sees.
     let wh = Webhook::start().await;

@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Router;
 use s3lite_crypto::internal::kms::{self, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
-use s3lite_crypto::kms_go::kes;
+use s3lite_crypto::kes_client::kes;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

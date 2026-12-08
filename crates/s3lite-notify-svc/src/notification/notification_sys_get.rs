@@ -195,7 +195,7 @@ impl NotificationSys {
                 }
 
             let (client, ctx2, reply2, opts2) = (client.clone(), ctx.clone(), reply.clone(), options.clone());
-            group.go(async move {
+            group.spawn(async move {
                 let info = client.get_metrics(&ctx2, metric_type, opts2).await?;
                 reply2.lock().unwrap()[index] = info;
                 Ok(())

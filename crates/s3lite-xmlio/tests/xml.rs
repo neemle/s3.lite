@@ -66,14 +66,14 @@ fn empty_elements_are_written_as_start_end_pairs() {
 }
 
 #[test]
-fn character_data_is_escaped_like_go() {
+fn character_data_is_escaped_like_the_reference() {
     assert_eq!(text_of("\"'&<>\t\n\r"), "&#34;&#39;&amp;&lt;&gt;&#x9;&#xA;&#xD;");
     assert_eq!(text_of("&quot; and &#xA; stay text"), "&amp;quot; and &amp;#xA; stay text");
     assert_eq!(text_of("plain \u{e9}\u{1F600}"), "plain \u{e9}\u{1F600}");
 }
 
 #[test]
-fn attribute_values_are_escaped_like_go() {
+fn attribute_values_are_escaped_like_the_reference() {
     let xml = String::from_utf8(marshal(&Probe::Document(root("t", "\"x'\n\t\r&"))).unwrap()).unwrap();
     assert!(xml.contains("<Item note=\"&#34;x&#39;&#xA;&#x9;&#xD;&amp;\"></Item>"), "{xml}");
 }
@@ -147,7 +147,7 @@ fn truncated_and_malformed_input_are_syntax_errors() {
 }
 
 #[test]
-fn syntax_error_displays_like_go() {
+fn syntax_error_displays_like_the_reference() {
     let error = SyntaxError { msg: "boom".to_string(), line: 3 };
     assert_eq!(error.to_string(), "XML syntax error on line 3: boom");
     assert_eq!(error.clone(), error);

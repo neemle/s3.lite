@@ -194,7 +194,7 @@ fn an_object_wildcard_in_the_from_path_retains_the_root_record() {
 
 #[test]
 fn csv_path_evaluation_rejects_a_bare_alias_and_a_final_array_index() {
-    use crate::internal::s3select::{GoPanic, csv};
+    use crate::internal::s3select::{RuntimeFault, csv};
 
     for (column, expected) in [("s", "index out of range"), ("s[0]", "keypath is invalid")] {
         let source = csv::new_record();
@@ -206,7 +206,7 @@ fn csv_path_evaluation_rejects_a_bare_alias_and_a_final_array_index() {
             format!("{error:#}").to_ascii_lowercase().contains(expected),
             "{query}: {error:#}"
         );
-        assert_eq!(error.is::<GoPanic>(), column == "s");
+        assert_eq!(error.is::<RuntimeFault>(), column == "s");
     }
 }
 

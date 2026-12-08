@@ -9,9 +9,9 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tonic::Code;
 
-const CA_PEM: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const SERVER_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const CA_PEM: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const SERVER_CERTIFICATE: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const SERVER_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())

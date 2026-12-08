@@ -183,8 +183,8 @@ async fn webhook_creates_its_queue_and_reports_an_unusable_directory() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn webhook_loads_a_client_certificate_before_probing_the_endpoint() {
     let settings = WebhookArgs {
-        client_cert: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt").into(),
-        client_key: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key").into(),
+        client_cert: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt").into(),
+        client_key: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key").into(),
         ..args("https://events.example/notifications")
     };
     let mut configured = target(settings.clone());

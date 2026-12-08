@@ -180,7 +180,7 @@ impl ObjectInfo {
         let object_info = self;
         let mut expires = String::new();
         // !o.Expires.IsZero()
-        if !msgp::time_is_go_zero(&object_info.expires) {
+        if !msgp::time_is_wire_zero(&object_info.expires) {
             expires = object_info.expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         }
         expires

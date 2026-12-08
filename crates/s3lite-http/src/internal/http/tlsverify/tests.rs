@@ -12,7 +12,7 @@ macro_rules! cert {
 
 #[test]
 fn validity_texts_name_the_time_and_the_bound_and_survive_a_broken_certificate() {
-    let valid = cert!("go_tls/valid.crt");
+    let valid = cert!("reference_tls/valid.crt");
     assert!(validity_text(&valid, 0).contains("is before"));
     assert!(validity_text(&valid, 4_000_000_000_000).contains("is after"));
     assert_eq!(validity_text(b"junk", 0), "x509: certificate has expired or is not yet valid");
@@ -22,7 +22,7 @@ fn validity_texts_name_the_time_and_the_bound_and_survive_a_broken_certificate()
 
 #[test]
 fn every_kind_of_rejection_has_a_crypto_x509_text() {
-    let valid = cert!("go_tls/valid.crt");
+    let valid = cert!("reference_tls/valid.crt");
     assert!(x509_text(&CertificateError::NotValidYet, &valid, "node2", 0).contains("is before"));
     assert!(x509_text(&CertificateError::Expired, &valid, "node2", 4_000_000_000_000).contains("is after"));
     assert!(x509_text(&CertificateError::NotValidForName, &valid, "other.example", 0).starts_with("x509: certificate is valid for"));
@@ -34,10 +34,10 @@ fn every_kind_of_rejection_has_a_crypto_x509_text() {
 
 #[test]
 fn a_host_the_certificate_is_not_valid_for_is_explained_by_what_it_has() {
-    let valid = cert!("go_tls/valid.crt");
+    let valid = cert!("reference_tls/valid.crt");
     assert_eq!(hostname_text(&valid, "10.9.9.9"), "x509: certificate is valid for 127.0.0.1, not 10.9.9.9");
     assert!(hostname_text(&valid, "other.example").starts_with("x509: certificate is valid for localhost, node1"));
-    let names = cert!("go_tls/san.crt");
+    let names = cert!("reference_tls/san.crt");
     assert_eq!(hostname_text(&names, "127.0.0.1"), "x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs");
     assert_eq!(hostname_text(&names, "[::1]"), "x509: cannot validate certificate for [::1] because it doesn't contain any IP SANs");
     let both = cert!("x509/ip6.crt");
@@ -79,14 +79,14 @@ impl ServerCertVerifier for Refusing {
 }
 
 #[test]
-fn a_certificate_error_is_renamed_by_the_go_verifier_and_any_other_error_passes_through() {
-    let leaf = CertificateDer::from(cert!("go_tls/valid.crt"));
+fn a_certificate_error_is_renamed_by_the_reference_verifier_and_any_other_error_passes_through() {
+    let leaf = CertificateDer::from(cert!("reference_tls/valid.crt"));
     let name = ServerName::try_from("node2").unwrap();
-    let other = GoVerifier { inner: Arc::new(Refusing(TlsError::General("refused".to_string()))) };
+    let other = WireVerifier { inner: Arc::new(Refusing(TlsError::General("refused".to_string()))) };
     let error = other.verify_server_cert(&leaf, &[], &name, &[], UnixTime::now()).unwrap_err();
     assert_eq!(error, TlsError::General("refused".to_string()));
     assert!(other.supported_verify_schemes().is_empty());
-    let unknown = GoVerifier { inner: Arc::new(Refusing(TlsError::InvalidCertificate(CertificateError::UnknownIssuer))) };
+    let unknown = WireVerifier { inner: Arc::new(Refusing(TlsError::InvalidCertificate(CertificateError::UnknownIssuer))) };
     let text = unknown.verify_server_cert(&leaf, &[], &name, &[], UnixTime::now()).unwrap_err().to_string();
     assert!(text.contains("x509: certificate signed by unknown authority"), "{text}");
 }
@@ -117,7 +117,7 @@ const ALERT_TEXT: &[(AlertDescription, &str)] = &[
 fn tls_alerts_are_reported_with_the_remote_reason() {
     for &(alert, expected) in ALERT_TEXT {
         let failure = std::io::Error::new(std::io::ErrorKind::InvalidData, TlsError::AlertReceived(alert));
-        assert_eq!(go_tls_connect_error(failure).to_string(), format!("remote error: tls: {expected}"));
+        assert_eq!(wire_tls_connect_error(failure).to_string(), format!("remote error: tls: {expected}"));
     }
 }
 
@@ -125,25 +125,25 @@ fn tls_alerts_are_reported_with_the_remote_reason() {
 fn client_tls_errors_keep_certificate_types_and_classify_plain_http() {
     let refusal = CertificateVerificationError("x509: certificate signed by unknown authority".into());
     let tls = TlsError::InvalidCertificate(CertificateError::Other(OtherError(Arc::new(refusal))));
-    let converted = go_tls_connect_error(std::io::Error::other(tls));
+    let converted = wire_tls_connect_error(std::io::Error::other(tls));
     assert!(converted.downcast_ref::<CertificateVerificationError>().is_some());
-    assert_eq!(go_err_type(&converted), "*tls.CertificateVerificationError");
+    assert_eq!(wire_err_type(&converted), "*tls.CertificateVerificationError");
     assert_eq!(
         converted.to_string(),
         "tls: failed to verify certificate: x509: certificate signed by unknown authority"
     );
     let plain = TlsError::InvalidMessage(InvalidMessage::InvalidContentType);
-    let converted = go_tls_connect_error(std::io::Error::other(plain));
-    assert_eq!(go_err_type(&converted), "tls.RecordHeaderError");
+    let converted = wire_tls_connect_error(std::io::Error::other(plain));
+    assert_eq!(wire_err_type(&converted), "tls.RecordHeaderError");
     assert_eq!(converted.to_string(), "tls: first record does not look like a TLS handshake");
 
     let external = TlsError::InvalidCertificate(CertificateError::Other(OtherError(Arc::new(std::io::Error::other(
         "key rejected",
     )))));
-    let converted = go_tls_connect_error(std::io::Error::other(external));
+    let converted = wire_tls_connect_error(std::io::Error::other(external));
     assert!(converted.downcast_ref::<std::io::Error>().is_some());
     assert!(converted.to_string().contains("key rejected"));
-    let reset = go_tls_connect_error(std::io::Error::from(std::io::ErrorKind::ConnectionReset));
+    let reset = wire_tls_connect_error(std::io::Error::from(std::io::ErrorKind::ConnectionReset));
     assert_eq!(reset.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::ConnectionReset);
 }
 
@@ -154,18 +154,18 @@ fn transport_diagnostics_identify_dial_and_upgrade_errors() {
         (std::io::ErrorKind::ConnectionRefused, "connect: connection refused"),
         (std::io::ErrorKind::TimedOut, "i/o timeout"),
     ] {
-        let error = go_dial_error(address, std::io::Error::from(kind).into());
+        let error = wire_dial_error(address, std::io::Error::from(kind).into());
         assert_eq!(error.to_string(), format!("dial tcp {address}: {detail}"));
-        assert_eq!(go_err_type(&error), "*net.OpError");
+        assert_eq!(wire_err_type(&error), "*net.OpError");
         assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), kind);
     }
-    let error = go_dial_error(address, std::io::Error::other("too many sockets").into());
+    let error = wire_dial_error(address, std::io::Error::other("too many sockets").into());
     assert_eq!(error.to_string(), "too many sockets");
-    let error = go_dial_error(address, anyhow!("host unknown"));
+    let error = wire_dial_error(address, anyhow!("host unknown"));
     assert_eq!(error.to_string(), "host unknown");
-    assert_eq!(go_err_type(&error), std::any::type_name::<anyhow::Error>());
-    assert_eq!(go_err_type(&anyhow!("handshake error: closed")), "*ws.ConnectionRejectedError");
-    assert_eq!(go_err_type(&anyhow!("unexpected HTTP response status 426")), "ws.StatusError");
+    assert_eq!(wire_err_type(&error), std::any::type_name::<anyhow::Error>());
+    assert_eq!(wire_err_type(&anyhow!("handshake error: closed")), "*ws.ConnectionRejectedError");
+    assert_eq!(wire_err_type(&anyhow!("unexpected HTTP response status 426")), "ws.StatusError");
 }
 
 #[tokio::test]
@@ -173,7 +173,7 @@ async fn a_plain_http_request_on_the_tls_port_gets_an_explanatory_bad_request() 
     let (server, mut client) = tokio::io::duplex(512);
     client.write_all(b"GET /archive HTTP/1.1\r\n\r\n").await.unwrap();
     let error = accept_tls(Box::new(server)).await.err().unwrap();
-    assert_eq!(go_err_type(&error), "tls.RecordHeaderError");
+    assert_eq!(wire_err_type(&error), "tls.RecordHeaderError");
     let mut reply = String::new();
     client.read_to_string(&mut reply).await.unwrap();
     assert_eq!(reply, "HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n");

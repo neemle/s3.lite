@@ -12,7 +12,7 @@ impl PartInfo {
         output = msgp::append_string(output, "PartNumber");
         output = msgp::append_int(output, self.part_number as i64);
         output = msgp::append_string(output, "LastModified");
-        output = msgp::append_go_time(output, self.last_modified.clone());
+        output = msgp::append_wire_time(output, self.last_modified.clone());
         output = msgp::append_string(output, "ETag");
         output = msgp::append_string(output, &self.e_tag);
         output = msgp::append_string(output, "Size");
@@ -47,7 +47,7 @@ impl PartInfo {
     }
 
     fn decode_field_last_modified<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_modified, msgp::read_go_time_bytes), &["LastModified"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_modified, msgp::read_wire_time_bytes), &["LastModified"])
     }
 
     fn decode_field_e_tag<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

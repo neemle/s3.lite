@@ -48,10 +48,10 @@ fn async_fn(f: impl std::future::Future<Output = anyhow::Result<()>> + Send + 's
 #[tokio::test]
 async fn errgroup_collects_one_error_slot_per_index() {
     let test_errgroup = errgroup::with_n_errs(4);
-    test_errgroup.go(fut(async { Ok(()) }), 0);
-    test_errgroup.go(fut(async { Err(anyhow!("slot 1 failed")) }), 1);
-    test_errgroup.go(blocking(|| Err(anyhow!("blocking slot 2 failed"))), 2);
-    test_errgroup.go(async_fn(async { Ok(()) }), 3);
+    test_errgroup.spawn(fut(async { Ok(()) }), 0);
+    test_errgroup.spawn(fut(async { Err(anyhow!("slot 1 failed")) }), 1);
+    test_errgroup.spawn(blocking(|| Err(anyhow!("blocking slot 2 failed"))), 2);
+    test_errgroup.spawn(async_fn(async { Ok(()) }), 3);
     let errs = test_errgroup.wait().await;
     assert_eq!(errs.len(), 4);
     assert!(errs[0].is_none());
@@ -59,7 +59,7 @@ async fn errgroup_collects_one_error_slot_per_index() {
     assert_eq!(errs[2].as_ref().unwrap().to_string(), "blocking slot 2 failed");
     assert!(errs[3].is_none());
     // Wait resets the slots: the group is reusable
-    test_errgroup.go(fut(async { Err(anyhow!("second round")) }), 0);
+    test_errgroup.spawn(fut(async { Err(anyhow!("second round")) }), 0);
     let errs = test_errgroup.wait().await;
     assert_eq!(errs[0].as_ref().unwrap().to_string(), "second round");
     assert!(errs[1].is_none());
@@ -68,10 +68,10 @@ async fn errgroup_collects_one_error_slot_per_index() {
 #[tokio::test]
 async fn errgroup_ignores_out_of_range_indexes_and_the_zero_group() {
     let value = errgroup::Group::default();
-    value.go(fut(async { Err(anyhow!("nowhere to store this")) }), 5);
+    value.spawn(fut(async { Err(anyhow!("nowhere to store this")) }), 5);
     assert!(value.wait().await.is_empty());
     let value = errgroup::with_n_errs(1);
-    value.go(fut(async { Err(anyhow!("lost")) }), 1);
+    value.spawn(fut(async { Err(anyhow!("lost")) }), 1);
     assert_eq!(value.wait().await.len(), 1);
     assert!(value.wait().await[0].is_none(), "nothing pending");
 }
@@ -80,17 +80,17 @@ async fn errgroup_ignores_out_of_range_indexes_and_the_zero_group() {
 async fn errgroup_turns_panics_into_errors_and_keeps_other_tasks_running() {
     let ran = Arc::new(AtomicUsize::new(0));
     let test_errgroup = errgroup::with_n_errs(4);
-    test_errgroup.go(fut(async { panic!("task exploded") }), 0);
+    test_errgroup.spawn(fut(async { panic!("task exploded") }), 0);
     let test_ran = ran.clone();
-    test_errgroup.go(
+    test_errgroup.spawn(
         fut(async move {
             test_ran.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }),
         1,
     );
-    test_errgroup.go(blocking(|| -> anyhow::Result<()> { panic!("blocking task exploded") }), 2);
-    test_errgroup.go(async_fn(async { panic!("async closure exploded") }), 3);
+    test_errgroup.spawn(blocking(|| -> anyhow::Result<()> { panic!("blocking task exploded") }), 2);
+    test_errgroup.spawn(async_fn(async { panic!("async closure exploded") }), 3);
     let errs = test_errgroup.wait().await;
     assert_eq!(errs[0].as_ref().unwrap().to_string(), "errgroup: task panicked");
     assert!(errs[1].is_none());
@@ -106,7 +106,7 @@ async fn errgroup_concurrency_limit_bounds_parallelism() {
     let concurrency = errgroup::with_n_errs(8).with_concurrency(2);
     for i in 0..8 {
         let (running, peak) = (running.clone(), peak.clone());
-        concurrency.go(
+        concurrency.spawn(
             fut(async move {
                 let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                 peak.fetch_max(now, Ordering::SeqCst);
@@ -122,16 +122,16 @@ async fn errgroup_concurrency_limit_bounds_parallelism() {
     assert!(peak.load(Ordering::SeqCst) >= 1);
     // 0 keeps the group unlimited
     let concurrency = errgroup::with_n_errs(1).with_concurrency(0);
-    concurrency.go(fut(async { Ok(()) }), 0);
+    concurrency.spawn(fut(async { Ok(()) }), 0);
     assert!(concurrency.wait().await[0].is_none());
 }
 
 #[tokio::test]
 async fn errgroup_accepts_plain_futures_and_closures_too() {
     let test_errgroup = errgroup::with_n_errs(3);
-    test_errgroup.go(async { Err(anyhow!("plain future")) }, 0);
-    test_errgroup.go(|| Err(anyhow!("plain closure")), 1);
-    test_errgroup.go(|| async { Err(anyhow!("plain async closure")) }, 2);
+    test_errgroup.spawn(async { Err(anyhow!("plain future")) }, 0);
+    test_errgroup.spawn(|| Err(anyhow!("plain closure")), 1);
+    test_errgroup.spawn(|| async { Err(anyhow!("plain async closure")) }, 2);
     let errs = test_errgroup.wait().await;
     let texts: Vec<String> = errs.iter().map(|entry| entry.as_ref().unwrap().to_string()).collect();
     assert_eq!(texts, vec!["plain future", "plain closure", "plain async closure"]);

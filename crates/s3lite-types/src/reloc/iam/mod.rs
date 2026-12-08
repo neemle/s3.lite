@@ -5,7 +5,7 @@
 mod constants;
 mod path_policy;
 mod iam_watch_event;
-pub(crate) mod go_time_map;
+pub(crate) mod wire_time_map;
 mod user_identity;
 mod group_info;
 mod mapped_policy;

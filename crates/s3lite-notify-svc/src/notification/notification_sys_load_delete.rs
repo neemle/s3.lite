@@ -26,7 +26,7 @@ impl NotificationSys {
         let call = Arc::new(call);
         for (index, client) in self.peer_clients.iter().enumerate() {
             let (peer, call_ctx, call, outputs) = (client.clone(), ctx.clone(), call.clone(), outputs.clone());
-            group.go(ctx, move || peer_call_task(call.clone(), peer.clone(), call_ctx.clone(), outputs.clone(), index), index, client.host.clone()).await;
+            group.spawn(ctx, move || peer_call_task(call.clone(), peer.clone(), call_ctx.clone(), outputs.clone(), index), index, client.host.clone()).await;
         }
         let errs = group.wait().await;
         let outputs = std::mem::take(&mut *outputs.lock().unwrap());
@@ -52,7 +52,7 @@ impl NotificationSys {
         let call = Arc::new(call);
         for (index, client) in self.peer_clients.iter().enumerate() {
             let (peer, call_ctx, call, replies) = (client.clone(), ctx.clone(), call.clone(), replies.clone());
-            group.go(async move {
+            group.spawn(async move {
                 let info = call(peer, call_ctx).await?;
                 replies.lock().unwrap()[index] = info;
                 Ok(())

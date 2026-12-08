@@ -69,7 +69,7 @@ pub fn read_time_bytes(bytes: &[u8]) -> Result<(Timestamp, &[u8])> {
 }
 
 /// [`read_time_bytes`] for a Go `time.Time` field (the name the generated code uses).
-pub fn read_go_time_bytes(bytes: &[u8]) -> Result<(Timestamp, &[u8])> {
+pub fn read_wire_time_bytes(bytes: &[u8]) -> Result<(Timestamp, &[u8])> {
     read_time_bytes(bytes)
 }
 

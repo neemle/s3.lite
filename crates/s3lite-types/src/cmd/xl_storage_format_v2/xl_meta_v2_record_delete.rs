@@ -15,7 +15,7 @@ pub(super) fn record_object_purge_status(&mut self, i: usize, ctx: &DeleteVersio
         let purge_status = file_info.replication_state.version_purge_status_internal.clone();
         o2.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), purge_status.into_bytes());
         for (k, value) in file_info.replication_state.reset_statuses_map.iter() {
-            o2.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(value).into_owned());
+            o2.meta_sys.insert(k.clone(), msgp::wire_string_to_bytes(value).into_owned());
         }
         let dd = uuid_string(o2.data_dir);
         self.replace_version(i, ver);

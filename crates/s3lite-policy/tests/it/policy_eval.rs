@@ -158,7 +158,7 @@ fn args_expose_policies_and_the_role_arn_from_claims() {
 }
 
 #[test]
-fn args_serialise_with_the_go_field_names() {
+fn args_serialise_with_the_reference_field_names() {
     let mut test_args_cv = args_cv(GET_OBJECT_ACTION, "b", "o", cv(&[("username", &["al"])]));
     test_args_cv.account_name = "acct".into();
     test_args_cv.groups = vec!["g1".into()];

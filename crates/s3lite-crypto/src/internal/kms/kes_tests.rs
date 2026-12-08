@@ -2,7 +2,7 @@
 //! a 404, a 501 and an endpoint that is not there become a `kms::Error`.
 use super::*;
 use crate::internal::kms::context::Context;
-use crate::kms_go::kes::kes_tests::{client_for, fake_kes, json_answer, text_answer};
+use crate::kes_client::kes::kes_tests::{client_for, fake_kes, json_answer, text_answer};
 use serde_json::json;
 
 fn kms_error(error: &anyhow::Error) -> Error {

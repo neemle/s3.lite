@@ -34,15 +34,15 @@ fn a_measurement_ignores_an_end_time_before_its_start() {
 
 #[test]
 fn only_a_lone_trailing_question_mark_forces_an_empty_query() {
-    let url = net::parse_go_url("http://host/path??").unwrap();
+    let url = net::parse_wire_url("http://host/path??").unwrap();
     assert!(!url.force_query);
     assert_eq!(url.raw_query, "?");
 }
 
 #[test]
 fn a_scheme_without_an_authority_is_not_split_into_user_and_host() {
-    assert!(net::parse_go_url("mailto:user@example.com").is_ok());
-    assert!(net::parse_go_url("file:/tmp/data").unwrap().omit_host);
+    assert!(net::parse_wire_url("mailto:user@example.com").is_ok());
+    assert!(net::parse_wire_url("file:/tmp/data").unwrap().omit_host);
 }
 
 #[tokio::test]
@@ -206,12 +206,12 @@ fn a_duration_of_the_batch_jobs_prints_converts_and_round_trips() {
 }
 
 #[test]
-fn json_in_go_spelling_reports_truncated_input_in_the_texts_of_go() {
-    use s3lite_kernel::domain::kernel::gojson;
-    assert_eq!(gojson::from_slice::<Vec<u8>>(b"[1,2").unwrap_err().to_string(), "unexpected end of JSON input");
-    assert_eq!(gojson::from_slice::<Vec<u8>>(b"[1,2]").unwrap(), vec![1, 2]);
-    assert_eq!(gojson::from_slice::<Vec<u8>>(b"").unwrap_err().to_string(), "unexpected end of JSON input");
-    assert!(gojson::from_slice::<Vec<u8>>(b"not json").unwrap_err().to_string().contains("expected"));
+fn json_in_reference_spelling_reports_truncated_input_in_the_texts_of_reference() {
+    use s3lite_kernel::domain::kernel::wire_json;
+    assert_eq!(wire_json::from_slice::<Vec<u8>>(b"[1,2").unwrap_err().to_string(), "unexpected end of JSON input");
+    assert_eq!(wire_json::from_slice::<Vec<u8>>(b"[1,2]").unwrap(), vec![1, 2]);
+    assert_eq!(wire_json::from_slice::<Vec<u8>>(b"").unwrap_err().to_string(), "unexpected end of JSON input");
+    assert!(wire_json::from_slice::<Vec<u8>>(b"not json").unwrap_err().to_string().contains("expected"));
 }
 
 #[test]

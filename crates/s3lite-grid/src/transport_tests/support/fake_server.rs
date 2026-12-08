@@ -26,8 +26,8 @@ pub async fn start() -> FakeServer {
     pub async fn start_tls() -> FakeServer {
         install_crypto_provider();
         use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
-        let certificates: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt"))).map(Result::unwrap).collect();
-        let key = PrivateKeyDer::from_pem_slice(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key"))).unwrap();
+        let certificates: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt"))).map(Result::unwrap).collect();
+        let key = PrivateKeyDer::from_pem_slice(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key"))).unwrap();
         let config = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(certificates, key).unwrap();
         let mut server = FakeServer::start().await;
         server.host = server.host.replacen("http://", "https://", 1);
@@ -40,7 +40,7 @@ pub async fn start() -> FakeServer {
         install_crypto_provider();
         use rustls::pki_types::{pem::PemObject, CertificateDer};
         let mut roots = rustls::RootCertStore::empty();
-        for certificate in CertificateDer::pem_slice_iter(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/ca1.pem"))) {
+        for certificate in CertificateDer::pem_slice_iter(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/ca1.pem"))) {
             roots.add(certificate.unwrap()).unwrap();
         }
         Arc::new(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())

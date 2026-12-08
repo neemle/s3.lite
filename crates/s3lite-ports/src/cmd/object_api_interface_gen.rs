@@ -46,7 +46,7 @@ impl MakeBucketOptions {
         output = msgp::append_string(output, "ForceCreate");
         output = msgp::append_bool(output, self.force_create);
         output = msgp::append_string(output, "CreatedAt");
-        output = msgp::append_go_time(output, self.created_at.clone());
+        output = msgp::append_wire_time(output, self.created_at.clone());
         output = msgp::append_string(output, "NoLock");
         output = msgp::append_bool(output, self.no_lock);
         Ok(output)
@@ -70,7 +70,7 @@ impl MakeBucketOptions {
     }
 
     fn decode_field_created_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_at, msgp::read_go_time_bytes), &["CreatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created_at, msgp::read_wire_time_bytes), &["CreatedAt"])
     }
 
     fn decode_field_no_lock<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

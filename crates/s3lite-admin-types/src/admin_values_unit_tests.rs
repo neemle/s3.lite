@@ -1,4 +1,4 @@
-use crate::gomap::GoMap;
+use crate::nullable_map::WireMap;
 use crate::*;
 use serde_json::json;
 use std::borrow::Cow;
@@ -69,11 +69,11 @@ fn a_latency_sample_reports_sorted_percentiles_and_both_extremes() {
 
 #[test]
 fn truncated_wire_output_reports_io_errors_at_container_and_entry_boundaries() {
-    let buckets: GoMap<String, u64> = [("reports".into(), 2048)].into_iter().collect();
+    let buckets: WireMap<String, u64> = [("reports".into(), 2048)].into_iter().collect();
     let mut output = [0; 16];
     serde_json::to_writer(output.as_mut_slice(), &buckets).unwrap();
     assert_eq!(&output, br#"{"reports":2048}"#);
-    serde_json::to_writer(&mut output[..4], &GoMap::<String, u64>::nil()).unwrap();
+    serde_json::to_writer(&mut output[..4], &WireMap::<String, u64>::nil()).unwrap();
     assert_eq!(&output[..4], b"null");
     for limit in [0, 2] {
         let error = serde_json::to_writer(&mut output[..limit], &buckets).unwrap_err();
@@ -106,8 +106,8 @@ fn a_speed_report_encodes_no_servers_as_nil_and_keeps_named_server_results() {
 }
 
 #[test]
-fn a_go_map_keeps_nil_and_empty_distinct_and_writes_present_keys_in_order() {
-    type Counters = GoMap<String, u64>;
+fn a_reference_map_keeps_nil_and_empty_distinct_and_writes_present_keys_in_order() {
+    type Counters = WireMap<String, u64>;
     let mut unset = Counters::nil();
     let empty = Counters::make();
     assert!(unset.is_nil() && unset.is_empty());

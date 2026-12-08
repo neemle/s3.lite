@@ -71,10 +71,10 @@ fn resolv_conf_defaults_and_limits() {
     assert_eq!((dns_conf.ndots, dns_conf.timeout, dns_conf.attempts), (1, Duration::from_secs(1), 2), "garbage keeps the defaults, 0 becomes 1");
 }
 
-// the real Go resolver's answers for scripted DNS replies (tests/fixtures/go_dnssrv/cases.json, scripts/gen_go_dnssrv.sh)
+// the real Go resolver's answers for scripted DNS replies (tests/fixtures/reference_dnssrv/cases.json, scripts/gen_go_dnssrv.sh)
 #[test]
-fn matches_the_go_resolver() {
-    let fx: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/go_dnssrv/cases.json")).unwrap();
+fn matches_the_reference_resolver() {
+    let fx: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/reference_dnssrv/cases.json")).unwrap();
     for case in fx.as_array().unwrap() {
         let recs = case["recs"].as_array().cloned().unwrap_or_default();
         let recs: Vec<_> = recs

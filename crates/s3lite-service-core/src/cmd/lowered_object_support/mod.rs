@@ -1,5 +1,5 @@
 // Items lowered out of higher crates so that the crates form a DAG.
-mod cmd_bucket_object_lock_go_zero_time;
-pub use cmd_bucket_object_lock_go_zero_time::*;
+mod cmd_bucket_object_lock_zero_time;
+pub use cmd_bucket_object_lock_zero_time::*;
 mod cmd_shared_with_handlers;
 pub use cmd_shared_with_handlers::*;

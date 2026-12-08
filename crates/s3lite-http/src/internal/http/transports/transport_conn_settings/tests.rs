@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/ca1.pem"));
-const VALID_CRT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt"));
-const VALID_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key"));
+const CA1: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/ca1.pem"));
+const VALID_CRT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt"));
+const VALID_KEY: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key"));
 
 fn settings(proxy: Option<String>, handshake_timeout: Duration) -> TransportConnSettings {
     let mut roots = rustls::RootCertStore::empty();
@@ -303,7 +303,7 @@ async fn a_server_that_never_answers_the_tls_hello_hits_the_handshake_timeout() 
 }
 
 #[tokio::test]
-async fn without_a_handshake_timeout_a_server_that_is_not_tls_fails_with_the_go_text() {
+async fn without_a_handshake_timeout_a_server_that_is_not_tls_fails_with_the_reference_text() {
     let (plain, address) = listener().await;
     tokio::spawn(async move {
         let (mut tcp, _) = plain.accept().await.unwrap();

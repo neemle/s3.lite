@@ -117,7 +117,7 @@ pub struct ServerInfo {
     #[serde(rename = "mem_stats")]
     pub mem_stats: MemStats,
     #[serde(rename = "go_max_procs")]
-    pub go_max_procs: isize,
+    pub max_procs: isize,
     #[serde(rename = "num_cpu")]
     pub num_cpu: isize,
     #[serde(rename = "runtime_version")]

@@ -195,7 +195,7 @@ pub(super) fn merge_target_metric(known: Option<admin_types::SRMetric>, reported
 /// Adds the transfer rates a peer reports to the merged metric.
 fn merge_transfer_stats(merged: &mut admin_types::SRMetric, reported: &SRMetric) {
     if merged.xfer_stats.is_nil() {
-        merged.xfer_stats = crate::admin_types::gomap::GoMap::make();
+        merged.xfer_stats = crate::admin_types::nullable_map::WireMap::make();
     }
     for (metric_name, stats) in reported.xfer_stats.iter() {
         let name = replication::MetricName::from(metric_name.clone());

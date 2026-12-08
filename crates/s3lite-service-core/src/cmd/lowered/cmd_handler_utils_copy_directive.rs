@@ -20,7 +20,7 @@ pub static VALID_SSE_REPLICATION_HEADERS: LazyLock<HashMap<String, String>> = La
 });
 
 // The effective value of a request field given its headers and form values (see getRequestHeaderOrQueryValue).
-pub fn header_or_query_value(header: &xhttp::hdr::GoMap, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
+pub fn header_or_query_value(header: &xhttp::hdr::WireMap, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
     if let (Some(values), true) = get_request_values(header, name, &xhttp::hdr::canonical_key(name)) {
         return (values.join(","), true);
     }
@@ -30,7 +30,7 @@ pub fn header_or_query_value(header: &xhttp::hdr::GoMap, form: &s3lite_urlkit::V
     (String::new(), false)
 }
 
-pub fn get_request_values(values: &xhttp::hdr::GoMap, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
+pub fn get_request_values(values: &xhttp::hdr::WireMap, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
     if let Some(value) = values.get(preferred) {
         return (Some(value.clone()), true);
     }

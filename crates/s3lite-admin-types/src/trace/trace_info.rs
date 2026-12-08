@@ -1,4 +1,4 @@
-use crate::trace::go_duration;
+use crate::trace::nanos_duration;
 use crate::trace::sorted_map;
 use super::zero_i64::is_zero_i64;
 use s3lite_time::Timestamp;
@@ -23,7 +23,7 @@ pub struct TraceInfo {
     pub time: Timestamp,
     #[serde(rename = "path", default)]
     pub path: String,
-    #[serde(rename = "dur", default, with = "go_duration")]
+    #[serde(rename = "dur", default, with = "nanos_duration")]
     pub duration: std::time::Duration,
 
     #[serde(rename = "bytes", default, skip_serializing_if = "is_zero_i64")]

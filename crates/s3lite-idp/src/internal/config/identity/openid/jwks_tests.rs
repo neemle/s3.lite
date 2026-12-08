@@ -6,7 +6,7 @@ use p256::elliptic_curve::sec1::ToSec1Point as _;
 #[test]
 fn a_published_rsa_key_keeps_its_modulus_and_exponent_for_verification() {
     let fixtures: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../../tests/fixtures/go_jwt/tokens.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../tests/fixtures/reference_jwt/tokens.json")).unwrap();
     let key: JWKS = serde_json::from_value(fixtures[0]["jwks"]["keys"][0].clone()).unwrap();
     let decoded = key.decode_public_key().unwrap();
 

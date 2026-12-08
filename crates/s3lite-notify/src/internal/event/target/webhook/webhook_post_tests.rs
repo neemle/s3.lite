@@ -56,8 +56,8 @@ async fn the_webhook_post_reports_an_endpoint_that_refuses_the_connection() {
 #[test]
 fn the_webhook_tls_settings_offer_the_configured_client_certificate() {
     let args = WebhookArgs {
-        client_cert: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt").into(),
-        client_key: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key").into(),
+        client_cert: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt").into(),
+        client_key: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key").into(),
         ..Default::default()
     };
 

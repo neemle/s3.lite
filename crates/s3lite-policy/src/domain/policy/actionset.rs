@@ -1,5 +1,5 @@
 //! ActionSet (actionset.go).
-use crate::domain::policy::gojson::marshal_string;
+use crate::domain::policy::wire_json::marshal_string;
 use crate::domain::policy::tables::IMPLICIT_ACTIONS;
 use crate::domain::policy::types::{Action, AdminAction, errorf};
 use crate::prelude::Result;

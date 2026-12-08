@@ -1,4 +1,4 @@
-//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/go_quick/cases.json was produced once by a Go program
+//! `pkg::quick` against the real pkg/quick (DOS-83). tests/fixtures/reference_quick/cases.json was produced once by a Go program
 //! (the oracle is not kept in the tree): LoadConfig on valid, malformed and mistyped
 //! JSON (the error texts, including the highlighted line of FormatJSONSyntaxError) and the values CheckData rejects.
 //!
@@ -9,7 +9,7 @@ use crate::{BadVer, Cfg, NoVer};
 use s3lite_config::pkg::quick;
 use std::sync::Arc;
 
-const FIXTURE: &str = include_str!("../fixtures/go_quick/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/reference_quick/cases.json");
 
 type NoEtcd = Option<Arc<dyn s3lite_config::pkg::quick::ConfigStore>>;
 
@@ -56,7 +56,7 @@ fn load_case(directory: &std::path::Path, index: usize, case: &serde_json::Value
 }
 
 #[test]
-fn load_config_matches_go() {
+fn load_config_matches_the_reference() {
     let fx = fixture();
     let directory = tempfile_dir("load");
     let mut bad: Vec<String> = Vec::new();
@@ -80,7 +80,7 @@ fn missing_file_is_not_exist() {
 }
 
 #[test]
-fn check_data_rejections_match_go() {
+fn check_data_rejections_match_the_reference() {
     let fx = fixture();
     let save = fx["save"].as_array().unwrap();
     let want = |n: &str| save.iter().find(|case| case["name"] == format!("check_{}", n)).unwrap()["err"].as_str().unwrap().to_string();

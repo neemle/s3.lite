@@ -9,7 +9,7 @@ fn method(alg: &str) -> Arc<dyn SigningMethod> {
 }
 
 #[test]
-fn validation_flags_are_the_go_bit_positions() {
+fn validation_flags_are_the_reference_bit_positions() {
     let flags = [
         jwt::VALIDATION_ERROR_MALFORMED,
         jwt::VALIDATION_ERROR_UNVERIFIABLE,

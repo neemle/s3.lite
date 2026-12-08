@@ -74,7 +74,7 @@ fn cache_updates_clamp_skewed_peer_clocks_and_preserve_a_new_not_found_flag() {
 }
 
 #[test]
-fn preserving_the_current_go_retention_marks_recent_failed_listings_as_discardable() {
+fn preserving_the_current_reference_retention_marks_recent_failed_listings_as_discardable() {
     let now = Timestamp::now();
     let mut failed = Metacache { status: SCAN_STATE_ERROR, ended: now, last_handout: now, last_update: now, ..Default::default() };
     assert!(!failed.worth_keeping());

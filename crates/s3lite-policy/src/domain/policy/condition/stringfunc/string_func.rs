@@ -12,7 +12,7 @@ use crate::domain::policy::condition::name::{
 use crate::domain::policy::condition::value::{
     Value, ValueSet, new_value_set, path2_bucket_and_object,
 };
-use crate::domain::policy::gojson::go_string_from_bytes;
+use crate::domain::policy::wire_json::wire_string_from_bytes;
 use std::collections::HashMap;
 use crate::domain::kernel::set::StringSet;
 use crate::domain::policy::condition::stringfunc::check_valid_bucket_name;
@@ -161,14 +161,14 @@ pub fn parse_binary_equals_func(key: Key, values: &ValueSet, qualifier: &str) ->
 pub fn new_binary_equals_func(qualifier: &str, key: Key, values: &[String]) -> std::result::Result<Function, String> {
     let mut vset = new_value_set(std::iter::empty());
     for value in values {
-        let data = go_base64_decode(value).map_err(|n| format!("illegal base64 data at input byte {}", n))?;
-        vset.add_entry(Value::Str(go_string_from_bytes(&data)));
+        let data = wire_base64_decode(value).map_err(|n| format!("illegal base64 data at input byte {}", n))?;
+        vset.add_entry(Value::Str(wire_string_from_bytes(&data)));
     }
     new_string_func(BINARY_EQUALS, key, &vset, qualifier, BINARY).map(Function::Str)
 }
 
-/// go_base64_decode - base64.StdEncoding.DecodeString; the error is the CorruptInputError offset.
-pub fn go_base64_decode(text: &str) -> std::result::Result<Vec<u8>, usize> {
+/// wire_base64_decode - base64.StdEncoding.DecodeString; the error is the CorruptInputError offset.
+pub fn wire_base64_decode(text: &str) -> std::result::Result<Vec<u8>, usize> {
     let source = text.as_bytes();
     let mut out = Vec::with_capacity(source.len() / 4 * 3);
     let mut si = 0usize;

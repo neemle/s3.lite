@@ -142,7 +142,7 @@ pub fn split_listing(delimiter: &str, listed: &[ObjectInfo]) -> (Vec<ObjectInfo>
     let mut objects: Vec<ObjectInfo> = Vec::new();
     let mut prefixes: Vec<String> = Vec::new();
     for entry in listed {
-        if entry.is_dir && msgp::time_is_go_zero(&entry.mod_time) && !delimiter.is_empty() {
+        if entry.is_dir && msgp::time_is_wire_zero(&entry.mod_time) && !delimiter.is_empty() {
             // Only add each once.
             // With slash delimiter we only get the directory once.
             if delimiter == SLASH_PATH_SEPARATOR || !prefixes.contains(&entry.name) {

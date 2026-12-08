@@ -53,7 +53,7 @@ struct InternalReport {
 }
 
 #[test]
-fn types_outside_the_go_schema_use_length_prefixed_named_messagepack() {
+fn types_outside_the_reference_schema_use_length_prefixed_named_messagepack() {
     let mut bytes = Vec::new();
     let sample = InternalReport { name: "archive".into(), objects: 120 };
     new_encoder(&mut bytes).encode_value(&sample).unwrap();

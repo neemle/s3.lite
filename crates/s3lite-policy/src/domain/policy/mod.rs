@@ -5,7 +5,7 @@
 //! condition functions).
 //!
 //! This is a port of the Go package (pkg v3.16.1), checked against the real Go code by the differential test
-//! `tests/it/go_diff.rs` (cases and Go results in `tests/fixtures/go_policy`).  The name tables (`tables.rs`,
+//! `tests/it/reference_diff.rs` (cases and Go results in `tests/fixtures/reference_policy`).  The name tables (`tables.rs`,
 //! `constants_gen.rs`, `condition/keynames_gen.rs`) were generated from the Go constants once and are plain source.
 //!
 //! Notes:
@@ -14,7 +14,7 @@
 //!  * `KMSAction` is an alias of `AdminAction` (the Go consts are untyped and used as both).
 //!  * Go sets are unordered maps; here they are ordered sets, so wherever Go's message depends on map iteration
 //!    order (the first of several invalid actions, ...) one of the possible Go messages is produced.
-//!  * Go decodes JSON with `encoding/json`; `gojson.rs` and `decode.rs` reproduce its decode semantics and error
+//!  * Go decodes JSON with `encoding/json`; `wire_json.rs` and `decode.rs` reproduce its decode semantics and error
 //!    texts for the policy types.  Not reproduced: a repeated "Statement" key merging into the previous array.
 #![warn(unused_must_use)]
 #[macro_use]
@@ -26,7 +26,7 @@ pub mod condition;
 mod constants_gen;
 mod decode;
 mod encode;
-mod gojson;
+mod wire_json;
 mod policy;
 mod principal;
 mod resource;
@@ -35,7 +35,7 @@ mod tables;
 pub use action::*;
 pub use actionset::*;
 pub use bucket_policy::*;
-pub use gojson::*;
+pub use wire_json::*;
 pub use policy::*;
 pub use principal::*;
 pub use resource::*;

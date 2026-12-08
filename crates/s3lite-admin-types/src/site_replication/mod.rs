@@ -2,7 +2,7 @@
 
 mod constants;
 mod sync_status;
-mod ser_go;
+mod ser_wire;
 mod peer_site;
 mod bucket_bandwidth;
 mod peer_info;
@@ -70,8 +70,8 @@ pub use constants::{
     SR_BUCKET_META_TYPE_TAGS, SR_BUCKET_META_TYPE_VERSION_CONFIG, SR_GROUP_ENTITY,
     SR_POLICY_ENTITY, SR_USER_ENTITY, SYNC_ENABLED,
 };
-pub use ser_go::get_sr_entity_type;
-pub(crate) use ser_go::{ser_go_float, ser_go_float32};
+pub use ser_wire::get_sr_entity_type;
+pub(crate) use ser_wire::{ser_wire_float, ser_wire_float32};
 pub use peer_site::PeerSite;
 pub use bucket_bandwidth::BucketBandwidth;
 pub use peer_info::PeerInfo;

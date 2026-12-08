@@ -19,7 +19,7 @@ pub(super) async fn run(disks: &DiskSlots, rename: &RenameMove, metadata: &[File
         let group = errgroup::with_n_errs(disks.len());
         for (index, (disk, file_info)) in disks.iter().zip(metadata).enumerate() {
             let (disk, rename, file_info, results) = (disk.clone(), rename.clone(), file_info.clone(), results.clone());
-            group.go(async move {
+            group.spawn(async move {
                 results.lock().unwrap()[index] = rename_on_disk(disk, rename, file_info, index).await?;
                 Ok::<(), Error>(())
             }, index);
@@ -39,7 +39,7 @@ pub(super) async fn run(disks: &DiskSlots, rename: &RenameMove, metadata: &[File
         for (index, disk) in disks.iter().enumerate().filter(|(index, _)| self.errs[*index].is_none()) {
             let (disk, destination, file_info) = (disk.clone(), destination.clone(), metadata[index].clone());
             let options = DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions { undo_write: true, old_data_dir: self.data_dirs[index].clone(), ..Default::default() } };
-            group.go(async move { disk.unwrap().delete_version(&GLOBAL_CONTEXT, destination, file_info, options).await }, index);
+            group.spawn(async move { disk.unwrap().delete_version(&GLOBAL_CONTEXT, destination, file_info, options).await }, index);
         }
         group.wait().await;
     }

@@ -21,13 +21,13 @@ impl crate::cmd::metacache::Metacache {
 
     fn encode_fields_1(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "end");
-        output = msgp::append_go_time(output, self.ended.clone());
+        output = msgp::append_wire_time(output, self.ended.clone());
         output = msgp::append_string(output, "st");
-        output = msgp::append_go_time(output, self.started.clone());
+        output = msgp::append_wire_time(output, self.started.clone());
         output = msgp::append_string(output, "lh");
-        output = msgp::append_go_time(output, self.last_handout.clone());
+        output = msgp::append_wire_time(output, self.last_handout.clone());
         output = msgp::append_string(output, "u");
-        output = msgp::append_go_time(output, self.last_update.clone());
+        output = msgp::append_wire_time(output, self.last_update.clone());
         output = msgp::append_string(output, "b");
         output = msgp::append_string(output, &self.bucket);
         output = msgp::append_string(output, "flt");
@@ -59,19 +59,19 @@ impl crate::cmd::metacache::Metacache {
     }
 
     fn decode_field_ended<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.ended, msgp::read_go_time_bytes), &["ended"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.ended, msgp::read_wire_time_bytes), &["ended"])
     }
 
     fn decode_field_started<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_go_time_bytes), &["started"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.started, msgp::read_wire_time_bytes), &["started"])
     }
 
     fn decode_field_last_handout<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_handout, msgp::read_go_time_bytes), &["lastHandout"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_handout, msgp::read_wire_time_bytes), &["lastHandout"])
     }
 
     fn decode_field_last_update<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_go_time_bytes), &["lastUpdate"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.last_update, msgp::read_wire_time_bytes), &["lastUpdate"])
     }
 
     fn decode_field_bucket<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

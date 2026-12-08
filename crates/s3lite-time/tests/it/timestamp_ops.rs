@@ -29,7 +29,7 @@ fn truncate_and_round_count_from_the_zero_time() {
 }
 
 #[test]
-fn add_date_normalises_like_go() {
+fn add_date_normalises_like_the_reference() {
     assert_eq!(parse_timestamp("2021-01-31T00:00:00Z").add_date(0, 1, 0).to_rfc3339_secs(), "2021-03-03T00:00:00Z");
     assert_eq!(parse_timestamp("2020-01-31T00:00:00Z").add_date(0, 1, 0).to_rfc3339_secs(), "2020-03-02T00:00:00Z");
     assert_eq!(parse_timestamp("2020-02-29T12:00:00Z").add_date(1, 0, 0).to_rfc3339_secs(), "2021-03-01T12:00:00Z");

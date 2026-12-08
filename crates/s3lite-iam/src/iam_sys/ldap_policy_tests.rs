@@ -2,7 +2,7 @@ use super::iam_sys_policy_ldap::LdapPolicyLookups;
 use super::iam_sys_get_list::LdapQueryLookups;
 use super::test_support::stored_iam;
 use crate::internal::config::identity::ldap::Config as LdapConfig;
-use crate::pkg::{go_ldap, ldap};
+use crate::pkg::{ldapv3, ldap};
 use crate::*;
 use s3lite_ctx::Ctx;
 
@@ -108,7 +108,7 @@ async fn native_ldap_assignment_preserves_the_unconfigured_directory_error() {
 
 fn base_dn(base: &str) -> ldap::BaseDNInfo {
     ldap::BaseDNInfo {
-        original: base.to_owned(), server_dn: base.to_owned(), parsed: go_ldap::parse_dn(base).unwrap(),
+        original: base.to_owned(), server_dn: base.to_owned(), parsed: ldapv3::parse_dn(base).unwrap(),
     }
 }
 

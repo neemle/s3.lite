@@ -15,13 +15,13 @@ pub(super) fn kv(key: &str, value: String) -> KV {
 }
 
 // Go's time.Duration.String() formatting (used by MQTT interval values below).
-pub(super) fn go_duration_string(duration: Duration) -> String {
+pub(super) fn wire_duration_string(duration: Duration) -> String {
     let nanos = duration.as_nanos();
     if nanos == 0 {
         return "0s".to_string();
     }
     if nanos < 1_000_000_000 {
-        return go_sub_second_string(nanos);
+        return wire_sub_second_string(nanos);
     }
     let hours = nanos / 3_600_000_000_000;
     let rem = nanos % 3_600_000_000_000;
@@ -39,7 +39,7 @@ pub(super) fn go_duration_string(duration: Duration) -> String {
 }
 
 // A duration below one second (given in nanoseconds) as ns, µs or ms.
-fn go_sub_second_string(nanos: u128) -> String {
+fn wire_sub_second_string(nanos: u128) -> String {
     if nanos < 1_000 {
         format!("{nanos}ns")
     } else if nanos < 1_000_000 {

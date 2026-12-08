@@ -2,7 +2,7 @@ use super::{
     DnsConf, DnsTransport, SocketTransport, TcpOperations, UdpOperations, build_query, exchange_tcp_query,
     lookup_srv_with_transport, read_length_prefixed, read_name, receive_udp_reply,
 };
-use crate::pkg::go_ldap::transport_tests::CapturedStream;
+use crate::pkg::ldapv3::transport_tests::CapturedStream;
 use std::cell::RefCell;
 use std::io::{self, Cursor};
 use std::net::SocketAddr;

@@ -17,9 +17,9 @@ impl BatchJobSubmitter {
         output = msgp::append_string(output, "pu");
         output = msgp::append_string(output, &self.parent_user);
         output = msgp::append_string(output, "ua");
-        output = msgp::append_go_time(output, self.updated_at.clone());
+        output = msgp::append_wire_time(output, self.updated_at.clone());
         output = msgp::append_string(output, "rb");
-        output = msgp::append_go_time(output, self.revoked_before.clone());
+        output = msgp::append_wire_time(output, self.revoked_before.clone());
         output = msgp::append_string(output, "bd");
         output = msgp::append_bytes(output, &self.binding[..]);
         output
@@ -52,11 +52,11 @@ impl BatchJobSubmitter {
     }
 
     fn decode_field_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_go_time_bytes), &["UpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.updated_at, msgp::read_wire_time_bytes), &["UpdatedAt"])
     }
 
     fn decode_field_revoked_before<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.revoked_before, msgp::read_go_time_bytes), &["RevokedBefore"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.revoked_before, msgp::read_wire_time_bytes), &["RevokedBefore"])
     }
 
     fn decode_field_binding<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

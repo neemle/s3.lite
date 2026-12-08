@@ -11,7 +11,7 @@ pub struct MappedPolicy {
     pub version: i64,
     #[serde(rename = "policy", default)]
     pub policies: String,
-    #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "updatedAt", default, with = "s3lite_time::rfc3339_field")]
     pub updated_at: Timestamp,
 }
 

@@ -32,7 +32,7 @@ impl FileInfo {
         output = msgp::append_bool(output, self.expire_restored);
         output = msgp::append_string(output, &self.data_dir);
         output = msgp::append_bool(output, self.xlv1);
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         output = msgp::append_int64(output, self.size as i64);
         output = msgp::append_uint32(output, self.mode as u32);
         output = msgp::append_uint64(output, self.written_by_version as u64);
@@ -47,7 +47,7 @@ impl FileInfo {
 
     fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_int(output, self.num_versions as i64);
-        output = msgp::append_go_time(output, self.successor_mod_time.clone());
+        output = msgp::append_wire_time(output, self.successor_mod_time.clone());
         output = msgp::append_bool(output, self.fresh);
         output = msgp::append_int(output, self.idx as i64);
         output = msgp::append_option_or_with(output, self.checksum.as_ref(), |output| msgp::append_nil(output), |output, value| msgp::append_bytes(output, &value[..]));
@@ -148,7 +148,7 @@ impl FileInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -192,7 +192,7 @@ impl FileInfo {
     }
 
     fn decode_field_successor_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.successor_mod_time, msgp::read_go_time_bytes), &["SuccessorModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.successor_mod_time, msgp::read_wire_time_bytes), &["SuccessorModTime"])
     }
 
     fn decode_field_fresh<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

@@ -113,7 +113,7 @@ pub(super) fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, 
         dm.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
     }
     for (k, value) in rs.reset_statuses_map.iter() {
-        dm.meta_sys.insert(k.clone(), msgp::go_string_to_bytes(value).into_owned());
+        dm.meta_sys.insert(k.clone(), msgp::wire_string_to_bytes(value).into_owned());
     }
 }
 
@@ -144,7 +144,7 @@ pub(super) fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
 pub(super) fn apply_metadata_update(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
     for (k, value) in file_info.metadata.iter() {
         if has_reserved_prefix_longer_equal_fold(k) {
-            o2.meta_sys.insert(to_logical(k).into_owned(), msgp::go_string_to_bytes(value).into_owned());
+            o2.meta_sys.insert(to_logical(k).into_owned(), msgp::wire_string_to_bytes(value).into_owned());
         } else {
             o2.meta_user.insert(k.clone(), value.clone());
         }
@@ -225,7 +225,7 @@ fn copy_metadata(o2: &mut XlMetaV2Object, file_info: &FileInfo) {
             continue;
         }
 
-        o2.meta_sys.insert(logical.into_owned(), msgp::go_string_to_bytes(value).into_owned());
+        o2.meta_sys.insert(logical.into_owned(), msgp::wire_string_to_bytes(value).into_owned());
     }
 }
 

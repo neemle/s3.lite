@@ -123,7 +123,7 @@ impl ErasureObjects {
     {
         let group = errgroup::with_n_errs(disks.len());
         for (index, disk) in disks.iter().enumerate() {
-            group.go(action(disk.clone()), index);
+            group.spawn(action(disk.clone()), index);
         }
         let mut errors = group.wait().await;
         // return errors if any during deletion

@@ -3,7 +3,7 @@
 //! ("unable to retrieve usage information ... quota will not be enforced").
 use s3lite_types::cmd::DataUsageInfo;
 
-const GO_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","objectsCount":3,"versionsCount":4,"deleteMarkersCount":1,
+const REFERENCE_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","objectsCount":3,"versionsCount":4,"deleteMarkersCount":1,
 "objectsTotalSize":1536,"objectsReplicationInfo":null,"bucketsCount":2,
 "bucketsUsageInfo":{
  "quota-bucket":{"size":1024,"objectsPendingReplicationTotalSize":0,"objectsFailedReplicationTotalSize":0,"objectsReplicatedTotalSize":0,
@@ -14,8 +14,8 @@ const GO_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","o
 "tierStats":{"Tiers":{"COLD":{"TotalSize":65536,"NumVersions":1,"NumObjects":1}}}}"#;
 
 #[test]
-fn go_usage_json_with_null_maps_loads() {
-    let dui: DataUsageInfo = serde_json::from_str(GO_USAGE_JSON).unwrap_or_else(|error| panic!("decode Go .usage.json: {error}"));
+fn reference_usage_json_with_null_maps_loads() {
+    let dui: DataUsageInfo = serde_json::from_str(REFERENCE_USAGE_JSON).unwrap_or_else(|error| panic!("decode Go .usage.json: {error}"));
     assert_eq!(dui.buckets_usage.len(), 2);
     assert_eq!(dui.buckets_usage["quota-bucket"].size, 1024);
     assert_eq!(dui.buckets_usage["quota-bucket"].object_sizes_histogram["LESS_THAN_1024_B"], 2);
@@ -26,7 +26,7 @@ fn go_usage_json_with_null_maps_loads() {
 }
 
 #[test]
-fn go_usage_json_null_top_level_maps() {
+fn reference_usage_json_null_top_level_maps() {
     let dui: DataUsageInfo = serde_json::from_str(r#"{"lastUpdate":"0001-01-01T00:00:00Z","bucketsUsageInfo":null,"bucketsSizes":null,"objectsReplicationInfo":null}"#).unwrap();
     assert!(dui.buckets_usage.is_empty() && dui.bucket_sizes.is_empty());
 }

@@ -7,9 +7,9 @@ use s3lite_tlskit::{ClientAuth, ServerTlsConfig, TlsCertificate};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const VALID_CRT: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const VALID_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const CA1: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const VALID_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const VALID_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 fn roots() -> rustls::RootCertStore {
     let mut store = rustls::RootCertStore::empty();
@@ -46,7 +46,7 @@ async fn handshake(server: Arc<rustls::ServerConfig>, client: Arc<rustls::Client
 }
 
 #[tokio::test]
-async fn a_tls12_server_is_verified_by_the_go_verifier_and_the_verifier_that_skips() {
+async fn a_tls12_server_is_verified_by_the_reference_verifier_and_the_verifier_that_skips() {
     let verified = Arc::new(roots_client_config(roots()));
     assert_eq!(handshake(tls12_server(), verified).await.unwrap(), 0x0303);
     let skipping = Arc::new(new_client_config(&TlsConfig { insecure_skip_verify: true, ..Default::default() }, false).unwrap());

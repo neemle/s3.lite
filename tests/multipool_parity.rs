@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[test]
-fn decommission_status_json_has_the_go_fields_only() {
+fn decommission_status_json_has_the_reference_fields_only() {
     let info = PoolDecommissionInfo {
         start_time: chrono::DateTime::parse_from_rfc3339("2026-11-14T01:02:03.5Z").unwrap().with_timezone(&chrono::Utc).into(),
         start_size: 10,
@@ -45,7 +45,7 @@ fn decommission_status_json_has_the_go_fields_only() {
 }
 
 #[test]
-fn pool_without_decommission_reports_go_zero_time() {
+fn pool_without_decommission_reports_reference_zero_time() {
     let state = PoolStatus { decommission: Some(PoolDecommissionInfo::default()), ..Default::default() };
     let value = serde_json::to_value(&state).unwrap();
     assert_eq!(value["lastUpdate"], "0001-01-01T00:00:00Z");

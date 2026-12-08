@@ -11,7 +11,7 @@
 //! # Contract tier
 //! * Tier 1 (frozen, owner directives ef978715 / e3280055): the persisted cache stream and the msgp maps that travel between
 //!   nodes: [`cmd::metacache`] (13 short keys) and [`cmd::listPathOptions`] (19 keys), see *Formats*. The Go build writes and
-//!   reads the same bytes; the golden stream `tests/fixtures/go_golden/cmd/testdata/metacache.s2` is read and rewritten by
+//!   reads the same bytes; the golden stream `tests/fixtures/reference_golden/cmd/testdata/metacache.s2` is read and rewritten by
 //!   `tests/it/stream.rs` here and by `tests/golden_metacache_s2.rs` of the root crate.
 //! * Tier 2 (internal Rust contract): everything else keeps its Go shape (`&Ctx` first, `anyhow` results, Go method
 //!   spelling) so the engine and the handlers of the root crate compile unchanged.

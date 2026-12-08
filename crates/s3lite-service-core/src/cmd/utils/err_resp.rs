@@ -181,7 +181,7 @@ pub fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
 }
 
 // goUUIDParseErr - the text google/uuid's Parse gives for a string that failed to parse.
-pub fn go_uuid_parse_err(text: &str) -> String {
+pub fn wire_uuid_parse_err(text: &str) -> String {
     match text.len() {
         36 | 38 | 32 => "invalid UUID format".to_string(),
         45 => match text.get(..9) {

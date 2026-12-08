@@ -1,4 +1,4 @@
-use crate::go::Nilable;
+use crate::values::Nilable;
 use crate::read::{
     is_nil, read_map_header_bytes, read_map_key_zc, read_nil_bytes, skip,
     unsafe_string,

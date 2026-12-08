@@ -74,7 +74,7 @@ impl BatchJobExpireFilter {
         output = msgp::append_string(output, "OlderThan");
         output = msgp::append_duration(output, self.older_than.0.as_nanos() as i64);
         output = msgp::append_string(output, "CreatedBefore");
-        output = msgp::append_option_with(output, self.created_before.as_ref(), |output, value| msgp::append_go_time(output, value.clone()));
+        output = msgp::append_option_with(output, self.created_before.as_ref(), |output, value| msgp::append_wire_time(output, value.clone()));
         output = msgp::append_string(output, "Tags");
         output = msgp::append_array_with(output, self.tags.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "Metadata");
@@ -105,7 +105,7 @@ impl BatchJobExpireFilter {
     }
 
     fn decode_field_created_before<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_option_into(bytes, &mut self.created_before, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_go_time_bytes)), &["CreatedBefore"])
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.created_before, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_wire_time_bytes)), &["CreatedBefore"])
     }
 
     fn decode_field_tags<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

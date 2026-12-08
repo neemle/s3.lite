@@ -247,7 +247,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
         // Rename file on all underlying storage disks.
         for (index, disk) in disks.iter().enumerate() {
             let mv = RenameMove { src: StoragePath::new(rename.src_bucket.to_string(), rename.src_entry.to_string()), dst: StoragePath::new(rename.dst_bucket.to_string(), rename.dst_entry.to_string()) };
-            group.go(Self::rename_part_on_disk(disk.clone(), mv, rename.opts_meta.to_vec(), rename.skip_parent.to_string()), index);
+            group.spawn(Self::rename_part_on_disk(disk.clone(), mv, rename.opts_meta.to_vec(), rename.skip_parent.to_string()), index);
         }
 
         // Wait for all renames to finish.

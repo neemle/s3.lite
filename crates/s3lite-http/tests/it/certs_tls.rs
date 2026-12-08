@@ -13,11 +13,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const VALID_CRT: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const VALID_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
-const SAN_CRT: &[u8] = include_bytes!("../fixtures/go_tls/san.crt");
-const SAN_KEY: &[u8] = include_bytes!("../fixtures/go_tls/san.key");
+const CA1: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const VALID_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const VALID_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
+const SAN_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/san.crt");
+const SAN_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/san.key");
 
 /// A scratch directory removed on drop.
 struct Dir(PathBuf);

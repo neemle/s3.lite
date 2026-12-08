@@ -1,6 +1,6 @@
 use super::test_support::stored_iam;
 use crate::internal::config::identity::ldap::Config as LdapConfig;
-use crate::pkg::{go_ldap, ldap};
+use crate::pkg::{ldapv3, ldap};
 use crate::s3_client::pkg::set::{StringSet, create_string_set};
 use crate::*;
 use s3lite_ctx::Ctx;
@@ -17,7 +17,7 @@ fn configure_user_base(iam: &IAMSys) {
     let base = ldap::BaseDNInfo {
         original: LDAP_BASE.to_owned(),
         server_dn: LDAP_BASE.to_owned(),
-        parsed: go_ldap::parse_dn(LDAP_BASE).unwrap(),
+        parsed: ldapv3::parse_dn(LDAP_BASE).unwrap(),
     };
     iam.ldap_config.write().ldap.user_dn_search_base_dist_names = vec![base];
 }

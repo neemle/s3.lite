@@ -86,7 +86,7 @@ impl NotificationSys {
         let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(self.peer_clients.len())));
         let call = Arc::new(call);
         for (index, client) in self.peer_clients.iter().enumerate() {
-            group.go(open_peer_stream(client.clone(), call.clone(), ctx.clone(), peer_channels.clone(), index), index);
+            group.spawn(open_peer_stream(client.clone(), call.clone(), ctx.clone(), peer_channels.clone(), index), index);
         }
         let errs = group.wait().await;
         let peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
@@ -227,7 +227,7 @@ impl NotificationSys {
                 continue;
             }
             let (client, call_ctx, peer_bucket, peer_channels) = (client.clone(), ctx.clone(), bucket.to_string(), peer_channels.clone());
-            group.go(async move {
+            group.spawn(async move {
                 let channel = client.get_replication_mrf(&call_ctx, &peer_bucket).await?;
                 peer_channels.lock().unwrap()[index] = Some(channel);
                 Ok(())

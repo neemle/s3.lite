@@ -29,11 +29,11 @@ impl std::error::Error for CertificateVerificationError {}
 
 // goVerifier - the webpki server verifier; a rejected certificate carries the text of Go's crypto/x509.
 #[derive(Debug)]
-pub(crate) struct GoVerifier {
+pub(crate) struct WireVerifier {
     pub inner: Arc<dyn ServerCertVerifier>,
 }
 
-impl ServerCertVerifier for GoVerifier {
+impl ServerCertVerifier for WireVerifier {
     fn verify_server_cert(
         &self,
         end_entity: &CertificateDer<'_>,
@@ -134,7 +134,7 @@ fn ip_text(n: &x509_parser::extensions::GeneralName) -> Option<String> {
 }
 
 // goAlert - crypto/tls alert.String() of a TLS alert the peer sent.
-fn go_alert(alert: &AlertDescription) -> String {
+fn wire_alert(alert: &AlertDescription) -> String {
     let alert_text = match alert {
         AlertDescription::CloseNotify => "close notify",
         AlertDescription::UnexpectedMessage => "unexpected message",
@@ -160,7 +160,7 @@ fn go_alert(alert: &AlertDescription) -> String {
 }
 
 // goErrType - the Go %T of an error that is logged with its type, e.g. "(*tls.CertificateVerificationError)".
-pub fn go_err_type(error: &anyhow::Error) -> String {
+pub fn wire_err_type(error: &anyhow::Error) -> String {
     if error.downcast_ref::<CertificateVerificationError>().is_some() {
         return "*tls.CertificateVerificationError".to_string();
     }
@@ -181,7 +181,7 @@ pub fn go_err_type(error: &anyhow::Error) -> String {
 }
 
 // goDialError - net.OpError text of a failed dial ("dial tcp host:port: connect: connection refused").
-pub fn go_dial_error(address: &str, error: anyhow::Error) -> anyhow::Error {
+pub fn wire_dial_error(address: &str, error: anyhow::Error) -> anyhow::Error {
     let kind = match error.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(k) => k,
         None => return error,
@@ -195,7 +195,7 @@ pub fn go_dial_error(address: &str, error: anyhow::Error) -> anyhow::Error {
 }
 
 // goTlsConnectError - the error of a failed client handshake, as Go's crypto/tls words it.
-pub fn go_tls_connect_error(error: std::io::Error) -> anyhow::Error {
+pub fn wire_tls_connect_error(error: std::io::Error) -> anyhow::Error {
     let tls = error.get_ref().and_then(|i| i.downcast_ref::<TlsError>());
     match tls {
         Some(TlsError::InvalidCertificate(CertificateError::Other(other))) => {
@@ -206,7 +206,7 @@ pub fn go_tls_connect_error(error: std::io::Error) -> anyhow::Error {
         Some(TlsError::InvalidMessage(InvalidMessage::InvalidContentType)) => {
             return anyhow!("tls: first record does not look like a TLS handshake");
         }
-        Some(TlsError::AlertReceived(alert)) => return anyhow!("{}", go_alert(alert)),
+        Some(TlsError::AlertReceived(alert)) => return anyhow!("{}", wire_alert(alert)),
         _ => {}
     }
     anyhow::Error::new(error)

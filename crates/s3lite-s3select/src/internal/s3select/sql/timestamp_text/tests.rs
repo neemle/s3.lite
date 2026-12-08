@@ -107,7 +107,7 @@ fn text_after_the_value_is_extra() {
 }
 
 #[test]
-fn quoting_follows_go() {
+fn quoting_follows_reference() {
     assert_eq!(failure("x\"y\\"), cannot_parse("x\\\"y\\\\", "x\\\"y\\\\", "2006"));
     assert_eq!(failure("\u{e9}"), cannot_parse("\\xc3\\xa9", "\\xc3\\xa9", "2006"));
     assert_eq!(failure("a\nb"), cannot_parse("a\\x0ab", "a\\x0ab", "2006"));

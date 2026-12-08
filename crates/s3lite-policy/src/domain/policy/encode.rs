@@ -3,7 +3,7 @@
 use crate::domain::policy::condition;
 use crate::domain::policy::actionset::ActionSet;
 use crate::domain::policy::bucket_policy::{BPStatement, BucketPolicy};
-use crate::domain::policy::gojson::{marshal_string, marshaler_err};
+use crate::domain::policy::wire_json::{marshal_string, marshaler_err};
 use crate::domain::policy::policy::Policy;
 use crate::domain::policy::principal::Principal;
 use crate::domain::policy::resource::{Resource, ResourceSet};

@@ -1,7 +1,7 @@
 use crate::error::{
     ArrayError, err_short_bytes, int_overflow, type_err, uint_below_zero,
 };
-use crate::go::go_string_from_bytes;
+use crate::values::wire_string_from_bytes;
 use anyhow::{Error, Result};
 
 /// The decoded bytes must hold at least `n` bytes.
@@ -119,10 +119,10 @@ pub fn read_map_key_zc(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
     Ok((&rest[..size], &rest[size..]))
 }
 
-/// Reads a 'str' object (Go strings are arbitrary bytes: every byte is kept, see `go_string_from_bytes`).
+/// Reads a 'str' object (Go strings are arbitrary bytes: every byte is kept, see `wire_string_from_bytes`).
 pub fn read_string_bytes(bytes: &[u8]) -> Result<(String, &[u8])> {
     let (value, rest) = read_map_key_zc(bytes)?;
-    Ok((go_string_from_bytes(value), rest))
+    Ok((wire_string_from_bytes(value), rest))
 }
 
 /// Reads a 'bin' object without copying.

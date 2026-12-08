@@ -26,7 +26,7 @@ impl ObjectInfo {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "ModTime");
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         output = msgp::append_string(output, "Size");
         output = msgp::append_int64(output, self.size as i64);
         output = msgp::append_string(output, "ActualSize");
@@ -48,7 +48,7 @@ impl ObjectInfo {
 
     fn encode_fields_2(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "RestoreExpires");
-        output = msgp::append_go_time(output, self.restore_expires.clone());
+        output = msgp::append_wire_time(output, self.restore_expires.clone());
         output = msgp::append_string(output, "RestoreOngoing");
         output = msgp::append_bool(output, self.restore_ongoing);
         output = msgp::append_string(output, "ContentType");
@@ -56,7 +56,7 @@ impl ObjectInfo {
         output = msgp::append_string(output, "ContentEncoding");
         output = msgp::append_string(output, &self.content_encoding);
         output = msgp::append_string(output, "Expires");
-        output = msgp::append_go_time(output, self.expires.clone());
+        output = msgp::append_wire_time(output, self.expires.clone());
         output = msgp::append_string(output, "CacheControl");
         output = msgp::append_string(output, &self.cache_control);
         output = msgp::append_string(output, "StorageClass");
@@ -76,7 +76,7 @@ impl ObjectInfo {
         output = msgp::append_string(output, "Parts");
         output = msgp::append_array_with(output, self.parts.iter(), |output, item| item.encode_msg(output));
         output = msgp::append_string(output, "AccTime");
-        output = msgp::append_go_time(output, self.acc_time.clone());
+        output = msgp::append_wire_time(output, self.acc_time.clone());
         output = msgp::append_string(output, "Legacy");
         output = msgp::append_bool(output, self.legacy);
         output = msgp::append_string(output, "VersionPurgeStatusInternal");
@@ -86,7 +86,7 @@ impl ObjectInfo {
         output = msgp::append_string(output, "NumVersions");
         output = msgp::append_int(output, self.num_versions as i64);
         output = msgp::append_string(output, "SuccessorModTime");
-        output = msgp::append_go_time(output, self.successor_mod_time.clone());
+        output = msgp::append_wire_time(output, self.successor_mod_time.clone());
         output = msgp::append_string(output, "Checksum");
         output = msgp::append_bytes(output, &self.checksum[..]);
         output = msgp::append_string(output, "Inlined");
@@ -112,7 +112,7 @@ impl ObjectInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_size<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -148,7 +148,7 @@ impl ObjectInfo {
     }
 
     fn decode_field_restore_expires<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.restore_expires, msgp::read_go_time_bytes), &["RestoreExpires"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.restore_expires, msgp::read_wire_time_bytes), &["RestoreExpires"])
     }
 
     fn decode_field_restore_ongoing<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -164,7 +164,7 @@ impl ObjectInfo {
     }
 
     fn decode_field_expires<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.expires, msgp::read_go_time_bytes), &["Expires"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.expires, msgp::read_wire_time_bytes), &["Expires"])
     }
 
     fn decode_field_cache_control<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -196,7 +196,7 @@ impl ObjectInfo {
     }
 
     fn decode_field_acc_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.acc_time, msgp::read_go_time_bytes), &["AccTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.acc_time, msgp::read_wire_time_bytes), &["AccTime"])
     }
 
     fn decode_field_legacy<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -216,7 +216,7 @@ impl ObjectInfo {
     }
 
     fn decode_field_successor_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.successor_mod_time, msgp::read_go_time_bytes), &["SuccessorModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.successor_mod_time, msgp::read_wire_time_bytes), &["SuccessorModTime"])
     }
 
     fn decode_field_checksum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

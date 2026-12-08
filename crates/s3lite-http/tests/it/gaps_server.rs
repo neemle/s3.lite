@@ -12,9 +12,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const CA1: &[u8] = include_bytes!("../fixtures/go_tls/ca1.pem");
-const VALID_CRT: &[u8] = include_bytes!("../fixtures/go_tls/valid.crt");
-const VALID_KEY: &[u8] = include_bytes!("../fixtures/go_tls/valid.key");
+const CA1: &[u8] = include_bytes!("../fixtures/reference_tls/ca1.pem");
+const VALID_CRT: &[u8] = include_bytes!("../fixtures/reference_tls/valid.crt");
+const VALID_KEY: &[u8] = include_bytes!("../fixtures/reference_tls/valid.key");
 
 async fn start(server: xhttp::Server) -> (Arc<xhttp::Server>, std::net::SocketAddr) {
     let server = Arc::new(server);

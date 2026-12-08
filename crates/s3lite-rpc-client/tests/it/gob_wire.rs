@@ -71,7 +71,7 @@ fn round_trips<T: serde::Serialize + serde::de::DeserializeOwned>(values: Vec<T>
 }
 
 #[test]
-fn the_go_types_round_trip_with_their_values_and_with_zero_values() {
+fn the_reference_types_round_trip_with_their_values_and_with_zero_values() {
     round_trips(vec![drive_speed()]);
     round_trips(vec![admin_types::DriveSpeedTestResult::default()]);
     round_trips(vec![netperf()]);

@@ -224,9 +224,9 @@ fn mime_encode_metadata_value(value: &str) -> String {
     }
     // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
     if value.contains(|character: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(character)) {
-        B_ENCODING.encode_go_str("UTF-8", value)
+        B_ENCODING.encode_wire_str("UTF-8", value)
     } else {
-        Q_ENCODING.encode_go_str("UTF-8", value)
+        Q_ENCODING.encode_wire_str("UTF-8", value)
     }
 }
 

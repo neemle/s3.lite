@@ -170,7 +170,7 @@ const CASES: &[(&str, &str)] = &[
 ];
 
 #[tokio::test]
-async fn documents_are_read_or_refused_like_go() {
+async fn documents_are_read_or_refused_like_the_reference() {
     let mut differing = Vec::new();
     for (name, expected) in CASES {
         let sql = if name.starts_with("characters") { "select char_length(s.v) from s3object s" } else { "select s.v from s3object s" };

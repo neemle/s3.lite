@@ -24,7 +24,7 @@ impl BucketMetadata {
         output = msgp::append_string(output, "Name");
         output = msgp::append_string(output, &self.name);
         output = msgp::append_string(output, "Created");
-        output = msgp::append_go_time(output, self.created.clone());
+        output = msgp::append_wire_time(output, self.created.clone());
         output = msgp::append_string(output, "LockEnabled");
         output = msgp::append_bool(output, self.lock_enabled);
         output = msgp::append_string(output, "PolicyConfigJSON");
@@ -56,33 +56,33 @@ impl BucketMetadata {
         output = msgp::append_string(output, "CorsConfigXML");
         output = msgp::append_bytes(output, &self.cors_config_xml[..]);
         output = msgp::append_string(output, "PolicyConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.policy_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.policy_config_updated_at.clone());
         output = msgp::append_string(output, "ObjectLockConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.object_lock_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.object_lock_config_updated_at.clone());
         output = msgp::append_string(output, "EncryptionConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.encryption_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.encryption_config_updated_at.clone());
         output = msgp::append_string(output, "TaggingConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.tagging_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.tagging_config_updated_at.clone());
         output = msgp::append_string(output, "QuotaConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.quota_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.quota_config_updated_at.clone());
         output = msgp::append_string(output, "ReplicationConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.replication_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.replication_config_updated_at.clone());
         output = msgp::append_string(output, "VersioningConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.versioning_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.versioning_config_updated_at.clone());
         output
     }
 
     fn encode_fields_3(&self, mut output: Vec<u8>) -> Vec<u8> {
         output = msgp::append_string(output, "LifecycleConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.lifecycle_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.lifecycle_config_updated_at.clone());
         output = msgp::append_string(output, "NotificationConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.notification_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.notification_config_updated_at.clone());
         output = msgp::append_string(output, "BucketTargetsConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.bucket_targets_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.bucket_targets_config_updated_at.clone());
         output = msgp::append_string(output, "BucketTargetsConfigMetaUpdatedAt");
-        output = msgp::append_go_time(output, self.bucket_targets_config_meta_updated_at.clone());
+        output = msgp::append_wire_time(output, self.bucket_targets_config_meta_updated_at.clone());
         output = msgp::append_string(output, "CorsConfigUpdatedAt");
-        output = msgp::append_go_time(output, self.cors_config_updated_at.clone());
+        output = msgp::append_wire_time(output, self.cors_config_updated_at.clone());
         output
     }
 
@@ -96,7 +96,7 @@ impl BucketMetadata {
     }
 
     fn decode_field_created<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_go_time_bytes), &["Created"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.created, msgp::read_wire_time_bytes), &["Created"])
     }
 
     fn decode_field_lock_enabled<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -152,51 +152,51 @@ impl BucketMetadata {
     }
 
     fn decode_field_policy_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.policy_config_updated_at, msgp::read_go_time_bytes), &["PolicyConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.policy_config_updated_at, msgp::read_wire_time_bytes), &["PolicyConfigUpdatedAt"])
     }
 
     fn decode_field_object_lock_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.object_lock_config_updated_at, msgp::read_go_time_bytes), &["ObjectLockConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.object_lock_config_updated_at, msgp::read_wire_time_bytes), &["ObjectLockConfigUpdatedAt"])
     }
 
     fn decode_field_encryption_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.encryption_config_updated_at, msgp::read_go_time_bytes), &["EncryptionConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.encryption_config_updated_at, msgp::read_wire_time_bytes), &["EncryptionConfigUpdatedAt"])
     }
 
     fn decode_field_tagging_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.tagging_config_updated_at, msgp::read_go_time_bytes), &["TaggingConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.tagging_config_updated_at, msgp::read_wire_time_bytes), &["TaggingConfigUpdatedAt"])
     }
 
     fn decode_field_quota_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.quota_config_updated_at, msgp::read_go_time_bytes), &["QuotaConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.quota_config_updated_at, msgp::read_wire_time_bytes), &["QuotaConfigUpdatedAt"])
     }
 
     fn decode_field_replication_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_config_updated_at, msgp::read_go_time_bytes), &["ReplicationConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_config_updated_at, msgp::read_wire_time_bytes), &["ReplicationConfigUpdatedAt"])
     }
 
     fn decode_field_versioning_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.versioning_config_updated_at, msgp::read_go_time_bytes), &["VersioningConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.versioning_config_updated_at, msgp::read_wire_time_bytes), &["VersioningConfigUpdatedAt"])
     }
 
     fn decode_field_lifecycle_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.lifecycle_config_updated_at, msgp::read_go_time_bytes), &["LifecycleConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.lifecycle_config_updated_at, msgp::read_wire_time_bytes), &["LifecycleConfigUpdatedAt"])
     }
 
     fn decode_field_notification_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.notification_config_updated_at, msgp::read_go_time_bytes), &["NotificationConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.notification_config_updated_at, msgp::read_wire_time_bytes), &["NotificationConfigUpdatedAt"])
     }
 
     fn decode_field_bucket_targets_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket_targets_config_updated_at, msgp::read_go_time_bytes), &["BucketTargetsConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket_targets_config_updated_at, msgp::read_wire_time_bytes), &["BucketTargetsConfigUpdatedAt"])
     }
 
     fn decode_field_bucket_targets_config_meta_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket_targets_config_meta_updated_at, msgp::read_go_time_bytes), &["BucketTargetsConfigMetaUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.bucket_targets_config_meta_updated_at, msgp::read_wire_time_bytes), &["BucketTargetsConfigMetaUpdatedAt"])
     }
 
     fn decode_field_cors_config_updated_at<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.cors_config_updated_at, msgp::read_go_time_bytes), &["CorsConfigUpdatedAt"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.cors_config_updated_at, msgp::read_wire_time_bytes), &["CorsConfigUpdatedAt"])
     }
 }
 

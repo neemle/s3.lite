@@ -4,7 +4,7 @@ use super::*;
 use s3lite_errkit::WireCode as _;
 
 #[test]
-fn the_lock_error_texts_are_the_go_texts() {
+fn the_lock_error_texts_are_the_reference_texts() {
     assert_eq!(LockError::Conflict.to_string(), "lock conflict");
     assert_eq!(LockError::NotInitialized.to_string(), "lock not initialized");
     assert_eq!(LockError::NotFound.to_string(), "lock not found");

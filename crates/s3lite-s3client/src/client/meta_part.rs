@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use crate::request::{
-    ClientInner, ReqMeta, err_invalid_argument, format_rfc3339_nano, go_time0,
+    ClientInner, ReqMeta, err_invalid_argument, format_rfc3339_nano, wire_time0,
     header_str, new_http_client, parse_iso_time, percent_decode,
     resp_to_error, to_object_info, trim_etag,
 };
@@ -207,7 +207,7 @@ pub(super) fn parse_list_entry(n: &xml::Node, decode: bool) -> ObjectInfo {
         key: if decode { url_unescape(&key) } else { key },
         e_tag: trim_etag(&n.text_of("ETag")),
         size: n.text_of("Size").trim().parse().unwrap_or(0),
-        last_modified: parse_iso_time(&n.text_of("LastModified")).unwrap_or_else(go_time0),
+        last_modified: parse_iso_time(&n.text_of("LastModified")).unwrap_or_else(wire_time0),
         storage_class: n.text_of("StorageClass"),
         version_id: n.text_of("VersionId"),
         is_latest: n.text_of("IsLatest").trim() == "true",

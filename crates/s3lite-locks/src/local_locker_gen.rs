@@ -100,7 +100,7 @@ impl LockStats {
         output = msgp::append_string(output, "LocksAbandoned");
         output = msgp::append_int(output, self.locks_abandoned as i64);
         output = msgp::append_string(output, "LastCleanup");
-        output = msgp::append_option_with(output, self.last_cleanup.as_ref(), |output, value| msgp::append_go_time(output, value.clone()));
+        output = msgp::append_option_with(output, self.last_cleanup.as_ref(), |output, value| msgp::append_wire_time(output, value.clone()));
         Ok(output)
     }
 
@@ -130,7 +130,7 @@ impl LockStats {
     }
 
     pub fn decode_field_last_cleanup<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_option_into(bytes, &mut self.last_cleanup, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_go_time_bytes)), &["LastCleanup"])
+        msgp::wrap(msgp::read_option_into(bytes, &mut self.last_cleanup, |bytes, slot| msgp::read_value_into(bytes, slot, msgp::read_wire_time_bytes)), &["LastCleanup"])
     }
 }
 

@@ -104,7 +104,7 @@ fn reading_in_small_pieces_returns_the_same_bytes() {
 }
 
 #[test]
-fn stream_parameters_are_those_of_sio_go() {
+fn stream_parameters_are_those_of_sio_reference() {
     let stream = CHA_CHA20_POLY1305.stream(&key()).unwrap();
     assert_eq!(stream.nonce_size(), 8);
 }
@@ -120,7 +120,7 @@ fn a_key_of_the_wrong_size_is_rejected() {
 }
 
 #[test]
-fn algorithms_serialize_as_their_name_and_parse_the_go_spellings() {
+fn algorithms_serialize_as_their_name_and_parse_the_reference_spellings() {
     assert_eq!(serde_json::to_string(&AES_256_GCM).unwrap(), "\"AES-256-GCM\"");
     assert_eq!(serde_json::to_string(&CHA_CHA20_POLY1305).unwrap(), "\"ChaCha20Poly1305\"");
     let parse = |text: &str| serde_json::from_str::<Algorithm>(&format!("\"{text}\""));

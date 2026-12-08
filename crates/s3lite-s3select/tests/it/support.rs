@@ -2,7 +2,7 @@
 //! event-stream the engine writes.
 use parking_lot::Mutex;
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
-use s3lite_s3select::internal::s3select::{as_select_error, new_object_read_seek_closer, GoPanic, new_s3_select, SelectRequest};
+use s3lite_s3select::internal::s3select::{as_select_error, new_object_read_seek_closer, RuntimeFault, new_s3_select, SelectRequest};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ pub struct Outcome {
     pub stream_error: Option<(String, String)>,
     pub request_error: Option<(String, String)>,
     /// the evaluation stopped with the panic of the Go server (no more messages follow)
-    pub go_panic: Option<String>,
+    pub runtime_fault: Option<String>,
     pub messages: Vec<String>,
 }
 
@@ -137,11 +137,11 @@ pub async fn run_parsed(object: &[u8], request: &SelectRequest) -> Outcome {
     let result = sel.evaluate(w).await;
     let _ = sel.close();
     let panic = result.err().map(|error| {
-        assert!(s3lite_errkit::find::<_, GoPanic>(&error).is_some(), "Evaluate reports errors in the stream, not as Err: {error}");
+        assert!(s3lite_errkit::find::<_, RuntimeFault>(&error).is_some(), "Evaluate reports errors in the stream, not as Err: {error}");
         error.to_string()
     });
     let bytes = out.lock().clone();
-    Outcome { go_panic: panic, ..summarize(&bytes) }
+    Outcome { runtime_fault: panic, ..summarize(&bytes) }
 }
 
 fn rejected(error: &anyhow::Error) -> Outcome {

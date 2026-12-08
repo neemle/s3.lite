@@ -4,7 +4,7 @@ use crate::support::TestServer;
 use crate::prelude::*;
 
 /// The legacy config.json a Go server of the old key-value-less format wrote.
-const LEGACY_CONFIG: &str = include_str!("../../../../tests/fixtures/go_legacy/config_v33.json");
+const LEGACY_CONFIG: &str = include_str!("../../../../tests/fixtures/reference_legacy/config_v33.json");
 
 fn config_object() -> &'static str {
     "config/config.json"

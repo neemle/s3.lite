@@ -12,7 +12,7 @@ use s3lite_api::cmd::*;
 use std::path::PathBuf;
 
 fn fx(name: &str) -> Vec<u8> {
-    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "go_pools", name].iter().collect();
+    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "reference_pools", name].iter().collect();
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {}", path.display(), error))
 }
 
@@ -48,7 +48,7 @@ fn pool_meta(name: &str) -> (PoolMeta, Vec<u8>) {
 
 #[test]
 fn pool_bin_of_a_killed_pool_2_decommission_is_read_and_rewritten_identically() {
-    for name in ["pool_go_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
+    for name in ["pool_reference_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
         let (pm, body) = pool_meta(name);
         assert_eq!(pm.pools.len(), 2, "{}", name);
         assert!(pm.pools[0].decommission.is_none(), "{}: pool 1 must not decommission", name);
@@ -61,10 +61,10 @@ fn pool_bin_of_a_killed_pool_2_decommission_is_read_and_rewritten_identically() 
 }
 
 #[test]
-fn pool_bin_layout_written_by_rust_equals_go() {
-    let go = shape(&value(&pool_meta("pool_go_decom_p2_killed.bin").1));
+fn pool_bin_layout_written_by_rust_equals_reference() {
+    let reference = shape(&value(&pool_meta("pool_reference_decom_p2_killed.bin").1));
     let rust = shape(&value(&pool_meta("pool_rust_decom_p2_killed.bin").1));
-    assert_eq!(go, rust);
+    assert_eq!(reference, rust);
 }
 
 fn rebal(name: &str) -> (RebalanceMeta, Vec<u8>) {
@@ -78,7 +78,7 @@ fn rebal(name: &str) -> (RebalanceMeta, Vec<u8>) {
 
 #[test]
 fn rebalance_bin_of_a_killed_rebalance_is_read_and_rewritten_identically() {
-    for name in ["rebalance_go_killed.bin", "rebalance_rust_killed.bin"] {
+    for name in ["rebalance_reference_killed.bin", "rebalance_rust_killed.bin"] {
         let (rm, body) = rebal(name);
         assert!(!rm.id.is_empty() && rm.percent_free_goal > 0.0, "{}", name);
         assert_eq!(rm.pool_stats.len(), 2, "{}", name);
@@ -89,8 +89,8 @@ fn rebalance_bin_of_a_killed_rebalance_is_read_and_rewritten_identically() {
 }
 
 #[test]
-fn rebalance_bin_layout_written_by_rust_equals_go() {
-    assert_eq!(shape(&value(&rebal("rebalance_go_killed.bin").1)), shape(&value(&rebal("rebalance_rust_killed.bin").1)));
+fn rebalance_bin_layout_written_by_rust_equals_reference() {
+    assert_eq!(shape(&value(&rebal("rebalance_reference_killed.bin").1)), shape(&value(&rebal("rebalance_rust_killed.bin").1)));
 }
 
 fn mrf_ops(name: &str) -> Vec<(PartialOperation, Vec<u8>)> {
@@ -109,7 +109,7 @@ fn mrf_ops(name: &str) -> Vec<(PartialOperation, Vec<u8>)> {
 
 #[test]
 fn mrf_list_bin_operations_are_read_and_rewritten_identically() {
-    for name in ["mrf_go_list.bin", "mrf_rust_list.bin"] {
+    for name in ["mrf_reference_list.bin", "mrf_rust_list.bin"] {
         let ops = mrf_ops(name);
         assert_eq!(ops.len(), 12, "{}", name);
         for (op, raw) in &ops {
@@ -121,15 +121,15 @@ fn mrf_list_bin_operations_are_read_and_rewritten_identically() {
 }
 
 #[test]
-fn mrf_list_bin_layout_written_by_rust_equals_go() {
-    let go = shape(&value(&mrf_ops("mrf_go_list.bin")[0].1));
+fn mrf_list_bin_layout_written_by_rust_equals_reference() {
+    let reference = shape(&value(&mrf_ops("mrf_reference_list.bin")[0].1));
     let rust = shape(&value(&mrf_ops("mrf_rust_list.bin")[0].1));
-    assert_eq!(go, rust);
+    assert_eq!(reference, rust);
 }
 
 #[test]
 fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
-    for name in ["pool_go_decom_p2_canceled.bin", "pool_rust_decom_p2_canceled.bin"] {
+    for name in ["pool_reference_decom_p2_canceled.bin", "pool_rust_decom_p2_canceled.bin"] {
         let (pm, body) = pool_meta(name);
         assert!(pm.pools[0].decommission.is_none(), "{}", name);
         let pool = pm.pools[1].decommission.as_ref().unwrap_or_else(|| panic!("{}: no decommission info", name));
@@ -142,30 +142,30 @@ fn pool_bin_of_a_canceled_decommission_is_read_and_rewritten_identically() {
 }
 
 #[test]
-fn pool_bin_layout_of_a_canceled_decommission_written_by_rust_equals_go() {
-    let go = shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1));
+fn pool_bin_layout_of_a_canceled_decommission_written_by_rust_equals_reference() {
+    let reference = shape(&value(&pool_meta("pool_reference_decom_p2_canceled.bin").1));
     let rust = shape(&value(&pool_meta("pool_rust_decom_p2_canceled.bin").1));
-    assert_eq!(go, rust);
+    assert_eq!(reference, rust);
     // a canceled pool.bin has the layout of a running one: only values change
-    assert_eq!(go, shape(&value(&pool_meta("pool_go_decom_p2_killed.bin").1)));
+    assert_eq!(reference, shape(&value(&pool_meta("pool_reference_decom_p2_killed.bin").1)));
 }
 
 #[test]
 fn canceling_a_killed_decommission_gives_the_state_both_sides_wrote() {
-    for name in ["pool_go_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
+    for name in ["pool_reference_decom_p2_killed.bin", "pool_rust_decom_p2_killed.bin"] {
         let (mut pm, _) = pool_meta(name);
         assert!(pm.decommission_cancel(1), "{}", name);
         let pool = pm.pools[1].decommission.as_ref().unwrap();
         assert!(pool.canceled && !pool.complete && !pool.failed && pool.start_time.is_zero(), "{}", name);
         assert!(!pm.decommission_cancel(1), "{}: a second cancel changes nothing", name);
         assert!(!pm.decommission_cancel(0), "{}: pool 1 has no decommission to cancel", name);
-        assert_eq!(shape(&value(&pm.encode_msg(Vec::new()))), shape(&value(&pool_meta("pool_go_decom_p2_canceled.bin").1)));
+        assert_eq!(shape(&value(&pm.encode_msg(Vec::new()))), shape(&value(&pool_meta("pool_reference_decom_p2_canceled.bin").1)));
     }
 }
 
 #[test]
 fn rebalance_bin_of_a_stopped_multi_set_rebalance_is_read_and_rewritten_identically() {
-    for name in ["rebalance_go_ms_stopped.bin", "rebalance_rust_ms_stopped.bin"] {
+    for name in ["rebalance_reference_ms_stopped.bin", "rebalance_rust_ms_stopped.bin"] {
         let (rm, body) = rebal(name);
         assert!(!rm.stopped_at.is_zero(), "{}: stop time", name);
         assert_eq!(rm.pool_stats.len(), 2, "{}", name);
@@ -179,17 +179,17 @@ fn rebalance_bin_of_a_stopped_multi_set_rebalance_is_read_and_rewritten_identica
 }
 
 #[test]
-fn rebalance_bin_layout_of_a_stopped_multi_set_rebalance_written_by_rust_equals_go() {
-    let go = shape(&value(&rebal("rebalance_go_ms_stopped.bin").1));
-    assert_eq!(go, shape(&value(&rebal("rebalance_rust_ms_stopped.bin").1)));
-    assert_eq!(go, shape(&value(&rebal("rebalance_go_killed.bin").1)));
+fn rebalance_bin_layout_of_a_stopped_multi_set_rebalance_written_by_rust_equals_reference() {
+    let reference = shape(&value(&rebal("rebalance_reference_ms_stopped.bin").1));
+    assert_eq!(reference, shape(&value(&rebal("rebalance_rust_ms_stopped.bin").1)));
+    assert_eq!(reference, shape(&value(&rebal("rebalance_reference_killed.bin").1)));
 }
 
 #[test]
-fn rebalance_eta_of_a_pool_that_moved_nothing_is_min_int64_like_go_on_amd64() {
-    assert_eq!(go_float_to_duration(f64::INFINITY), i64::MIN);
-    assert_eq!(go_float_to_duration(f64::NAN), i64::MIN);
-    assert_eq!(go_float_to_duration(-f64::INFINITY), i64::MIN);
-    assert_eq!(go_float_to_duration(1.5e9), 1_500_000_000);
-    assert_eq!(go_float_to_duration(-2.9), -2);
+fn rebalance_eta_of_a_pool_that_moved_nothing_is_min_int64_like_the_reference_on_amd64() {
+    assert_eq!(wire_float_to_duration(f64::INFINITY), i64::MIN);
+    assert_eq!(wire_float_to_duration(f64::NAN), i64::MIN);
+    assert_eq!(wire_float_to_duration(-f64::INFINITY), i64::MIN);
+    assert_eq!(wire_float_to_duration(1.5e9), 1_500_000_000);
+    assert_eq!(wire_float_to_duration(-2.9), -2);
 }

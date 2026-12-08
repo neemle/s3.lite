@@ -67,7 +67,7 @@ impl BucketTargetSys {
     pub(super) fn updated_health(previous: Option<EpHealth>, result: &TargetHealth, elapsed: Duration) -> EpHealth {
         let offline_duration = previous.as_ref().map_or_else(Duration::default, |known| {
             let is_down_or_changed = known.online != result.online || !result.online;
-            if is_down_or_changed && !msgp::time_is_go_zero(&known.last_hc_at) {
+            if is_down_or_changed && !msgp::time_is_wire_zero(&known.last_hc_at) {
                 (Timestamp::now() - known.last_hc_at).to_std().unwrap_or_default() + known.offline_duration
             } else {
                 known.offline_duration

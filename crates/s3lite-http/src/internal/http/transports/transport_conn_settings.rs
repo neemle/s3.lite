@@ -1,6 +1,6 @@
 use crate::internal::http::dial_dnscache::{Conn, net_join_host_port};
 use crate::internal::http::dial_linux::DialContext;
-use crate::internal::http::tlsverify::{go_dial_error, go_tls_connect_error};
+use crate::internal::http::tlsverify::{wire_dial_error, wire_tls_connect_error};
 use anyhow::{anyhow, bail};
 use crate::prelude::Result;
 use std::sync::Arc;
@@ -43,7 +43,7 @@ pub(super) async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
     async fn dial_target(&self, target: &str, https: bool, proxy: Option<&hyper_util::client::proxy::matcher::Intercept>) -> Result<(Conn, bool)> {
         let ctx = CancellationToken::new();
         let Some(proxy) = proxy else {
-            let connection = (self.dial)(ctx, "tcp".to_string(), target.to_string()).await.map_err(|error| go_dial_error(target, error))?;
+            let connection = (self.dial)(ctx, "tcp".to_string(), target.to_string()).await.map_err(|error| wire_dial_error(target, error))?;
             return Ok((connection, false));
         };
         let proxy_uri = proxy.uri();
@@ -64,9 +64,9 @@ pub(super) async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
         let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|error| anyhow!("tls: invalid server name {:?}: {}", host, error))?;
         let handshake = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, connection);
         if self.tls_handshake_timeout.is_zero() {
-            return handshake.await.map_err(go_tls_connect_error);
+            return handshake.await.map_err(wire_tls_connect_error);
         }
-        tokio::time::timeout(self.tls_handshake_timeout, handshake).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(go_tls_connect_error)
+        tokio::time::timeout(self.tls_handshake_timeout, handshake).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(wire_tls_connect_error)
     }
 }
 

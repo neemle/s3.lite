@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use s3lite_api::internal::{auth, config, kms, logger};
 use s3lite_api::pkg::{certs, env};
 use s3lite_api::s3_client::pkg::set;
-use s3lite_api::kms_go::kes;
+use s3lite_api::kes_client::kes;
 use crate::cmd::common_main::DefaultKeyStore;
 
 pub(super) async fn handle_public_i_ps_env(app: App) -> BootResult<()> {

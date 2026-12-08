@@ -34,7 +34,7 @@ impl ReplicateObjectInfo {
         output = msgp::append_string(output, "ActualSize");
         output = msgp::append_int64(output, self.actual_size as i64);
         output = msgp::append_string(output, "ModTime");
-        output = msgp::append_go_time(output, self.mod_time.clone());
+        output = msgp::append_wire_time(output, self.mod_time.clone());
         output = msgp::append_string(output, "UserTags");
         output = msgp::append_string(output, &self.user_tags);
         output = msgp::append_string(output, "SSEC");
@@ -78,7 +78,7 @@ impl ReplicateObjectInfo {
         output = msgp::append_string(output, "TargetPurgeStatuses");
         output = msgp::append_map_with(output, self.target_purge_statuses.iter(), |output, key| msgp::append_string(output, key), |output, value| msgp::append_string(output, &value.0));
         output = msgp::append_string(output, "ReplicationTimestamp");
-        output = msgp::append_go_time(output, self.replication_timestamp.clone());
+        output = msgp::append_wire_time(output, self.replication_timestamp.clone());
         output = msgp::append_string(output, "Checksum");
         output = msgp::append_bytes(output, &self.checksum[..]);
         output
@@ -114,7 +114,7 @@ impl ReplicateObjectInfo {
     }
 
     fn decode_field_mod_time<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_go_time_bytes), &["ModTime"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.mod_time, msgp::read_wire_time_bytes), &["ModTime"])
     }
 
     fn decode_field_user_tags<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
@@ -186,7 +186,7 @@ impl ReplicateObjectInfo {
     }
 
     fn decode_field_replication_timestamp<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_timestamp, msgp::read_go_time_bytes), &["ReplicationTimestamp"])
+        msgp::wrap(msgp::read_value_into(bytes, &mut self.replication_timestamp, msgp::read_wire_time_bytes), &["ReplicationTimestamp"])
     }
 
     fn decode_field_checksum<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {

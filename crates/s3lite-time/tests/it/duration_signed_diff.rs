@@ -1,24 +1,24 @@
 //! The signed `time.Duration` of the port (s3lite_time::SignedDuration) against the real Go `time` package (DOS-83).
-//! crates/s3lite-time/tests/fixtures/go_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/go_duration/gen/main.go): what
+//! crates/s3lite-time/tests/fixtures/reference_duration/cases.json is produced by scripts/gen_go_duration.sh (tests/fixtures/reference_duration/gen/main.go): what
 //! time.ParseDuration makes of ~470 strings (negative values, signs, fractions, every unit, the int64 overflow edges and the
 //! error texts) and what String / Seconds / Minutes / Hours / Milliseconds / Microseconds / Abs / Truncate / Round give for a
 //! table of int64 nanosecond counts. Every line must be identical.
 use serde_json::Value;
 use s3lite_time::{parse_signed_duration, SignedDuration};
 
-const FIXTURE: &str = include_str!("../fixtures/go_duration/cases.json");
+const FIXTURE: &str = include_str!("../fixtures/reference_duration/cases.json");
 
 fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap()
 }
 
 // the IEEE bits in hex, like the Go driver prints them
-fn go_float(x: f64) -> String {
+fn wire_float(x: f64) -> String {
     format!("{:x}", x.to_bits())
 }
 
 #[test]
-fn parse_duration_matches_go_including_negative_values() {
+fn parse_duration_matches_reference_including_negative_values() {
     let fx = fixture();
     let cases = fx["parse"].as_array().unwrap();
     assert!(cases.len() > 400);
@@ -46,7 +46,7 @@ fn parse_duration_matches_go_including_negative_values() {
 }
 
 #[test]
-fn duration_methods_match_go() {
+fn duration_methods_match_the_reference() {
     let fx = fixture();
     let mut bad = Vec::new();
     for array in fx["ops"].as_array().unwrap() {
@@ -54,7 +54,7 @@ fn duration_methods_match_go() {
         let signed_duration = SignedDuration(ns);
         let mut got = vec![
             ("String", signed_duration.to_string(), array["str"].as_str().unwrap().to_string()),
-            ("Seconds", go_float(signed_duration.as_secs_f64()), array["sec"].as_str().unwrap().to_string()),
+            ("Seconds", wire_float(signed_duration.as_secs_f64()), array["sec"].as_str().unwrap().to_string()),
             ("Abs", signed_duration.abs().0.to_string(), array["abs"].as_str().unwrap().to_string()),
         ];
         for (message, want) in array["trunc"].as_object().unwrap() {
@@ -91,7 +91,7 @@ fn deadline_view_keeps_zero_and_turns_a_negative_value_into_one_nanosecond() {
 }
 
 #[test]
-fn debug_and_display_print_like_go() {
+fn debug_and_display_print_like_the_reference() {
     assert_eq!(format!("{}", SignedDuration(-1_500_000)), "-1.5ms");
     assert_eq!(format!("{:?}", SignedDuration(3_723_000_000_000)), "1h2m3s");
     assert_eq!(SignedDuration::MIN.abs(), SignedDuration::MAX);

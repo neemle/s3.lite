@@ -14,9 +14,9 @@ pub struct PolicyDoc {
     pub version: i64,
     #[serde(rename = "Policy", default)]
     pub policy: policy::Policy,
-    #[serde(rename = "CreateDate", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "CreateDate", default, with = "s3lite_time::rfc3339_field")]
     pub create_date: Timestamp,
-    #[serde(rename = "UpdateDate", default, with = "s3lite_time::go_json")]
+    #[serde(rename = "UpdateDate", default, with = "s3lite_time::rfc3339_field")]
     pub update_date: Timestamp,
 }
 

@@ -215,13 +215,13 @@ fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
             } else if let Some(f_a) = left.bytes_to_float() {
                 left.set_float(f_a);
             } else {
-                return Err(anyhow!("Could not convert {} to a number", go_bytes_string(&left.to_bytes().unwrap_or_default())));
+                return Err(anyhow!("Could not convert {} to a number", wire_bytes_string(&left.to_bytes().unwrap_or_default())));
             }
         }
 
         ValueData::Bool(_) => {
             let Some(b_a) = left.bytes_to_bool() else {
-                return Err(anyhow!("Could not convert {} to a boolean", go_bytes_string(&left.to_bytes().unwrap_or_default())));
+                return Err(anyhow!("Could not convert {} to a boolean", wire_bytes_string(&left.to_bytes().unwrap_or_default())));
             };
             left.set_bool(b_a);
         }
@@ -232,7 +232,7 @@ fn infer_untyped_against(left: &mut Value, right: &Value) -> Result<()> {
 }
 
 // goBytesString - fmt.Sprintf("%#v", []byte(text)).
-fn go_bytes_string(bytes: &[u8]) -> String {
+fn wire_bytes_string(bytes: &[u8]) -> String {
     let parts: Vec<String> = bytes.iter().map(|byte| format!("0x{byte:x}")).collect();
     format!("[]byte{{{}}}", parts.join(", "))
 }

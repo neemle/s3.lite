@@ -2,7 +2,7 @@
 //! bitrot verification. The decode / re-encode tests of the xl.meta types moved to `crates/s3lite-types/tests/golden_xlmeta.rs`.
 mod golden_common;
 
-use golden_common::{go_src, gunzip, read, testdata, untar, TempDir};
+use golden_common::{reference_src, gunzip, read, testdata, untar, TempDir};
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_erasure::cmd::*;
@@ -13,7 +13,7 @@ use std::path::Path;
 /// reconstruct, check the parity shards the Go writer produced, and compare md5 with the stored ETag.
 #[test]
 fn golden_cicd_corpus_read_object_through_erasure() {
-    let root = go_src().join("buildscripts").join("cicd-corpus");
+    let root = reference_src().join("buildscripts").join("cicd-corpus");
     let file_info = corpus_file_info(&root);
     assert_corpus_file_info(&file_info);
     let erasure = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
@@ -31,7 +31,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let mut object: Vec<u8> = all[..3].concat();
     object.truncate(file_info.size as usize);
     let reenc = erasure.encode_data(&Ctx::background(), &object).unwrap();
-    assert_parity_matches_go(&reenc, &all);
+    assert_parity_matches_reference(&reenc, &all);
     assert_object_md5_matches_etag(&object, &file_info);
 }
 
@@ -87,7 +87,7 @@ fn assert_data_shards_reconstructed(lossy: &[Vec<u8>], all: &[Vec<u8>]) {
     }
 }
 
-fn assert_parity_matches_go(reenc: &[Vec<u8>], all: &[Vec<u8>]) {
+fn assert_parity_matches_reference(reenc: &[Vec<u8>], all: &[Vec<u8>]) {
     for i in 0..5 {
         assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
     }

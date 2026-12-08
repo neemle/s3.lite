@@ -153,7 +153,7 @@ async fn tcp_pair() -> (tokio::net::TcpStream, tokio::net::TcpStream) {
 }
 
 #[tokio::test]
-async fn a_silent_peer_times_a_read_out_with_the_go_error_text() {
+async fn a_silent_peer_times_a_read_out_with_the_reference_error_text() {
     let (client, _server) = tcp_pair().await;
     let mut dir = x::IdleConn::new(Box::new(client), Duration::from_millis(150), Duration::ZERO);
     let error = dir.read(&mut [0u8; 1]).await.unwrap_err();

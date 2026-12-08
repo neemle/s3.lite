@@ -705,7 +705,7 @@
    "regions": [34, 34],
    "branches": [0, 0]
   },
-  "crates/s3lite-service-core/src/cmd/lowered_object_support/cmd_bucket_object_lock_go_zero_time.rs": {
+  "crates/s3lite-service-core/src/cmd/lowered_object_support/cmd_bucket_object_lock_zero_time.rs": {
    "lines": [8, 8],
    "functions": [4, 4],
    "regions": [11, 11],

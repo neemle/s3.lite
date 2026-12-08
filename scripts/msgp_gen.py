@@ -244,7 +244,7 @@ class Gen:
         if go == 'time.Time':
             if rs != 'Timestamp':
                 raise Manual('time with Rust type %s' % rs)
-            return 'msgp::append_go_time(output, %s.clone())' % val.recv, False
+            return 'msgp::append_wire_time(output, %s.clone())' % val.recv, False
         if go in ('time.Duration', 'xtime.Duration'):
             return self.enc_duration(rs, val), False
         if go == '[]byte' or re.match(r'^\[[\w.]+\]byte$', go):
@@ -344,7 +344,7 @@ class Gen:
                 raise Manual('float with Rust type %s' % rs)
             return 'msgp::read_value_into(bytes, %s, msgp::read_%s_bytes)' % (slot.mutref, go)
         if go == 'time.Time':
-            return 'msgp::read_value_into(bytes, %s, msgp::read_go_time_bytes)' % slot.mutref
+            return 'msgp::read_value_into(bytes, %s, msgp::read_wire_time_bytes)' % slot.mutref
         if go in ('time.Duration', 'xtime.Duration'):
             return self.dec_duration(rs, slot)
         if go == '[]byte':

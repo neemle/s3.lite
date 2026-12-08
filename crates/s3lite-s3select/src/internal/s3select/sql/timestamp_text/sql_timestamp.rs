@@ -22,7 +22,7 @@ pub(super) fn decimal(digits: &str) -> u32 {
 }
 
 /// Go's `time.quote`: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`.
-pub(super) fn go_quote(text: &str) -> String {
+pub(super) fn wire_quote(text: &str) -> String {
     let mut quoted = String::from("\"");
     for character in text.chars() {
         if (character as u32) < 0x20 || (character as u32) >= 0x80 {

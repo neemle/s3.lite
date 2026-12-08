@@ -18,7 +18,7 @@ mod audit_log_options;
 pub(crate) use http_transport::transport_or_default;
 
 pub use err_resp::{
-    clone_mss, conn_settings_of, error_resp_to_object_error, go_uuid_parse_err, has_space_be,
+    clone_mss, conn_settings_of, error_resp_to_object_error, wire_uuid_parse_err, has_space_be,
     is_err, is_err_ignored, is_file, is_max_object_size, is_min_allowed_part_size,
     new_internode_http_transport, object_err_view, resp_to_object_error,
     validate_length_and_checksum,

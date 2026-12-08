@@ -1,6 +1,6 @@
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
-use crate::users::{admin_rawjson, ser_go_time};
+use crate::users::{admin_rawjson, ser_rfc3339_time};
 
 // ---------------------------------------------------------------------------------------------
 // Bucket metadata
@@ -58,10 +58,10 @@ pub struct SRBucketMeta {
     #[serde(rename = "location", skip_serializing_if = "String::is_empty")]
     pub location: String,
 
-    #[serde(rename = "createdAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "createdAt", serialize_with = "ser_rfc3339_time")]
     pub created_at: Timestamp,
 
     // Time at which the entity was updated
-    #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
+    #[serde(rename = "updatedAt", serialize_with = "ser_rfc3339_time")]
     pub updated_at: Timestamp,
 }

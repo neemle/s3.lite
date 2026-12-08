@@ -25,7 +25,7 @@ impl Value {
             ValueData::Bool(flag) => Ok(flag.to_string().into_bytes()),
             ValueData::String(text) => {
                 let mut out = Vec::new();
-                crate::internal::s3select::jstream::go_marshal_string(text, &mut out);
+                crate::internal::s3select::jstream::wire_marshal_string(text, &mut out);
                 Ok(out)
             }
             ValueData::Int64(i) => Ok(i.to_string().into_bytes()),

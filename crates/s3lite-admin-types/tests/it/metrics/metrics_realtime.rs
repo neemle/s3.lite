@@ -70,7 +70,7 @@ fn other_realtime_metrics() -> RealtimeMetrics {
     other_realtime_metrics.aggregated.mem = Some(MemMetrics::default());
     other_realtime_metrics.aggregated.cpu = Some(CPUMetrics { cpu_count: 2, ..Default::default() });
     other_realtime_metrics.aggregated.rpc = Some(RPCMetrics { connected: 6, ..Default::default() });
-    other_realtime_metrics.aggregated.go = Some(RuntimeMetrics { n: 1, ..Default::default() });
+    other_realtime_metrics.aggregated.runtime = Some(RuntimeMetrics { n: 1, ..Default::default() });
     other_realtime_metrics.by_host.insert("h2".into(), Metrics::default());
     other_realtime_metrics.by_disk.insert("sda".into(), disk_metric("2024-01-02T00:00:00Z", 1, 5, 5));
     other_realtime_metrics.by_disk.insert("sdb".into(), disk_metric("2024-01-02T00:00:00Z", 1, 5, 5));
@@ -82,7 +82,7 @@ fn assert_realtime_merged(realtime_metrics: &RealtimeMetrics) {
     let agg = &realtime_metrics.aggregated;
     assert_eq!(agg.disk.as_ref().unwrap().n_disks, 3);
     assert_eq!(agg.scanner.as_ref().unwrap().current_cycle, 3);
-    assert_eq!((agg.net.as_ref().unwrap().net_stats.rx_bytes, agg.cpu.as_ref().unwrap().cpu_count, agg.rpc.as_ref().unwrap().connected, agg.go.as_ref().unwrap().n), (4, 2, 6, 1));
+    assert_eq!((agg.net.as_ref().unwrap().net_stats.rx_bytes, agg.cpu.as_ref().unwrap().cpu_count, agg.rpc.as_ref().unwrap().connected, agg.runtime.as_ref().unwrap().n), (4, 2, 6, 1));
     assert!(agg.os.is_some() && agg.batch_jobs.is_some() && agg.site_resync.is_some() && agg.mem.is_some());
     assert_eq!(realtime_metrics.by_disk["sda"].n_disks, 2);
     assert_eq!(realtime_metrics.by_disk["sdb"].n_disks, 1);

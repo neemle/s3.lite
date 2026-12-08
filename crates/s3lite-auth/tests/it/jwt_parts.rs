@@ -1,40 +1,40 @@
-//! `jwt`: claims types, the `jwtgo` / `jsonparser` stand-ins and the HMAC building blocks.
+//! `jwt`: claims types, the `base_claims` / `jsonparser` stand-ins and the HMAC building blocks.
 use crate::common::now;
-use s3lite_auth::jwt::{self, jsonparser, jwtgo};
+use s3lite_auth::jwt::{self, jsonparser, base_claims};
 use serde_json::json;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn flags(result: anyhow::Result<()>) -> u32 {
-    result.unwrap_err().downcast_ref::<jwtgo::ValidationError>().unwrap().errors
+    result.unwrap_err().downcast_ref::<base_claims::ValidationError>().unwrap().errors
 }
 
 #[test]
 fn validation_error_display_prefers_inner_then_text() {
-    let err = jwtgo::ValidationError {
+    let err = base_claims::ValidationError {
         inner: Some("inner".into()),
         errors: 1,
         text: "text".into(),
     };
     assert_eq!(err.to_string(), "inner");
-    let err = jwtgo::new_validation_error("only text", jwtgo::VALIDATION_ERROR_ID);
+    let err = base_claims::new_validation_error("only text", base_claims::VALIDATION_ERROR_ID);
     assert_eq!((err.to_string().as_str(), err.errors), ("only text", 1 << 8));
-    let err = jwtgo::new_validation_error("", 0);
+    let err = base_claims::new_validation_error("", 0);
     assert_eq!(err.to_string(), "token is invalid");
 }
 
 #[test]
-fn validation_flag_values_are_the_go_bit_positions() {
+fn validation_flag_values_are_the_reference_bit_positions() {
     let all = [
-        jwtgo::VALIDATION_ERROR_MALFORMED,
-        jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
-        jwtgo::VALIDATION_ERROR_SIGNATURE_INVALID,
-        jwtgo::VALIDATION_ERROR_AUDIENCE,
-        jwtgo::VALIDATION_ERROR_EXPIRED,
-        jwtgo::VALIDATION_ERROR_ISSUED_AT,
-        jwtgo::VALIDATION_ERROR_ISSUER,
-        jwtgo::VALIDATION_ERROR_NOT_VALID_YET,
-        jwtgo::VALIDATION_ERROR_ID,
-        jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
+        base_claims::VALIDATION_ERROR_MALFORMED,
+        base_claims::VALIDATION_ERROR_UNVERIFIABLE,
+        base_claims::VALIDATION_ERROR_SIGNATURE_INVALID,
+        base_claims::VALIDATION_ERROR_AUDIENCE,
+        base_claims::VALIDATION_ERROR_EXPIRED,
+        base_claims::VALIDATION_ERROR_ISSUED_AT,
+        base_claims::VALIDATION_ERROR_ISSUER,
+        base_claims::VALIDATION_ERROR_NOT_VALID_YET,
+        base_claims::VALIDATION_ERROR_ID,
+        base_claims::VALIDATION_ERROR_CLAIMS_INVALID,
     ];
     for (i, f) in all.iter().enumerate() {
         assert_eq!(*f, 1 << i);
@@ -44,37 +44,37 @@ fn validation_flag_values_are_the_go_bit_positions() {
 #[test]
 fn jwtgo_standard_claims_valid_reports_the_time_flags() {
     let n = now();
-    let ok = jwtgo::StandardClaims {
+    let ok = base_claims::StandardClaims {
         expires_at: n + 60,
         issued_at: n - 60,
         not_before: n - 60,
         ..Default::default()
     };
     ok.valid().unwrap();
-    jwtgo::StandardClaims::default().valid().unwrap();
-    let expired = jwtgo::StandardClaims {
+    base_claims::StandardClaims::default().valid().unwrap();
+    let expired = base_claims::StandardClaims {
         expires_at: n - 60,
         ..Default::default()
     };
     let err = expired.valid().unwrap_err();
     assert_eq!(err.to_string(), "Token is expired");
-    assert_eq!(flags(expired.valid()), jwtgo::VALIDATION_ERROR_EXPIRED);
+    assert_eq!(flags(expired.valid()), base_claims::VALIDATION_ERROR_EXPIRED);
 }
 
 #[test]
 fn jwtgo_standard_claims_valid_reports_issued_at_and_not_before() {
     let n = now();
-    let early = jwtgo::StandardClaims {
+    let early = base_claims::StandardClaims {
         issued_at: n + 600,
         ..Default::default()
     };
-    assert_eq!(flags(early.valid()), jwtgo::VALIDATION_ERROR_ISSUED_AT);
-    let not_yet = jwtgo::StandardClaims {
+    assert_eq!(flags(early.valid()), base_claims::VALIDATION_ERROR_ISSUED_AT);
+    let not_yet = base_claims::StandardClaims {
         not_before: n + 600,
         ..Default::default()
     };
-    assert_eq!(flags(not_yet.valid()), jwtgo::VALIDATION_ERROR_NOT_VALID_YET);
-    let all = jwtgo::StandardClaims {
+    assert_eq!(flags(not_yet.valid()), base_claims::VALIDATION_ERROR_NOT_VALID_YET);
+    let all = base_claims::StandardClaims {
         expires_at: n - 60,
         issued_at: n + 600,
         not_before: n + 600,
@@ -83,7 +83,7 @@ fn jwtgo_standard_claims_valid_reports_issued_at_and_not_before() {
     let f = flags(all.valid());
     assert_eq!(
         f,
-        jwtgo::VALIDATION_ERROR_EXPIRED | jwtgo::VALIDATION_ERROR_ISSUED_AT | jwtgo::VALIDATION_ERROR_NOT_VALID_YET
+        base_claims::VALIDATION_ERROR_EXPIRED | base_claims::VALIDATION_ERROR_ISSUED_AT | base_claims::VALIDATION_ERROR_NOT_VALID_YET
     );
     assert_eq!(
         all.valid().unwrap_err().to_string(),
@@ -95,19 +95,19 @@ fn jwtgo_standard_claims_valid_reports_issued_at_and_not_before() {
 #[test]
 fn jwtgo_map_claims_valid_reads_numeric_claims_only() {
     let n = now();
-    let valid = |value: serde_json::Value| jwtgo::map_claims_valid(value.as_object().unwrap());
+    let valid = |value: serde_json::Value| base_claims::map_claims_valid(value.as_object().unwrap());
     valid(json!({})).unwrap();
     valid(json!({"exp": n + 60, "iat": n - 1, "nbf": n - 1})).unwrap();
     valid(json!({"exp": "not a number", "iat": "x", "nbf": null})).unwrap();
     valid(json!({"exp": (n + 60) as f64 + 0.5})).unwrap();
-    assert_eq!(flags(valid(json!({"exp": n - 1}))), jwtgo::VALIDATION_ERROR_EXPIRED);
-    assert_eq!(flags(valid(json!({"iat": n + 100}))), jwtgo::VALIDATION_ERROR_ISSUED_AT);
-    assert_eq!(flags(valid(json!({"nbf": n + 100}))), jwtgo::VALIDATION_ERROR_NOT_VALID_YET);
+    assert_eq!(flags(valid(json!({"exp": n - 1}))), base_claims::VALIDATION_ERROR_EXPIRED);
+    assert_eq!(flags(valid(json!({"iat": n + 100}))), base_claims::VALIDATION_ERROR_ISSUED_AT);
+    assert_eq!(flags(valid(json!({"nbf": n + 100}))), base_claims::VALIDATION_ERROR_NOT_VALID_YET);
 }
 
 #[test]
 fn jwtgo_signature_error_text() {
-    assert_eq!(jwtgo::err_signature_invalid().to_string(), "signature is invalid");
+    assert_eq!(base_claims::err_signature_invalid().to_string(), "signature is invalid");
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn standard_claims_setters_and_validation() {
     claims.valid().unwrap();
     claims.set_expiry(UNIX_EPOCH - Duration::from_secs(5));
     assert_eq!(claims.standard_claims.expires_at, -5);
-    assert_eq!(flags(claims.valid()), jwtgo::VALIDATION_ERROR_EXPIRED);
+    assert_eq!(flags(claims.valid()), base_claims::VALIDATION_ERROR_EXPIRED);
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn map_claims_set_expiry_and_access_key() {
     assert_eq!(claims.map_claims["exp"], -7);
     assert_eq!(
         flags(claims.valid()),
-        jwtgo::VALIDATION_ERROR_EXPIRED,
+        base_claims::VALIDATION_ERROR_EXPIRED,
         "validation order: time claims first"
     );
     claims.map_claims.remove("exp");

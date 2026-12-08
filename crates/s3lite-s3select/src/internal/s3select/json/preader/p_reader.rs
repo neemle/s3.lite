@@ -86,9 +86,9 @@ impl PReader {
         Arc::get_mut(&mut reader.buffer_pool).unwrap().new = Some(Box::new(|| vec![0u8; JSON_SPLIT_SIZE + 1024]));
 
         // Create queue
-        let gomaxprocs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
-        let (queue_tx, queue_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
-        let (input_tx, input_rx) = bounded::<Arc<QueueItem>>(gomaxprocs);
+        let parallelism_limit = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
+        let (queue_tx, queue_rx) = bounded::<Arc<QueueItem>>(parallelism_limit);
+        let (input_tx, input_rx) = bounded::<Arc<QueueItem>>(parallelism_limit);
         reader.queue = Some(queue_rx);
         reader.input = Some(input_rx.clone());
         let (close_tx, close_rx) = bounded::<()>(0);
@@ -99,7 +99,7 @@ impl PReader {
         reader.reader_wg = Some(std::thread::spawn(move || splitter.run()));
 
         // Start parsers
-        for _ in 0..gomaxprocs {
+        for _ in 0..parallelism_limit {
             let parser = BlockParser {
                 input_rx: input_rx.clone(),
                 buffer_pool: reader.buffer_pool.clone(),

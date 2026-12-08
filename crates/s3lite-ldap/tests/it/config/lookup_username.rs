@@ -1,7 +1,7 @@
 use crate::fake::*;
 use crate::testdir;
 use crate::testdir::{ALICE, BOB, GROUPS, PEOPLE, PEOPLE2, SVC_DN};
-use s3lite_ldap::pkg::{go_ldap, ldap};
+use s3lite_ldap::pkg::{ldapv3, ldap};
 use s3lite_ldap::pkg::ldap::Config;
 use crate::config::connect_srv::{cfg, expect_ok};
 
@@ -35,7 +35,7 @@ fn lookup_bind_reports_credentials_and_server_problems() {
     assert!(config.lookup_bind(&mut connection).unwrap_err().to_string().starts_with("ldap client: "));
 }
 
-fn validated(srv: &Server) -> (Config, go_ldap::Conn) {
+fn validated(srv: &Server) -> (Config, ldapv3::Conn) {
     let mut config = cfg(srv);
     expect_ok(&config.ensure_valid());
     let mut connection = config.open_connection().unwrap();

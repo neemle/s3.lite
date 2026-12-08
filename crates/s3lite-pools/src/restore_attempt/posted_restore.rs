@@ -36,7 +36,7 @@ pub(super) fn version(&self) -> VersionRef<'_> {
             attempt = None;
             metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), request_days.clone());
             metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), date.to_string());
-            if !object_info.restore_ongoing && !msgp::time_is_go_zero(&object_info.restore_expires) {
+            if !object_info.restore_ongoing && !msgp::time_is_wire_zero(&object_info.restore_expires) {
                 // Cleanup removes a restored copy together with its header.
                 metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(restore_expiry).string());
                 metadata.remove(RESTORE_ATTEMPT_KEY);

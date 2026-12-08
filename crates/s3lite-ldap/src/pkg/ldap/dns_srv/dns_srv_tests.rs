@@ -182,7 +182,7 @@ fn queries_are_built_from_rooted_names() {
 }
 
 #[test]
-fn io_errors_get_go_style_messages() {
+fn io_errors_get_reference_style_messages() {
     use std::io::{Error, ErrorKind};
     assert_eq!(io_message(&Error::from(ErrorKind::TimedOut), "s"), "i/o timeout");
     assert_eq!(io_message(&Error::from(ErrorKind::WouldBlock), "s"), "i/o timeout");

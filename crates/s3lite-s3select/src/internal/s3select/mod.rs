@@ -35,13 +35,13 @@ mod select;
 pub(crate) use select::*;
 
 pub use crate::internal::ResponseSink;
-pub use errors::{as_select_error, GoPanic};
+pub use errors::{as_select_error, RuntimeFault};
 pub use select::{new_object_read_seek_closer, new_s3_select, ObjectReadSeekCloser, S3Select, SelectRequest, SubS3Select, PARQUET_SUPPORT};
 
 #[cfg(test)]
 mod codec_robustness_tests;
 #[cfg(test)]
-mod codecs_go_tests;
+mod codecs_reference_tests;
 #[cfg(test)]
 mod flate_corner_tests;
 #[cfg(test)]

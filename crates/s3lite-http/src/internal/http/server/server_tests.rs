@@ -329,8 +329,8 @@ async fn fallback_sends_the_ported_not_found_response_and_retains_the_base_conte
 }
 
 fn server_certificate() -> Arc<s3lite_tlskit::TlsCertificate> {
-    let cert = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.crt"));
-    let key = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/go_tls/valid.key"));
+    let cert = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.crt"));
+    let key = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls/valid.key"));
     Arc::new(s3lite_tlskit::TlsCertificate::from_pem(cert, key).unwrap())
 }
 

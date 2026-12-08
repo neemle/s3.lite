@@ -24,7 +24,7 @@ pub(crate) fn extract(what: ExtractPart, timestamp: Time) -> Box<Value> {
 
 // goAddDate - Go's t.AddDate(years, months, days) (normalizing overflow like Go); None when the date is out of the
 // range of the dates.
-fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Option<Time> {
+fn wire_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Option<Time> {
     let total = (timestamp.year() as i64 + years as i64) * 12 + (timestamp.month0() as i64) + months as i64;
     let y = i32::try_from(total.div_euclid(12)).ok()?;
     let month = total.rem_euclid(12) as u32;
@@ -37,9 +37,9 @@ fn go_add_date(timestamp: Time, years: i32, months: i32, days: i32) -> Option<Ti
 pub(crate) fn date_add(time_part: TimePart, qty: f64, timestamp: Time) -> Result<Box<Value>> {
     let out_of_range = || anyhow!("DATE_ADD() result is out of the range of timestamps");
     let shifted = match time_part {
-        TimePart::Year => go_add_date(timestamp, qty as i32, 0, 0),
-        TimePart::Month => go_add_date(timestamp, 0, qty as i32, 0),
-        TimePart::Day => go_add_date(timestamp, 0, 0, qty as i32),
+        TimePart::Year => wire_add_date(timestamp, qty as i32, 0, 0),
+        TimePart::Month => wire_add_date(timestamp, 0, qty as i32, 0),
+        TimePart::Day => wire_add_date(timestamp, 0, 0, qty as i32),
         TimePart::Hour => chrono::Duration::try_hours(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),
         TimePart::Minute => chrono::Duration::try_minutes(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),
         TimePart::Second => chrono::Duration::try_seconds(qty as i64).and_then(|duration| timestamp.checked_add_signed(duration)),

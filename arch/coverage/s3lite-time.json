@@ -33,19 +33,19 @@
    "regions": [167, 167],
    "branches": [42, 42]
   },
-  "crates/s3lite-time/src/go_duration.rs": {
+  "crates/s3lite-time/src/nanos_duration.rs": {
    "lines": [8, 8],
    "functions": [2, 2],
    "regions": [12, 12],
    "branches": [0, 0]
   },
-  "crates/s3lite-time/src/go_json.rs": {
+  "crates/s3lite-time/src/rfc3339_field.rs": {
    "lines": [6, 6],
    "functions": [2, 2],
    "regions": [7, 7],
    "branches": [0, 0]
   },
-  "crates/s3lite-time/src/go_syntax.rs": {
+  "crates/s3lite-time/src/duration_syntax.rs": {
    "lines": [180, 180],
    "functions": [15, 15],
    "regions": [236, 236],

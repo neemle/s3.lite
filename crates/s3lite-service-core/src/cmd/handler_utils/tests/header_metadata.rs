@@ -15,7 +15,7 @@ pub(super) fn head(target: &str, headers: &[(&str, &str)]) -> ReqHead {
     ReqHead::new(&Method::PUT, &target.parse::<Uri>().unwrap(), &map, "10.1.2.3:4567", false)
 }
 
-pub(super) fn go_map(entries: &[(&str, &[&str])]) -> xhttp::hdr::GoMap {
+pub(super) fn wire_map(entries: &[(&str, &[&str])]) -> xhttp::hdr::WireMap {
     entries.iter().map(|(key, values)| (key.to_string(), values.iter().map(|value| value.to_string()).collect())).collect()
 }
 
@@ -90,28 +90,28 @@ fn the_values_of_a_repeated_field_are_joined_with_commas() {
 #[test]
 fn a_field_is_found_under_the_other_usual_spellings_of_its_name() {
     // Preferred spelling first, then the canonical one, then the lower case one.
-    let values = go_map(&[("X-Amz-Tagging", &["canonical"]), ("x-amz-tagging", &["lower"])]);
+    let values = wire_map(&[("X-Amz-Tagging", &["canonical"]), ("x-amz-tagging", &["lower"])]);
     assert_eq!(get_request_values(&values, "x-amz-tagging", "x-amz-tagging"), (Some(vec!["lower".to_string()]), true));
     assert_eq!(get_request_values(&values, "x-amz-tagging", "unrelated"), (Some(vec!["canonical".to_string()]), true));
-    let lower_only = go_map(&[("x-amz-tagging", &["lower"])]);
+    let lower_only = wire_map(&[("x-amz-tagging", &["lower"])]);
     assert_eq!(get_request_values(&lower_only, "X-Amz-Tagging", "X-Amz-Tagging"), (Some(vec!["lower".to_string()]), true));
-    let canonical_only = go_map(&[("X-Amz-Tagging", &["canonical"])]);
+    let canonical_only = wire_map(&[("X-Amz-Tagging", &["canonical"])]);
     assert_eq!(get_request_values(&canonical_only, "x-amz-tagging", "x-amz-tagging"), (Some(vec!["canonical".to_string()]), true));
 }
 
 #[test]
 fn a_field_with_an_odd_case_is_found_and_the_smallest_spelling_wins() {
-    let odd = go_map(&[("X-AMZ-TAGGING", &["upper"])]);
+    let odd = wire_map(&[("X-AMZ-TAGGING", &["upper"])]);
     assert_eq!(get_request_values(&odd, "X-Amz-Tagging", "X-Amz-Tagging"), (Some(vec!["upper".to_string()]), true));
     // Several odd spellings: the same one is picked whatever the order of the map.
     let spellings = ["X-AMZ-TAGGING", "X-Amz-TAGGING", "X-AMZ-Tagging", "x-AMZ-TAGGING", "x-amz-TAGGING", "X-amz-tagging", "x-AMZ-tagging", "x-Amz-Tagging"];
-    let many: xhttp::hdr::GoMap = spellings.iter().map(|spelling| (spelling.to_string(), vec![format!("value of {spelling}")])).chain([("X-Unrelated".to_string(), vec!["other".to_string()])]).collect();
+    let many: xhttp::hdr::WireMap = spellings.iter().map(|spelling| (spelling.to_string(), vec![format!("value of {spelling}")])).chain([("X-Unrelated".to_string(), vec!["other".to_string()])]).collect();
     for _ in 0..8 {
         let fresh = many.clone();
         assert_eq!(get_request_values(&fresh, "X-Amz-Tagging", "X-Amz-Tagging"), (Some(vec!["value of X-AMZ-TAGGING".to_string()]), true));
     }
     assert_eq!(get_request_values(&many, "X-Missing", "X-Missing"), (None, false));
-    assert_eq!(get_request_values(&xhttp::hdr::GoMap::new(), "X-Amz-Tagging", "X-Amz-Tagging"), (None, false));
+    assert_eq!(get_request_values(&xhttp::hdr::WireMap::new(), "X-Amz-Tagging", "X-Amz-Tagging"), (None, false));
 }
 
 #[test]
@@ -216,8 +216,8 @@ fn the_unencrypted_size_and_digest_a_client_claims_are_dropped() {
 
 #[test]
 fn metadata_is_taken_from_the_maps_in_order_and_the_later_one_wins() {
-    let query = go_map(&[("x-amz-meta-a", &["query"]), ("content-type", &["text/csv"])]);
-    let headers = go_map(&[("X-Amz-Meta-A", &["header"])]);
+    let query = wire_map(&[("x-amz-meta-a", &["query"]), ("content-type", &["text/csv"])]);
+    let headers = wire_map(&[("X-Amz-Meta-A", &["header"])]);
     let metadata = extract_metadata(&Ctx::background(), &[&query, &headers]);
     // Different spellings of a key stay different entries: the user metadata keeps the spelling it came with.
     assert_eq!(metadata["x-amz-meta-a"], "query");

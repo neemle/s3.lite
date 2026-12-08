@@ -58,7 +58,7 @@ fn sealing_is_bound_to_key_domain_and_path() {
 }
 
 #[test]
-fn the_sealed_path_is_canonicalised_like_go_path_join() {
+fn the_sealed_path_is_canonicalised_like_the_reference_path_join() {
     let sealed = fixed_key().seal(&EXT_KEY, [3u8; 32], "SSE-S3", ObjectPath { bucket: "b", object: "a/./c/../d" });
     let mut out = ObjectKey::default();
     out.unseal(&EXT_KEY, &sealed, "SSE-S3", ObjectPath { bucket: "b", object: "a/d" }).expect("same canonical path");
@@ -136,7 +136,7 @@ fn a_sealed_etag_needs_the_right_object_key_and_is_tamper_evident() {
 }
 
 #[test]
-fn path_join_and_clean_follow_go_path_semantics() {
+fn path_join_and_clean_follow_reference_path_semantics() {
     let joins: [(&[&str], &str); 7] = [
         (&[], ""),
         (&["", ""], ""),

@@ -3,7 +3,7 @@ use crate::prelude::*;
 use crate::cmd::rest_kit::{AdminCall, AdminResult};
 use crate::pkg::policy;
 use crate::internal::bucket::{bandwidth, replication};
-use s3lite_kernel::domain::kernel::gojson;
+use s3lite_kernel::domain::kernel::wire_json;
 use crate::cmd::admin_bucket_handlers::apply_document::{bad_request, json_reply, reset_before_date, resync_target_arn, validation_err};
 use crate::cmd::admin_bucket_handlers::probe_options::{check_target_lock, check_target_versioning, probe_permissions, replication_validation_object, resync_info};
 use crate::cmd::admin_bucket_handlers::step::Step;
@@ -34,7 +34,7 @@ impl AdminAPIHandlers {
         self.update_reset_target(&call, &plan).await?;
         self.start_resync(&call, object_api, &plan).await?;
         let target = ResyncTarget { arn: plan.tgt_arn, reset_id: plan.reset_id, ..Default::default() };
-        json_reply(&call, gojson::to_vec(&ResyncTargetsInfo { targets: vec![target] }))
+        json_reply(&call, wire_json::to_vec(&ResyncTargetsInfo { targets: vec![target] }))
     }
 
 /// Marks the remote target with the reset and saves the targets of the bucket.
@@ -77,7 +77,7 @@ impl AdminAPIHandlers {
         let brs = load_bucket_resync_metadata(&call.ctx, &bucket, object_api).await.map_err(|error| {
             bad_request(&call, &bucket, format!("replication resync status not available for {arn} ({error})"))
         })?;
-        json_reply(&call, gojson::to_vec(&resync_info(&brs, &arn)))
+        json_reply(&call, wire_json::to_vec(&resync_info(&brs, &arn)))
     }
 
 // GetBucketReplicationMetricsHandler - GET /api/v1/buckets/{bucket}/replication/metrics: the replication metrics of
@@ -98,7 +98,7 @@ impl AdminAPIHandlers {
         }
         let boot = chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time);
         stats.uptime = utc_now().timestamp() - boot.timestamp();
-        json_reply(&call, gojson::to_vec(&stats))
+        json_reply(&call, wire_json::to_vec(&stats))
     }
 
 // ValidateBucketReplicationCredsHandler - GET /api/v1/buckets/{bucket}/replication/check: validates the replication

@@ -1,6 +1,6 @@
 use crate::common::{hs_sum, hs_token, now, token_with_header};
 use s3lite_auth::jwt;
-use s3lite_auth::jwt::jwtgo;
+use s3lite_auth::jwt::base_claims;
 use crate::jwt_hmac::constants::KEY;
 use crate::jwt_hmac::claims_key::{claims_json, flags, parse};
 
@@ -20,11 +20,11 @@ fn standard_claims_report_missing_subject_expiry_and_bad_types() {
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
     assert_eq!(
         (error.to_string().as_str(), flags(&error)),
-        ("accessKey/sub missing", jwtgo::VALIDATION_ERROR_CLAIMS_INVALID)
+        ("accessKey/sub missing", base_claims::VALIDATION_ERROR_CLAIMS_INVALID)
     );
     let token = hs_token("HS256", &format!(r#"{{"sub":"S","exp":{}}}"#, now() - 5), KEY);
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
-    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_EXPIRED);
+    assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_EXPIRED);
     for (payload, text) in [
         (r#"{"accessKey":1}"#, "accessKey: Expected string"),
         (r#"{"aud":1}"#, "aud: Expected string"),
@@ -37,7 +37,7 @@ fn standard_claims_report_missing_subject_expiry_and_bad_types() {
         let error = jwt::parse_with_standard_claims(&hs_token("HS256", payload, KEY), &mut standard_claims, Some(KEY)).unwrap_err();
         assert_eq!(
             (error.to_string().as_str(), flags(&error)),
-            (text, jwtgo::VALIDATION_ERROR_MALFORMED),
+            (text, base_claims::VALIDATION_ERROR_MALFORMED),
             "{payload}"
         );
     }
@@ -61,7 +61,7 @@ fn standard_claims_unverified_parse_and_unknown_algorithm() {
     assert_eq!(signer.name, "HS384");
     let token = token_with_header("HS256", r#"{"alg":"ES256"}"#, "{}", KEY);
     let error = jwt::parse_with_standard_claims(&token, &mut standard_claims, Some(KEY)).unwrap_err();
-    assert_eq!(flags(&error), jwtgo::VALIDATION_ERROR_UNVERIFIABLE);
+    assert_eq!(flags(&error), base_claims::VALIDATION_ERROR_UNVERIFIABLE);
 }
 
 #[test]
