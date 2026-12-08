@@ -751,7 +751,7 @@ def render_file(entry, tail):
     gen = Gen(entry)
     out = ['//! msgp codecs (MarshalMsg / UnmarshalMsg), emitted by scripts/msgp_gen.py from scripts/msgp_model.json.\n'
            '//! Edit the model and regenerate; only the part after the HAND-PORTED marker is written by hand.\n'
-           '#![warn(unused_must_use)]\n' % sources]
+           '#![warn(unused_must_use)]\n']
     manual = list(entry.get('manual', []))
     blocks = []
     for spec in entry['types']:
