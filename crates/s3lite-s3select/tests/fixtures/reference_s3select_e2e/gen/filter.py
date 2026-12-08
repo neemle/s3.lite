@@ -16,7 +16,7 @@ import sys
 p = sys.argv[1]
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(p))
-codecs = os.path.join(here, '..', '..', 'go_s3select_codecs')
+codecs = os.path.join(here, '..', '..', 'reference_s3select_codecs')
 gaps = set(open(os.path.join(codecs, 'zstd_text_gaps.txt')).read().split())
 answers = open(os.path.join(codecs, 'answers.tsv'), encoding='utf-8').read().splitlines()
 tiny = {a.split(chr(9))[0] for a in answers if int(a.split(chr(9))[2]) <= 5}

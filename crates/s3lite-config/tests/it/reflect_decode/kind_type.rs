@@ -97,7 +97,7 @@ fn wrong_kinds_name_the_reference_type_of_the_field() {
     wants(load::<KString>("{}"), "string");
     wants(load::<KUnit>("1"), "struct {}");
     wants(load::<KUnitStruct>("1"), "struct {}");
-    wants(load::<KStruct>("[1]"), "godecode.Inner");
+    wants(load::<KStruct>("[1]"), "reflect_decode.Inner");
 }
 
 #[test]
@@ -156,8 +156,8 @@ fn composite_slice_cases() -> Vec<SliceCase> {
         (load::<Vec<KMap>>("{}"), "[]map[string]interface {}"),
         (load::<Vec<KMapKeys>>("{}"), "[]map[string]interface {}"),
         (load::<Vec<KLazySeq>>("{}"), "[][]interface {}"),
-        (load::<Vec<KUnitStruct>>("{}"), "[]godecode.Marker"),
-        (load::<Vec<KStruct>>("{}"), "[]godecode.Inner"),
+        (load::<Vec<KUnitStruct>>("{}"), "[]reflect_decode.Marker"),
+        (load::<Vec<KStruct>>("{}"), "[]reflect_decode.Inner"),
     ]
 }
 

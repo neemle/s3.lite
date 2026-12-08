@@ -123,7 +123,7 @@ fn custom_certificate_roots_load_from_a_bundle_or_a_directory() {
     let one = get_root_c_as(CA1).unwrap();
     let ca1 = CertificateDer::from_pem_slice(&std::fs::read(CA1).unwrap()).unwrap().to_vec();
     assert!(one.contains(&ca1));
-    let directory = format!("{CERTIFICATES}/go_tls");
+    let directory = format!("{CERTIFICATES}/reference_tls");
     let all = get_root_c_as(&directory).unwrap();
     let ca2 = CertificateDer::from_pem_slice(CA2_PEM).unwrap().to_vec();
     assert!(all.contains(&ca1) && all.contains(&ca2));

@@ -67,9 +67,9 @@ fn dare20_vectors() {
 
 #[test]
 fn small_vectors() {
-    let v1 = enc(None, b"hello world, sio");
+    let v1 = enc(None, b"hello world, sio-go");
     assert_eq!(hex::encode(&v1), "8e2d0b054d11e7999bb54a68953294a6bac909d32c0bb9d10b863cd728b26a8d7d7b6b");
-    assert_eq!(dec(None, &v1), b"hello world, sio");
+    assert_eq!(dec(None, &v1), b"hello world, sio-go");
     let v2 = enc(Some(b"ad"), b"");
     assert_eq!(hex::encode(&v2), "9eac2fb47f8faa5f1ae5c06406c599d0");
     assert_eq!(dec(Some(b"ad"), &v2), b"");
