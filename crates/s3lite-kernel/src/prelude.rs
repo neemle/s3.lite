@@ -1,4 +1,4 @@
-//! Shared imports for every moved file (the kernel subset of the root prelude: std/anyhow/GoTime lines and the
+//! Shared imports for every moved file (the kernel subset of the root prelude: std/anyhow/time lines and the
 //! trait imports that only depend on R0 crates).
 #![allow(unused_imports)]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};

@@ -1,8 +1,6 @@
 #![warn(unused_must_use)]
 use serde::{Deserialize, Serialize};
 
-//go:generate msgp -file $GOFILE
-
 // LockArgs is minimal required values for any dsync compatible lock operation.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LockArgs {

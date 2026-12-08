@@ -4,7 +4,6 @@ use crate::internal::http::dial_linux::syscall_setsockopt_string;
 use crate::internal::http::listener::TCPOptions;
 use anyhow::anyhow;
 use crate::prelude::Result;
-//go:build linux
 
 use std::net::ToSocketAddrs;
 

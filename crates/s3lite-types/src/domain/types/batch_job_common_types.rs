@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use crate::pkg::wildcard;
 use crate::domain::kernel::units;
 
-//go:generate msgp -file $GOFILE
 //msgp:ignore BatchJobYamlErr
 
 // BatchJobYamlErr can be used to return yaml validation errors with line,

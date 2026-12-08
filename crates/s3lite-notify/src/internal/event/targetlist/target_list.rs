@@ -250,7 +250,7 @@ pub(crate) fn send_async(&self, event: Event, target_i_dset: TargetIDSet) {
     }
 
 pub async fn start_send_workers(self: Arc<Self>, worker_count: usize) {
-        // runtime.GOMAXPROCS(0) when the count is zero
+        // the number of CPUs when the count is zero
         let worker_count = if worker_count == 0 { std::thread::available_parallelism().map_or(1, std::num::NonZero::get) } else { worker_count };
         let workers: Vec<_> = (0..worker_count)
             .map(|_| {

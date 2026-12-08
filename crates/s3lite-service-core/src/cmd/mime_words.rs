@@ -27,7 +27,7 @@ impl WordEncoder {
     }
 
     /// EncodeGoStr is Encode for a String that carries the bytes of a string: bytes that are not UTF-8 are escaped as
-    /// U+FDD0 followed by U+F700+byte (a genuine U+FDD0 is doubled), see msgp::GoStringFromBytes. The words are built over
+    /// U+FDD0 followed by U+F700+byte (a genuine U+FDD0 is doubled), see msgp::wire_string_from_bytes. The words are built over
     /// the original bytes, like the reference encodes the raw string.
     pub fn encode_wire_str(&self, charset: &str, text: &str) -> String {
         self.encode_bytes(charset, &wire_string_bytes(text))
@@ -127,7 +127,7 @@ impl WordEncoder {
     }
 }
 
-// goStringBytes reverses msgp::GoStringFromBytes (the same algorithm as msgp::GoStringToBytes).
+// Reverses msgp::wire_string_from_bytes (the same algorithm as msgp::wire_string_to_bytes).
 fn wire_string_bytes(text: &str) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(text.len());
     let mut it = text.chars().peekable();

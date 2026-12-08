@@ -2,7 +2,6 @@ use crate::prelude::*;
 use crate::*;
 use crate::erasure_server_pool_rebalance::rebalance_info::RebalanceInfo;
 
-// go:generate msgp -file $GOFILE -unexported
 // (msgp codegen skipped: serde + rmp-serde on the types below)
 
 // rebalanceStats contains per-pool rebalance statistics like number of objects,

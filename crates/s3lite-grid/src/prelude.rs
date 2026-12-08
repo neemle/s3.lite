@@ -1,4 +1,4 @@
-//! Shared imports for every moved file (the subset of the root prelude that the grid needs: std/anyhow/GoTime lines
+//! Shared imports for every moved file (the subset of the root prelude that the grid needs: std/anyhow/time lines
 //! only; the trait imports of the root prelude that belong to crates above the grid are not needed here).
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};

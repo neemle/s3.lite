@@ -46,21 +46,6 @@ impl Connection {
         }
     }
 
-/*
-    var ErrDone = errors.New("done for now")
-
-    var ErrRemoteRestart = errors.New("remote restarted")
-
-
-    // Stateless connects to the remote handler and return all packets sent back.
-    // If the remote is restarted will return ErrRemoteRestart.
-    // If nil will be returned remote call sent EOF or ErrDone is returned by the callback.
-    // If ErrDone is returned on cb nil will be returned.
-    func (c *Connection) Stateless(ctx context.Context, h HandlerID, req []byte, cb func([]byte) error) error {
-        ... (commented out in Go source)
-    }
-    */
-
     // shouldConnect returns a deterministic bool whether the local should initiate the connection.
     // It should be 50% chance of any host initiating the connection.
     pub fn should_connect(&self) -> bool {

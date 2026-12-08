@@ -18,7 +18,6 @@ use crate::internal::bucket::{lifecycle, replication, versioning};
 use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
 
-// go:generate stringer -type=rebalStatus -trimprefix=rebal $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename = "rebalStatus")]
 pub struct RebalStatus(pub u8);

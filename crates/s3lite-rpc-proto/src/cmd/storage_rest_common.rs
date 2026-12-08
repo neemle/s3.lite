@@ -6,8 +6,6 @@ use const_format::concatcp;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use serde::{Deserialize, Serialize};
 
-//go:generate msgp -file $GOFILE -unexported
-
 pub const STORAGE_REST_VERSION: &str = "v63"; // Introduce RenamePart and ReadParts API
 pub const STORAGE_REST_VERSION_PREFIX: &str = concatcp!(SLASH_SEPARATOR, STORAGE_REST_VERSION);
 /// `/{vendor}/storage`, below the reserved bucket path.

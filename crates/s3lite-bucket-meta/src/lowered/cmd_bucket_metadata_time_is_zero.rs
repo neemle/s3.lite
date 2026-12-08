@@ -10,8 +10,6 @@ use s3lite_ctx::Ctx;
 // Bucket CORS configuration file.
 pub const BUCKET_CORS_CONFIG: &str = "cors.xml";
 
-//go:generate msgp -file $GOFILE
-
 // loadBucketMetadata loads and migrates to bucket metadata.
 pub async fn load_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
     load_bucket_metadata_parse(app, ctx, object_api, bucket, true).await

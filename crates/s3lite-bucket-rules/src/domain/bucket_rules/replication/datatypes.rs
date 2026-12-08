@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use std::sync::LazyLock;
 
-//go:generate msgp -file=$GOFILE
 // (msgp output replaced by serde derives)
 
 /// StatusType of Replication for x-amz-replication-status header

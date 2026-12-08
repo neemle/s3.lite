@@ -30,8 +30,6 @@ pub const METACACHE_MAX_CLIENT_WAIT: Duration = Duration::from_mins(3);
 // metacacheBlockSize is the number of file/directory entries to have in each block.
 pub const METACACHE_BLOCK_SIZE: usize = 5000;
 
-//go:generate msgp -file $GOFILE -unexported
-
 // metacache contains a tracked cache entry.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "metacache")]

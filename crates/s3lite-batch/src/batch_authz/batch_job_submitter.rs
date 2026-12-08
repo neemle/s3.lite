@@ -51,8 +51,6 @@ use crate::batch_authz::batch_authz_request::BatchAuthzRequest;
 // A job without a binding was queued by an earlier release. It is never
 // authorized, whoever submitted it, and has to be submitted again.
 
-//go:generate msgp -file $GOFILE -unexported
-
 // batchJobSubmitter is the server-assigned identity of the credential that
 // submitted a batch job.
 #[derive(Clone, Default, Serialize, Deserialize)]

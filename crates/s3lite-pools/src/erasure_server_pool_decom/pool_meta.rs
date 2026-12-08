@@ -11,7 +11,6 @@ use crate::erasure_server_pool_decom::pool_meta_corrupt::PoolMetaCorrupt;
 
 
 
-//go:generate msgp -file $GOFILE -unexported
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename = "poolMeta")]
 pub struct PoolMeta {

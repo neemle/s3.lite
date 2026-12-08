@@ -3,8 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 
-// go:generate msgp -file $GOFILE
-
 /// ReplicationLatency holds information of bucket operations latency, such us uploads
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationLatency {

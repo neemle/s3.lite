@@ -65,8 +65,6 @@ pub struct STSErrorResponse {
 // STSErrorCode type of error status.
 pub(crate) type STSErrorCode = isize;
 
-//go:generate stringer -type=STSErrorCode -trimprefix=Err $GOFILE
-
 pub const ERR_STS_ACCESS_DENIED: STSErrorCode = 1;
 pub const ERR_STS_MISSING_PARAMETER: STSErrorCode = 2;
 pub const ERR_STS_INVALID_PARAMETER_VALUE: STSErrorCode = 3;

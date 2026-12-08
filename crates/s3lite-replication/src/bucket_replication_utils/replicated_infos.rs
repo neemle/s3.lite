@@ -3,8 +3,6 @@ use s3lite_time::Timestamp;
 use crate::internal::bucket::replication;
 use s3lite_types::reloc::replication::VersionPurgeStatusType;
 
-//go:generate msgp -file=$GOFILE
-
 #[derive(Debug, Clone, Default)]
 pub struct ReplicatedInfos {
     pub replication_time_stamp: Timestamp,

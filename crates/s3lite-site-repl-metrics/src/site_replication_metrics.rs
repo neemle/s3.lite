@@ -28,7 +28,5 @@ pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-//go:generate msgp -file $GOFILE
-
 #[cfg(test)]
 mod tests;

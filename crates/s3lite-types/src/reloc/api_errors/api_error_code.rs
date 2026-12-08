@@ -130,8 +130,6 @@ use super::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct APIErrorCode(pub i32);
 
-//go:generate stringer -type=APIErrorCode -trimprefix=Err $GOFILE
-
 // Error codes, non exhaustive list - http://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html
 // (iota numbering preserved from the const block)
 

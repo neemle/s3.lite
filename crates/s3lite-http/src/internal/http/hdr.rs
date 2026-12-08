@@ -1,5 +1,5 @@
 //! Header values the way the handlers read and write them: a value is any byte sequence on the wire and a string in the code
-//! (`s3lite_msgp::GoStringFromBytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
+//! (`s3lite_msgp::wire_string_from_bytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
 //! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
 use http::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;

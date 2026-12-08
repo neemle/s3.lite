@@ -32,8 +32,6 @@ use std::borrow::Cow;
 //     attempts: 10 # number of retries for the job before giving up
 //     delay: "500ms" # least amount of delay between each retry
 
-//go:generate msgp -file $GOFILE -unexported
-
 // BatchKeyRotationType defines key rotation type
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BatchKeyRotationType(pub Cow<'static, str>);

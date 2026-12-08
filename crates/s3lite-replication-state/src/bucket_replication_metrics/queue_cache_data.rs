@@ -1,8 +1,6 @@
 use crate::prelude::*;
 use crate::bucket_replication_metrics::in_queue_stats::InQueueStats;
 
-//go:generate msgp -file $GOFILE
-
 // rateMeasurement captures the transfer details for one bucket/target
 //msgp:ignore rateMeasurement
 

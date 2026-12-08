@@ -3,8 +3,6 @@ use crate::cmd::storage_datatypes::BaseOptions;
 
 //msgp:clearomitted
 
-//go:generate msgp -file=$GOFILE
-
 // DeleteOptions represents the disk level delete options available for the APIs
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteOptions {

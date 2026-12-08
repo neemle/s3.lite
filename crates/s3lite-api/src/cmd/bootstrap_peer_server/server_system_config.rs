@@ -2,8 +2,6 @@ use s3lite_kernel::vendor_key;
 use crate::prelude::*;
 use crate::cmd::bootstrap_peer_server::binary_checksum::fmt_slice;
 
-//go:generate msgp -file=$GOFILE
-
 // The environment of the node, under `{Vendor}Env` on the wire.
 vendor_key!(srv_env_key, Ident::title("Env"));
 

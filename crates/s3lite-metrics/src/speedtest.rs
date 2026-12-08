@@ -31,8 +31,8 @@ fn autotuned_start_concurrency(rt: HostPorts<'_>, start: isize) -> isize {
     // operations for now to begin with.
     concurrency = concurrency.max(4);
 
-    // if GOMAXPROCS is set to a lower value then choose to use
-    // concurrency == GOMAXPROCS instead.
+    // if fewer CPUs are available then choose to use
+    // that many as the concurrency instead.
     let parallelism_limit = std::thread::available_parallelism().map_or(1, |parallelism| parallelism.get() as isize);
     concurrency.min(parallelism_limit)
 }

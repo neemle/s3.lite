@@ -18,6 +18,5 @@ use crate::internal::bucket::{lifecycle, replication, versioning};
 use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
 
-// go:generate stringer -type=rebalanceMetric -trimprefix=rebalanceMetric $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RebalanceMetric(pub u8);

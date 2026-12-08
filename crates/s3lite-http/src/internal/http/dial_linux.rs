@@ -4,7 +4,6 @@ use crate::internal::http::listener::{ControlFn, IdleConn, RawConn, TCPOptions};
 use crate::prelude::Result;
 use std::sync::Arc;
 use std::time::Duration;
-//go:build linux
 
 use futures::future::BoxFuture;
 use futures::FutureExt;

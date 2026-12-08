@@ -80,8 +80,6 @@ use serde::{Deserialize, Serialize};
 //     attempts: 10 # number of retries for the job before giving up
 //     delay: 500ms # least amount of delay between each retry
 
-//go:generate msgp -file $GOFILE
-
 // BatchJobExpirePurge type accepts non-negative versions to be retained
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobExpirePurge {

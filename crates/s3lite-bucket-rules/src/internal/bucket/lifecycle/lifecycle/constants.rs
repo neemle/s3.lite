@@ -6,8 +6,6 @@ pub const TRANSITION_COMPLETE: &str = "complete";
 /// TransitionPending - transition is yet to be attempted
 pub const TRANSITION_PENDING: &str = "pending";
 
-//go:generate stringer -type Action $GOFILE
-
 /// NoneAction means no action required after evaluating lifecycle rules
 pub const NONE_ACTION: Action = Action(0);
 

@@ -2,8 +2,6 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-//go:generate msgp -file=$GOFILE -unexported
-
 use s3lite_admin_types as admin_types;
 
 pub(crate) const SIZE_LESS_THAN1_KI_B: usize = 0;

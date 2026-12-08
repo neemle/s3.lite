@@ -4,8 +4,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct TargetType(pub u8);
 
-//go:generate stringer -type=TargetType -trimprefix=Target $GOFILE
-
 // Constants for target types
 // _ TargetType = iota
 pub const TARGET_CONSOLE: TargetType = TargetType(1);

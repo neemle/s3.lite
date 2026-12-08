@@ -14,8 +14,6 @@ use tokio_util::sync::CancellationToken;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-//go:generate msgp -file=$GOFILE -unexported
-
 //msgp:ignore bucketThrottle Monitor
 
 /// Minimal port of Limiter (token bucket).

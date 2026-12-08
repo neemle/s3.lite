@@ -22,12 +22,9 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use std::borrow::Cow;
 
-// github.com/prometheus/client_golang/prometheus
  // github.com/prometheus/client_model/go
  // github.com/prometheus/common/expfmt
  // github.com/prometheus/procfs
-
-//go:generate msgp -file=$GOFILE -unexported -io=false
 
 
 

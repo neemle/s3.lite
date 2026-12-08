@@ -7,8 +7,6 @@
 
 
 
-//go:generate msgp -file=$GOFILE -unexported
-
 
 
 

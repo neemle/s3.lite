@@ -59,7 +59,7 @@ impl NamespaceScan {
         let saver = tokio::spawn(CacheSaver { ctx: self.ctx.clone(), set: self.set.clone(), want_cycle: self.cycle.want_cycle, updates }.run(cache, results_receiver));
 
         // Restrict parallelism for disk usage scanner
-        // upto GOMAXPROCS if GOMAXPROCS is < len(disks)
+        // up to the number of CPUs if that is < len(disks)
         let max_procs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         disks.truncate(max_procs);
 

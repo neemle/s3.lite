@@ -2,7 +2,6 @@
 use crate::cmd::os_rename_nolinux::rename_typed;
 use crate::prelude::Result;
 
-// go:build linux RenameSys is low level call in case of Linux this uses syscall.Rename() directly. The
 // reference returns the bare syscall.Errno here, which is not an *os.PathError; the failure is
 // reported as an os.LinkError, which asPathErr (isSysErrPathNotFound) likewise never treats as a
 // PathError.

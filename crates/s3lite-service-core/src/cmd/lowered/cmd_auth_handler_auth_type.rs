@@ -29,7 +29,6 @@ pub const UNSIGNED_PAYLOAD_TRAILER: &str = "STREAMING-UNSIGNED-PAYLOAD-TRAILER";
 
 // Authorization type.
 //
-//go:generate stringer -type=authType -trimprefix=authType $GOFILE
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[repr(i64)]
 pub enum AuthType {

@@ -1,5 +1,4 @@
 
-//go:generate stringer -type lcEventSrc -trimprefix lcEventSrc_ $GOFILE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct LcEventSrc(pub u8);
 

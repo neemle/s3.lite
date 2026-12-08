@@ -79,7 +79,7 @@ impl PReader {
     }
 
 /// startReaders will read the header if needed and spin up a parser
-    /// and a number of workers based on GOMAXPROCS. If an error is returned no tasks have been
+    /// and a number of workers based on the number of CPUs. If an error is returned no tasks have been
     /// started and r.err will have been set.
     pub(crate) fn start_readers(&mut self) {
         let reader = self;

@@ -1,4 +1,4 @@
-//! Shared imports for every moved file (the sink subset of the root prelude: std/anyhow/GoTime lines plus the two trait
+//! Shared imports for every moved file (the sink subset of the root prelude: std/anyhow/time lines plus the two trait
 //! imports that belong to the logger crate).
 #![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};

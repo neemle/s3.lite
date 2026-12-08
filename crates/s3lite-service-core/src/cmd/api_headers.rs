@@ -213,7 +213,7 @@ fn user_defined_header(key: &str, value: &str) -> Option<(String, String)> {
 //
 // For s3.lite developers, decode S3 metadata with mime.WordDecoder, validate outputs, report encoding bugs to AWS,
 // and use ASCII-only metadata to ensure reliable S3 API compatibility. `value` holds the reference string bytes:
-// bytes that are not UTF-8 are escaped in the String (msgp::GoStringFromBytes), so the encoder is given the String
+// bytes that are not UTF-8 are escaped in the String (msgp::wire_string_from_bytes), so the encoder is given the String
 // and works on the original bytes (EncodeGoStr), not on the escape characters.
 fn mime_encode_metadata_value(value: &str) -> String {
     if !needs_mime_encoding(value) {

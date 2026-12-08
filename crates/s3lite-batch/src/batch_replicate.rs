@@ -8,8 +8,6 @@ use crate::s3_client as s3client;
 use crate::internal::auth;
 use crate::pkg::xtime;
 
-//go:generate msgp -file $GOFILE
-
 // replicate:
 //   # source of the objects to be replicated
 //   source:

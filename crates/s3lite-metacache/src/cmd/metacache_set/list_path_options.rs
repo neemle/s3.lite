@@ -5,8 +5,6 @@ use std::sync::Arc;
 use crate::internal::bucket::{lifecycle, versioning};
 use crate::internal::bucket::object::lock;
 
-//go:generate msgp -file $GOFILE -unexported
-
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "listPathOptions")]
 pub struct ListPathOptions {

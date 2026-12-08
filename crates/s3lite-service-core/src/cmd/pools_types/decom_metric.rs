@@ -19,6 +19,5 @@ use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
 
 //msgp:ignore decomMetric
-//go:generate stringer -type=decomMetric -trimprefix=decomMetric $GOFILE
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DecomMetric(pub u8);

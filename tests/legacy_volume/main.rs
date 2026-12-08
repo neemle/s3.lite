@@ -1,5 +1,5 @@
 //! DOS-83: volumes written by old s3.lite releases. The expected values in tests/fixtures/reference_legacy/vectors.json come from
-//! the reference code (scripts/reference_oracle/legacy_vectors.sh, scratch test zz_oracle_legacyvec_test.go compiled into package
+//! the reference code (scripts/reference_oracle/legacy_vectors.sh, a scratch test compiled into package
 //! cmd of the reference tree):
 //!   * xl.json (pre-2020 object metadata): how getFileInfo / getAllFileInfoVersions decode the document written by the legacy
 //!     conversion of the oracle volume, what the reference answers for invalid documents (StorageError::FileCorrupt), and the

@@ -158,7 +158,7 @@ fn wire_error_text(error: &std::io::Error) -> String {
     }
 }
 
-/// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
+/// The read error of the reference: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
 fn wire_open_error(filename: &str, error: std::io::Error) -> Error {
     std::io::Error::new(error.kind(), format!("open {}: {}", filename, wire_error_text(&error))).into()
 }

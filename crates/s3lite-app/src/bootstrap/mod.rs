@@ -73,7 +73,6 @@ fn install_log_sinks(app: App) {
 
 /// The `init()` of every package and of the `cmd` files, in the order the reference runs them.
 fn run_package_inits(app: App) {
-    // main.go: `_ "internal/init"` -- MUST be first (TZ=UTC).
     internal::init::init();
     init_internal_packages();
     init_cmd_files(app);
@@ -96,7 +95,7 @@ fn init_cmd_files(app: App) {
 
     use s3lite_xl_storage::cmd::ALIGNED_BUF;
     use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
-    crate::cmd::common_main::init(app); // common-main.go
+    crate::cmd::common_main::init(app);
 
     // gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(app);

@@ -15,7 +15,6 @@ use s3lite_policy::domain::policy;
 use crate::bucket_meta_types::constants::{BUCKET_METADATA_FORMAT, BUCKET_METADATA_VERSION};
 
 // BucketMetadata contains bucket metadata.
-// When adding/removing fields, regenerate the marshal code using the go generate above.
 // Only changing meaning of fields requires a version bump.
 // bucketMetadataFormat refers to the format.
 // bucketMetadataVersion can be used to track a rolling upgrade of a field.

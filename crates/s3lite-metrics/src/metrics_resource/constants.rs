@@ -2,8 +2,6 @@ use crate::cmd::MetricName;
 use std::time::Duration;
 use std::borrow::Cow;
 
-// github.com/prometheus/client_golang/prometheus
-
 pub const RESOURCE_METRICS_COLLECTION_INTERVAL: Duration = Duration::from_secs(60);
 
 // drive stats

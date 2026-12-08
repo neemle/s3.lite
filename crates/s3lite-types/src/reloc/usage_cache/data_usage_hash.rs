@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize};
 
 //msgp:clearomitted
 
-//go:generate msgp -file $GOFILE -unexported
-
 // dataUsageHash is the hash type used.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename = "dataUsageHash")]
