@@ -16,9 +16,10 @@ use crate::put::{put_object_as, Origin};
 use crate::sure::sure;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_services::cmd::{get_object_location, trim_leading_slash};
+use s3lite_services::internal::crypto::{self, Type as _};
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED};
+use s3lite_types::reloc::api_errors::{ERR_INSECURE_SSE_CUSTOMER_REQUEST, ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
@@ -56,6 +57,7 @@ pub(crate) async fn post_object(mut request: S3Request<PostObjectInput>) -> S3Re
     }
     form_headers(&mut request.headers, &fields)?;
     sign_in(&mut request).await?;
+    refuse_insecure_ssec(&request)?;
     // the Location header is for the replies that are not a redirect
     let location = request.input.success_action_redirect.is_none().then(|| location_of(&request));
     let put = request.map_input(put_input);
@@ -159,6 +161,15 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let caller = identify(state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
     request.extensions.insert(caller);
     request.extensions.insert(prepared);
+    Ok(())
+}
+
+/// SSE-C keys are accepted over TLS only. The request guard sees the headers of the request, not the form fields that
+/// became headers behind it, so the form is held to the rule here.
+fn refuse_insecure_ssec(request: &S3Request<PostObjectInput>) -> S3Result<()> {
+    if crypto::SSEC.is_requested(&request.headers) && !Prepared::of(&request.extensions).host.node.is_tls() {
+        return Err(from_code(ERR_INSECURE_SSE_CUSTOMER_REQUEST));
+    }
     Ok(())
 }
 
