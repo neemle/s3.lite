@@ -2,6 +2,7 @@
 mod knobs;
 mod legacy_payload;
 mod common;
+mod json_body;
 pub mod kes;
 mod kes_client;
 mod kes_mtls;

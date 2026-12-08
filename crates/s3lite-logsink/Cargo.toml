@@ -27,7 +27,7 @@ crossbeam-channel = { workspace = true }
 futures = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tokio-util = { workspace = true, features = ["rt"] }
 

@@ -3,11 +3,11 @@
 use serde::Deserialize;
 use anyhow::Result;
 use serde::Serialize;
-use serde_json::value::RawValue;
+use s3lite_kernel::domain::kernel::json_text::JsonText;
 use s3lite_policy::domain::policy;
 
 // json.RawMessage
-pub type RawMessage = Option<Box<RawValue>>;
+pub type RawMessage = Option<Box<JsonText>>;
 
 // TODO(port): `omitempty` on json.RawMessage fields is expressed via skip_serializing_if + default.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -47,7 +47,7 @@ pub struct StrictIAMPolicyWire {
 #[serde(rename = "strictPrincipalWire")]
 pub struct StrictPrincipalWire {
     #[serde(rename = "AWS")]
-    pub aws: Box<RawValue>,
+    pub aws: Box<JsonText>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

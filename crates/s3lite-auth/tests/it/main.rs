@@ -9,6 +9,7 @@ mod reference_session_tokens;
 mod jwt_hmac;
 mod jwt_parts;
 mod keys;
+mod nested_json;
 mod session_tokens;
 mod v4_asymmetric;
 mod v4_claims;

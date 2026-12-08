@@ -6,10 +6,11 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::Router;
+use crate::json_body::Json;
 use base64::Engine as _;
 use s3lite_crypto::kes_client::kes;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -74,7 +75,7 @@ async fn list_keys(State(state): State<MockState>, Path(pattern): Path<String>) 
     names.iter().map(|name| format!("{}\n", json!({ "name": name }))).collect()
 }
 
-async fn generate_key(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json<Value>) -> Response {
+async fn generate_key(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json) -> Response {
     if let Some(answer) = require_key(&state, &name) {
         return answer;
     }
@@ -83,7 +84,7 @@ async fn generate_key(State(state): State<MockState>, Path(name): Path<String>, 
     Json(json!({ "plaintext": b64(&plain), "ciphertext": b64(format!("{}|{}|{}", name, b64(&plain), context).as_bytes()) })).into_response()
 }
 
-async fn decrypt(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json<Value>) -> Response {
+async fn decrypt(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json) -> Response {
     if let Some(answer) = require_key(&state, &name) {
         return answer;
     }
@@ -95,7 +96,7 @@ async fn decrypt(State(state): State<MockState>, Path(name): Path<String>, Json(
     Json(json!({ "plaintext": parts[1] })).into_response()
 }
 
-async fn hmac(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json<Value>) -> Response {
+async fn hmac(State(state): State<MockState>, Path(name): Path<String>, Json(body): Json) -> Response {
     if let Some(answer) = require_key(&state, &name) {
         return answer;
     }

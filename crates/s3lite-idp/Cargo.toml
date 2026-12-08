@@ -29,7 +29,7 @@ reqwest = { workspace = true, features = ["rustls", "json"] }
 rsa = { workspace = true }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 thiserror = { workspace = true }

@@ -172,7 +172,7 @@ async fn read_bounded(resp: &mut reqwest::Response) -> Result<Vec<u8>> {
 #[serde(rename = "resultT")]
 struct ResultT {
     #[serde(rename = "result")]
-    result: Box<serde_json::value::RawValue>,
+    result: Box<s3lite_kernel::domain::kernel::json_text::JsonText>,
 }
 
 #[derive(Deserialize)]
@@ -185,7 +185,6 @@ struct NestedT {
 // decodeDecision - the boolean decision of a plugin response: `{"result": true}` or `{"result": {"allow": true}}`.
 fn decode_decision(data: &[u8]) -> Result<bool> {
     let result: ResultT = serde_json::from_slice(data)?;
-    // TODO(port): needs serde_json "raw_value" feature; alternatively use serde_json::Value.
     if let Ok(Some(allowed)) = serde_json::from_str::<Option<bool>>(result.result.get()) {
         return Ok(allowed);
     }

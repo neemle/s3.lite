@@ -27,7 +27,7 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"] }
 regex = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true, features = ["rt", "io-util", "sync"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
