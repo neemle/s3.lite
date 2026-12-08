@@ -1,4 +1,5 @@
 use super::admin_rawjson;
+use super::service_account_rules::ensure_description;
 use s3lite_time::Timestamp;
 use anyhow::bail;
 use crate::prelude::Result;
@@ -33,15 +34,11 @@ pub struct AddServiceAccountReq {
 
 impl AddServiceAccountReq {
 /// Validate validates the request fields.
-    // TODO(port): exact madmin validation rules (name/description limits) reconstructed from memory.
     pub fn ensure_valid(&self) -> Result<()> {
         if self.name.chars().count() > 32 {
             bail!("name must be at most 32 characters");
         }
         let desc = if self.description.is_empty() { &self.comment } else { &self.description };
-        if desc.chars().count() > 256 {
-            bail!("description must be at most 256 characters");
-        }
-        Ok(())
+        ensure_description(desc)
     }
 }

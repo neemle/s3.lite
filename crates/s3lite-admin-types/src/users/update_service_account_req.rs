@@ -1,4 +1,5 @@
 use super::admin_rawjson;
+use super::service_account_rules::ensure_description;
 use s3lite_time::Timestamp;
 use anyhow::bail;
 use crate::prelude::Result;
@@ -24,7 +25,6 @@ pub struct UpdateServiceAccountReq {
 
 impl UpdateServiceAccountReq {
 /// Validate validates the request fields.
-    // TODO(port): exact madmin validation rules reconstructed from memory.
     pub fn ensure_valid(&self) -> Result<()> {
         if self.new_status != "" && !["on", "off", "enabled", "disabled"].contains(&self.new_status.as_str()) {
             bail!("status must be either on or off");
@@ -32,9 +32,6 @@ impl UpdateServiceAccountReq {
         if self.new_name.chars().count() > 32 {
             bail!("name must be at most 32 characters");
         }
-        if self.new_description.chars().count() > 256 {
-            bail!("description must be at most 256 characters");
-        }
-        Ok(())
+        ensure_description(&self.new_description)
     }
 }
