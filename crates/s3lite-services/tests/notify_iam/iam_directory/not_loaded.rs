@@ -1,4 +1,3 @@
-use s3lite_services::cmd::*;
 use crate::common::ctx;
 use crate::iam_directory::directory_mappings::identity_line;
 use crate::memory_etcd::MemoryEtcd;

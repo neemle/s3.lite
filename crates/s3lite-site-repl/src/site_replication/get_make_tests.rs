@@ -3,7 +3,6 @@
 use super::peer_site_info::PeerSiteInfo;
 use super::world_tests::peer::Call;
 use super::world_tests::*;
-use crate::sr_deps_ports::SrDepsPorts as _;
 use crate::{MakeBucketOptions, RemoteTargetHealth as _, admin_types};
 use s3lite_time::Timestamp;
 use std::time::Duration;

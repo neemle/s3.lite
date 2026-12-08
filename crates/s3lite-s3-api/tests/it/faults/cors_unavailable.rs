@@ -1,7 +1,6 @@
 //! A bucket whose metadata the server failed to load has no rules it can trust: its answers carry no CORS headers, and a preflight
 //! is answered empty, whatever the global policy says.
 use crate::tests::faults::bucket_failing::{prepare, site};
-use s3lite_services::cmd::HubAny;
 use crate::tests::faults::start::Start;
 use crate::tests::{Req, run};
 

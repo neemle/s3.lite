@@ -58,11 +58,13 @@ impl RemoteS3 {
     }
 
 /// The same failure of a call of the method, with the header that tells that the target is ready for a delete marker.
+    #[allow(dead_code)] // other binaries that include this server use it
     pub fn fail_always_ready(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str) {
         self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code, ready: true, message: "injected failure" });
     }
 
 /// The same failure of a call of the method, with a message of its own.
+    #[allow(dead_code)] // other binaries that include this server use it
     pub fn fail_always_saying(&self, method: &'static str, path_contains: &'static str, status: u16, code: &'static str, message: &'static str) {
         self.state.lock().injected.push(Injected { method, path_contains, query: "", status, code, ready: false, message });
     }

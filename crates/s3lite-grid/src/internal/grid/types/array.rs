@@ -77,7 +77,7 @@ impl<T: RoundTripper> Array<T> {
             self.val = None;
             return Ok(bytes);
         }
-        let (length, mut bytes) = msgp_read_array_header_bytes(bytes)?;
+        let (length, bytes) = msgp_read_array_header_bytes(bytes)?;
         if self.val.is_none() {
             self.val = Some(self.pool.new_a(length));
         } else {

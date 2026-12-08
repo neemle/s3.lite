@@ -56,7 +56,7 @@ async fn the_plugin_decides_what_a_job_may_do_and_a_session_policy_only_narrows_
 async fn a_request_with_tags_that_do_not_parse_is_still_decided() {
     let server = TestServer::start("principal-no-context").await;
     let user = job_user(&server, "alice").await;
-    let mut principal = Some(submitter_of(&server, &user)).principal(auth_of(&server), &Ctx::background()).await.unwrap();
+    let principal = Some(submitter_of(&server, &user)).principal(auth_of(&server), &Ctx::background()).await.unwrap();
     let tagged = BatchAuthzRequest { tags: "not a tag string ===".into(), version_id: "v1".into(), ..request(policy::GET_OBJECT_ACTION, "bucket", "key") };
 
     principal.authorize(tagged.clone()).await.unwrap();

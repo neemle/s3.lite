@@ -34,7 +34,6 @@ use s3lite_ports::ports::object::ListObjectsV2Args;
 use s3lite_ports::ports::object::ListVersionsArgs;
 use s3lite_ports::ports::object::ListUploadsArgs;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex};
@@ -95,9 +94,9 @@ impl ObjectLayer for IlmObjects {
     async fn ns_scanner(
         &self,
         _ctx: &Ctx,
-        updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
-        want_cycle: u32,
-        scan_mode: admin_types::HealScanMode,
+        _updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
+        _want_cycle: u32,
+        _scan_mode: admin_types::HealScanMode,
     ) -> Result<()> {
         self.unused()
     }
@@ -163,7 +162,7 @@ impl ObjectLayer for IlmObjects {
     async fn get_object_n_info(
         &self,
         _ctx: &Ctx,
-        object: ObjectRef<'_>,
+        _object: ObjectRef<'_>,
         _request: ReadRequest,
         _options: ObjectOptions,
     ) -> Result<GetObjectReader> {
@@ -178,8 +177,8 @@ impl ObjectLayer for IlmObjects {
     async fn put_object(
         &self,
         _ctx: &Ctx,
-        object: ObjectRef<'_>,
-        data: PutObjReader,
+        _object: ObjectRef<'_>,
+        _data: PutObjReader,
         _options: ObjectOptions,
     ) -> Result<ObjectInfo> {
         self.unused()
@@ -326,9 +325,9 @@ impl ObjectLayer for IlmObjects {
     async fn heal_object(
         &self,
         _ctx: &Ctx,
-        object: ObjectRef<'_>,
-        version_id: &str,
-        options: admin_types::HealOpts,
+        _object: ObjectRef<'_>,
+        _version_id: &str,
+        _options: admin_types::HealOpts,
     ) -> (admin_types::HealResultItem, Option<Error>) {
         self.unused()
     }
@@ -347,7 +346,7 @@ impl ObjectLayer for IlmObjects {
         &self,
         _ctx: &Ctx,
         _bucket: &str,
-        object: &str,
+        _object: &str,
         _options: admin_types::HealOpts,
     ) -> Result<()> {
         self.unused()

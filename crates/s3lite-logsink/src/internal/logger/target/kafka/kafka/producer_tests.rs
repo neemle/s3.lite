@@ -1,7 +1,6 @@
 //! The producer adapters of the kafka sink against the in-process broker of the testkit: the connect
 //! entry point of the sink and the pass-through of an audit entry to the client.
 
-use super::producer::AuditProducer;
 use super::producer::connect_producer;
 use s3lite_kafka::KafkaConfig;
 use s3lite_kafka::KafkaError;

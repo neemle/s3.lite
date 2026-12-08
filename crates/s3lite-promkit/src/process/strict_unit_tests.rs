@@ -23,8 +23,8 @@ fn process_collector_registers_the_requested_namespace_with_the_process_id() {
     let families = registry.gather();
     assert_eq!(families.len(), 1);
     let family = &families[0];
-    assert_eq!(family.get_name(), "worker_pid");
-    assert_eq!(family.get_help(), "Process identifier");
+    assert_eq!(family.name(), "worker_pid");
+    assert_eq!(family.help(), "Process identifier");
     assert_eq!(family.get_metric().len(), 1);
     assert_eq!(family.get_metric()[0].get_gauge().get_value(), 1234.0);
 }

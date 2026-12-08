@@ -25,7 +25,7 @@ struct Leader {
 
 #[async_trait]
 impl RWLocker for Leader {
-    async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
+    async fn get_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
         self.requests.fetch_add(1, Ordering::SeqCst);
         if self.refusals.load(Ordering::SeqCst) > 0 {
             self.refusals.fetch_sub(1, Ordering::SeqCst);
@@ -37,13 +37,13 @@ impl RWLocker for Leader {
         self.granted.lock().unwrap().push(held.clone());
         Ok(LockContext { ctx: held, cancel: None })
     }
-    fn unlock_exclusive(&self, lk_ctx: LockContext) {
+    fn unlock_exclusive(&self, _lk_ctx: LockContext) {
         unreachable!("the shared lock is never released")
     }
-    async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
+    async fn get_r_lock(&self, _ctx: &Ctx, _timeout: &DynamicTimeout) -> Result<LockContext> {
         unreachable!("the shared lock is a write lock")
     }
-    fn r_unlock(&self, lk_ctx: LockContext) {
+    fn r_unlock(&self, _lk_ctx: LockContext) {
         unreachable!("the shared lock is a write lock")
     }
 }

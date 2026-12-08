@@ -1,6 +1,5 @@
 //! The data usage a node keeps: read from its file, from the backup of its file, and not read when the drives cannot say.
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::*;
 use s3lite_services::cmd::*;
 use s3lite_testkit::drive_faults::{Op, Rule};
 use s3lite_testkit::services_server::TestServer;

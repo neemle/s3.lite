@@ -145,7 +145,7 @@ fn a_checksum_carried_without_its_value_is_never_checked() {
 
 #[test]
 fn the_server_side_checksum_is_computed_when_the_client_promised_none() {
-    let mut reader = reader_for(b"hello");
+    let reader = reader_for(b"hello");
     reader.add_server_side_checksum_hasher(CHECKSUM_NONE);
     assert_eq!(reader.server_side_checksum_type(), CHECKSUM_NONE, "no algorithm means no hasher at all");
     assert!(reader.server_side_checksum_result().is_none());

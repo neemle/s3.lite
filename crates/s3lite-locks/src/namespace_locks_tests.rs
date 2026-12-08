@@ -110,43 +110,6 @@ async fn a_distributed_lock_that_the_lockers_lost_cancels_its_context() {
     assert!(held.ctx.is_cancelled(), "the loss of the lock ends the context of the holder");
 }
 
-/// A locker that refuses every lock.
-struct Refuses;
-
-#[async_trait]
-impl NetLocker for Refuses {
-    async fn r_lock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(false)
-    }
-    async fn lock_exclusive(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(false)
-    }
-    async fn r_unlock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(true)
-    }
-    async fn unlock_exclusive(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(true)
-    }
-    async fn refresh(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(false)
-    }
-    async fn force_unlock(&self, _: CancellationToken, _: LockArgs) -> Result<bool> {
-        Ok(true)
-    }
-    fn string(&self) -> String {
-        "refuses".to_string()
-    }
-    fn close(&self) -> Result<()> {
-        Ok(())
-    }
-    fn is_online(&self) -> bool {
-        true
-    }
-    fn is_local(&self) -> bool {
-        false
-    }
-}
-
 fn no_lockers() -> Lockers {
     Arc::new(|| (Vec::new(), String::new()))
 }

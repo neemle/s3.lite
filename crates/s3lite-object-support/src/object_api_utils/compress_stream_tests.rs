@@ -39,7 +39,6 @@ async fn a_stream_of_unknown_length_is_compressed_whatever_its_size() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_blocking_view_of_a_compressed_stream_that_fails_fails_the_read() {
-    use s3lite_rt::io::ReadCloser;
     let (reader, _index) = super::compress_options::new_s2_compress_reader(Box::new(Failing), 10, false);
     tokio::task::spawn_blocking(move || {
         let mut buffer = [0u8; 64];

@@ -5,7 +5,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-trait Greeter: Send + Sync {
+pub(crate) trait Greeter: Send + Sync {
     fn greet(&self) -> String;
 }
 
