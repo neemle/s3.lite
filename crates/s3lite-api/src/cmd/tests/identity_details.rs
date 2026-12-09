@@ -110,7 +110,7 @@ async fn a_service_account_is_made_only_from_a_request_that_is_valid() {
         ("a name that is too long", json!({"name": long_name}), 400, ""),
         ("a description that is too long", json!({"description": long_description}), 400, ""),
         ("a key with spaces", json!({"accessKey": " spaced ", "secretKey": "alice-key-secret-1"}), 400, ""),
-        ("an expiration in the past", json!({"expiration": past}), 500, "unsupported expiration time"),
+        ("an expiration in the past", json!({"expiration": past}), 400, ""),
     ] {
         let reply = send_as(&server, &alice, "PUT", "/api/v1/service-accounts", &body.to_string()).await;
         assert_eq!(reply.status, status, "{what}: {}", reply.text());
@@ -146,7 +146,7 @@ async fn a_service_account_changes_by_the_fields_of_the_request() {
     let info = server.get(&path).await.json();
     assert_eq!((info["impliedPolicy"].as_bool(), info["name"].as_str()), (Some(false), Some("second")), "{info}");
     for (what, body, status) in [
-        ("an expiration in the past", json!({"newExpiration": past}).to_string(), 500),
+        ("an expiration in the past", json!({"newExpiration": past}).to_string(), 400),
         ("a status that does not exist", r#"{"newStatus":"sleeping"}"#.to_string(), 400),
         ("a policy that is not JSON", r#"{"newPolicy":"{bad"}"#.to_string(), 400),
         ("a body that is not JSON", "not json".to_string(), 400),

@@ -1,7 +1,6 @@
 use super::admin_rawjson;
-use super::service_account_rules::ensure_description;
+use super::service_account_rules::{ensure_description, ensure_expiration, ensure_name};
 use s3lite_time::Timestamp;
-use anyhow::bail;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
 
@@ -35,9 +34,8 @@ pub struct AddServiceAccountReq {
 impl AddServiceAccountReq {
 /// Validate validates the request fields.
     pub fn ensure_valid(&self) -> Result<()> {
-        if self.name.chars().count() > 32 {
-            bail!("name must be at most 32 characters");
-        }
+        ensure_name(&self.name)?;
+        ensure_expiration(self.expiration)?;
         let desc = if self.description.is_empty() { &self.comment } else { &self.description };
         ensure_description(desc)
     }

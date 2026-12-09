@@ -1,5 +1,5 @@
 use super::admin_rawjson;
-use super::service_account_rules::ensure_description;
+use super::service_account_rules::{ensure_description, ensure_expiration, ensure_name};
 use s3lite_time::Timestamp;
 use anyhow::bail;
 use crate::prelude::Result;
@@ -29,9 +29,8 @@ impl UpdateServiceAccountReq {
         if self.new_status != "" && !["on", "off", "enabled", "disabled"].contains(&self.new_status.as_str()) {
             bail!("status must be either on or off");
         }
-        if self.new_name.chars().count() > 32 {
-            bail!("name must be at most 32 characters");
-        }
+        ensure_name(&self.new_name)?;
+        ensure_expiration(self.new_expiration)?;
         ensure_description(&self.new_description)
     }
 }
