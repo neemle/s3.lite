@@ -390,3 +390,31 @@ fn aggregate_fields_inside_a_selected_tuple_receive_every_record() {
     let result = statement.aggregate_result(output).unwrap();
     assert_eq!(json_value(result.as_ref()), json!({"totals":[14,8,3]}));
 }
+
+#[test]
+fn aggregations_inside_of_functions_receive_every_record() {
+    for (projection, expected) in [
+        ("coalesce(sum(cast(s.a as int)), 0)", json!(3)),
+        ("cast(sum(s.a) as int)", json!(3)),
+        ("coalesce(count(*), 0)", json!(2)),
+        ("coalesce(count(s.a), 0)", json!(2)),
+        ("nullif(avg(s.a), 0)", json!(1.5)),
+        ("coalesce(max(s.a) + min(s.a), 0)", json!(3)),
+        ("lower(cast(count(*) as string))", json!("2")),
+        ("char_length(cast(count(*) as string))", json!(1)),
+        ("TRIM(LEADING cast(count(*) as string) FROM cast(count(*) as string))", json!("")),
+        ("substring(cast(count(*) as string), count(*) - 1, count(*))", json!("2")),
+        ("date_diff(day, date_add(day, count(*), '2026-01-01T'), '2026-01-05T')", json!(2)),
+        ("date_diff(day, '2026-01-01T', date_add(day, count(*), '2026-01-01T'))", json!(2)),
+        ("extract(day from date_add(day, count(*), '2026-01-05T'))", json!(7)),
+    ] {
+        let query = format!("select {projection} as result from s3object s");
+        let statement = parse_select_statement(&query).unwrap_or_else(|e| panic!("{query}: {e:#}"));
+        for a in [1, 2] {
+            statement.aggregate_row(record(&json!({"a":a})).as_ref()).unwrap();
+        }
+        let output = Box::new(json_record::new_record(SELECT_FMT_JSON));
+        let result = statement.aggregate_result(output).unwrap();
+        assert_eq!(json_value(result.as_ref()), json!({"result":expected}), "{query}");
+    }
+}

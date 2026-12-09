@@ -12,7 +12,7 @@ async fn aggregations_inside_of_other_expressions() {
         ("select count(*) like '3' escape 'x' from s3object s", "|stream LikeInvalidInputs: Invalid argument given to the LIKE clause in the SQL expression."),
         ("select (count(*), sum(s.id)) from s3object s", "\"[3,6]\"\n"),
         ("select (count(*)) from s3object s", "3\n"),
-        ("select coalesce(sum(s.id), 0), upper(cast(count(*) as string)) from s3object s", "0,0\n"),
+        ("select coalesce(sum(s.id), 0), upper(cast(count(*) as string)) from s3object s", "6,3\n"),
         ("select sum(s.id, s.id) from s3object s", "|reject InvalidQuery: SUM takes exactly one argument"),
         ("select avg(s.id) from s3object s where s.id = '99'", "\n"),
         ("select avg(s.id), sum(s.id), min(s.id), max(s.id), count(s.id) from s3object s", "2,6,1,3,3\n"),
