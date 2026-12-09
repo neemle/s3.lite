@@ -114,7 +114,7 @@ fn a_refused_arn_of_another_vendor_name_tells_the_default_profile_what_reads_it(
 
 #[test]
 fn a_mistyped_resource_arn_gets_no_hint_and_every_vendor_service_does() {
-    for arn in ["arn:awx:s3:b1", "arn:awss3:::bucket/*", "arn:as:s3:::bucket", "arn:aw:s3tables:::bucket"] {
+    for arn in ["arn:aws:sqs::1:x", "arn:awx:s3:b1", "arn:awss3:::bucket/*", "arn:as:s3:::bucket", "arn:aw:s3tables:::bucket"] {
         assert_eq!(Vendor::default().arn_hint(arn), "", "{arn}");
     }
     for service in ["sqs", "replication", "kms", "iam", "lambda", "s3-object-lambda"] {

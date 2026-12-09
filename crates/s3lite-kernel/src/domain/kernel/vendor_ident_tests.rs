@@ -16,6 +16,13 @@ fn every_form_puts_the_vendor_name_where_the_stored_format_has_it() {
 }
 
 #[test]
+fn a_name_made_while_running_is_the_same_as_a_static_one() {
+    let default = Vendor::default();
+    let made = [Ident::header("multipart-checksum"), Ident::name("-redis-1"), Ident::title("Env"), Ident::brand("")];
+    assert_eq!(made.map(|ident| ident.build(&default)), [&HEADER, &NAME, &TITLE, &BRAND].map(|ident| ident.build(&default)));
+}
+
+#[test]
 fn the_compat_profile_builds_the_original_names() {
     let (compat, _) = compat_fixture();
     assert_eq!(HEADER.build(&compat), format!("{}multipart-checksum", compat_expect("header_prefix")));

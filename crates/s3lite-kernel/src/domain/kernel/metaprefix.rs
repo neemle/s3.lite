@@ -59,8 +59,7 @@ pub enum MetaPrefix {
 impl Default for MetaPrefix {
     /// What is written when [`ENV_INTERNAL_META_PREFIX`] is not set: the prefix of the active vendor name.
     fn default() -> Self {
-        let vendor = vendor::active();
-        if vendor.is_default() { Self::S3lite } else { Self::Upstream(vendor.internal_spelling()) }
+        Self::of(vendor::active())
     }
 }
 
@@ -105,6 +104,11 @@ pub fn to_logical(key: &str) -> Cow<'_, str> {
 }
 
 impl MetaPrefix {
+    /// [`Self::upstream_of`] for a profile that lives as long as the process, without a copy of its spelling.
+    fn of(vendor: &'static Vendor) -> Self {
+        if vendor.is_default() { Self::S3lite } else { Self::Upstream(vendor.internal_spelling()) }
+    }
+
     /// The prefix of `vendor`; the s3.lite one for the default profile.
     pub fn upstream_of(vendor: &Vendor) -> Self {
         if vendor.is_default() {
@@ -227,6 +231,13 @@ mod tests {
         assert_eq!(MetaPrefix::upstream_of(&Vendor::default()), MetaPrefix::S3lite);
         let own = MetaPrefix::S3lite;
         assert_eq!((own.lower(), own.canonical(), own.is_upstream()), (DEFAULT_META_PREFIX, LOGICAL_CANONICAL, false));
+    }
+
+    #[test]
+    fn an_unset_prefix_is_the_one_of_the_profile() {
+        let compat: &'static Vendor = Box::leak(Box::new(compat_fixture().0));
+        assert_eq!(MetaPrefix::of(compat), MetaPrefix::upstream_of(compat));
+        assert_eq!(MetaPrefix::default(), MetaPrefix::S3lite, "the tests run with the default profile");
     }
 
     #[test]

@@ -1,7 +1,6 @@
-//! The server configuration as it lies on the volume: another server may take the volume over next.
+//! The server configuration as it lies on a volume of another vendor: its server may take the volume over next.
 
 use crate::internal::config;
-use s3lite_kernel::domain::kernel::vendor::Vendor;
 use serde_json::{Map, Value};
 
 /// Keys this product added. The original server refuses to load a configuration that holds a key it does not know.
@@ -9,15 +8,13 @@ const OWN_KEYS: [(&str, &str); 1] = [(config::IDENTITY_LDAP_SUB_SYS, "sts_truste
 
 /// The bytes to store for the serialised configuration `new`, given the plain bytes stored before:
 /// - the settings of sub-systems this server does not have stay as they were;
-/// - on a volume of another vendor a key of our own is written only when somebody gave it a value.
-pub(crate) fn stored_form(new: Vec<u8>, previous: Option<&[u8]>, vendor: &Vendor) -> Vec<u8> {
+/// - a key of our own is written only when somebody gave it a value.
+pub(crate) fn stored_form(new: Vec<u8>, previous: Option<&[u8]>) -> Vec<u8> {
     let Ok(Value::Object(mut config)) = serde_json::from_slice::<Value>(&new) else {
         return new;
     };
     let mut changed = keep_unknown_sub_systems(&mut config, previous);
-    if !vendor.is_default() {
-        changed |= drop_empty_own_keys(&mut config);
-    }
+    changed |= drop_empty_own_keys(&mut config);
     if !changed {
         return new;
     }

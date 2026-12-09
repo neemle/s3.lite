@@ -12,7 +12,7 @@ use serde::Serialize;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_kernel::domain::kernel::{pathx, vendor};
+use s3lite_kernel::domain::kernel::{pathx, vendor, vendor::Vendor};
 use crate::lowered::stored_config::stored_form;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
@@ -25,15 +25,23 @@ pub async fn save_server_config_with<T: Serialize + ?Sized>(state: HostPorts<'_>
 
 /// Saves the configuration in its serialised form (or the reason it could not be serialised), sealed with the KMS when there is one.
 pub async fn save_server_config_data(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
+    save_config_data_for(vendor::active(), state, ctx, obj_api, serialised).await
+}
+
+/// [`save_server_config_data`] for a volume written under `vendor`.
+pub(crate) async fn save_config_data_for(vendor: &Vendor, state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
     let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
-    let previous = match read_config(ctx, &obj_api, &config_file).await {
-        Ok(stored) => open_stored(state, obj_api, &config_file, stored).await,
-        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => None,
-        Err(error) => return Err(error),
-    };
-    data = stored_form(data, previous.as_deref(), vendor::active());
+    // only a volume of another vendor is shared with another server
+    if !vendor.is_default() {
+        let previous = match read_config(ctx, &obj_api, &config_file).await {
+            Ok(stored) => open_stored(state, obj_api, &config_file, stored).await,
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => None,
+            Err(error) => return Err(error),
+        };
+        data = stored_form(data, previous.as_deref());
+    }
     if let Some(kms_inst) = state.kms.kms() {
         data = config::encrypt_bytes(&kms_inst, &data, &kms::Context::from([
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),

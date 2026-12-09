@@ -26,13 +26,12 @@ pub(super) fn drive_reply(
 }
 
 #[tokio::test]
-async fn inline_version_reads_restore_legacy_internal_metadata_keys() {
+async fn inline_version_reads_keep_the_internal_metadata_keys_as_the_node_sent_them() {
     let grid = DisconnectedGrid::new();
-    let old_key = "x-older-internal-inline-data";
     let version = FileInfo {
         name: "report.csv".into(),
         data: Some(b"each,part".to_vec()),
-        metadata: HashMap::from([(old_key.into(), "true".into())]),
+        metadata: HashMap::from([("x-s3lite-internal-inline-data".into(), "true".into())]),
         ..Default::default()
     };
     let (drive, request) = drive_reply(&grid, 200, version.marshal_msg(Vec::new()).unwrap());
@@ -55,8 +54,7 @@ async fn inline_version_reads_restore_legacy_internal_metadata_keys() {
 
     assert_eq!(result.name, version.name);
     assert_eq!(result.data, version.data);
-    assert_eq!(result.metadata["x-s3lite-internal-inline-data"], "true");
-    assert!(!result.metadata.contains_key(old_key));
+    assert_eq!(result.metadata, version.metadata);
     let line = request.await.unwrap().first_line;
     assert!(line.contains("/rver?"), "{line}");
     assert!(line.contains("vid=a1223f10-bec0-4c67-a8d2-008c64a4ca24"), "{line}");
