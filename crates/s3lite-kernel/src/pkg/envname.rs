@@ -202,6 +202,25 @@ pub(crate) fn legacy_warning_text(usage: &LegacyUse) -> Option<String> {
     Some(message)
 }
 
+/// The root credential variables a vendor's own server read (`<VENDOR>_ROOT_USER` and so on). They are not read any more.
+const RETIRED_ROOT_SETTINGS: [&str; 8] = [
+    "ROOT_USER", "ROOT_PASSWORD", "ROOT_USER_FILE", "ROOT_PASSWORD_FILE", "ACCESS_KEY", "SECRET_KEY", "ACCESS_KEY_FILE", "SECRET_KEY_FILE",
+];
+
+/// The names (never the values) of the root credential variables of `vendor`'s own server that are set. Nothing for the default
+/// profile: it has no other server whose variables could be meant.
+pub fn retired_root_settings(vendor: &crate::domain::kernel::vendor::Vendor) -> Vec<String> {
+    if vendor.is_default() {
+        return Vec::new();
+    }
+    let prefix = format!("{}_", vendor.name().to_ascii_uppercase());
+    RETIRED_ROOT_SETTINGS
+        .iter()
+        .map(|setting| format!("{prefix}{setting}"))
+        .filter(|name| read_os(name).is_some_and(|value| !is_blank(&value)))
+        .collect()
+}
+
 /// The deprecation notice for the legacy variables in use (the startup logs it once), `None` when there is none.
 pub fn legacy_warning(from_files: &[String]) -> Option<String> {
     legacy_warning_text(&legacy_use(from_files))

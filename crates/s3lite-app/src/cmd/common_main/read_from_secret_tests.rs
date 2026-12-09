@@ -8,6 +8,7 @@ use crate::cmd::common_main::env_handle::handle_server_url_env;
 use crate::cmd::common_main::env_handle::read_secret_file;
 use s3lite_api::pkg::net as xnet;
 use super::*;
+use super::handle_root::check_root_credential_env_of;
 use crate::testkit::{fresh_app, Environment, TempDir};
 
 const LEGACY_AND_PRIMARY_NAMES: [&str; 7] = [
@@ -327,6 +328,26 @@ fn a_root_user_needs_its_password_and_the_other_way_round() {
     check_root_credential_env().unwrap();
     environment.remove("S3LITE_ROOT_USER");
     assert!(check_root_credential_env().is_err());
+}
+
+#[test]
+fn legacy_only_root_settings_stop_boot() {
+    let mut environment = clean_environment();
+    let profile = include_str!("../../../../../tests/fixtures/vendor_compat.txt").lines().next().expect("vendor fixture");
+    // the profile is a value here, not the process-global one: installing it would settle the whole test process on it
+    let vendor = s3lite_kernel::domain::kernel::vendor::Vendor::new(profile).unwrap();
+    let prefix = profile.to_ascii_uppercase();
+    environment.set(&format!("{prefix}_ROOT_USER"), "fixture-user");
+    environment.set(&format!("{prefix}_ROOT_PASSWORD_FILE"), "/fixture/secret");
+
+    let error = check_root_credential_env_of(&vendor).unwrap_err().to_string();
+    assert!(error.contains(&format!("{prefix}_ROOT_USER")) && error.contains(&format!("{prefix}_ROOT_PASSWORD_FILE")), "{error}");
+    assert!(!error.contains("fixture-user") && !error.contains("/fixture/secret"), "names only: {error}");
+    check_root_credential_env_of(&s3lite_kernel::domain::kernel::vendor::Vendor::default()).unwrap();
+
+    environment.set("S3LITE_ROOT_USER", "root");
+    environment.set("S3LITE_ROOT_PASSWORD", "root-password");
+    check_root_credential_env_of(&vendor).unwrap();
 }
 
 #[test]
