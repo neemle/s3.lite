@@ -122,8 +122,9 @@ impl<'de> Deserialize<'de> for JsonText {
 
 impl Serialize for JsonText {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let node = serde_json::from_str::<Node>(&self.0).map_err(serde::ser::Error::custom)?;
-        node.serialize(serializer)
+        serde_json::from_str::<Node>(&self.0)
+            .map_err(serde::ser::Error::custom)
+            .and_then(|node| node.serialize(serializer))
     }
 }
 

@@ -2,7 +2,7 @@
 //! (RUSTSEC-2026-0650), which no build of this workspace may have, so axum's own `Json` is not used.
 use axum::body::Bytes;
 use axum::extract::{FromRequest, Request};
-use axum::http::{header, StatusCode};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 
@@ -18,7 +18,11 @@ impl<S: Send + Sync> FromRequest<S> for Json {
     type Rejection = StatusCode;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, StatusCode> {
-        let body = Bytes::from_request(request, state).await.map_err(|_| StatusCode::BAD_REQUEST)?;
-        serde_json::from_slice(&body).map(Json).map_err(|_| StatusCode::BAD_REQUEST)
+        let body = Bytes::from_request(request, state)
+            .await
+            .map_err(|_| StatusCode::BAD_REQUEST)?;
+        serde_json::from_slice(&body)
+            .map(Json)
+            .map_err(|_| StatusCode::BAD_REQUEST)
     }
 }

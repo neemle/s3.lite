@@ -11,5 +11,10 @@ fn the_private_raw_value_key_is_an_ordinary_key() {
 #[test]
 fn nesting_past_the_depth_limit_is_refused() {
     let nested = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
-    assert!(serde_json::from_str::<serde_json::Value>(&nested).unwrap_err().to_string().contains("recursion limit"));
+    assert!(
+        serde_json::from_str::<serde_json::Value>(&nested)
+            .unwrap_err()
+            .to_string()
+            .contains("recursion limit")
+    );
 }
