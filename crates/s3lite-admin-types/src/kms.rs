@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin v3 types.
+//! KMS types of the management API.
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

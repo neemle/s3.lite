@@ -2,7 +2,7 @@
 # Live smoke suite: boots the real s3lite binary in Docker and runs aws-cli v2 / boto3 against it.
 #   scripts/smoke/run.sh build                 build the debug binary into /cargo-target/$S3LITE_TARGET_SUBDIR (default smoke)
 #   scripts/smoke/run.sh single|chunked|tls|erasure|dist|stress|admin|all   run scenarios (output in .check/smoke_out/)
-#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls; interop/mixed need SMOKE_GO=<dir with the Go reference server binary>, SKIP without)
+#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls)
 #   scripts/smoke/run.sh clean                 remove containers, volumes and the network of the suite
 # env: S3LITE_TARGET_VOL (default silo-target-final), S3LITE_TARGET_SUBDIR (default smoke), SMOKE_PREFIX (default s3lite-smoke),
 #      SMOKE_RELEASE=1 uses the release binary, ROUNDS=<n> stress rounds, KEEP=1 keeps containers after a scenario.
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../.."
 . scripts/smoke/lib.sh
 [ "${SMOKE_RELEASE:-0}" = 1 ] && SMOKE_BIN="/cargo-target/$SMOKE_SUBDIR/release/s3lite"
 SM_ENV=(); SM_PYENV=()
-KMS="-e MINIO_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI="
+KMS="-e S3LITE_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI="
 FAILED=0
 
 summary() { # label logfile
@@ -34,7 +34,7 @@ scenario_single() {
   sm_server s1 -v "$SMOKE_PREFIX-d1:/data" -- server /data --address :9000
   sm_wait_ready s1 || { sm_logs s1 single; tail -30 "$SMOKE_OUT/single.log"; FAILED=1; return; }
   local ep="http://$SMOKE_PREFIX-s1:9000"
-  docker run --rm --network "$SMOKE_NET" alpine sh -c "for p in live ready; do wget -q -S -O /dev/null $ep/minio/health/\$p 2>&1 | head -1; done"
+  docker run --rm --network "$SMOKE_NET" alpine sh -c "for p in live ready; do wget -q -S -O /dev/null $ep/s3lite/health/\$p 2>&1 | head -1; done"
   sm_aws aws_cases.sh "$ep" -e SSE=1 > "$SMOKE_OUT/single_aws.txt" 2>&1; summary "single/aws-cli" "$SMOKE_OUT/single_aws.txt"
   sm_py boto_cases.py "$ep" > "$SMOKE_OUT/single_boto.txt" 2>&1; summary "single/boto3" "$SMOKE_OUT/single_boto.txt"
   sm_py list_bucket_cases.py "$ep" > "$SMOKE_OUT/single_lists.txt" 2>&1; summary "single/listings+buckets" "$SMOKE_OUT/single_lists.txt"
@@ -135,7 +135,7 @@ scenario_tls() {
   local host="$SMOKE_PREFIX-tl"
   docker run --rm -v "$SMOKE_PREFIX-tlsc:/c" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$host -addext subjectAltName=DNS:$host >/dev/null 2>&1; ls /c"
   sm_server tl -v "$SMOKE_PREFIX-tlsd:/data" -v "$SMOKE_PREFIX-tlsc:/certs:ro" -- server /data --certs-dir /certs
-  local i; for i in $(seq 1 90); do docker run --rm --network "$SMOKE_NET" -v "$SMOKE_PREFIX-tlsc:/certs:ro" alpine wget -q --ca-certificate=/certs/public.crt -O /dev/null "https://$host:9000/minio/health/ready" 2>/dev/null && break; sleep 1; done
+  local i; for i in $(seq 1 90); do docker run --rm --network "$SMOKE_NET" -v "$SMOKE_PREFIX-tlsc:/certs:ro" alpine wget -q --ca-certificate=/certs/public.crt -O /dev/null "https://$host:9000/s3lite/health/ready" 2>/dev/null && break; sleep 1; done
   local ep="https://$host:9000"
   docker run --rm --network "$SMOKE_NET" --entrypoint bash -v "$SMOKE_DIR_WIN:/smoke:ro" -v "$SMOKE_PREFIX-tlsc:/certs:ro"     -e AWS_ACCESS_KEY_ID=$SMOKE_USER -e AWS_SECRET_ACCESS_KEY=$SMOKE_PASS -e AWS_DEFAULT_REGION=us-east-1 -e AWS_CA_BUNDLE=/certs/public.crt -e EP="$ep" -e SSE=1     amazon/aws-cli /smoke/aws_cases.sh > "$SMOKE_OUT/tls_aws.txt" 2>&1; summary "tls/aws-cli" "$SMOKE_OUT/tls_aws.txt"
   sm_py_image
@@ -170,10 +170,10 @@ scenario_core() {
   sm_helper hook w2_hook.py; sm_helper oidc w2_oidc.py
   SM_ENV=()
   sm_server tier -v "$SMOKE_PREFIX-tierd:/data" -- server /data
-  SM_ENV=($KMS -e MINIO_SCANNER_SPEED=fastest -e MINIO_SCANNER_CYCLE=5s -e MINIO_PROMETHEUS_AUTH_TYPE=public
-    -e MINIO_NOTIFY_WEBHOOK_ENABLE_w1=on -e MINIO_NOTIFY_WEBHOOK_ENDPOINT_w1=http://$SMOKE_PREFIX-hook:8080/
-    -e MINIO_IDENTITY_OPENID_CONFIG_URL=http://$SMOKE_PREFIX-oidc:8080/.well-known/openid-configuration
-    -e MINIO_IDENTITY_OPENID_CLIENT_ID=smoke-client -e MINIO_IDENTITY_OPENID_CLAIM_NAME=policy)
+  SM_ENV=($KMS -e S3LITE_SCANNER_SPEED=fastest -e S3LITE_SCANNER_CYCLE=5s -e S3LITE_PROMETHEUS_AUTH_TYPE=public
+    -e S3LITE_NOTIFY_WEBHOOK_ENABLE_w1=on -e S3LITE_NOTIFY_WEBHOOK_ENDPOINT_w1=http://$SMOKE_PREFIX-hook:8080/
+    -e S3LITE_IDENTITY_OPENID_CONFIG_URL=http://$SMOKE_PREFIX-oidc:8080/.well-known/openid-configuration
+    -e S3LITE_IDENTITY_OPENID_CLIENT_ID=smoke-client -e S3LITE_IDENTITY_OPENID_CLAIM_NAME=policy)
   sm_server core -v "$SMOKE_PREFIX-cored:/data" -- server /data --address :9000
   sm_ready_api tier && sm_ready_api core && sm_wait_http "http://$SMOKE_PREFIX-hook:8080/" && sm_wait_http "http://$SMOKE_PREFIX-oidc:8080/jwks" \
     || { FAILED=1; return; }
@@ -191,7 +191,7 @@ scenario_repl() {
   sm_net; SM_ENV=($KMS)
   local ra="$SMOKE_PREFIX-ra" rb="$SMOKE_PREFIX-rb" rc="$SMOKE_PREFIX-rc" rd="$SMOKE_PREFIX-rd" n
   # existing objects and failed replications are picked up by the scanner (and the MRF queue): a short cycle keeps the waits small
-  SM_ENV=($KMS -e MINIO_SCANNER_SPEED=fastest -e MINIO_SCANNER_CYCLE=5s)
+  SM_ENV=($KMS -e S3LITE_SCANNER_SPEED=fastest -e S3LITE_SCANNER_CYCLE=5s)
   for n in ra rb rc rd; do docker volume create "$SMOKE_PREFIX-${n}d" >/dev/null; sm_server $n -v "$SMOKE_PREFIX-${n}d:/data" -- server /data; done
   for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
   SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
@@ -292,60 +292,13 @@ scenario_restart() {
   finish rs restart
 }
 
-sm_go_server() { # name [-v vol:/path]... -- server-args ; the Go reference binary ($SMOKE_GO/minio) in an alpine container
-  local name="$SMOKE_PREFIX-$1"; shift
-  local vols=()
-  while [ "$1" != "--" ]; do vols+=("$1" "$2"); shift 2; done; shift
-  docker rm -f "$name" >/dev/null 2>&1
-  docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" -v "${SMOKE_GO:?}:/gobin:ro" -e MINIO_ROOT_USER=$SMOKE_USER \
-    -e MINIO_ROOT_PASSWORD=$SMOKE_PASS "${SM_ENV[@]}" alpine /gobin/minio "$@" >/dev/null
-}
-
-scenario_interop() {
-  echo "### interop with the Go reference (upstream server built by go install): replication both ways, admin and S3 behaviour side by side"
-  [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP interop: no ${SMOKE_GO:-<unset>}/minio (go install github.com/minio/minio@latest)"; return; }
-  sm_net; SM_ENV=($KMS)
-  local rs="$SMOKE_PREFIX-ir" go="$SMOKE_PREFIX-ig"
-  docker volume create "$SMOKE_PREFIX-ird" >/dev/null; docker volume create "$SMOKE_PREFIX-igd" >/dev/null
-  sm_server ir -v "$SMOKE_PREFIX-ird:/data" -- server /data
-  SM_ENV=(); sm_go_server ig -v "$SMOKE_PREFIX-igd:/data" -- server /data --address :9000
-  sm_ready_api ir || { FAILED=1; return; }
-  local i; for i in $(seq 1 60); do sm_wait_http "http://$go:9000/minio/health/live" 2 && break; done
-  sm_wait_api ig || { docker logs "$go" 2>&1 | tail -5; FAILED=1; return; }
-  SM_PYENV=(-e BEP=http://$go:9000 -e HOSTB=$go)
-  sm_w2 w2_repl.py "http://$rs:9000" bucket_basic bucket_delete bucket_existing bucket_update > "$SMOKE_OUT/interop_rust_to_go.txt" 2>&1; summary "interop/rust->go replication" "$SMOKE_OUT/interop_rust_to_go.txt"
-  SM_PYENV=(-e BEP=http://$rs:9000 -e HOSTB=$rs)
-  sm_w2 w2_repl.py "http://$go:9000" bucket_basic bucket_delete bucket_existing bucket_update > "$SMOKE_OUT/interop_go_to_rust.txt" 2>&1; summary "interop/go->rust replication" "$SMOKE_OUT/interop_go_to_rust.txt"
-  docker kill -s TERM "$rs" "$go" >/dev/null; timeout 60 docker wait "$rs" "$go" >/dev/null
-  sm_logs ir interop_rust; sm_logs ig interop_go; sm_scan "$SMOKE_OUT/interop_rust.log" || FAILED=1
-}
-
-scenario_mixed() {
-  echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Go oracle binary) in ONE erasure set"
-  [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP mixed: no ${SMOKE_GO:-<unset>}/minio"; return; }
-  sm_net; SM_ENV=($KMS -e VENDOR_COMPAT=minio -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- -e S3LITE_BOOTSTRAP_GO_CHECKSUM="$(md5sum "$SMOKE_GO/minio" | cut -d" " -f1)")   # the Go node speaks the .minio.sys layout and checks the binary checksum
-  local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
-  docker volume create "$SMOKE_PREFIX-m1a" >/dev/null; docker volume create "$SMOKE_PREFIX-m1b" >/dev/null
-  docker volume create "$SMOKE_PREFIX-m2a" >/dev/null; docker volume create "$SMOKE_PREFIX-m2b" >/dev/null
-  sm_server m1 -v "$SMOKE_PREFIX-m1a:/data1" -v "$SMOKE_PREFIX-m1b:/data2" -- server "$args"
-  SM_ENV=(); sm_go_server m2 -v "$SMOKE_PREFIX-m2a:/data1" -v "$SMOKE_PREFIX-m2b:/data2" -- server "$args"
-  local i ok=0; for i in $(seq 1 60); do
-    docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n1:9000/minio/health/ready" 2>/dev/null && docker run --rm --network "$SMOKE_NET" alpine wget -q -O /dev/null "http://$n2:9000/minio/health/ready" 2>/dev/null && { ok=1; break; }; sleep 2; done
-  echo "ready after $((i*2)) s: $ok"
-  if [ $ok = 1 ]; then sm_wait_api m1 || ok=0; fi   # health/ready answers 200 before the object layer exists
-  sm_logs m1 mixed_rust; docker logs "$n2" > "$SMOKE_OUT/mixed_go.log" 2>&1
-  if [ $ok = 1 ]; then sm_w2 boto_cases.py "http://$n1:9000" presigned_put_get checksums > "$SMOKE_OUT/mixed_boto.txt" 2>&1; summary "mixed/boto3 via the Rust node" "$SMOKE_OUT/mixed_boto.txt"
-  else echo "RESULT-NOTE mixed cluster did not form: rust log tail:"; grep -v '^ ' "$SMOKE_OUT/mixed_rust.log" | tail -4 | cut -c1-200; echo "go log tail:"; tail -4 "$SMOKE_OUT/mixed_go.log" | cut -c1-200; fi
-  docker kill "$n1" "$n2" >/dev/null 2>&1
-}
-
 [ "${1:-}" = clean ] || sm_cleanup   # volumes of an earlier aborted run would keep their old format.json
 case "${1:-all}" in
   build) S3LITE_TARGET_VOL="$SMOKE_TARGET_VOL" S3LITE_TARGET_SUBDIR="$SMOKE_SUBDIR" scripts/dk.sh cargo build --bin s3lite ${SMOKE_RELEASE:+--release};;
   clean) sm_cleanup;;
-  core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;; interop) scenario_interop;; mixed) scenario_mixed;;
+  core) scenario_core;; repl) scenario_repl;; pools) scenario_pools;; bitrot) scenario_bitrot;; restart) scenario_restart;;
   single) scenario_single;; tls) scenario_tls;; chunked) scenario_chunked;; erasure) scenario_erasure;; dist) scenario_dist;; stress) scenario_stress;; admin) scenario_admin;; adminsplit) scenario_adminsplit;;
-  all2) scenario_core; scenario_repl; scenario_pools; scenario_bitrot; scenario_restart; scenario_interop;;
+  all2) scenario_core; scenario_repl; scenario_pools; scenario_bitrot; scenario_restart;;
   all) scenario_single; scenario_chunked; scenario_tls; scenario_erasure; scenario_dist; scenario_stress; scenario_admin; scenario_adminsplit;;
   *) sed -n 2,9p "$0"; exit 2;;
 esac

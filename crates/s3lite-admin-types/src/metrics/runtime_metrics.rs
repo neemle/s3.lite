@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use crate::metrics::Float64Histogram;
 
-// RuntimeMetrics contains metrics for the go runtime (runtime/metrics); histograms are {counts, buckets} objects.
+// RuntimeMetrics contains metrics of the process runtime; histograms are {counts, buckets} objects.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeMetrics {
     // UintMetrics contains KindUint64 values

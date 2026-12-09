@@ -60,7 +60,7 @@ impl IAMStoreSys {
 
     // The policy mapping an update starts from (empty when none is stored).
     pub(super) async fn current_policy_mapping(&self, cache: &IamCache, key: MappedPolicyKey<'_>) -> Result<MappedPolicy> {
-        if key.is_group && self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() {
+        if key.is_group && self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
             let Some(group_info) = cache.iam_groups_map.get(key.name) else {
                 return Err(anyhow::Error::new(IamError::NoSuchGroup));
             };

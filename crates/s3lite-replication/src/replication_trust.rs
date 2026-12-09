@@ -10,12 +10,12 @@ use crate::pkg::policy;
 // hasReplicationMarker reports whether the internal replication marker has
 // its one accepted wire value. Header presence alone is never a trust signal.
 pub fn has_replication_marker(headers: &::http::HeaderMap) -> bool {
-    let values = xhttp::hdr::values(headers, xhttp::SRV_SOURCE_REPLICATION_REQUEST.get());
+    let values = xhttp::hdr::values(headers, xhttp::SRV_SOURCE_REPLICATION_REQUEST);
     values.len() == 1 && values[0] == "true"
 }
 
 pub fn has_replication_marker_header(headers: &::http::HeaderMap) -> bool {
-    headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get())
+    headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST)
 }
 
 pub fn has_replica_status(headers: &::http::HeaderMap) -> bool {
@@ -71,20 +71,20 @@ pub async fn evaluate_replication_trust(auth: &AuthCtx<'_>, ctx: &Ctx, request_h
 // validity/readiness probes are intentionally not listed here.
 pub static REPLICATION_REQUEST_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
-        xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(),
-        xhttp::SRV_SOURCE_E_TAG.get(),
-        xhttp::SRV_SOURCE_M_TIME.get(),
-        xhttp::SRV_SOURCE_DELETE_MARKER.get(),
-        xhttp::SRV_SOURCE_DELETE_MARKER_DELETE.get(),
-        xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get(),
-        xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(),
-        xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get(),
-        xhttp::SRV_REPLICATION_SSE_SEALED_KEY.get(),
-        xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.get(),
-        xhttp::SRV_REPLICATION_SSE_IV.get(),
-        xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART.get(),
-        xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get(),
-        REPLICATION_SSEC_CHECKSUM_HEADER.get(),
+        xhttp::SRV_SOURCE_REPLICATION_REQUEST,
+        xhttp::SRV_SOURCE_E_TAG,
+        xhttp::SRV_SOURCE_M_TIME,
+        xhttp::SRV_SOURCE_DELETE_MARKER,
+        xhttp::SRV_SOURCE_DELETE_MARKER_DELETE,
+        xhttp::SRV_SOURCE_TAGGING_TIMESTAMP,
+        xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP,
+        xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP,
+        xhttp::SRV_REPLICATION_SSE_SEALED_KEY,
+        xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM,
+        xhttp::SRV_REPLICATION_SSE_IV,
+        xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART,
+        xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE,
+        REPLICATION_SSEC_CHECKSUM_HEADER,
         xhttp::AMZ_BUCKET_REPLICATION_STATUS,
     ]
 });
@@ -94,9 +94,9 @@ pub static REPLICATION_REQUEST_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::
 // that the destination can neither decrypt nor re-frame.
 pub static SSEC_REPLICA_SEAL_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
-        xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.get(),
-        xhttp::SRV_REPLICATION_SSE_SEALED_KEY.get(),
-        xhttp::SRV_REPLICATION_SSE_IV.get(),
+        xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM,
+        xhttp::SRV_REPLICATION_SSE_SEALED_KEY,
+        xhttp::SRV_REPLICATION_SSE_IV,
     ]
 });
 

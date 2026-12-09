@@ -80,7 +80,7 @@ elif mode == "after-wipe":
     s3.put_object(Bucket=B, Key="manifest.json", Body=json.dumps(man).encode())
     verify_all("wiped-after-put")
 elif mode == "heal":
-    # `mc admin heal` of the whole deployment first (heals the format of a replaced drive), then the bucket
+    # heal the whole deployment first (heals the format of a replaced drive), then the bucket
     for path in ("/api/v1/heal", f"/api/v1/heal/{B}"):
         r = admin("POST", path, json.dumps({"recursive": True, "dryRun": False, "remove": False, "scanMode": 2}).encode())
         print("heal", path, r.status_code, r.text[:200], flush=True)

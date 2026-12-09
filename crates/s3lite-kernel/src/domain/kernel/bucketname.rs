@@ -135,5 +135,5 @@ pub fn is_sys_meta_bucket(sys_dirs: &SysDirs, bucket_name: &str) -> bool {
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
 pub fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
-    bucket_name == SYS_RESERVED_BUCKET.get()
+    bucket_name == SYS_RESERVED_BUCKET
 }

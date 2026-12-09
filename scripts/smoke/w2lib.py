@@ -161,7 +161,7 @@ def prometheus_token():
 
 
 def tier_add_s3(name, endpoint, access, secret, bucket, prefix="", region="", ep=None):
-    cfg = {"Version": "v1", "Type": "minio", "Name": name, "MinIO": {"Name": name, "Endpoint": endpoint, "AccessKey": access,
+    cfg = {"Version": "v1", "Type": "s3lite", "Name": name, "S3lite": {"Name": name, "Endpoint": endpoint, "AccessKey": access,
                                                                       "SecretKey": secret, "Bucket": bucket, "Prefix": prefix, "Region": region}}
     return _rc(admin("PUT", "/api/v1/tiers", json.dumps(cfg), ep))
 

@@ -91,8 +91,8 @@ async fn a_node_with_a_healing_drive_says_how_many_in_a_maintenance_check() {
     let others: HashMap<String, Arc<dyn StorageAPI>> = server.app.infra.drives.snapshot().into_iter().flatten().skip(1).map(|drive| (drive.endpoint().string(), drive)).collect();
     server.app.infra.drives.replace_map(others);
     let healing = probe(server.app, "GET", &format!("{HEALTH_CHECK_CLUSTER_PATH}?maintenance=true")).await;
-    assert_eq!(healing.headers.get(xhttp::SRV_HEALING_DRIVES.get()).and_then(|value| value.to_str().ok()), Some("1"), "{}", healing.status);
-    assert!(probe(server.app, "GET", HEALTH_CHECK_CLUSTER_PATH).await.headers.get(xhttp::SRV_HEALING_DRIVES.get()).is_none(), "only a maintenance check counts the healing drives");
+    assert_eq!(healing.headers.get(xhttp::SRV_HEALING_DRIVES).and_then(|value| value.to_str().ok()), Some("1"), "{}", healing.status);
+    assert!(probe(server.app, "GET", HEALTH_CHECK_CLUSTER_PATH).await.headers.get(xhttp::SRV_HEALING_DRIVES).is_none(), "only a maintenance check counts the healing drives");
 }
 
 #[tokio::test(flavor = "multi_thread")]

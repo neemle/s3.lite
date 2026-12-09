@@ -130,7 +130,7 @@ pub(super) fn get_meta(bucket: &str, object: &str, options: &GetObjectOptions) -
     let mut metadata = ReqMeta::new(bucket, object).query_if(options.version_id != "", "versionId", &options.version_id).query_if(options.part_number > 0, "partNumber", &options.part_number.to_string());
     metadata = metadata.header_map(&options.header());
     metadata
-        .header_if(options.internal.replication_delete_marker, vendor_names::SOURCE_DELETE_MARKER.get(), "true")
-        .header_if(options.internal.is_replication_ready_for_delete_marker, vendor_names::CHECK_REPLICATION_READY.get(), "true")
-        .header_if(options.internal.replication_proxy_request != "", vendor_names::SOURCE_PROXY_REQUEST.get(), &options.internal.replication_proxy_request)
+        .header_if(options.internal.replication_delete_marker, vendor_names::SOURCE_DELETE_MARKER, "true")
+        .header_if(options.internal.is_replication_ready_for_delete_marker, vendor_names::CHECK_REPLICATION_READY, "true")
+        .header_if(options.internal.replication_proxy_request != "", vendor_names::SOURCE_PROXY_REQUEST, &options.internal.replication_proxy_request)
 }

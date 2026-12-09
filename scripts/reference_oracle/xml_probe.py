@@ -1,9 +1,9 @@
 """Raw S3 XML probe (DOS-83 XML fidelity): configures a server through its S3 API with fixed documents, then records the raw
-status / selected headers / body bytes of every config and response API.  Works against the Go reference and the Rust port.
+status / selected headers / body bytes of every config and response API.  Works against the reference server and ours.
 
   xml_probe.py <endpoint> <out.json> [setup|read]
     setup  create buckets / objects / configs, then read everything   (default)
-    read   only read what an earlier `setup` left behind (cross-load test: Go started on Rust-written drives and back)
+    read   only read what an earlier `setup` left behind (cross-load test: each server started on the drives of the other)
 """
 import hashlib
 import json

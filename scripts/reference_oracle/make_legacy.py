@@ -1,6 +1,6 @@
 """Second step of the legacy volume: format.json of every drive gets the CRCMOD distribution algorithm of releases before 2020-06.
 
-The objects are converted to the xl.json layout before by the real-Go scratch test zz_oracle_legacy_test.go
+The objects are converted to the xl.json layout before by the real a scratch test of the reference
 (oracle_run.sh legacy-prep). Current releases read xl.json only while a drive's format has this algorithm (xlStorage.formatLegacy).
 Usage: make_legacy.py <data-root> [format-version]   format-version: 3 (default, only the algorithm changes) | 2 | 1 (old format.json layouts)
 Format V1/V2 volumes are migrated to V3 on start (formatErasureMigrate); V2 -> V3 drops the deployment id.
@@ -26,7 +26,7 @@ for p, f in formats:
         f = {"version": "1", "format": "xl", "xl": {"version": "1", "drive": f["xl"]["this"], "jbod": sets}}
     json.dump(f, open(p, "w"), separators=(",", ":"))
 # leftovers of earlier runs: temp files (cleaned on start: tmp -> tmp-old -> removed) and, for format V1/V2, the nested multipart layout
-# .minio.sys/multipart/<bucket>/<object>/<uploadID>/ that V2 -> V3 moves to tmp/.trash (the V3 layout is sha256(bucket/object)/uploadID)
+# <system volume>/multipart/<bucket>/<object>/<uploadID>/ that V2 -> V3 moves to tmp/.trash (the V3 layout is sha256(bucket/object)/uploadID)
 for d in range(DRIVES):
     sysdir = os.path.join(root, "d%d" % (d + 1), ".minio.sys")
     for sub in ("tmp/6f1c5d1e-8c1b-4d3a-9a55-0d4f3a0b6a11", "tmp-old/0b9c1a3c-7ad8-4a2b-8f35-8c7a1f6a9e22"):

@@ -5,7 +5,6 @@
 //! (both spellings are accepted, so objects written with either one read correctly), and a version about to be encoded
 //! is rewritten to the configured one before its header (whose signature covers the keys) is computed.
 #![warn(unused_must_use)]
-use crate::cmd::storage_datatypes::{FileInfo, FileInfoVersions};
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
 use crate::reloc::usage_cache::msgp;
@@ -99,37 +98,5 @@ impl XlMetaV1Object {
         let mut metadata = self.meta.clone().unwrap_or_default();
         rekey_hash_map(&mut metadata, MetaPrefix::S3lite);
         metadata
-    }
-}
-
-impl FileInfo {
-    /// Rewrites the internal metadata keys to the prefix `to`: [`MetaPrefix::S3lite`] gives the logical form the process
-    /// works with (any spelling is accepted), the configured prefix gives the form sent to another node.
-    pub(crate) fn rekey(&mut self, to: MetaPrefix) {
-        rekey_hash_map(&mut self.metadata, to);
-    }
-
-    /// The `FileInfo` as it travels between nodes under the prefix `wire`.
-    pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.rekey(wire);
-        self
-    }
-
-    /// The `FileInfo` received from another node, in the logical prefix.
-    pub fn from_wire(self) -> Self {
-        self.for_wire(MetaPrefix::S3lite)
-    }
-}
-
-impl FileInfoVersions {
-    /// Like [`FileInfo::for_wire`] for every version.
-    pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.versions.iter_mut().for_each(|file_info| file_info.rekey(wire));
-        self
-    }
-
-    /// Like [`FileInfo::from_wire`] for every version.
-    pub fn from_wire(self) -> Self {
-        self.for_wire(MetaPrefix::S3lite)
     }
 }

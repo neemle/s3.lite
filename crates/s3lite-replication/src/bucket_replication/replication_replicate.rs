@@ -214,8 +214,8 @@ pub fn get_copy_obj_metadata(object_info: &ObjectInfo, storage_class: &str) -> H
         set_header_once(&mut metadata, xhttp::AMZ_STORAGE_CLASS, storage_class.to_string());
     }
 
-    set_header_once(&mut metadata, xhttp::SRV_SOURCE_E_TAG.get(), object_info.e_tag.clone());
-    set_header_once(&mut metadata, xhttp::SRV_SOURCE_M_TIME.get(), rfc3339_nano(&object_info.mod_time));
+    set_header_once(&mut metadata, xhttp::SRV_SOURCE_E_TAG, object_info.e_tag.clone());
+    set_header_once(&mut metadata, xhttp::SRV_SOURCE_M_TIME, rfc3339_nano(&object_info.mod_time));
     set_header_once(&mut metadata, xhttp::AMZ_BUCKET_REPLICATION_STATUS, replication::REPLICA.string());
     metadata
 }

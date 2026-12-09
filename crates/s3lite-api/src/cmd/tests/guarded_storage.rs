@@ -4,7 +4,6 @@ use super::server::TestServer;
 use crate::cmd::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::storage::{FileSlice, FileSource, RenameMove, StoragePath};
 
 const VOLUME: &str = "guardvol";
@@ -12,7 +11,7 @@ const VOLUME: &str = "guardvol";
 async fn guarded(tag: &str) -> (TestServer, GuardedStorage) {
     let server = TestServer::start(tag).await;
     let drive = server.app.infra.drives.snapshot().into_iter().flatten().next().expect("the node has a drive");
-    let storage = GuardedStorage { storage_api: drive, meta: MetaPrefix::default() };
+    let storage = GuardedStorage { storage_api: drive };
     storage.make_vol(&Ctx::background(), VOLUME.to_string()).await.expect("volume");
     (server, storage)
 }

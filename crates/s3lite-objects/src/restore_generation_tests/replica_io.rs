@@ -126,7 +126,7 @@ async fn a_customer_encrypted_replica_preserves_its_ciphertext_and_plaintext_che
     let mut checksum = hash::new_checksum_from_data(hash::CHECKSUM_CRC32_C, plaintext).unwrap();
     let checksum = checksum.append_to(Vec::new(), None);
     let mut metadata = crypto::SSEC.create_metadata(None, &sealed);
-    metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), STANDARD.encode(&checksum));
+    metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.into(), STANDARD.encode(&checksum));
     let version_id = object_info().version_id;
     let options = ObjectOptions {
         versioned: true,
@@ -167,7 +167,7 @@ async fn a_customer_encrypted_replica_preserves_its_ciphertext_and_plaintext_che
         .await
         .unwrap();
     assert_eq!(generation.fi.checksum, Some(checksum));
-    assert!(!generation.fi.metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
+    assert!(!generation.fi.metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
 
     let mut next_replica = set
         .get_object_n_info(object, None, &::http::HeaderMap::new(), options)

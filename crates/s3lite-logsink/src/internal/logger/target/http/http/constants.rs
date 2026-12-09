@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use crate::internal::logger::target::http::http::LogChan;
@@ -6,11 +5,11 @@ use crate::internal::logger::target::http::http::LogChan;
 // Header names of the webhook request (the http crate owns the full header tables; the values are wire contract).
 pub(super) const CONTENT_TYPE: &str = "Content-Type";
 
-pub(super) static WEBHOOK_EVENT_PAYLOAD_COUNT: Ident = Ident::header("webhook-payload-count");
+pub(super) const WEBHOOK_EVENT_PAYLOAD_COUNT: &str = "x-s3lite-webhook-payload-count";
 
-pub(super) static SRV_VERSION: Ident = Ident::header("version");
+pub(super) const SRV_VERSION: &str = "x-s3lite-version";
 
-pub(super) static SRV_DEPLOYMENT_ID: Ident = Ident::header("deployment-id");
+pub(super) const SRV_DEPLOYMENT_ID: &str = "x-s3lite-deployment-id";
 
 // maxWorkers is the maximum number of concurrent http loggers
 pub(crate) const MAX_WORKERS: i64 = 16;

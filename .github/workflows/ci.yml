@@ -259,8 +259,7 @@ jobs:
       - run: echo "stage build passed"
 
   # ------------------------------------------------------------------------------------------------- stage 4: smoke
-  # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3. The wave-2
-  # scenarios interop and mixed need a Go reference server binary (SMOKE_GO) and are not run here.
+  # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3.
   smoke:
     name: smoke / ${{ matrix.scenario }}
     needs: build

@@ -1,20 +1,19 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::cmd::{
     MetricName, MetricSubsystem,
 };
 use std::borrow::Cow;
 
-pub static BUCKET_METRIC_NAMESPACE: Ident = Ident::name("_bucket");
+pub const BUCKET_METRIC_NAMESPACE: &str = "s3lite_bucket";
 
-pub static CLUSTER_METRIC_NAMESPACE: Ident = Ident::name("_cluster");
+pub const CLUSTER_METRIC_NAMESPACE: &str = "s3lite_cluster";
 
-pub static HEAL_METRIC_NAMESPACE: Ident = Ident::name("_heal");
+pub const HEAL_METRIC_NAMESPACE: &str = "s3lite_heal";
 
-pub static INTER_NODE_METRIC_NAMESPACE: Ident = Ident::name("_inter_node");
+pub const INTER_NODE_METRIC_NAMESPACE: &str = "s3lite_inter_node";
 
-pub static SRV_METRIC_NAMESPACE: Ident = Ident::name("");
+pub const SRV_METRIC_NAMESPACE: &str = "s3lite";
 
-pub static S3_METRIC_NAMESPACE: Ident = Ident::name("_s3");
+pub const S3_METRIC_NAMESPACE: &str = "s3lite_s3";
 
 pub const CAPACITY_RAW_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("capacity_raw");
 
@@ -24,7 +23,7 @@ pub const STORAGE_CLASS_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("storage_clas
 
 pub const FILE_DESCRIPTOR_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("file_descriptor");
 
-pub const RUNTIME_TASKS: MetricSubsystem = Cow::Borrowed("go_routine");
+pub const RUNTIME_TASKS: MetricSubsystem = Cow::Borrowed("task");
 
 pub const IO_SUBSYSTEM: MetricSubsystem = Cow::Borrowed("io");
 

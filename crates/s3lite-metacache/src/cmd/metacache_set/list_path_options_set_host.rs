@@ -24,9 +24,6 @@ use crate::cmd::metacache_set::gathered_results::GatheredResults;
 use crate::cmd::metacache_set::gathered_sender::GatheredSender;
 use crate::cmd::metacache_set::metacache_list::{await_results, metacache_prefix_for_id};
 
-// func init() { gob.Register(listPathOptions{}) }
-// (gob registration is not applicable in Rust)
-
 impl ListPathOptions {
 // host is what the listing reads from the server: the host these options were built with, or the pre-start defaults.
     pub fn host(&self) -> &dyn MetacacheHost {

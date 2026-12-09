@@ -12,8 +12,6 @@ mod bucket_target_sys;
 mod bucket_target_sys_check_list;
 mod bucket_target_sys_mark_get;
 mod bucket_target_sys_get_update;
-#[cfg(test)]
-pub(crate) use bucket_target_sys_get_update::REPLICATION_APP_NAME;
 mod target_health;
 mod health_client;
 #[cfg(test)]

@@ -66,8 +66,8 @@ fn every_peer_constant_has_its_wire_value() {
 fn peer_version_and_paths_compose() {
     assert_eq!(PEER_REST_VERSION, "v39");
     assert_eq!(PEER_REST_VERSION_PREFIX, format!("/{PEER_REST_VERSION}"));
-    assert_eq!(PEER_REST_PREFIX.get(), "/s3lite/peer");
-    assert_eq!(PEER_REST_PATH.get(), format!("{PEER_REST_PREFIX}{PEER_REST_VERSION_PREFIX}"));
+    assert_eq!(PEER_REST_PREFIX, "/s3lite/peer");
+    assert_eq!(PEER_REST_PATH, format!("{PEER_REST_PREFIX}{PEER_REST_VERSION_PREFIX}"));
 }
 
 #[test]

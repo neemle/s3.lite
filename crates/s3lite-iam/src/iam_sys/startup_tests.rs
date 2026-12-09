@@ -81,10 +81,10 @@ fn invalid_tls_settings_leave_the_previous_certificate_configuration_in_place() 
 
 #[tokio::test]
 async fn an_authenticated_key_can_load_from_storage_while_the_initial_reload_is_pending() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&writer, &ctx).await;
-    let peer = iam_before_first_load(stored_client(&writer), SRV_USERS_SYS_TYPE.get());
+    let peer = iam_before_first_load(stored_client(&writer), SRV_USERS_SYS_TYPE);
     assert!(!peer.ready_for_decisions());
     assert!(!peer.identity_record("report-reader").unwrap().1);
     let (identity, valid) = peer.check_key(&ctx, "report-reader").await.unwrap();
@@ -112,7 +112,7 @@ async fn the_openid_config_handed_to_iam_closes_its_own_responses() {
 
 #[tokio::test]
 async fn a_key_cache_miss_reports_an_unreadable_identity_then_recovers_after_repair() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let client = stored_client(&iam);
     let path = get_user_identity_path("report-reader", REG_USER);
@@ -124,7 +124,7 @@ async fn a_key_cache_miss_reports_an_unreadable_identity_then_recovers_after_rep
 
     client.delete(&path).await.unwrap();
     assert!(!iam.check_key(&ctx, "report-reader").await.unwrap().1);
-    let writer = iam_before_first_load(client, SRV_USERS_SYS_TYPE.get());
+    let writer = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
     add_reader(&writer, &ctx).await;
     assert!(iam.check_key(&ctx, "report-reader").await.unwrap().1);
 }
@@ -206,7 +206,7 @@ async fn startup_recovers_the_site_replication_key_from_iam_storage() {
 
 #[tokio::test]
 async fn a_corrupt_iam_format_reports_partial_initialization_and_can_be_repaired() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let client = stored_client(&iam);
     let mut rng = StdRng::seed_from_u64(77);
@@ -224,7 +224,7 @@ async fn a_corrupt_iam_format_reports_partial_initialization_and_can_be_repaired
 
 #[tokio::test(start_paused = true)]
 async fn the_periodic_iam_refresh_loads_the_store_and_stops_when_canceled() {
-    let iam = Arc::new(stored_iam_for(SRV_USERS_SYS_TYPE.get()).await);
+    let iam = Arc::new(stored_iam_for(SRV_USERS_SYS_TYPE).await);
     let ctx = Ctx::background().child();
     let runner = iam.clone();
     let run_ctx = ctx.clone();

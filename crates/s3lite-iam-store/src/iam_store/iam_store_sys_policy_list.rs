@@ -97,7 +97,7 @@ impl IAMStoreSys {
             if !policy_set.includes(policy) {
                 continue;
             }
-            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get()
+            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE
                 && !cache.iam_users_map.contains_key(&user) {
                     // happens when account is deleted or
                     // expired.
@@ -161,7 +161,7 @@ impl IAMStoreSys {
     pub(super) fn ensure_policy_not_in_use(&self, cache: &mut IamCache, policy: &str) -> Result<()> {
         let mut in_use = false;
         for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map) {
-            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get()
+            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE
                 && !cache.iam_users_map.contains_key(&user) {
                     // This case can happen when a temporary account is
                     // deleted or expired - remove it from userPolicyMap.

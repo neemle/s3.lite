@@ -1,4 +1,4 @@
-//! madmin shim: (batch job types)
+//! Batch job types of the management API.
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};

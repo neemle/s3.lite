@@ -1,4 +1,4 @@
-"""Shared boto3 helpers for the Go/Rust oracle scripts (run inside a python container, see gen_go_oracle.sh)."""
+"""Shared boto3 helpers for the oracle scripts (run inside a python container, see gen_go_oracle.sh)."""
 import datetime
 import hashlib
 import hmac

@@ -76,7 +76,7 @@ impl PutLockCheck<'_> {
     pub fn retention_requested(&self) -> bool {
         // A timestamp without a value is a replicated retention removal.
         objectlock::is_object_lock_retention_requested(&self.request_head.headers)
-            || self.replica_trusted && !xhttp::hdr::get(&self.request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get()).is_empty()
+            || self.replica_trusted && !xhttp::hdr::get(&self.request_head.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty()
     }
 
     pub fn granted(permission_error: APIErrorCode) -> LockResult<()> {

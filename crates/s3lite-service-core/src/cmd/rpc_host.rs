@@ -36,10 +36,6 @@ impl RpcClientHost for RootRpcClientHost {
         new_cached_auth_token(&self.app.iam)
     }
 
-    fn meta_prefix(&self) -> MetaPrefix {
-        self.host.node.meta_prefix()
-    }
-
     fn drive_max_timeout(&self) -> Duration {
         self.host.drive_config.snapshot().get_max_timeout()
     }

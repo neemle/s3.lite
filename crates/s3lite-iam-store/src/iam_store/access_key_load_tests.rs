@@ -14,7 +14,7 @@ async fn lazy_loading_with_group_refresh_recovers_membership_and_its_policy() {
     writer.set_policy(&ctx, "audit", audit_policy()).await.unwrap();
     let key = MappedPolicyKey { name: "readers", user_type: REG_USER, is_group: true };
     writer.policy_db_set(&ctx, key, "audit").await.unwrap();
-    let reopened = new_iam_object_store(Some(records), SRV_USERS_SYS_TYPE.get().to_owned(), writer.auth);
+    let reopened = new_iam_object_store(Some(records), SRV_USERS_SYS_TYPE.to_owned(), writer.auth);
     let observer = object_store_sys(reopened);
     let loader = AccessKeyLoad { store: &observer, access_key: "reader", group_load: true };
     loader.load(&ctx).await.unwrap();

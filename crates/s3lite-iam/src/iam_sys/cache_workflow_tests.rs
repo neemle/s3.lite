@@ -43,9 +43,9 @@ fn audit_policy() -> policy::Policy {
 
 #[tokio::test]
 async fn the_iam_watcher_continues_loading_after_a_corrupt_policy_event() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let client = stored_client(&writer);
-    let peer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE.get()).await;
+    let peer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     writer.create_user(&ctx, "reader", reader_request()).await.unwrap();
     writer.add_users_to_group(&ctx, "auditors", vec!["reader".into()]).await.unwrap();
@@ -73,8 +73,8 @@ async fn the_iam_watcher_continues_loading_after_a_corrupt_policy_event() {
 #[tokio::test(start_paused = true)]
 async fn a_supervised_iam_watcher_uses_remote_changes_to_refresh_the_peer_cache() {
     let (client, changes, _) = memory_client_with_watch();
-    let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE.get()).await;
-    let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await);
+    let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
+    let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE).await);
     let ctx = Ctx::background().child();
     let key = "report-reader";
     let path = format!("test/{}", get_user_identity_path(key, REG_USER)).into_bytes();
@@ -103,8 +103,8 @@ async fn a_supervised_iam_watcher_uses_remote_changes_to_refresh_the_peer_cache(
 
 #[tokio::test]
 async fn replication_notifications_refresh_cached_identity_policy_and_group_records() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
-    let observer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let observer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let reload: &dyn IamPeerReload = &observer;
     let groups: &dyn IamGroupReload = &observer;
@@ -128,8 +128,8 @@ async fn replication_notifications_refresh_cached_identity_policy_and_group_reco
 
 #[tokio::test]
 async fn a_service_account_notice_loads_the_persisted_identity_on_a_peer() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
-    let peer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
+    let peer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     writer.create_user(&ctx, "reader", reader_request()).await.unwrap();
     let key = "report-service";
@@ -156,7 +156,7 @@ async fn a_service_account_notice_loads_the_persisted_identity_on_a_peer() {
 
 #[tokio::test]
 async fn a_failed_periodic_iam_reload_keeps_the_last_committed_policy_cache() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let stats: &dyn IamRefreshStatistics = &iam;
     assert!(iam.ready_for_decisions());
@@ -183,10 +183,10 @@ async fn a_failed_periodic_iam_reload_keeps_the_last_committed_policy_cache() {
 
 #[tokio::test]
 async fn user_info_can_load_a_recent_identity_before_or_after_the_first_cache_refresh() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let client = stored_client(&writer);
-    let starting = iam_before_first_load(client.clone(), SRV_USERS_SYS_TYPE.get());
-    let ready = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
+    let starting = iam_before_first_load(client.clone(), SRV_USERS_SYS_TYPE);
+    let ready = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     writer.create_user(&ctx, "recent-reader", reader_request()).await.unwrap();
 
@@ -222,10 +222,10 @@ async fn policy_administration_reports_an_uninitialized_store() {
 
 #[tokio::test]
 async fn a_peer_policy_delete_refreshes_the_cache_to_a_newer_recreated_policy() {
-    let writer = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let writer = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     writer.set_policy(&ctx, "audit", audit_policy()).await.unwrap();
-    let peer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE.get()).await;
+    let peer = iam_over_client(stored_client(&writer), SRV_USERS_SYS_TYPE).await;
     let original = peer.info_policy("audit").unwrap();
     writer.delete_policy(&ctx, "audit", true).await.unwrap();
 
@@ -244,8 +244,8 @@ async fn a_peer_policy_delete_refreshes_the_cache_to_a_newer_recreated_policy() 
 #[tokio::test(start_paused = true)]
 async fn the_config_watch_returns_once_the_store_watch_it_follows_is_released() {
     let (client, changes, released) = memory_client_with_watch();
-    let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE.get()).await;
-    let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await);
+    let writer = iam_over_client(client.clone(), SRV_USERS_SYS_TYPE).await;
+    let peer = Arc::new(iam_over_client(client, SRV_USERS_SYS_TYPE).await);
     let ctx = Ctx::background().child();
     let key = "report-reader";
     peer.start_iam_watcher(&ctx);

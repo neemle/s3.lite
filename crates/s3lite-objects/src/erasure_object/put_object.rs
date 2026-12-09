@@ -193,12 +193,12 @@ pub(super) fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &m
             file_info.version_id = must_get_uuid();
         }
         file_info.data_dir = must_get_uuid();
-        let encoded_checksum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER.get()).cloned().unwrap_or_default();
+        let encoded_checksum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
         if !encoded_checksum.is_empty() {
             if let Ok(checksum) = StdEncoding.decode(&encoded_checksum) {
                 file_info.checksum = Some(checksum);
             }
-            user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER.get());
+            user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
         }
         file_info
     }

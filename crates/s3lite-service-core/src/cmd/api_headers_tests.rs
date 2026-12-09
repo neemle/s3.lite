@@ -295,7 +295,7 @@ async fn the_state_of_an_object_is_sent_with_its_version_its_replication_and_its
     set_object_headers(&env, &mut headers, plain, None, options()).await.unwrap();
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_VERSION_ID), "", "the null version is no version to name");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_BUCKET_REPLICATION_STATUS), "", "an object no replication touched says nothing");
-    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED.get()), "", "an object that was never compressed says nothing");
+    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED), "", "an object that was never compressed says nothing");
 
     let mut replica = object(10);
     replica.version_id = "v1".to_string();
@@ -306,7 +306,7 @@ async fn the_state_of_an_object_is_sent_with_its_version_its_replication_and_its
     set_object_headers(&env, &mut headers, replica, None, options()).await.unwrap();
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_VERSION_ID), "v1");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::AMZ_BUCKET_REPLICATION_STATUS), "REPLICA");
-    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED.get()), "gzip", "the algorithm of the compression is the last element of its path");
+    assert_eq!(xhttp::hdr::get(&headers, xhttp::SRV_COMPRESSED), "gzip", "the algorithm of the compression is the last element of its path");
     assert_eq!(xhttp::hdr::get(&headers, xhttp::CONTENT_LENGTH), "20", "a compressed object is measured by its decompressed size");
 
     // a transitioned object answers with the class the client is given

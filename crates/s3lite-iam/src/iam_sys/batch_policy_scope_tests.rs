@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 // The root account holds a policy of its own, so a batch decision that leaked its
 // mappings would be visible as an extra statement.
 async fn store_with_a_root_policy() -> IAMSys {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
     let root = MappedPolicyKey { name: "unit-root", user_type: REG_USER, is_group: false };

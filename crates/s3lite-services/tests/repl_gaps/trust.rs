@@ -42,7 +42,7 @@ async fn evaluate(server: &TestServer, cred: &Credentials, owner: bool, head: &R
 }
 
 fn marker() -> &'static str {
-    xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()
+    xhttp::SRV_SOURCE_REPLICATION_REQUEST
 }
 const STATUS: &str = xhttp::AMZ_BUCKET_REPLICATION_STATUS;
 

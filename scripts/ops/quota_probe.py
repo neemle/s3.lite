@@ -1,7 +1,7 @@
-"""Hard-quota enforcement against a volume that carries a Go-written usage summary (.minio.sys/buckets/.usage.json).
+"""Hard-quota enforcement against a volume that carries a usage summary of the reference server (buckets/.usage.json in the system volume).
 usage: quota_probe.py <base-url> <access> <secret> <bucket>
 Sets a hard quota of (current size + 1000) bytes and uploads a 4000 byte object: it must be refused with
-XMinioAdminBucketQuotaExceeded, as the Go server does, instead of silently succeeding ("quota will not be enforced")."""
+the quota-exceeded error code instead of silently succeeding ("quota will not be enforced")."""
 import sys, json, boto3, requests, urllib3
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest

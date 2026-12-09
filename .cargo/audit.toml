@@ -7,5 +7,5 @@ ignore = [
     "RUSTSEC-2026-0098", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
     "RUSTSEC-2026-0104", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
     "RUSTSEC-2026-0049", # same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)
-    "RUSTSEC-2026-0253", # lru 0.7.8 unsound LruCache::pop: pulled by reed-solomon-erasure 6.0.0 (the newest; its matrix cache only uses get/put, never pop); the Go-compatible shard matrix rules out the other Reed-Solomon crates
+    "RUSTSEC-2026-0253", # lru 0.7.8 unsound LruCache::pop: pulled by reed-solomon-erasure 6.0.0 (the newest; its matrix cache only uses get/put, never pop); the shard matrix of the stored format rules out the other Reed-Solomon crates
 ]

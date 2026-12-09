@@ -105,7 +105,7 @@ async fn external_sso_revalidation_revokes_only_the_confirmed_disabled_parent() 
     use crate::internal::{arn, auth};
     use s3lite_time::Timestamp;
 
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let role = arn::new_iam_role_arn("reports", "us-east-1").unwrap().string();
     let secret = iam.auth.active_cred().read().secret_key.clone();

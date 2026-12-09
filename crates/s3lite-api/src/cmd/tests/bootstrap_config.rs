@@ -3,7 +3,6 @@ use crate::cmd::*;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
-use s3lite_kernel::pkg::envname;
 use std::collections::HashMap;
 
 fn report() -> ServerSystemConfig {
@@ -56,7 +55,7 @@ fn the_report_of_a_node_carries_its_endpoints_and_its_environment() {
     let report = get_server_system_cfg(&EndpointServerPools::default(), &SysDirs::for_vendor(&compat), MetaPrefix::upstream_of(&compat), &compat);
     assert_eq!(report.n_endpoints, 0);
     assert!(report.cmd_lines.is_empty());
-    assert!(report.srv_env.contains_key(&envname::wire_name("S3LITE_KE_BOOT_PROBE")), "{:?}", report.srv_env.keys());
+    assert!(report.srv_env.contains_key("S3LITE_KE_BOOT_PROBE"), "{:?}", report.srv_env.keys());
     assert!(!report.srv_env.values().any(|value| value == "probe"), "values travel hashed");
     assert!(!report.srv_env.contains_key("S3LITE_SYSTEM_VOLUME") && !report.srv_env.contains_key("S3LITE_INTERNAL_META_PREFIX"), "the upstream settings are not reported");
 }
@@ -82,23 +81,9 @@ fn a_system_directory_other_than_the_one_the_vendor_derives_travels_under_any_pr
 
 #[test]
 fn the_variables_that_may_differ_between_nodes_are_not_compared() {
-    for name in ["S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_OPTS", BOOTSTRAP_REFERENCE_CHECKSUM_ENV] {
+    for name in ["S3LITE_ROOT_USER", "S3LITE_ROOT_PASSWORD", "S3LITE_OPTS"] {
         assert!(SKIP_ENVS.contains(name), "{name}");
     }
-}
-
-#[test]
-fn a_declared_checksum_is_reported_in_lower_case_and_a_bad_one_is_ignored() {
-    let declare = |value: Option<&str>| s3lite_kernel::pkg::envname::override_var(BOOTSTRAP_REFERENCE_CHECKSUM_ENV, value);
-    declare(None);
-    assert_eq!(declared_binary_checksum(), None);
-    declare(Some("  "));
-    assert_eq!(declared_binary_checksum(), None);
-    declare(Some("not-a-checksum"));
-    assert_eq!(declared_binary_checksum(), None);
-    declare(Some("0123456789ABCDEF0123456789abcdef"));
-    assert_eq!(declared_binary_checksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
-    declare(None);
 }
 
 #[test]

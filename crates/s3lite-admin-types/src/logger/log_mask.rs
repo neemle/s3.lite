@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor;
 use serde::{Deserialize, Serialize};
 use crate::logger::constants::{LOG_MASK_APPLICATION, LOG_MASK_ERROR, LOG_MASK_EVENT, LOG_MASK_FATAL, LOG_MASK_INFO, LOG_MASK_SRV, LOG_MASK_WARNING};
 
@@ -25,7 +24,7 @@ impl LogMask {
 pub fn string(&self) -> String {
         let mut names: Vec<&str> = Vec::new();
         if self.0 & LOG_MASK_SRV.0 != 0 {
-            names.push(vendor::active().name());
+            names.push("s3lite");
         }
         if self.0 & LOG_MASK_APPLICATION.0 != 0 {
             names.push("application");

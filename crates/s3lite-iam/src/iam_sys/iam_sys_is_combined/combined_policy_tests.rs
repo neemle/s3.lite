@@ -130,7 +130,7 @@ async fn a_service_account_whose_policy_claim_names_a_deleted_policy_is_denied()
 
 #[tokio::test]
 async fn an_embedded_service_account_policy_never_widens_what_the_parent_policies_allow() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     reader_limited_to_listing(&iam, &ctx).await;
     service_account(&iam, &ctx, "report-reader", "audit-service",
@@ -162,7 +162,7 @@ async fn an_sts_session_is_denied_when_the_policy_mapping_of_its_parent_cannot_b
 
 #[tokio::test]
 async fn an_sts_session_policy_never_widens_what_the_parent_policies_allow() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     reader_limited_to_listing(&iam, &ctx).await;
     let claims = Map::from_iter([(policy::SESSION_POLICY_NAME.to_owned(), json!(encoded(&daily_only())))]);

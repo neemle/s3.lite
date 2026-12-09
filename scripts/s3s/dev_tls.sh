@@ -14,8 +14,8 @@ up)
   docker volume rm -f "$P-d1" "$P-c" >/dev/null 2>&1; docker volume create "$P-d1" >/dev/null; docker volume create "$P-c" >/dev/null
   docker run --rm -v "$P-c:/c" silo-dev sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$H -addext subjectAltName=DNS:$H >/dev/null 2>&1"
   docker run -d --name "$H" --network "$P-net" -v "$P-d1:/data" -v "$P-c:/certs:ro" -v /dev/shm/s3lite-target:/cargo-target:ro -e RUST_BACKTRACE=1 \
-    -e VENDOR_COMPAT=minio -e MINIO_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI= -e MINIO_ROOT_USER=smokeadmin \
-    -e MINIO_ROOT_PASSWORD=smokesecret123 silo-dev "/cargo-target/$N/debug/s3lite" server /data --certs-dir /certs >/dev/null
+    -e S3LITE_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI= -e S3LITE_ROOT_USER=smokeadmin \
+    -e S3LITE_ROOT_PASSWORD=smokesecret123 silo-dev "/cargo-target/$N/debug/s3lite" server /data --certs-dir /certs >/dev/null
   for i in $(seq 1 60); do docker logs "$H" 2>&1 | grep -q "^API:" && { echo up; exit 0; }; sleep 1; done
   echo "server not ready"; docker logs "$H" 2>&1 | tail -20; exit 1;;
 aws) shift; mkdir -p "/tmp/$N-files"

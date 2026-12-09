@@ -33,12 +33,6 @@ pub trait RpcClientHost: Send + Sync + 'static {
         Box::new(String::new)
     }
 
-    /// The prefix of internal metadata keys on the wire (`S3LITE_INTERNAL_META_PREFIX`): `FileInfo` metadata is sent
-    /// with it and received under either spelling. All nodes of a cluster use the same value.
-    fn meta_prefix(&self) -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
-        s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::default()
-    }
-
     /// `globalDriveConfig.GetMaxTimeout()`: deadline of one remote drive / peer-S3 call.
     fn drive_max_timeout(&self) -> Duration {
         DEFAULT_DRIVE_MAX_TIMEOUT

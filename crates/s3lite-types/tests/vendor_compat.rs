@@ -77,3 +77,11 @@ fn xl_meta_is_written_and_rewritten_as_before_under_each_internal_prefix() {
         assert_eq!(file.metadata.get(&format!("{RESERVED_METADATA_PREFIX}compression")).map(String::as_str), Some("klauspost/compress/s2"));
     }
 }
+
+#[test]
+fn without_a_setting_xl_meta_is_written_with_the_prefix_of_the_original() {
+    install_compat();
+    let mut written = XlMetaV2::default();
+    written.add_version(version()).unwrap();
+    assert_eq!(written.append_to(Vec::new()).unwrap(), recorded!("xlmeta_compat_prefix.hex"));
+}

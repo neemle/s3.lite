@@ -29,7 +29,7 @@ pub async fn start_with(tweak: impl FnOnce(&mut ManagerOptions)) -> ServerUnderT
         tweak(&mut manager_options);
         let manager = new_manager(Ctx::background(), manager_options).unwrap();
         let router = MuxRouter::new();
-        router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
+        router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
         let server = start_http_server(listeners.remove(0), &router);
         ServerUnderTest { manager, address: local.trim_start_matches("http://").to_string(), peer, server }
     }

@@ -68,7 +68,7 @@ async fn the_cpu_group_reports_the_load_and_the_shares_of_the_time() {
 async fn the_process_group_reports_the_process_of_the_node() {
     let server = node("metrics-v3-process").await;
     let exposition = scrape(&server, "/system/process");
-    for name in ["cpu_total_seconds", "file_descriptor_open_total", "file_descriptor_limit_total", "resident_memory_bytes", "virtual_memory_bytes", "start_time_seconds", "syscall_read_total", "io_rchar_bytes", "go_routine_total"] {
+    for name in ["cpu_total_seconds", "file_descriptor_open_total", "file_descriptor_limit_total", "resident_memory_bytes", "virtual_memory_bytes", "start_time_seconds", "syscall_read_total", "io_rchar_bytes", "task_total"] {
         assert!(exposition.value(&format!("s3lite_system_process_{name}"), &[]) > 0.0, "{name}");
     }
     assert!(exposition.value("s3lite_system_process_uptime_seconds", &[]) > 0.0);

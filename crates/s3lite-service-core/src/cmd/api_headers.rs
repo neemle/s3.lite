@@ -163,7 +163,7 @@ impl ObjectHeaderWriter<'_> {
 
         if let Some(compression) = obj_info.user_defined.get(&format!("{}compression", RESERVED_METADATA_PREFIX)) {
             let algorithm = compression.rsplit('/').next().unwrap_or(compression);
-            xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED.get(), algorithm);
+            xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED, algorithm);
         }
     }
 }

@@ -15,7 +15,6 @@ use s3lite_services::cmd::{authorize_request_with, extract_req_params, must_get_
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE};
 use s3lite_services::internal::logger;
-use s3lite_services::internal::http as xhttp;
 use s3s::{S3Request, S3Result};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -103,12 +102,10 @@ pub(crate) fn conn_of(extensions: &http::Extensions) -> ConnMeta {
     extensions.get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached)
 }
 
-/// The head of a request as the helpers read it: the neutral `x-s3lite-*` spellings reach them under the upstream names, the
+/// The head of a request as the helpers read it: the
 /// peer address and the TLS state of its connection (`aws:SecureTransport` reads the latter) are the ones the server recorded.
 pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::HeaderMap, connection: &ConnMeta) -> ReqHead {
-    let mut headers = headers.clone();
-    xhttp::alias_request_headers(&mut headers);
-    ReqHead::new(method, uri, &headers, &connection.remote, connection.tls.is_some()).with_source_trust(connection.source_trust.clone())
+    ReqHead::new(method, uri, headers, &connection.remote, connection.tls.is_some()).with_source_trust(connection.source_trust.clone())
 }
 
 pub(crate) fn new_ctx(cfg: HostPorts<'_>, rt: HostPorts<'_>, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {

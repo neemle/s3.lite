@@ -1,36 +1,30 @@
 //! The kernel under the compatibility profile, in a process of its own: with the vendor name of the original server installed,
-//! the derived prefixes, the ARN partition and the environment aliases are the original ones, byte for byte (the originals come
-//! from `tests/fixtures/vendor_compat.txt`, no source holds them).
+//! the prefixes of PERSISTED names are the original ones, byte for byte (the originals come from
+//! `tests/fixtures/vendor_compat.txt`, no source holds them), while error codes and environment variables stay the product's own.
 #[path = "../../../tests/vendor_fixture/mod.rs"]
 mod vendor_fixture;
-use s3lite_kernel::domain::kernel::arn;
-use s3lite_kernel::domain::kernel::vendor_ident::{self, Ident};
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
+use s3lite_kernel::domain::kernel::{arn, errcode};
 use s3lite_kernel::pkg::{env, envname};
 use vendor_fixture::{expect, install_compat};
-
-fn guard() -> parking_lot::MutexGuard<'static, ()> {
-    install_compat();
-    let lock = env::lock_set_env();
-    env::set_env_on();
-    lock
-}
-
-fn clear(stem: &str) {
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    ["S3LITE_", "_S3LITE_"].iter().chain([expect("env_prefix")].iter()).for_each(|prefix| unsafe { std::env::remove_var(format!("{prefix}{stem}")) });
-}
 
 #[test]
 fn the_derived_prefixes_are_the_recorded_originals() {
     let active = install_compat();
     assert_eq!(active.header_prefix(), expect("header_prefix"));
     assert_eq!(active.header_prefix_canonical(), expect("header_prefix_canonical"));
-    assert_eq!(active.error_prefix(), expect("error_prefix"));
     assert_eq!(active.arn_prefix(), expect("arn_prefix"));
-    assert_eq!(active.env_prefix(), expect("env_prefix"));
-    assert_eq!(active.default_credential(), expect("default_credential"));
-    assert_eq!(vendor_ident::error_code("BackendDown"), format!("{}BackendDown", expect("error_prefix")));
+    assert_eq!(active.brand(), expect("brand"));
     assert_eq!(Ident::header("deployment-id").text(), format!("{}deployment-id", expect("header_prefix")));
+}
+
+#[test]
+fn error_codes_are_the_products_own_under_the_profile() {
+    install_compat();
+    let code = errcode::error_code("BackendDown");
+    assert_eq!(code, "XS3liteBackendDown");
+    assert!(!code.starts_with(expect("error_prefix")), "{code}");
 }
 
 #[test]
@@ -43,31 +37,27 @@ fn iam_role_arns_carry_the_partition_of_the_profile() {
 }
 
 #[test]
-fn the_alias_of_the_vendor_is_read_and_the_primary_name_beats_it() {
-    let _g = guard();
-    clear("COMPAT_WIN");
-    let alias = format!("{}COMPAT_WIN", expect("env_prefix"));
+fn the_variables_of_the_vendor_are_not_read_under_the_profile() {
+    install_compat();
+    let _g = env::lock_set_env();
+    env::set_env_on();
+    let theirs = format!("{}COMPAT_IGNORED", expect("env_prefix"));
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(&alias, "vendor") };
-    assert_eq!(env::get_value("S3LITE_COMPAT_WIN", ""), "vendor", "the vendor spelling is read");
+    unsafe { std::env::set_var(&theirs, "vendor") };
+    assert_eq!(env::get_value("S3LITE_COMPAT_IGNORED", "unset"), "unset", "the vendor spelling is not an alias");
+    assert_eq!(envname::canonical(&theirs), theirs, "it is an unrelated variable");
+    assert!(envname::legacy_warning(&[]).is_none_or(|text| !text.contains(&theirs)), "no notice is written about it");
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("S3LITE_COMPAT_WIN", "primary") };
-    assert_eq!(env::get_value("S3LITE_COMPAT_WIN", ""), "primary", "the primary name beats both");
-    assert_eq!(env::get_value(&alias, ""), "primary", "an alias key resolves to the same variable");
-    assert_eq!(envname::canonical(&alias), "S3LITE_COMPAT_WIN");
-    clear("COMPAT_WIN");
+    unsafe { std::env::remove_var(&theirs) };
 }
 
 #[test]
-fn the_wire_name_and_the_notice_use_the_spelling_of_the_profile() {
-    let _g = guard();
-    clear("COMPAT_WIRE");
-    let alias = format!("{}COMPAT_WIRE", expect("env_prefix"));
-    assert_eq!(envname::wire_name("S3LITE_COMPAT_WIRE"), alias);
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(&alias, "secret-value") };
-    let text = envname::legacy_warning(&[]).expect("an alias of the profile is a legacy spelling in use");
-    assert!(text.contains(&alias) && text.contains("S3LITE_COMPAT_WIRE"), "{text}");
-    assert!(!text.contains("secret-value"), "{text}");
-    clear("COMPAT_WIRE");
+fn internal_metadata_keys_are_stored_with_the_prefix_of_the_profile_unless_another_is_set() {
+    let active = install_compat();
+    let unset = MetaPrefix::from_lookup(|_| None).unwrap();
+    assert_eq!(unset.lower(), format!("{}internal-", expect("header_prefix")));
+    assert_eq!(unset.canonical(), format!("{}Internal-", expect("header_prefix_canonical")));
+    assert_eq!(unset, MetaPrefix::default());
+    assert_eq!(unset, MetaPrefix::upstream_of(active));
+    assert_eq!(MetaPrefix::from_lookup(|_| Some("s3lite".into())), Ok(MetaPrefix::S3lite), "an explicit setting still wins");
 }

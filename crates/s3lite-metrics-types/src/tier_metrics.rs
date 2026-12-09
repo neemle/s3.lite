@@ -21,7 +21,7 @@ pub struct TierMetrics {
 
 // {srv_node}_{tier}_{ttlb_seconds_distribution}
 pub static TIER_TTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    namespace: NODE_METRIC_NAMESPACE.get().into(),
+    namespace: NODE_METRIC_NAMESPACE.into(),
     subsystem: TIER_SUBSYSTEM,
     name: TTLB_DISTRIBUTION,
     help: "Distribution of time to last byte for objects downloaded from warm tier".to_string(),
@@ -30,7 +30,7 @@ pub static TIER_TTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDes
 
 // {srv_node}_{tier}_{requests_success}
 pub static TIER_REQUESTS_SUCCESS_MD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    namespace: NODE_METRIC_NAMESPACE.get().into(),
+    namespace: NODE_METRIC_NAMESPACE.into(),
     subsystem: TIER_SUBSYSTEM,
     name: TIER_REQUESTS_SUCCESS,
     help: "Number of requests to download object from warm tier that were successful".to_string(),
@@ -39,7 +39,7 @@ pub static TIER_REQUESTS_SUCCESS_MD: LazyLock<MetricDescription> = LazyLock::new
 
 // {srv_node}_{tier}_{requests_failure}
 pub static TIER_REQUESTS_FAILURE_MD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    namespace: NODE_METRIC_NAMESPACE.get().into(),
+    namespace: NODE_METRIC_NAMESPACE.into(),
     subsystem: TIER_SUBSYSTEM,
     name: TIER_REQUESTS_FAILURE,
     help: "Number of requests to download object from warm tier that failed".to_string(),

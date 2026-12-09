@@ -53,7 +53,7 @@ async fn a_vendor_provider_that_cannot_confirm_a_user_leaves_the_single_sign_on_
     use s3lite_time::Timestamp;
     use std::sync::Arc;
 
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let role = arn::new_iam_role_arn("reports", "us-east-1").unwrap();
     let vendor = openid::provider::KeycloakProvider::new(

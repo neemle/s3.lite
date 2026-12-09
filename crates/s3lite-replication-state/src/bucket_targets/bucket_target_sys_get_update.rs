@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::*;
 use crate::prelude::*;
 use crate::{admin_types, s3_client};
@@ -76,7 +75,7 @@ impl BucketTargetSys {
                 ..Default::default()
             },
         )?;
-        api.set_app_info(REPLICATION_APP_NAME.get(), &format!("{} {}", RELEASE_TAG, target_config.arn));
+        api.set_app_info(REPLICATION_APP_NAME, &format!("{} {}", RELEASE_TAG, target_config.arn));
 
         let mut hc_duration = DEFAULT_HEALTH_CHECK_DURATION;
         if target_config.health_check_duration >= Duration::from_nanos(1) {
@@ -138,4 +137,4 @@ impl BucketTargetSys {
 }
 
 /// The application name of the client of a replication target: `{vendor}-replication-target`.
-pub(crate) static REPLICATION_APP_NAME: Ident = Ident::name("-replication-target");
+pub(crate) const REPLICATION_APP_NAME: &str = "s3lite-replication-target";

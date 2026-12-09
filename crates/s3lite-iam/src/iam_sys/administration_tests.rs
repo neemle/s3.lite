@@ -38,7 +38,7 @@ pub(super) fn get_report(user: &str, bucket: &str) -> policy::Args {
 
 #[tokio::test]
 async fn user_administration_enforces_credential_lengths_before_persisting() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let admin: &dyn UserAdministration = &iam;
     let error = admin.create_user(&ctx, "x", user_request("unit-report-reader-key")).await.unwrap_err();
@@ -59,7 +59,7 @@ async fn user_administration_enforces_credential_lengths_before_persisting() {
 
 #[tokio::test]
 async fn service_account_creation_rejects_incomplete_key_pairs_and_parent_key_reuse() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let parent = "report-reader";
@@ -85,7 +85,7 @@ async fn service_account_creation_rejects_incomplete_key_pairs_and_parent_key_re
 
 #[tokio::test]
 async fn service_account_creation_persists_disabled_status_and_rejects_an_unknown_status() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let options = |status: &str| NewServiceAccountOpts {
@@ -108,7 +108,7 @@ async fn service_account_creation_persists_disabled_status_and_rejects_an_unknow
 
 #[tokio::test]
 async fn a_regular_key_is_not_a_derived_account_when_looked_up_through_the_admin_wrapper() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
 
@@ -123,7 +123,7 @@ async fn a_regular_key_is_not_a_derived_account_when_looked_up_through_the_admin
 
 #[tokio::test]
 async fn group_administration_persists_status_and_requires_members_to_be_removed_first() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let groups: &dyn GroupAdministration = &iam;
     add_reader(&iam, &ctx).await;
@@ -146,7 +146,7 @@ async fn group_administration_persists_status_and_requires_members_to_be_removed
 
 #[tokio::test]
 async fn builtin_policy_assignment_refuses_root_and_unknown_users() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     for (user, expected) in [("unit-root", IamError::IAMActionNotAllowed), ("unknown-reader", IamError::NoSuchUser)] {
         let request = admin_types::PolicyAssociationReq {
@@ -179,7 +179,7 @@ async fn group_removal_requires_the_iam_backend_and_a_builtin_group_directory() 
 
 #[tokio::test]
 async fn named_policy_mappings_apply_to_the_user_and_matching_bucket_only() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let policies: &dyn PolicyAdministration = &iam;
     let assignments: &dyn PolicyAssignment = &iam;
@@ -201,7 +201,7 @@ async fn named_policy_mappings_apply_to_the_user_and_matching_bucket_only() {
     assert_eq!(combined, report_policy());
     assert!(authorizer.does_policy_allow("read-reports", get_report("report-reader", "reports")).await);
     assert!(!authorizer.does_policy_allow("read-reports", get_report("report-reader", "unrelated")).await);
-    assert_eq!(queries.get_users_sys_type(), SRV_USERS_SYS_TYPE.get());
+    assert_eq!(queries.get_users_sys_type(), SRV_USERS_SYS_TYPE);
     assert!(iam.is_allowed(get_report("report-reader", "reports")).await);
     assert!(!iam.is_allowed(get_report("report-reader", "unrelated")).await);
     assert_eq!(policies.current_policies("unknown,read-reports").await.unwrap(), "read-reports");
@@ -214,7 +214,7 @@ async fn named_policy_mappings_apply_to_the_user_and_matching_bucket_only() {
 
 #[tokio::test]
 async fn policy_inspection_and_deletion_preserve_the_builtin_defaults() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let policies: &dyn PolicyAdministration = &iam;
     let records: &dyn IamRecordSnapshots = &iam;
@@ -232,7 +232,7 @@ async fn policy_inspection_and_deletion_preserve_the_builtin_defaults() {
 
 #[tokio::test]
 async fn service_account_reads_return_the_policy_without_the_secret_or_session_token() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let admin: &dyn ServiceAccountAdministration = &iam;
@@ -280,7 +280,7 @@ fn report_session() -> auth::Credentials {
 
 #[tokio::test]
 async fn temporary_credential_admin_methods_issue_project_and_revoke_one_session() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let admin: &dyn TemporaryCredentials = &iam;
     let lookup: &dyn CredentialLookup = &iam;
@@ -322,7 +322,7 @@ async fn a_policy_evaluation_before_initialization_denies_nonowners() {
 
 #[tokio::test]
 async fn a_service_account_whose_embedded_policy_cannot_be_parsed_is_never_read_as_an_unrestricted_one() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let options = NewServiceAccountOpts {

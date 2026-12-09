@@ -204,7 +204,7 @@ pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls
             let _write_buffer_size = WRITE_BUFFER_SIZE;
             let header: Vec<(String, String)> = vec![
                 ("Authorization".to_string(), format!("{}{}", "Bearer ", auth())),
-                (crate::internal::http::SRV_TIME_CANONICAL.get().to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
+                (crate::internal::http::SRV_TIME_CANONICAL.to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
             ];
             let target = ws_parse_url(&to_dial)?;
             let options = WsDialOptions { dial, tls, timeout: DEFAULT_DIAL_TIMEOUT };
@@ -216,7 +216,7 @@ pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls
 // ConnectWS returns a function that dials a websocket connection to the given address.
 // Route and auth are added to the connection.
 pub fn connect_ws(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>) -> ConnDialer {
-    connect_ws_with_route_path(dial, auth, tls, ROUTE_PATH.get())
+    connect_ws_with_route_path(dial, auth, tls, ROUTE_PATH)
 }
 
 // wsDialTLS wraps a dialed stream in TLS for wss:// targets.

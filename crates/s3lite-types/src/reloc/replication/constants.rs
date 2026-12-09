@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use std::sync::LazyLock;
 use regex::Regex;
 use s3lite_kernel::domain::kernel::units;
@@ -29,7 +28,7 @@ pub const OBJECT_LOCK_RETENTION_TIMESTAMP: &str = "objectlock-retention-timestam
 pub const OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP: &str = "objectlock-legalhold-timestamp";
 
 /// ReplicationSsecChecksumHeader - the encrypted checksum of the SSE-C encrypted object.
-pub static REPLICATION_SSEC_CHECKSUM_HEADER: Ident = Ident::header_canonical("Replication-Ssec-Crc");
+pub const REPLICATION_SSEC_CHECKSUM_HEADER: &str = "X-S3lite-Replication-Ssec-Crc";
 
 pub const MIN_LARGE_OBJ_SIZE: i64 = 128 * units::MIB as i64;
 

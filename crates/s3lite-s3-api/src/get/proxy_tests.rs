@@ -848,7 +848,7 @@ async fn tagging_a_local_version_stamps_pending_and_brings_the_replica_tags_up_t
     let [copy] = copies.as_slice() else { panic!("expected one metadata copy") };
     assert_eq!(copy[xhttp::AMZ_OBJECT_TAGGING], "state=complete");
     assert_eq!(copy[xhttp::AMZ_TAG_DIRECTIVE], "REPLACE");
-    assert_eq!(copy[xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()], "true");
+    assert_eq!(copy[xhttp::SRV_SOURCE_REPLICATION_REQUEST], "true");
     assert!(copy[xhttp::AMZ_COPY_SOURCE].to_str().unwrap().contains(VERSION));
     let stamp = |name| format!("{RESERVED_METADATA_PREFIX_LOWER}{name}");
     let writes = objects.tag_options.lock();

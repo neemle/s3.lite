@@ -59,7 +59,7 @@ fn manager(ctx: &Ctx, local: &str, remote: &'static str, hubs: Upgrades, waiting
     let options = grid::ManagerOptions {
         local: local.into(),
         hosts: vec![LOCAL.into(), PEER.into()],
-        route_path: grid::ROUTE_PATH.get().into(),
+        route_path: grid::ROUTE_PATH.into(),
         block_connect: Some(waiting),
         dialer: Some(Arc::new(move |ctx, _url| {
             let accept = hubs.lock().get(remote).cloned();
@@ -89,7 +89,7 @@ fn memory_connection(ctx: Ctx, handle: grid::HttpHandlerFunc) -> grid::NetConn {
         ("Sec-Websocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="),
     ];
     let request = grid::HttpRequest {
-        method: "GET".into(), url: grid::ROUTE_PATH.get().into(), remote_addr: "192.0.2.1:9000".into(),
+        method: "GET".into(), url: grid::ROUTE_PATH.into(), remote_addr: "192.0.2.1:9000".into(),
         header: headers.into_iter().map(|(name, value)| (name.into(), value.into())).collect(),
         ctx, proto_major: 1, proto_minor: 1, host: PEER_HOST.into(), upgrade: Mutex::new(Some(upgrade)),
     };

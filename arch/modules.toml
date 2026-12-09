@@ -18,7 +18,7 @@
 # Workspace crates: the modules live in crates/s3lite-* (archlint scans src/ only, the real crate edges are checked by
 # `--cargo`).  Before W7 the root crate reached them through re-export seams; those seams are deleted and the root
 # files import the crates directly.  An identity that has no file under src/ and no edge from any file is stale and is
-# deleted (modules deleted by the Go-stdlib rewrite, paths that moved into a crate and are no longer used); the logical
+# deleted (modules deleted by the stdlib rewrite, paths that moved into a crate and are no longer used); the logical
 # per-context entries below stay as the declaration of the crates' module identities ([cargo.owns]
 # `cargo = "<crate>"` on a [crates.*] entry names the real workspace crate
 # that holds its modules; [cargo.owns] lists, per real crate, the identities it physically contains (checked against

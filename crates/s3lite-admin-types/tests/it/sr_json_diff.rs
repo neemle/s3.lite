@@ -1,4 +1,4 @@
-//! Site replication admin JSON shapes against madmin v3.0.110 (DOS-83). tests/fixtures/reference_sr/cases.json is produced
+//! Site replication admin JSON shapes against the reference (DOS-83). tests/fixtures/reference_sr/cases.json is produced
 //! (tests/fixtures/reference_sr/gen/): what the real structs marshal to when a handler leaves a map nil (`null`) or makes
 //! it (`{}`). `GET site-replication/status` printed `{}` for `ILMExpiryStats` where the reference prints `null`.
 use s3lite_admin_types::nullable_map::WireMap;

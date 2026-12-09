@@ -131,7 +131,7 @@ pub fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_da
     };
     let rs = match oi.user_defined.get(&target_reset_header(arn)) {
         Some(rs) => Some(rs),
-        None => oi.user_defined.get(xhttp::SRV_REPLICATION_RESET_STATUS.get()), // for backward compatibility
+        None => oi.user_defined.get(xhttp::SRV_REPLICATION_RESET_STATUS), // for backward compatibility
     };
     let Some(rs) = rs else {
         // existing object replication is enabled and object version is unreplicated so far.

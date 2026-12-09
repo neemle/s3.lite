@@ -11,12 +11,11 @@ mod peer_verification;
 
 pub(crate) use bootstrap_rest_server::BootstrapRESTServer;
 pub use server_system_config::ServerSystemConfig;
-pub use binary_checksum::{declared_binary_checksum, get_server_system_cfg, verify_server_system_config};
+pub use binary_checksum::{get_server_system_cfg, verify_server_system_config};
 pub(crate) use binary_checksum::register_bootstrap_rest_handlers;
 #[cfg(test)]
-pub(crate) use binary_checksum::{binary_checksum_of, declared_checksum_of, get_binary_checksum, new_bootstrap_rest_clients, waiting_messages};
-pub use constants::{BOOTSTRAP_REFERENCE_CHECKSUM_ENV, SKIP_ENVS};
+pub(crate) use binary_checksum::{binary_checksum_of, get_binary_checksum, new_bootstrap_rest_clients, waiting_messages};
+pub use constants::SKIP_ENVS;
 pub(crate) use constants::SERVER_VERIFY_HANDLER;
 pub(crate) use bootstrap_rest_client::BootstrapRESTClient;
 pub(crate) use verification_findings::VerificationFindings;
-

@@ -1,4 +1,4 @@
-//! s3lite-admin-types: the management API vocabulary of s3.lite (the madmin v3 wire DTOs) and the admin REST client. Rank R2: the
+//! s3lite-admin-types: the management API vocabulary of s3.lite (its wire DTOs) and the admin REST client. Rank R2: the
 //! crate depends only on `s3lite-kernel`, `s3lite-sio` and `s3lite-s3client`.
 //!
 //! # Public contract

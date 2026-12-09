@@ -24,7 +24,7 @@ pub struct UpdateServiceAccountReq {
 
 impl UpdateServiceAccountReq {
 /// Validate validates the request fields.
-    // TODO(port): exact madmin validation rules reconstructed from memory.
+    // TODO(port): exact validation rules reconstructed from memory.
     pub fn ensure_valid(&self) -> Result<()> {
         if self.new_status != "" && !["on", "off", "enabled", "disabled"].contains(&self.new_status.as_str()) {
             bail!("status must be either on or off");

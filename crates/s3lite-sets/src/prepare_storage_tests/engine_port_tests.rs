@@ -1126,7 +1126,7 @@ async fn bucket_healing_respects_removal_policy_and_reports_a_drive_that_cannot_
 
     let gone = heal_bucket_local(&deps.drives, &ctx, "photos", remove.clone(), &deps.sys).await.unwrap();
     assert!(gone.after.drives.iter().all(|drive| drive.state == admin_types::DRIVE_STATE_MISSING));
-    let (reserved, _) = look_up_bucket(&deps.drives.snapshot(), &ctx, SYS_RESERVED_BUCKET.get()).await;
+    let (reserved, _) = look_up_bucket(&deps.drives.snapshot(), &ctx, SYS_RESERVED_BUCKET).await;
     assert!(reserved.iter().all(|state| *state == admin_types::DRIVE_STATE_OK));
 
     for drive in &factory.drives {

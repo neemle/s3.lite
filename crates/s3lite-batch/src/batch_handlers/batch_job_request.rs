@@ -9,6 +9,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use anyhow::anyhow;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
+use crate::batch_replicate::BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::batch_handlers::constants::{BATCH_JOB_ENVELOPE, BATCH_JOB_REPORTS_PREFIX, BATCH_REPL_NAME};
@@ -70,6 +72,41 @@ fn without_secrets(mut copy: BatchJobRequest) -> BatchJobRequest {
 }
 
 impl BatchJobRequest {
+    /// The bytes of the job on a volume of a server that runs with the vendor name `vendor`: a resource that is a server of
+    /// the same product is named after the vendor there, as an older server of that name stores it.
+    fn stored(&self, vendor: &Vendor) -> Vec<u8> {
+        let mut record = self.clone();
+        record.rename_resources(BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME, vendor.name());
+        let mut job: Vec<u8> = Vec::new();
+        if self.submitter.is_some() {
+            job.extend_from_slice(BATCH_JOB_ENVELOPE.as_bytes());
+        }
+        job.extend_from_slice(&record.encode_msg(Vec::new()));
+        job
+    }
+
+    /// The job of the bytes [`Self::stored`] or an older server wrote.
+    fn from_stored(mut job: &[u8], vendor: &Vendor) -> Result<Self> {
+        if job.starts_with(b"SILO-BATCH") {
+            job = job.strip_prefix(BATCH_JOB_ENVELOPE.as_bytes()).ok_or_else(|| invalid_manifest("unsupported batch job envelope version"))?;
+        }
+        let mut loaded = Self::default();
+        loaded.unmarshal_msg(job).map_err(invalid_manifest)?;
+        loaded.rename_resources(vendor.name(), BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME);
+        Ok(loaded)
+    }
+
+    fn rename_resources(&mut self, from: &str, to: &str) {
+        let Some(replicate) = self.replicate.as_mut() else { return };
+        for kind in [&mut replicate.source.type_, &mut replicate.target.type_] {
+            if kind.0 == from {
+                kind.0 = to.to_string().into();
+            }
+        }
+    }
+}
+
+impl BatchJobRequest {
 // Type returns type of batch job, currently only supports 'replicate'
     pub fn type_(&self) -> admin_types::BatchJobType {
         if self.replicate.is_some() {
@@ -122,17 +159,11 @@ pub async fn save(&mut self, app: &AppState, ctx: &Ctx, api: &dyn ObjectLayer) -
 
         self.ensure_valid(app, ctx, api).await?;
 
-        let mut job: Vec<u8> = Vec::new();
-        if self.submitter.is_some() {
-            job.extend_from_slice(BATCH_JOB_ENVELOPE.as_bytes());
-        }
-        job.extend_from_slice(&self.encode_msg(Vec::new()));
-
-        save_config(ctx, &api, &get_job_path(self), &job).await
+        save_config(ctx, &api, &get_job_path(self), &self.stored(vendor::active())).await
     }
 
 pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Result<()> {
-        let mut job = match read_config(ctx, &api, name).await {
+        let job = match read_config(ctx, &api, name).await {
             Ok(job) => job,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) {
@@ -142,16 +173,7 @@ pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Re
             }
         };
 
-        if job.starts_with(b"SILO-BATCH") {
-            if !job.starts_with(BATCH_JOB_ENVELOPE.as_bytes()) {
-                return Err(invalid_manifest("unsupported batch job envelope version"));
-            }
-            job = job[BATCH_JOB_ENVELOPE.len()..].to_vec();
-        }
-        let mut loaded = BatchJobRequest::default();
-        if let Err(error) = loaded.unmarshal_msg(&job) {
-            return Err(invalid_manifest(error));
-        }
+        let mut loaded = Self::from_stored(&job, vendor::active())?;
         loaded.ctx = std::mem::take(&mut self.ctx);
         *self = loaded;
         if self.id.is_empty() {
@@ -163,3 +185,6 @@ pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Re
 #[cfg(test)]
 #[path = "batch_job_request_tests.rs"]
 mod batch_job_request_tests;
+#[cfg(test)]
+#[path = "batch_job_stored_tests.rs"]
+mod batch_job_stored_tests;

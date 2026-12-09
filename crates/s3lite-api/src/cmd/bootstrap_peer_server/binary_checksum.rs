@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use crate::cmd::bootstrap_peer_server::BootstrapRESTServer;
 use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
-use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, BOOTSTRAP_REFERENCE_CHECKSUM_ENV, SERVER_VERIFY_HANDLER, SKIP_ENVS};
+use crate::cmd::bootstrap_peer_server::constants::{BINARY_CHECKSUM, SERVER_VERIFY_HANDLER, SKIP_ENVS};
 use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
@@ -27,13 +27,11 @@ fn fmt_err_slice(items: &[Error]) -> String {
     format!("[{}]", items.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
-/// Adds the settings that all nodes of a cluster must share to the compared environment map (the existing map: no wire
-/// change). The system directory travels unless it is the one a non-default vendor profile derives, and the metadata prefix
-/// travels only when it differs from the upstream value, so a node running the compatibility profile of an older server
-/// stays indistinguishable from that server's nodes and any difference between two s3.lite nodes is reported as a mismatch
-/// of the entry: `S3LITE_SYSTEM_VOLUME` (the system directory is the volume name of every inter-node storage call; no
-/// variable sets it) and
-/// `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal metadata keys on disk and in storage calls).
+/// Adds the settings that all nodes of a cluster must share to the compared environment map. The system directory travels unless
+/// it is the one a non-default vendor profile derives, and the metadata prefix travels only when it is the product's own, so a
+/// difference between two nodes is reported as a mismatch of the entry: `S3LITE_SYSTEM_VOLUME` (the system directory is the
+/// volume name of every inter-node storage call; no variable sets it) and `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal
+/// metadata keys on disk and in storage calls).
 fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) {
     if vendor.is_default() || sys_dirs.meta() != vendor.sys_volume() {
         env_values.insert(SYSTEM_VOLUME_ENTRY.to_string(), logger::hash_string(sys_dirs.meta()));
@@ -44,8 +42,7 @@ fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &
     }
 }
 
-// The compared environment travels with the upstream spelling of the names (`envname::wire_name`): a
-// reference peer compares by that name whichever spelling an operator used on a node.
+// The compared environment travels with the primary spelling of the names, whichever spelling an operator used on a node.
 pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) -> ServerSystemConfig {
     let envs = env::list_all(envname::PRIMARY_PREFIX);
     let mut env_values: HashMap<String, String> = HashMap::with_capacity(envs.len());
@@ -57,7 +54,7 @@ pub fn get_server_system_cfg(endpoints: &EndpointServerPools, sys_dirs: &SysDirs
         if SKIP_ENVS.contains(env_k.as_str()) {
             continue;
         }
-        env_values.insert(envname::wire_name(env_k), logger::hash_string(&env::get_value(env_k, "")));
+        env_values.insert(env_k.clone(), logger::hash_string(&env::get_value(env_k, "")));
     }
     add_deployment_settings(&mut env_values, sys_dirs, metadata, vendor);
     let mut scfg = ServerSystemConfig { n_endpoints: endpoints.n_endpoints() as i64, srv_env: env_values, checksum: BINARY_CHECKSUM.clone(), ..Default::default() };
@@ -76,25 +73,6 @@ pub(crate) fn register_bootstrap_rest_handlers(runtime: HostPorts<'static>, gm: 
         SERVER_VERIFY_HANDLER.register_handler(gm, Arc::new(move |parameters: &mut grid::MSS| server.verify_handler(parameters)), &[]),
         "unable to register handler", &[],
     );
-}
-
-// declaredBinaryChecksum returns the MD5 declared by bootstrapGoChecksumEnv (32 hex digits, lower-cased) or None.
-pub fn declared_binary_checksum() -> Option<String> {
-    declared_checksum_of(&s3lite_kernel::pkg::envname::var(BOOTSTRAP_REFERENCE_CHECKSUM_ENV)?)
-}
-
-// The checksum a declaration names: 32 hex digits, lower-cased; a declaration that is none of that is logged and ignored.
-pub(crate) fn declared_checksum_of(raw: &str) -> Option<String> {
-    let checksum = raw.trim().to_ascii_lowercase();
-    if checksum.is_empty() {
-        return None;
-    }
-    if checksum.len() != 32 || !checksum.bytes().all(|character| character.is_ascii_hexdigit()) {
-        logger::error(&format!("{} must be the 32 hex digit MD5 of the Go binary, ignoring {:?}", BOOTSTRAP_REFERENCE_CHECKSUM_ENV, checksum), &[]);
-        return None;
-    }
-    logger::info(&format!("{} is set: reporting the declared binary checksum {} to peers (mixed Go/Rust deployment)", BOOTSTRAP_REFERENCE_CHECKSUM_ENV, checksum), &[]);
-    Some(checksum)
 }
 
 /// The checksum of the running executable. An executable that cannot be found has the checksum of a file that cannot be read.

@@ -139,19 +139,6 @@ fn legacy_json_metadata_is_read_with_either_prefix() {
     }
 }
 
-#[test]
-fn file_info_changes_prefix_on_the_wire_and_back() {
-    let file_info = version("obj", &uuid::Uuid::new_v4().to_string(), 1_700_000_000);
-    let wire = file_info.clone().for_wire(upstream());
-    assert!(wire.metadata.contains_key("X-Older-Internal-compression") && wire.metadata.contains_key("x-older-internal-actual-size"));
-    assert!(wire.metadata.contains_key("etag"), "plain keys are not touched");
-    assert_eq!(wire.from_wire().metadata, file_info.metadata);
-    assert_eq!(file_info.clone().for_wire(MetaPrefix::S3lite).metadata, file_info.metadata);
-    let versions = FileInfoVersions { versions: vec![file_info.clone()], ..Default::default() };
-    assert!(versions.clone().for_wire(upstream()).versions[0].metadata.contains_key("X-Older-Internal-compression"));
-    assert_eq!(versions.for_wire(upstream()).from_wire().versions[0].metadata, file_info.metadata);
-}
-
 /// The prefix of the vendor name of an older server (any name that is not the default one).
 fn upstream() -> MetaPrefix {
     MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))

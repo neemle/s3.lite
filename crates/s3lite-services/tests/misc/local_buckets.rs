@@ -133,6 +133,6 @@ async fn healing_with_remove_deletes_the_bucket_where_it_is_found() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_reserved_bucket_is_never_looked_up_on_the_drives() {
     let server = TestServer::start("local-heal-reserved").await;
-    let result = heal(&server, s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET.get(), HealOpts::default()).await;
+    let result = heal(&server, s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET, HealOpts::default()).await;
     assert_eq!(states(&result.before.drives), ["ok"; 4]);
 }

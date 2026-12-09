@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::prelude::*;
 use std::sync::LazyLock;
 
@@ -62,9 +61,9 @@ pub static STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES: LazyLock<Vec<String>> = Lazy
 // Used for collecting stats for netperf
 pub static GLOBAL_NET_PERF_MIN_DURATION: Duration = Duration::from_secs(10);
 
-pub static GLOBAL_OBJECT_PERF_BUCKET: Ident = Ident::name("-perf-test-tmp-bucket");
+pub const GLOBAL_OBJECT_PERF_BUCKET: &str = "s3lite-perf-test-tmp-bucket";
 
-pub static GLOBAL_OBJECT_PERF_USER_METADATA: Ident = Ident::amz_meta("Object-Perf");
+pub const GLOBAL_OBJECT_PERF_USER_METADATA: &str = "X-Amz-Meta-S3lite-Object-Perf";
 
 #[cfg(test)]
 #[path = "compression_defaults_tests.rs"]

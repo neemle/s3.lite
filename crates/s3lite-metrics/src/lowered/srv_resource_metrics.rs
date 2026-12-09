@@ -46,7 +46,7 @@ pub fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, sub_sys: 
 }
 
 pub fn get_resource_metric_description(sub_sys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), sub_sys, name, help, GAUGE_METRIC)
+    MetricDescription::new(NODE_METRIC_NAMESPACE.into(), sub_sys, name, help, GAUGE_METRIC)
 }
 
 pub fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {

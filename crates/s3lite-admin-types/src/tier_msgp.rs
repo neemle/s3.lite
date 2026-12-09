@@ -1,10 +1,11 @@
 //! msgp codecs of the tier configuration (moved from cmd::tier_gen: inherent impls must live next to their types).
 use crate::prelude::Result;
+use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_kernel::domain::kernel::vendor;
 use s3lite_msgp as msgp;
 
-// PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED: the madmin module (v3.0.110) is not vendored in
-// the reference tree. Wire names are the field names (equal to the json tag names, so the msgp `tag json` and the
+// PORTED(msgp): admin_types.TierConfig and its parts. UNVERIFIED against recorded
+// bytes. Wire names are the field names (equal to the json tag names, so the msgp `tag json` and the
 // plain spelling coincide); zero values and nil pointers follow the `omitempty` json tags (the decoder of the
 // reference reads a missing key as the zero value, so a reference reader accepts either spelling; omitting is what
 // clearomitted+omitempty would write).
@@ -14,7 +15,7 @@ enum TV<'a> {
     Int(i64),
 }
 
-/// Writes the fields exactly like the msgp generated encoders of madmin (v3.0.110): a fixed-size map
+/// Writes the fields the way the generated msgp encoders write them: a fixed-size map
 /// holding every field in declaration order, empty strings / false / 0 included (the `omitempty` json tags
 /// do not influence msgp output). A reference reader accepts either spelling, but byte-identical output
 /// keeps the config object identical to what the reference writes.
@@ -198,7 +199,7 @@ impl crate::TierConfig {
             None => msgp::append_nil(remaining),
             Some(tier) => tier.encode_msg(remaining),
         };
-        remaining = msgp::append_string(remaining, crate::tier::srv_section_key::KEY.text());
+        remaining = msgp::append_string(remaining, STORED_SRV_SECTION.text());
         remaining = match &self.srv {
             None => msgp::append_nil(remaining),
             Some(tier) => tier.encode_msg(remaining),
@@ -218,11 +219,15 @@ impl crate::TierConfig {
             "S3" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierS3::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.s3 = Some(tier); Ok(Some(n)) },
             "Azure" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierAzure::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.azure = Some(tier); Ok(Some(n)) },
             "GCS" => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierGCS::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.gcs = Some(tier); Ok(Some(n)) },
-            _ if is_srv_section(crate::tier::srv_section_key::KEY.text(), vendor::active().is_default(), k, rest) => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierSrv::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.srv = Some(tier); Ok(Some(n)) },
+            _ if is_srv_section(STORED_SRV_SECTION.text(), vendor::active().is_default(), k, rest) => if msgp::is_nil(rest) { Ok(Some(&rest[1..])) } else { let mut tier = crate::TierSrv::default(); let n = msgp::wrap(tier.unmarshal_msg(rest), &[k])?; self.srv = Some(tier); Ok(Some(n)) },
             _ => Ok(None),
         })
     }
 }
+
+/// The member of the stored tier configuration that holds the section of a remote tier of the same product: the vendor name in
+/// its brand spelling. The admin JSON uses the product's own name whatever the profile.
+pub(crate) static STORED_SRV_SECTION: Ident = Ident::brand("");
 
 /// Whether the member `key` holds the section of a remote tier of the same product: written under `own`; the default profile
 /// (`any_name`) takes a section under any other name too, which is where an earlier build put it.

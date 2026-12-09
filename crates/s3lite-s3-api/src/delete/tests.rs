@@ -100,7 +100,7 @@ async fn delete_of_a_key_in_a_missing_bucket_returns_no_such_bucket() {
 #[tokio::test]
 async fn deletion_waits_for_readable_versioning_and_object_lock_metadata() {
     for force in [false, true] {
-        let headers = if force { headers(&[(xhttp::SRV_FORCE_DELETE.get(), "true")]) } else { HeaderMap::new() };
+        let headers = if force { headers(&[(xhttp::SRV_FORCE_DELETE, "true")]) } else { HeaderMap::new() };
         let (request, objects, notifier) = request(headers, ScriptedObjects::default(), false);
         let state = Prepared::of(&request.extensions).state;
         let unavailable = Arc::new(ScriptMetadata { fail: Some("bucket metadata read quorum lost".into()), ..Default::default() });
@@ -365,7 +365,7 @@ async fn conditional_delete_checks_the_current_etag_in_storage() {
 #[tokio::test]
 async fn force_delete_is_refused_on_a_bucket_with_object_lock() {
     let (request, objects, notifier) = request(
-        headers(&[(xhttp::SRV_FORCE_DELETE.get(), "true")]),
+        headers(&[(xhttp::SRV_FORCE_DELETE, "true")]),
         ScriptedObjects::default(),
         true,
     );
@@ -384,7 +384,7 @@ async fn force_delete_is_refused_on_a_bucket_with_object_lock() {
 #[tokio::test]
 async fn force_delete_on_an_unlocked_bucket_passes_the_prefix_option_to_storage() {
     let (request, objects, notifier) = request(
-        headers(&[(xhttp::SRV_FORCE_DELETE.get(), "true")]),
+        headers(&[(xhttp::SRV_FORCE_DELETE, "true")]),
         ScriptedObjects::default(),
         false,
     );
@@ -488,7 +488,7 @@ async fn deleting_requires_delete_permission_and_replication_checks_cannot_mutat
     assert!(notifier.calls.lock().is_empty());
 
     let (probe, probe_objects, _) = request(
-        headers(&[(xhttp::SRV_SOURCE_REPLICATION_CHECK.get(), "true")]),
+        headers(&[(xhttp::SRV_SOURCE_REPLICATION_CHECK, "true")]),
         ScriptedObjects::default(),
         false,
     );
@@ -597,9 +597,9 @@ async fn an_authenticated_replica_marker_keeps_the_source_version_and_checks_for
         path: "/records/archive".into(),
         query: vec![("versionId".into(), VERSION.into())],
         headers: vec![
-            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
-            (xhttp::SRV_SOURCE_DELETE_MARKER.get().into(), "true".into()),
-            (xhttp::SRV_SOURCE_M_TIME.get().into(), now.to_rfc3339_nano()),
+            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
+            (xhttp::SRV_SOURCE_DELETE_MARKER.into(), "true".into()),
+            (xhttp::SRV_SOURCE_M_TIME.into(), now.to_rfc3339_nano()),
             (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
             (xhttp::AMZ_CONTENT_SHA256.into(), "UNSIGNED-PAYLOAD".into()),
         ],

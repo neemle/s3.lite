@@ -130,11 +130,11 @@ fn cut_body(body: &[u8]) -> String {
 
 /// Fills what the error document left empty from the response headers (and the S3.lite error headers).
 fn apply_error_headers(err_resp: &mut ErrorResponse, headers: &reqwest::header::HeaderMap) {
-    let code = header_str(headers, vendor_names::ERROR_CODE.get());
+    let code = header_str(headers, vendor_names::ERROR_CODE);
     if code != "" {
         err_resp.code = code;
     }
-    let desc = header_str(headers, vendor_names::ERROR_DESC.get());
+    let desc = header_str(headers, vendor_names::ERROR_DESC);
     if desc != "" {
         err_resp.message = desc.trim_matches('"').to_string();
     }

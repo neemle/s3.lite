@@ -20,7 +20,7 @@ pub use config_sasl::ConfigSASL;
 pub use config::Config;
 pub use target::Target;
 #[cfg(test)]
-pub(crate) use target_init_send::NAME as KAFKA_NAME;
+pub(crate) use target_init_send::QUEUE_DIR_NAME as KAFKA_QUEUE_DIR_NAME;
 pub use entry_value::new;
 
 #[cfg(test)]

@@ -17,9 +17,9 @@ up)
   docker rm -f "$P-s1" >/dev/null 2>&1; docker network inspect "$P-net" >/dev/null 2>&1 || docker network create "$P-net" >/dev/null
   docker volume rm -f "$P-d1" >/dev/null 2>&1; docker volume create "$P-d1" >/dev/null
   docker run -d --name "$P-s1" --network "$P-net" -v "$P-d1:/data" -v /dev/shm/s3lite-target:/cargo-target:ro -e RUST_BACKTRACE=1 \
-    -e VENDOR_COMPAT=minio -e MINIO_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI= -e MINIO_ROOT_USER=smokeadmin \
-    -e MINIO_ROOT_PASSWORD=smokesecret123 silo-dev "/cargo-target/$N/debug/s3lite" server /data >/dev/null
-  for i in $(seq 1 90); do docker run --rm --network "$P-net" alpine wget -q -O /dev/null "$EP/minio/health/ready" 2>/dev/null && { echo up; exit 0; }; sleep 1; done
+    -e S3LITE_KMS_SECRET_KEY=smoke-key:bXlzbW9rZWtleW15c21va2VrZXlteXNtb2tla2V5MTI= -e S3LITE_ROOT_USER=smokeadmin \
+    -e S3LITE_ROOT_PASSWORD=smokesecret123 silo-dev "/cargo-target/$N/debug/s3lite" server /data >/dev/null
+  for i in $(seq 1 90); do docker run --rm --network "$P-net" alpine wget -q -O /dev/null "$EP/s3lite/health/ready" 2>/dev/null && { echo up; exit 0; }; sleep 1; done
   echo "server not ready"; docker logs "$P-s1" 2>&1 | tail -20; exit 1;;
 aws) shift; mkdir -p "/tmp/$N-files"
   exec docker run --rm --network "$P-net" $KEY -e AWS_MAX_ATTEMPTS=1 -v "/tmp/$N-files:/f" amazon/aws-cli --endpoint-url "$EP" "$@";;

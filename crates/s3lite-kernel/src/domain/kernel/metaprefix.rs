@@ -1,20 +1,20 @@
 //! The prefix of internal object metadata keys (compression, actual size, server-side encryption material, replication
 //! and tiering state, inline-data flag, ...), a deployment setting like the system directory ([`super::sysdirs`]).
 //!
-//! Inside the process one logical prefix is used ([`LOGICAL_LOWER`] / [`LOGICAL_CANONICAL`], the constants of the object
-//! layer). What is stored in `xl.meta` and what crosses the inter-node storage calls is the configured prefix of
-//! [`MetaPrefix`]: [`DEFAULT_META_PREFIX`] for s3.lite, or the upstream spelling [`UPSTREAM_META_PREFIX`], set through
-//! [`ENV_INTERNAL_META_PREFIX`], so that a volume written by the upstream server stays readable and writable. Reading
-//! accepts both spellings in either letter case; writing emits the configured one, keeping the case style of the key
-//! (`X-...-Internal-name` or `x-...-internal-name`). All nodes of a cluster must use the same value.
+//! Inside the process and in the inter-node storage calls one logical prefix is used ([`LOGICAL_LOWER`] /
+//! [`LOGICAL_CANONICAL`], the constants of the object layer). What is stored is the prefix of [`MetaPrefix`]: the one of the
+//! vendor name the process runs with, so that a volume written by an older server goes on in its own format, unless
+//! [`ENV_INTERNAL_META_PREFIX`] asks for [`DEFAULT_META_PREFIX`]. Reading accepts both spellings in either letter case;
+//! writing emits the configured one, keeping the case style of the key (`X-...-Internal-name` or `x-...-internal-name`).
+//! All nodes of a cluster must use the same value.
 #![warn(unused_must_use)]
 use super::vendor::{self, DEFAULT_VENDOR, ENV_VENDOR_COMPAT, Vendor};
 use std::borrow::Cow;
 
-/// Environment variable that selects the prefix of internal metadata keys on disk and on the wire.
+/// Environment variable that selects the prefix of stored internal metadata keys.
 pub const ENV_INTERNAL_META_PREFIX: &str = "S3LITE_INTERNAL_META_PREFIX";
 
-/// The prefix s3.lite writes by default (lower-case spelling).
+/// The prefix of s3.lite itself (lower-case spelling).
 pub(crate) const DEFAULT_META_PREFIX: &str = "x-s3lite-internal-";
 
 /// The logical (in-process) prefix, lower-case spelling. Equal to [`DEFAULT_META_PREFIX`].
@@ -34,20 +34,34 @@ pub enum MetaPrefixError {
 }
 
 /// The two spellings of the internal prefix of one vendor name.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spelling {
     lower: String,
     canonical: String,
 }
 
-/// The configured prefix of internal metadata keys as stored and sent between nodes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+impl Spelling {
+    /// The internal prefix behind the vendor prefix `x-<name>-` in its two spellings.
+    pub(super) fn behind(header_prefix: &str, header_prefix_canonical: &str) -> Self {
+        Self { lower: format!("{header_prefix}internal-"), canonical: format!("{header_prefix_canonical}Internal-") }
+    }
+}
+
+/// The configured prefix of stored internal metadata keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetaPrefix {
     /// [`DEFAULT_META_PREFIX`].
-    #[default]
     S3lite,
     /// The prefix of the vendor name of an older server (see [`MetaPrefix::upstream_of`]).
     Upstream(&'static Spelling),
+}
+
+impl Default for MetaPrefix {
+    /// What is written when [`ENV_INTERNAL_META_PREFIX`] is not set: the prefix of the active vendor name.
+    fn default() -> Self {
+        let vendor = vendor::active();
+        if vendor.is_default() { Self::S3lite } else { Self::Upstream(vendor.internal_spelling()) }
+    }
 }
 
 /// `key` split at an internal prefix `x-<name>-internal-` of any vendor name, in any letter case: the name, whether the prefix
@@ -96,9 +110,8 @@ impl MetaPrefix {
         if vendor.is_default() {
             return Self::S3lite;
         }
-        let spelling = Spelling { lower: format!("{}internal-", vendor.header_prefix()), canonical: format!("{}Internal-", vendor.header_prefix_canonical()) };
         // read once at boot: the spelling lives as long as the process
-        Self::Upstream(Box::leak(Box::new(spelling)))
+        Self::Upstream(Box::leak(Box::new(vendor.internal_spelling().clone())))
     }
 
     /// Parses a value of [`ENV_INTERNAL_META_PREFIX`]: the full prefix, or the short names `s3lite` and `upstream`.

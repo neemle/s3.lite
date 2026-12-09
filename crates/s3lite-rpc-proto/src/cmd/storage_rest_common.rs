@@ -1,5 +1,4 @@
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 
 use const_format::concatcp;
@@ -9,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const STORAGE_REST_VERSION: &str = "v63"; // Introduce RenamePart and ReadParts API
 pub const STORAGE_REST_VERSION_PREFIX: &str = concatcp!(SLASH_SEPARATOR, STORAGE_REST_VERSION);
 /// `/{vendor}/storage`, below the reserved bucket path.
-pub static STORAGE_REST_PREFIX: Ident = Ident::path("/storage");
+pub const STORAGE_REST_PREFIX: &str = "/s3lite/storage";
 
 pub const STORAGE_REST_METHOD_HEALTH: &str = "/health";
 

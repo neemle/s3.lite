@@ -38,7 +38,7 @@ impl TestGrid {
 // addServer serves the manager on the listener.
     pub(super) fn add_server(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) {
         let router = MuxRouter::new();
-        router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
+        router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
         self.managers.push(manager);
         let l2 = must(listener.try_clone(), "a listener can be cloned");
         self.servers.push(start_http_server(listener, &router));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Rust module tree mirroring go-src (1 .go file -> 1 .rs file)."""
+"""Generate the Rust module tree mirroring the reference tree (one .rs file per source file)."""
 import os, re, sys, json
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GO = os.path.join(ROOT, "go-src")

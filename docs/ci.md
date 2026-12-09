@@ -78,8 +78,7 @@ the command with `scripts/dkr.sh`. Give a private target directory with `S3LITE_
 ## Not covered
 
 - Deploy: there is no deploy target. The pipeline ends with the image in the registry (`PUBLISH`), nothing rolls it out.
-- The smoke scenarios `interop` and `mixed` (and the `all2` group) need the Go reference server binary (`SMOKE_GO`); they are not run
-  in CI or in the nightly run. `stress` and `adminsplit` are not in the CI matrix either.
+- The smoke scenarios `stress` and `adminsplit` are not in the CI matrix.
 - Only `linux/amd64` is built; no multi-arch image, no signing, no SBOM, no release notes or GitHub Release.
 - `cargo fmt --check` does not gate until `FMT_ENFORCE=true`: the tree is not rustfmt-formatted (rustfmt wants to change tens of
   thousands of places), and reformatting it is a change of its own.

@@ -1,6 +1,6 @@
 //! TLS negative cases (DOS-83): a rejected server certificate, a TLS client talking to a plain HTTP server and a plain HTTP request
 //! on a TLS port read like the reference errors (crypto/tls + crypto/x509). The texts are what the reference oracle logs in
-//! `scripts/mixed_cluster_smoke.sh --tls --phases tls-expired,tls-san,tls-wrong-ca,tls-plain` as the cause of `grid: <local>
+//! TLS phases of a recorded cluster run (expired, wrong SAN, wrong CA, plain) as the cause of `grid: <local>
 //! re-connecting to <remote>: <text> (<type>) Sleeping <d> (3)`. Certificates (tests/fixtures/reference_tls, EC P-256): ca1 signs
 //! valid / expired (2020) / san (other.example); ca2 signs ca2leaf.
 use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};

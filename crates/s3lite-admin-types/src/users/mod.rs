@@ -149,8 +149,6 @@ pub use info_access_key_resp::InfoAccessKeyResp;
 pub use list_access_keys_resp::ListAccessKeysResp;
 pub use list_access_keys_ldap_resp::ListAccessKeysLDAPResp;
 pub use open_id_user_access_keys::OpenIDUserAccessKeys;
-#[cfg(test)]
-pub(crate) use open_id_user_access_keys::access_key_key;
 pub use list_access_keys_open_id_resp::ListAccessKeysOpenIDResp;
 pub use policy_info::PolicyInfo;
 pub use policy_association_req::PolicyAssociationReq;

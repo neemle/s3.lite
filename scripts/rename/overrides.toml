@@ -17,7 +17,7 @@ file = "crates/s3lite-ports/src/ports/cluster.rs"
 old = "/// Port-side name of [`peerS3Client`].\npub use self::PeerS3Client as PeerS3Client;"
 new = ""
 
-# ---- the names of the scope collisions (spec cce84c2d): a Go name whose snake case spelling equals another name that is visible in the
+# ---- the names of the scope collisions (spec cce84c2d): a name of the reference whose snake case spelling equals another name that is visible in the
 # same scope (the lower case twin of an exported function, a method of std / chrono / a Deref target, a type with its serde helper) gets a
 # distinct, descriptive name.  The tool resolves collisions by (group, old name), so each name holds for every definition of that spelling.
 [rename.fn]

@@ -1,4 +1,4 @@
-"""Populate a s3.lite server (Go reference) with the oracle data set. Usage: gen_data.py <endpoint>"""
+"""Populate a s3.lite server (the reference build) with the oracle data set. Usage: gen_data.py <endpoint>"""
 import datetime
 import sys
 
@@ -55,7 +55,7 @@ except Exception as e:
     log("unicode tag rejected:", e)
 c.put_object(Bucket="plain", Key="storage-class", Body=b"rr", StorageClass="REDUCED_REDUNDANCY")
 multipart("plain", "mp-3parts", [5 * MIB, 5 * MIB, 1000], 10, create={"Metadata": {"kind": "mp"}, "ContentType": "application/x-mp"})
-# an abandoned multipart upload stays in .minio.sys/multipart
+# an abandoned multipart upload stays in the multipart directory of the system volume
 ab = c.create_multipart_upload(Bucket="plain", Key="mp-abandoned")
 c.upload_part(Bucket="plain", Key="mp-abandoned", UploadId=ab["UploadId"], PartNumber=1, Body=pattern(2000, 99))
 c.put_bucket_policy(Bucket="plain", Policy='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::plain/folder/*"]}]}')

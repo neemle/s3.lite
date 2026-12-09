@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn invalid_names_are_refused() {
         assert_eq!(SysDirs::new(""), Err(SysDirError::Empty));
-        for bad in ["sys", SYS_RESERVED_BUCKET.get(), "..", ".", ".a/b", ".a\\b", ".a b", ".a.", "./x", ".\u{e9}"] {
+        for bad in ["sys", SYS_RESERVED_BUCKET, "..", ".", ".a/b", ".a\\b", ".a b", ".a.", "./x", ".\u{e9}"] {
             assert!(SysDirs::new(bad).is_err(), "{bad:?} must be refused");
         }
         assert!(matches!(SysDirs::new(&format!(".{}", "a".repeat(64))), Err(SysDirError::TooLong(_))));

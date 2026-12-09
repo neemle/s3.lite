@@ -1,4 +1,4 @@
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{
@@ -229,7 +229,7 @@ pub(super) fn insert_from_max_versions_exceeded(errors: &mut HashMap<APIErrorCod
     });
     errors.insert(ERR_REPLICATION_PERMISSION_CHECK_ERROR, APIError {
         code: "ReplicationPermissionCheck".to_string(),
-        description: format!("{} cannot be specified in request. Request cannot be completed", s3lite_http::internal::http::SRV_SOURCE_REPLICATION_CHECK.get()),
+        description: format!("{} cannot be specified in request. Request cannot be completed", s3lite_http::internal::http::SRV_SOURCE_REPLICATION_CHECK),
         http_status_code: http_status(StatusCode::BAD_REQUEST),
         ..Default::default()
     });

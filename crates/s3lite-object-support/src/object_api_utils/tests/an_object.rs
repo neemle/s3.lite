@@ -54,7 +54,7 @@ fn the_meta_bucket_is_also_a_valid_name_where_system_names_are_allowed() {
     assert!(!is_valid_bucket_or_sys_name(&sys, ".other"));
     assert!(is_sys_meta_bucket(&sys, ".s3lite.sys"));
     assert!(!is_sys_meta_bucket(&sys, "photos"));
-    assert!(is_sys_reserved_bucket(SYS_RESERVED_BUCKET.get()));
+    assert!(is_sys_reserved_bucket(SYS_RESERVED_BUCKET));
     assert!(!is_sys_reserved_bucket("photos"));
 }
 
@@ -63,7 +63,7 @@ fn reserved_and_invalid_bucket_entries_are_ignored_by_the_listings() {
     let sys = SysDirs::new(".s3lite.sys").unwrap();
     assert!(is_reserved_or_invalid_bucket("", true, &sys));
     assert!(is_reserved_or_invalid_bucket(".s3lite.sys/", false, &sys));
-    assert!(is_reserved_or_invalid_bucket(SYS_RESERVED_BUCKET.get(), false, &sys));
+    assert!(is_reserved_or_invalid_bucket(SYS_RESERVED_BUCKET, false, &sys));
     assert!(is_reserved_or_invalid_bucket("UPPER", true, &sys));
     assert!(!is_reserved_or_invalid_bucket("UPPER", false, &sys));
     assert!(!is_reserved_or_invalid_bucket("photos/", true, &sys));

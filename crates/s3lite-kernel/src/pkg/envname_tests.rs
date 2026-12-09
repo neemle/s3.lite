@@ -74,20 +74,12 @@ fn spellings_list_the_primary_name_first() {
 }
 
 #[test]
-fn the_legacy_prefixes_follow_the_vendor_profile() {
-    let default = Vendor::default();
-    assert_eq!(legacy_prefixes_of(&default).collect::<Vec<_>>(), ["SILO_"], "the default profile's own spelling is the primary one");
-    let other = Vendor::new("acme").unwrap();
-    assert_eq!(legacy_prefixes_of(&other).collect::<Vec<_>>(), ["ACME_", "SILO_"]);
-    assert_eq!(legacy_prefixes().collect::<Vec<_>>(), ["SILO_"], "this process runs the default profile");
-}
-
-#[test]
-fn the_wire_name_is_the_spelling_of_the_vendor_name() {
-    assert_eq!(wire_name("S3LITE_ROOT_USER"), "S3LITE_ROOT_USER");
-    assert_eq!(wire_name("SILO_ROOT_USER"), "S3LITE_ROOT_USER");
-    assert_eq!(wire_name("_SILO_ROOT_USER"), "_S3LITE_ROOT_USER");
-    assert_eq!(wire_name("PATH"), "PATH");
+fn the_variables_of_a_vendor_are_no_spelling_of_ours() {
+    let theirs = format!("{}ROOT_USER", crate::domain::kernel::vendor_tests::compat_expect("env_prefix"));
+    assert_eq!(canonical(&theirs), theirs);
+    assert!(!is_legacy(&theirs));
+    assert_eq!(spellings(&theirs), vec![theirs.clone()]);
+    assert!(!spellings("S3LITE_ROOT_USER").contains(&theirs));
 }
 
 #[test]

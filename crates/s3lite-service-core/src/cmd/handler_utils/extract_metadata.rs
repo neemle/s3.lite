@@ -198,7 +198,7 @@ pub fn extract_req_params(cred: &auth::Credentials, region: String, request_head
     }
 
     if is_trusted_replication(ctx) {
-        m.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().to_string(), String::new());
+        m.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.to_string(), String::new());
     }
     m
 }

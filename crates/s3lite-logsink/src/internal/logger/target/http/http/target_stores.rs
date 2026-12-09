@@ -1,5 +1,5 @@
 //! The queue stores of the http log target (disk queue or memory) and the send of one payload.
-use super::target::Target;
+use super::target::{Target, QUEUE_DIR_PREFIX};
 use crate::pkg::net as xnet;
 use s3lite_logger::internal::store::Store;
 use anyhow::anyhow;
@@ -23,7 +23,7 @@ impl Target {
         *self.store_ctx_cancel.lock() = Some(ctx.clone());
 
         let queue_store = Arc::new(store::new_queue_store::<Value>(
-            &Path::new(&self.config.queue_dir).join(self.name()).to_string_lossy().to_string(),
+            &Path::new(&self.config.queue_dir).join(format!("{QUEUE_DIR_PREFIX}{}", self.config.name)).to_string_lossy().to_string(),
             self.config.queue_size as u64,
             HTTP_LOGGER_EXTENSION,
         ));
@@ -112,9 +112,9 @@ pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, 
 // buildRequest is the POST of one payload with the headers the log endpoint expects.
     pub(super) fn build_request(&self, payload: &Payload<'_>) -> Result<::http::Request<Bytes>> {
         let mut req = ::http::Request::post(self.endpoint())
-            .header(WEBHOOK_EVENT_PAYLOAD_COUNT.get(), payload.count.to_string())
-            .header(SRV_VERSION.get(), logger::server_version())
-            .header(SRV_DEPLOYMENT_ID.get(), logger::deployment_id())
+            .header(WEBHOOK_EVENT_PAYLOAD_COUNT, payload.count.to_string())
+            .header(SRV_VERSION, logger::server_version())
+            .header(SRV_DEPLOYMENT_ID, logger::deployment_id())
             // Set user-agent to indicate s3.lite release
             // version to the configured log endpoint
             .header("User-Agent", self.config.user_agent.as_str());

@@ -48,5 +48,3 @@ pub use s3lite_admin_types as admin_types;
 pub use s3lite_s3client as s3_client;
 pub use s3lite_sio as sio;
 pub use s3lite_crypto::kes_client;
-#[cfg(test)]
-mod vendor_idents_tests;
