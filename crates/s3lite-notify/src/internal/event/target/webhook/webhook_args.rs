@@ -1,6 +1,7 @@
 use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::{Deserialize, Serialize};
+use crate::internal::http::TlsConfig;
 use std::sync::Arc;
 use std::path::Path;
 
@@ -23,6 +24,8 @@ pub struct WebhookArgs {
     pub client_cert: String,
     #[serde(rename = "clientKey")]
     pub client_key: String,
+    #[serde(skip)]
+    pub tls: TlsConfig,
 }
 
 impl WebhookArgs {

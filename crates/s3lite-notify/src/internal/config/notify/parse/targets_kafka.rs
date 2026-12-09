@@ -13,6 +13,7 @@ use crate::internal::config::notify::parse::args_notify::{get_notify_amqp, get_n
 use crate::internal::config::notify::parse::constants::{DEFAULT_KAFKA_KVS, DEFAULT_MQTTKVS, DEFAULT_NOTIFICATION_KVS, LEGACY_NATS_USER_CREDENTIALS_KEY, LOG_SUBSYS};
 use crate::internal::config::notify::parse::target_env::TargetEnv;
 use crate::internal::config::notify::parse::dyn_target::DynTarget;
+use crate::internal::config::notify::parse::notify_transport::NotifyTransport;
 
 #[cfg(test)]
 #[path = "broker_config_tests.rs"]
@@ -75,7 +76,7 @@ pub async fn test_sub_sys_notification_targets(
     ctx_targets: Option<HashMap<String, bool>>,
     cfg: &config::Config,
     sub_sys: &str,
-    transport: Option<reqwest::Client>,
+    transport: impl Into<NotifyTransport>,
 ) -> Result<()> {
     check_valid_notification_keys_for_sub_sys(sub_sys, cfg.sub(sub_sys))?;
 
@@ -123,10 +124,12 @@ pub async fn fetch_sub_sys_targets(
     ctx: &CancellationToken,
     cfg: &config::Config,
     sub_sys: &str,
-    transport: Option<reqwest::Client>,
+    transport: impl Into<NotifyTransport>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
     check_valid_notification_keys_for_sub_sys(sub_sys, cfg.sub(sub_sys))?;
     let sub = cfg.sub(sub_sys);
+    let notify_transport: NotifyTransport = transport.into();
+    let transport = notify_transport.client.clone();
     let root_c_as = transport_root_c_as(&transport);
 
     match sub_sys {
@@ -141,7 +144,7 @@ pub async fn fetch_sub_sys_targets(
             new_mqtt_target(id, args)
         }),
         config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, new_my_sql_target),
-        _ => fetch_store_targets(ctx, sub, sub_sys, transport, root_c_as),
+        _ => fetch_store_targets(ctx, sub, sub_sys, notify_transport, root_c_as),
     }
 }
 
@@ -150,15 +153,17 @@ fn fetch_store_targets(
     ctx: &CancellationToken,
     sub: &HashMap<String, KVS>,
     sub_sys: &str,
-    transport: Option<reqwest::Client>,
+    notify_transport: NotifyTransport,
     root_c_as: Option<Vec<u8>>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
+    let NotifyTransport { client: transport, tls } = notify_transport;
     match sub_sys {
         config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, new_nats_target),
         config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, new_nsq_target),
         config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, new_postgre_sql_target),
         config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, new_redis_target),
-        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |id, args| {
+        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |id, mut args| {
+            args.tls = tls.clone();
             target::new_webhook_target(ctx.clone(), id, args, Arc::new(log_once_if), transport.clone().map(Arc::new)).map(|target| target as DynTarget)
         }),
         _ => Ok(Vec::new()),
@@ -177,9 +182,10 @@ fn fetch_store_targets(
 pub async fn fetch_enabled_targets(
     ctx: &CancellationToken,
     cfg: &config::Config,
-    transport: Option<reqwest::Client>,
+    transport: impl Into<NotifyTransport>,
 ) -> Result<Arc<event::TargetList>> {
     let target_list = event::new_target_list(&s3lite_ctx::Ctx::from(ctx));
+    let transport: NotifyTransport = transport.into();
     for sub_sys in config::NOTIFY_SUB_SYSTEMS.to_slice() {
         let targets = fetch_sub_sys_targets(ctx, cfg, &sub_sys, transport.clone()).await?;
         // every kind of target names its targets by its own name, so the ids of the sub-systems cannot clash

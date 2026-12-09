@@ -11,35 +11,36 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use bytes::Bytes;
+use s3lite_kernel::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, RoundTripper, round_trip_ctx};
 use xxhash_rust::xxh3::xxh3_64;
 use crate::cmd::admin_handlers::KUBERNETES_VERSION_ENDPOINT;
 use crate::cmd::admin_handlers::ReportAnonymizer;
 use crate::cmd::admin_handlers::HealthCollector;
 
-/// The Kubernetes version the endpoint answers (the error text when it does not answer).
-pub(crate) async fn get_kubernetes_info(dctx: &Ctx, endpoint: &str) -> admin_types::KubernetesInfo {
-    let ctx = dctx.clone().child();
-    let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
+pub(crate) struct KubernetesProbe {
+    pub(crate) endpoint: String,
+    pub(crate) transport: Option<Arc<dyn RoundTripper>>,
+}
 
-    let mut ki = admin_types::KubernetesInfo::default();
-
-    // TODO(port): http.NewRequestWithContext / http.Client with globalRemoteTargetTransport
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().expect("a client with a timeout");
-
-    let response = match client.get(endpoint).send().await {
-        Ok(response) => response,
-        Err(err) => {
-            ki.error = err.to_string();
-            return ki;
-        }
-    };
-    match response.json::<admin_types::KubernetesInfo>().await {
-        Ok(info) => ki = info,
-        Err(err) => {
-            ki.error = err.to_string();
-        }
+impl From<&String> for KubernetesProbe {
+    fn from(endpoint: &String) -> Self {
+        Self { endpoint: endpoint.clone(), transport: None }
     }
-    ki
+}
+
+/// The Kubernetes version the endpoint answers (the error text when it does not answer).
+pub(crate) async fn get_kubernetes_info(dctx: &Ctx, probe: impl Into<KubernetesProbe>) -> admin_types::KubernetesInfo {
+    let ctx = dctx.with_timeout(Duration::from_secs(10));
+    let answer = kubernetes_version(&ctx, probe.into()).await;
+    ctx.cancel();
+    answer.unwrap_or_else(|error| admin_types::KubernetesInfo { error: format!("{error:#}"), ..Default::default() })
+}
+
+async fn kubernetes_version(ctx: &Ctx, probe: KubernetesProbe) -> Result<admin_types::KubernetesInfo> {
+    let transport = probe.transport.unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
+    let request = http::Request::get(probe.endpoint.as_str()).body(Bytes::new())?;
+    let response = round_trip_ctx(&*transport, ctx, request).await?;
+    Ok(serde_json::from_slice(response.body())?)
 }
 
 pub(crate) fn fetch_health_info(app: &'static AppState, health_ctx: Ctx, object_api: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {

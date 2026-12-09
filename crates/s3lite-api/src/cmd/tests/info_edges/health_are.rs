@@ -1,6 +1,7 @@
 use crate::cmd::admin_handlers::info_fetch::fetch_lambda_info;
 use crate::cmd::admin_handlers::info_fetch::fetch_logger_info;
 use crate::cmd::admin_handlers::info_fetch::get_kubernetes_info;
+use crate::cmd::admin_handlers::info_fetch::KubernetesProbe;
 use crate::cmd::admin_handlers::info_fetch::get_tls_info;
 use crate::cmd::*;
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
@@ -160,6 +161,18 @@ async fn the_health_report_of_a_pod_says_what_kubernetes_it_runs_on() {
     let address = closed.local_addr().unwrap();
     drop(closed);
     assert!(!get_kubernetes_info(&ctx, &format!("http://{address}/version")).await.error.is_empty(), "nobody answers");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_kubernetes_version_is_asked_over_the_transport_to_remote_targets() {
+    let port = s3lite_testkit::https_endpoint::start(r#"{"major":"1"}"#);
+    let settings = crate::internal::http::ConnSettings { root_c_as: Some(s3lite_testkit::ldap_server::tls::roots()), ..Default::default() };
+    let transport = settings.new_remote_target_http_transport(false)();
+    let probe = KubernetesProbe { endpoint: format!("https://localhost:{port}/version"), transport: Some(transport) };
+
+    let info = get_kubernetes_info(&Ctx::background(), probe).await;
+
+    assert_eq!((info.major.as_str(), info.error.as_str()), ("1", ""));
 }
 
 #[test]

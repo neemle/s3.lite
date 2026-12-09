@@ -74,6 +74,8 @@ mod state_edges_tests;
 #[cfg(test)]
 mod join_edges_tests;
 #[cfg(test)]
+mod peer_client_trust_tests;
+#[cfg(test)]
 mod edit_edges_tests;
 #[cfg(test)]
 mod repl_setup_edges_tests;

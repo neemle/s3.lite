@@ -195,7 +195,7 @@ pub(super) fn targets_to_remove(replication: &ReplState, endpoints: &[String], u
 
 // Other helpers
 
-pub fn get_s3_client(pc: &admin_types::PeerSite) -> s3_client::Client {
+pub fn get_s3_client(pc: &admin_types::PeerSite, transport: Option<Arc<dyn s3_client::RoundTripper>>) -> s3_client::Client {
     // The site client of the peer was made before this one: its endpoint has been parsed and is not offline, so the
     // endpoint names a host and the client is built.
     let (host, secure) = url::Url::parse(&pc.endpoint).map(|ep| (site_url_host(&ep), ep.scheme() == "https")).unwrap_or_default();
@@ -204,7 +204,7 @@ pub fn get_s3_client(pc: &admin_types::PeerSite) -> s3_client::Client {
         s3_client::Options {
             creds: credentials::new_static_v4(&pc.access_key, &pc.secret_key, ""),
             secure,
-            transport: (), // TODO(compile): admin_types Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
+            transport,
             ..Default::default()
         },
     )

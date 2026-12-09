@@ -214,6 +214,22 @@ fn the_transports_and_the_forwarder_are_created_from_the_context() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_forwarder_trusts_the_authorities_of_the_node() {
+    let app = fresh_app();
+    *app.cells.rt.root_c_as.write() = Some(Arc::new(vec![s3lite_testkit::https_endpoint::authority_der()]));
+    setup_transports(app, &ServerCtxt::default());
+    let port = s3lite_testkit::https_endpoint::start("forwarded");
+    let forwarder = app.infra.forwarder.read().clone().unwrap();
+    let request = http::Request::get(format!("https://localhost:{port}/bucket/object")).body(String::new()).unwrap();
+
+    let response = forwarder.serve_http(request).await;
+
+    assert_eq!(response.status(), http::StatusCode::OK);
+    let relayed = response.map(|body| reqwest::Body::wrap_stream(body.into_data_stream()));
+    assert_eq!(reqwest::Response::from(relayed).text().await.unwrap(), "forwarded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_command_line_arguments_set_up_the_node_the_tcp_options_and_the_port_check() {
     let mut environment = Environment::lock();
     environment.remove("S3LITE_ROOT_USER");

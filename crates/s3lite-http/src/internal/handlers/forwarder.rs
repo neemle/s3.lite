@@ -4,7 +4,9 @@ use crate::internal::handlers::proxy::{
     X_FORWARDED_PROTO, X_REAL_IP, has_tls, net_split_host_port, req_host, trusts_forwarded_headers,
 };
 use axum::body::{Body, HttpBody as _};
+use http_body_util::BodyExt as _;
 use crate::prelude::Error;
+use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
 use std::sync::Arc;
 
 // http.ResponseWriter-ish error handler: (w, r, err) -> response
@@ -14,6 +16,14 @@ pub type ForwarderErrorHandler = Arc<dyn Fn(&http::Request<()>, Error) -> http::
 #[async_trait::async_trait]
 pub trait ForwardTransport: Send + Sync {
     async fn forward(&self, request: http::Request<Body>) -> Result<http::Response<Body>, Error>;
+}
+
+#[async_trait::async_trait]
+impl ForwardTransport for Arc<dyn RoundTripper> {
+    async fn forward(&self, request: http::Request<Body>) -> Result<http::Response<Body>, Error> {
+        let request = request.map(|body| body.map_err(std::io::Error::other).boxed_unsync());
+        self.round_trip_streaming(request).await.map(|response| response.map(Body::new))
+    }
 }
 
 // Forwarder forwards all incoming HTTP requests to configured transport.
@@ -243,3 +253,7 @@ mod tests;
 #[cfg(test)]
 #[path = "forwarder_tests.rs"]
 mod proxy_tests;
+
+#[cfg(test)]
+#[path = "forwarder_transport_tests.rs"]
+mod transport_tests;
