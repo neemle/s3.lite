@@ -12,7 +12,8 @@ use serde::Serialize;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_kernel::domain::kernel::pathx;
+use s3lite_kernel::domain::kernel::{pathx, vendor};
+use crate::lowered::stored_config::stored_form;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
 
@@ -27,12 +28,34 @@ pub async fn save_server_config_data(state: HostPorts<'_>, ctx: &Ctx, obj_api: &
     let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
+    let previous = match read_config(ctx, &obj_api, &config_file).await {
+        Ok(stored) => open_stored(state, obj_api, &config_file, stored).await,
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => None,
+        Err(error) => return Err(error),
+    };
+    data = stored_form(data, previous.as_deref(), vendor::active());
     if let Some(kms_inst) = state.kms.kms() {
         data = config::encrypt_bytes(&kms_inst, &data, &kms::Context::from([
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),
         ])).await?;
     }
     save_config(ctx, &obj_api, &config_file, &data).await
+}
+
+/// The plain bytes of a stored configuration file, `None` when this server cannot open it.
+pub(crate) async fn open_stored(state: HostPorts<'_>, obj_api: &dyn ObjectLayer, config_file: &str, stored: Vec<u8>) -> Option<Vec<u8>> {
+    if std::str::from_utf8(&stored).is_ok() {
+        return Some(stored);
+    }
+    let kms_inst = state.kms.kms()?;
+    let meta = obj_api.sys_dirs().meta();
+    for path in [pathx::join(&[meta, config_file]), config_file.to_string()] {
+        let context = kms::Context::from([(meta.to_string(), path)]);
+        if let Ok(plain) = config::decrypt_bytes(&kms_inst, &stored, &context).await {
+            return Some(plain);
+        }
+    }
+    None
 }
 
 /// data is optional. If nil it will be loaded from backend.
