@@ -8,23 +8,24 @@ use golden_common::{TempDir, gunzip, install_compat, read, untar, walk};
 use s3lite_types::cmd::XlMetaV2;
 use std::path::PathBuf;
 
-/// What an `xl.meta` stores per version, in the spelling it is stored in: the keys of the system metadata with their values, and
-/// the keys of the metadata the user set with their values (object-lock mode, retention and legal hold are user keys).
-type StoredKeys = std::collections::BTreeMap<String, (std::collections::BTreeMap<String, Vec<u8>>, std::collections::BTreeMap<String, String>)>;
+/// What an `xl.meta` stores per version, as it is stored: the keys of the system metadata with their values, and the keys of the
+/// metadata the user set with their values (object-lock mode, retention and legal hold are user keys). The versions are decoded
+/// from the stored bytes without the rewrite to the logical prefix the process works with, so the spelling of a key is the one on
+/// the volume. Delete markers and legacy objects are versions, too.
+type Raw = std::collections::BTreeMap<String, (std::collections::BTreeMap<String, Vec<u8>>, std::collections::BTreeMap<String, String>)>;
 
-fn stored_keys(bytes: &[u8]) -> StoredKeys {
+fn stored_keys(bytes: &[u8]) -> Raw {
     let mut meta = XlMetaV2::default();
     meta.load(bytes).expect("an xl.meta");
-    let mut stored = StoredKeys::new();
-    for shallow in &meta.versions {
-        let hex: String = shallow.header.version_id.iter().map(|byte| format!("{byte:02x}")).collect();
-        let id = format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]);
-        let (_, version) = meta.find_version_str(&id).expect("the version the header names");
-        if let Some(object) = version.object_v2 {
-            let system = object.meta_sys.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
-            let user = object.meta_user.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
-            stored.insert(id, (system, user));
-        }
+    let mut stored = Raw::new();
+    for (id, version) in meta.stored_versions().expect("the versions the headers name") {
+        let (system, user) = match (version.object_v2, version.delete_marker, version.object_v1) {
+            (Some(object), _, _) => (object.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect(), object.meta_user.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+            (None, Some(marker), _) => (marker.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect(), Default::default()),
+            (None, None, Some(legacy)) => (Default::default(), legacy.meta.unwrap_or_default().into_iter().collect()),
+            (None, None, None) => Default::default(),
+        };
+        assert!(stored.insert(id.clone(), (system, user)).is_none(), "version {id} twice");
     }
     stored
 }
@@ -56,15 +57,13 @@ fn objects_of_the_original_are_written_again_with_the_original_internal_keys() {
                 written.add_version(version).unwrap();
             }
             let rewritten = stored_keys(&written.append_to(Vec::new()).unwrap());
+            // the same versions, no more and no fewer: a dropped version cannot hide behind the ones that are compared
+            assert_eq!(rewritten.keys().collect::<Vec<_>>(), original_keys.keys().collect::<Vec<_>>(), "{}: the version IDs", file.display());
             for (id, (system, user)) in &rewritten {
-                let (original_system, original_user) = original_keys.get(id).unwrap_or_else(|| panic!("{}: version {id} is new", file.display()));
-                // each internal key is one the original wrote, in the very spelling it wrote it in
-                for key in system.keys() {
-                    assert!(original_system.contains_key(key), "{}: {id}: wrote the internal key {key}, the original has {:?}", file.display(), original_system.keys().collect::<Vec<_>>());
-                }
-                for key in user.keys() {
-                    assert!(original_user.contains_key(key), "{}: {id}: wrote the user key {key}, the original has {:?}", file.display(), original_user.keys().collect::<Vec<_>>());
-                }
+                let (original_system, original_user) = &original_keys[id];
+                // every key is one the original wrote, in the very spelling it wrote it in, and none of them is missing
+                assert_eq!(system.keys().collect::<Vec<_>>(), original_system.keys().collect::<Vec<_>>(), "{}: {id}: the internal keys as stored", file.display());
+                assert_eq!(user.keys().collect::<Vec<_>>(), original_user.keys().collect::<Vec<_>>(), "{}: {id}: the user keys as stored", file.display());
                 // and the encryption and object-lock fields it reads back are the same ones, with the same values
                 for (key, value) in original_system.iter().filter(|(key, _)| is_guarded_field(key)) {
                     assert_eq!(system.get(key), Some(value), "{}: {id}: {key}", file.display());

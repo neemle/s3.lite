@@ -98,6 +98,19 @@ impl Default for XlMetaSettings {
 }
 
 impl XlMetaV2 {
+    /// Every version as it is stored, with its ID: the keys of its metadata in the spelling on the volume, not rewritten to the
+    /// logical prefix the process works with. For a check of what a writer put on a volume.
+    pub fn stored_versions(&self) -> anyhow::Result<Vec<(String, XlMetaV2Version)>> {
+        self.versions
+            .iter()
+            .map(|shallow| {
+                let mut version = XlMetaV2Version::default();
+                version.unmarshal_v_raw(self.meta_v, &shallow.meta)?;
+                Ok((uuid::Uuid::from_bytes(shallow.header.version_id).to_string(), version))
+            })
+            .collect()
+    }
+
     /// An empty `xl.meta` that stores internal metadata keys under `stored` (stamp `0`, unlimited versions).
     pub fn with_prefix(stored: MetaPrefix) -> Self {
         Self::with_settings(XlMetaSettings { meta_prefix: stored, ..Default::default() })

@@ -20,6 +20,7 @@ import data_admin
 import data_initial
 import data_modify
 import disk
+import known
 import observe
 import s3util
 from server import Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
@@ -51,6 +52,7 @@ class Case:
         for d in self.drives:
             os.makedirs(d)
         self.report = {"case": self.name, "steps": {}}
+        self.unexpected = []  # differences between what one server wrote and the other reads that known.py does not accept
 
     def note(self, key, value):
         self.report["steps"][key] = value
@@ -112,7 +114,11 @@ class Case:
         if expected is not None:
             d = observe.diff(expected, got)
             self.note("%s: differences from %s" % (label, against), [list(x) for x in d])
-            print("  [%s] %d differences from %s" % (label, len(d), against), flush=True)
+            bad = known.unexpected(kind.name, label, d)
+            if bad:
+                self.unexpected.extend([label] + list(x) for x in bad)
+                self.note("%s: UNEXPECTED differences" % label, [list(x) for x in bad])
+            print("  [%s] %d differences from %s, %d not accepted" % (label, len(d), against, len(bad)), flush=True)
         return got
 
     planted = False
@@ -247,6 +253,9 @@ def main():
                 failed = 1
                 case.note("ABORTED", traceback.format_exc())
                 print("  ABORTED: %s" % e, flush=True)
+            if case.unexpected:
+                failed = 1
+                print("  FAILED: %d differences that known.py does not accept (first: %s)" % (len(case.unexpected), str(case.unexpected[0])[:300]), flush=True)
             stop_leftovers()
         compare_structure(layout, [original, ours])
     return failed

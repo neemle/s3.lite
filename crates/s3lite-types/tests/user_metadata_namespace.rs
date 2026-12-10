@@ -59,6 +59,21 @@ fn user_metadata_is_stored_in_the_spelling_of_the_volume_and_read_in_the_one_of_
 }
 
 #[test]
+fn the_stored_versions_keep_the_spelling_on_the_volume_while_the_logical_ones_do_not() {
+    let (prefix, vid) = (older(), uuid::Uuid::new_v4().to_string());
+    let buffer = stored(prefix, &vid, &[("x-s3lite-meta-city", "c")]);
+    let mut x = XlMetaV2::default();
+    x.load(&buffer).unwrap();
+    let versions = x.stored_versions().unwrap();
+    assert_eq!(versions.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), [vid.as_str()]);
+    let object = versions[0].1.object_v2.as_ref().unwrap();
+    assert!(object.meta_user.contains_key("x-older-meta-city") && !object.meta_user.contains_key("x-s3lite-meta-city"));
+    assert!(object.meta_sys.keys().all(|key| !key.to_ascii_lowercase().starts_with("x-s3lite-internal-")), "{:?}", object.meta_sys.keys().collect::<Vec<_>>());
+    let (_, logical) = x.find_version_str(&vid).unwrap();
+    assert!(logical.object_v2.unwrap().meta_user.contains_key("x-s3lite-meta-city"));
+}
+
+#[test]
 fn the_setting_of_the_internal_prefix_does_not_move_the_user_keys() {
     let (prefix, vid) = (older(), uuid::Uuid::new_v4().to_string());
     let MetaPrefix::Upstream(spelling) = prefix else { panic!("an upstream prefix") };

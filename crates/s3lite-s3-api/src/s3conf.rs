@@ -3,6 +3,7 @@
 //! s3s (`expected_region` stays unset): the old rules (`sigv4_verify::region_matches`, the lookups that sign with any region) are applied
 //! by the access hook, which knows the operation.
 use s3lite_kernel::domain::kernel::bucketname;
+#[cfg(test)]
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_services::cmd::GLOBAL_MAX_OBJECT_SIZE;
 use s3s::config::{S3Config, S3ConfigProvider, StaticConfigProvider};
