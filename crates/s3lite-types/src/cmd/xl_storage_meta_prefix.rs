@@ -40,12 +40,14 @@ fn rekey_hash_map(map: &mut HashMap<String, String>, to: MetaPrefix) {
 }
 
 impl XlMetaV2Version {
-    /// Rewrites every internal metadata key of the version (object, delete marker and legacy object) to the prefix
+    /// Rewrites every internal metadata key and the prefix of every user metadata key of the version (object, delete marker and legacy object) to the prefix
     /// `to`: [`MetaPrefix::S3lite`] gives the logical form the process works with, the configured prefix gives the
     /// stored form.
     pub(crate) fn rekey(&mut self, to: MetaPrefix) {
         if let Some(object) = self.object_v2.as_mut() {
             rekey_index_map(&mut object.meta_sys, to);
+            // the keys the user set follow the same spelling: the original server reads them as its own `x-<name>-meta-*`
+            rekey_index_map(&mut object.meta_user, to);
         }
         if let Some(delete_marker) = self.delete_marker.as_mut() {
             rekey_index_map(&mut delete_marker.meta_sys, to);

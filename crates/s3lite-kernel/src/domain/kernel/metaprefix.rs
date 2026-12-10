@@ -33,19 +33,29 @@ pub enum MetaPrefixError {
     Unknown(String),
 }
 
-/// The two spellings of the internal prefix of one vendor name.
+/// The two spellings of the internal prefix of one vendor name, and of the prefix of its user metadata keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spelling {
     lower: String,
     canonical: String,
+    user_lower: String,
+    user_canonical: String,
 }
 
 impl Spelling {
     /// The internal prefix behind the vendor prefix `x-<name>-` in its two spellings.
     pub(super) fn behind(header_prefix: &str, header_prefix_canonical: &str) -> Self {
-        Self { lower: format!("{header_prefix}internal-"), canonical: format!("{header_prefix_canonical}Internal-") }
+        Self {
+            lower: format!("{header_prefix}internal-"),
+            canonical: format!("{header_prefix_canonical}Internal-"),
+            user_lower: format!("{header_prefix}meta-"),
+            user_canonical: format!("{header_prefix_canonical}Meta-"),
+        }
     }
 }
+
+/// The prefix of user metadata keys in the product's own names (lower case, header-canonical): what a client sends and gets.
+const USER_META_LOGICAL: (&str, &str) = ("x-s3lite-meta-", "X-S3lite-Meta-");
 
 /// The configured prefix of stored internal metadata keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +86,20 @@ fn split_internal(key: &str) -> Option<(&str, bool, &str)> {
     let mut letters = name.bytes();
     let capitalised = letters.next().is_some_and(|first| !first.is_ascii_lowercase()) && letters.all(|byte| !byte.is_ascii_uppercase());
     Some((name, lead == "X-" && capitalised && mark == "-Internal-", rest))
+}
+
+/// `key` split at a user metadata prefix `x-<name>-meta-` of any vendor name but `amz`, in any letter case: the name, whether the
+/// prefix is in header-canonical spelling, and the rest of the key.
+fn split_user(key: &str) -> Option<(&str, bool, &str)> {
+    const MARK: &str = "-meta-";
+    let (lead, body) = key.split_at_checked(2)?;
+    let (name, tail) = body.split_at(body.find('-')?);
+    let (mark, rest) = tail.split_at_checked(MARK.len())?;
+    let named = !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric()) && !name.eq_ignore_ascii_case("amz");
+    if !named || !lead.eq_ignore_ascii_case("x-") || !mark.eq_ignore_ascii_case(MARK) {
+        return None;
+    }
+    Some((name, lead == "X-", rest))
 }
 
 /// If `key` carries an internal prefix that a server of `vendor` understands: whether it is the canonical spelling, and the
@@ -165,11 +189,39 @@ impl MetaPrefix {
         matches!(self, Self::Upstream(_))
     }
 
+    /// The prefix of user metadata keys in the lower-case and the header-canonical spelling.
+    fn user_prefixes(self) -> (&'static str, &'static str) {
+        match self {
+            Self::S3lite => USER_META_LOGICAL,
+            Self::Upstream(spelling) => (&spelling.user_lower, &spelling.user_canonical),
+        }
+    }
+
+    /// `key` with its user metadata prefix replaced by this one, keeping the case style; any other key is returned as it is. A
+    /// key a client can set is `x-amz-meta-*` (never changed) or `x-s3lite-meta-*`; what a vendor's server stored besides
+    /// the first is `x-<name>-meta-*` (any name, since that is only in stored data), which reads back as `x-s3lite-meta-*`.
+    fn to_stored_user<'a>(self, key: &'a str) -> Cow<'a, str> {
+        let Some((name, canonical, rest)) = split_user(key) else {
+            return Cow::Borrowed(key);
+        };
+        if !matches!(self, Self::S3lite) && !name.eq_ignore_ascii_case(DEFAULT_VENDOR) {
+            return Cow::Borrowed(key);
+        }
+        let (lower, upper) = self.user_prefixes();
+        let prefix = if canonical { upper } else { lower };
+        if key.starts_with(prefix) {
+            return Cow::Borrowed(key);
+        }
+        Cow::Owned(format!("{prefix}{rest}"))
+    }
+
     /// `key` with its internal prefix (either spelling) replaced by this one, keeping the case style; keys without an
-    /// internal prefix, and keys that already have it, are returned as they are.
+    /// internal prefix, and keys that already have it, are returned as they are. The prefix of user metadata keys follows the
+    /// same way: a key the client set as `x-s3lite-meta-*` is stored as `x-<vendor>-meta-*` where the stored names are the
+    /// vendor's, and is read back as `x-s3lite-meta-*`.
     pub fn to_stored<'a>(self, key: &'a str) -> Cow<'a, str> {
         let Some((canonical, rest)) = split_known(vendor::active(), key) else {
-            return Cow::Borrowed(key);
+            return self.to_stored_user(key);
         };
         let prefix = if canonical { self.canonical() } else { self.lower() };
         if key.starts_with(prefix) {
@@ -296,6 +348,33 @@ mod tests {
         for plain in ["x-amz-meta-x-s3lite-internal-a", "x-s3lite-int", "x-s3lite-internal\u{e9}", "\u{e9}x-s3lite-internal-a", "\u{e9}", "x", "x-", "x--internal-a", "x-a b-internal-c", "y-s3lite-internal-a", "x-s3lite"] {
             assert!(!has_internal_prefix(plain), "{plain}");
         }
+    }
+
+    #[test]
+    fn user_metadata_keys_follow_the_profile_in_both_directions_keeping_the_case_style() {
+        let (compat, _, _) = upstream("a");
+        let stored = MetaPrefix::upstream_of(&compat);
+        let (lower, canonical) = (format!("{}meta-", compat.header_prefix()), format!("{}Meta-", compat.header_prefix_canonical()));
+
+        assert_eq!(stored.to_stored("x-s3lite-meta-City"), format!("{lower}City"));
+        assert_eq!(stored.to_stored("X-S3lite-Meta-City"), format!("{canonical}City"));
+        assert_eq!(MetaPrefix::S3lite.to_stored(&format!("{lower}City")), "x-s3lite-meta-City");
+        assert_eq!(MetaPrefix::S3lite.to_stored(&format!("{canonical}City")), "X-S3lite-Meta-City");
+        assert!(stored.changes("x-s3lite-meta-a"));
+        assert!(!stored.changes(&format!("{lower}a")));
+        assert!(!MetaPrefix::S3lite.changes("x-s3lite-meta-a"));
+        // what is not user metadata of the product or of a vendor name is left alone
+        for plain in ["x-amz-meta-a", "X-Amz-Meta-a", "x-s3lite-met", "x-s3lite-meta", "\u{e9}", "x", "x-", "x--meta-a", "x-a b-meta-c", "y-s3lite-meta-a", "content-type", "x-s3lite-other-a", "x-s3lite-metaa-a", "x\u{e9}", "x-\u{e9}-meta-a", "x-a\u{e9}-meta-a", "x-s3lite-meta"] {
+            assert!(matches!(stored.to_stored(plain), Cow::Borrowed(_)), "{plain}");
+            assert!(matches!(MetaPrefix::S3lite.to_stored(plain), Cow::Borrowed(_)), "{plain}");
+        }
+        // the spelling of another vendor name is not rewritten into the spelling of this one
+        // the letter case of the prefix is free; the style of the key decides the spelling written
+        assert_eq!(stored.to_stored("x-S3LITE-META-a"), format!("{lower}a"));
+        assert_eq!(stored.to_stored("X-S3LITE-META-a"), format!("{canonical}a"));
+        assert_eq!(stored.to_stored("X-s3lite-meta-a"), format!("{canonical}a"));
+        assert!(matches!(stored.to_stored("x-other-meta-a"), Cow::Borrowed(_)));
+        assert_eq!(MetaPrefix::S3lite.to_stored("x-other-meta-a"), "x-s3lite-meta-a");
     }
 
     #[test]

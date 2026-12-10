@@ -124,6 +124,59 @@ fn delete_marker_replication_state_survives_both_prefixes() {
     }
 }
 
+const NON_ASCII: &str = "Zürich \u{1F680} ñandú";
+
+/// A version with one user metadata entry (a non-ASCII value) under `key`.
+fn version_with_user_meta(vid: &str, key: &str) -> FileInfo {
+    let mut file_info = version("obj", vid, 1_700_000_000);
+    file_info.metadata.insert(key.to_string(), NON_ASCII.to_string());
+    file_info
+}
+
+#[test]
+fn user_metadata_is_stored_in_the_spelling_of_the_profile_and_read_in_the_one_of_the_product() {
+    let vid = uuid::Uuid::new_v4().to_string();
+    let mut x = XlMetaV2::with_prefix(upstream());
+    x.add_version(version_with_user_meta(&vid, "x-s3lite-meta-city")).unwrap();
+    let buffer = x.append_to(Vec::new()).unwrap();
+    // what the original server reads as user metadata
+    assert!(contains(&buffer, "x-older-meta-city"));
+    assert!(!contains(&buffer, "x-s3lite-meta-city"));
+    let got = read(&buffer, &vid);
+    assert_eq!(got.metadata.get("x-s3lite-meta-city").map(String::as_str), Some(NON_ASCII));
+    assert!(!got.metadata.contains_key("x-older-meta-city"));
+
+    // the product's own volume keeps its own spelling
+    let mut own = XlMetaV2::with_prefix(MetaPrefix::S3lite);
+    own.add_version(version_with_user_meta(&vid, "x-s3lite-meta-city")).unwrap();
+    let own_buffer = own.append_to(Vec::new()).unwrap();
+    assert!(contains(&own_buffer, "x-s3lite-meta-city") && !contains(&own_buffer, "x-older-meta-"));
+}
+
+#[test]
+fn user_metadata_the_original_stored_reads_back_in_the_spelling_of_the_product() {
+    let vid = uuid::Uuid::new_v4().to_string();
+    for key in ["x-older-meta-city", "X-Older-Meta-City"] {
+        // as the original wrote it: its own spelling, and the amz one that is the same for every server
+        let mut original = version_with_user_meta(&vid, key);
+        original.metadata.insert("x-amz-meta-plain".to_string(), "unchanged".to_string());
+        let mut x = XlMetaV2::with_prefix(upstream());
+        x.add_version(original).unwrap();
+        let buffer = x.append_to(Vec::new()).unwrap();
+        assert!(contains(&buffer, key), "{key}: kept as the original wrote it");
+
+        let got = read(&buffer, &vid);
+        let logical = if key.starts_with("X-") { "X-S3lite-Meta-City" } else { "x-s3lite-meta-city" };
+        assert_eq!(got.metadata.get(logical).map(String::as_str), Some(NON_ASCII), "{key}");
+        assert_eq!(got.metadata.get("x-amz-meta-plain").map(String::as_str), Some("unchanged"));
+        // and written back again it is the original's spelling
+        let mut again = XlMetaV2::with_prefix(upstream());
+        again.add_version(got).unwrap();
+        let rewritten = again.append_to(Vec::new()).unwrap();
+        assert!(contains(&rewritten, key) && !contains(&rewritten, "s3lite-meta"), "{key}");
+    }
+}
+
 const LEGACY_JSON: &str = r#"{"version":"1.0.1","format":"xl","stat":{"size":100,"modTime":"2026-11-13T21:41:08.847087893Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":1048576,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S"}]},"meta":{"content-type":"binary/octet-stream","etag":"dc7c4408c448df478dcc4428388cc66c","x-older-internal-inline-data":"true","X-Older-Internal-actual-size":"100"},"parts":[{"number":1,"name":"part.1","etag":"","size":100,"actualSize":100}]}"#;
 
 #[test]
