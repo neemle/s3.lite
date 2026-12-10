@@ -1,5 +1,9 @@
 use super::*;
+use crate::internal::http as xhttp;
 use s3lite_types::reloc::replication::target_reset_header;
+
+#[path = "../../../../../tests/vendor_fixture/mod.rs"]
+mod vendor_fixture;
 
 const ARN: &str = "arn:s3lite:replication::id:dst";
 const RESET_CUTOFF_SECONDS: i64 = 1_700_000_000;
@@ -34,6 +38,20 @@ fn an_object_is_resynced_when_it_was_never_replicated_or_a_newer_reset_asks_for_
     let mut old = object_with(None, 10);
     old.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-0".to_string());
     assert!(resync_target(&old, ARN, "reset-1", next_day_cutoff(), &replication::COMPLETED).replicate);
+}
+
+#[test]
+fn the_reset_mark_of_the_original_server_is_read_in_the_spelling_it_stored() {
+    let compat = vendor_fixture::compat_vendor();
+    let original_key = format!("{}Replication-Reset-Status", compat.header_prefix_canonical());
+    let mut old = object_with(None, 10);
+    old.user_defined.insert(original_key, "2024;reset-0".to_string());
+    let decide = |vendor, reset: &str| resync_target_for(vendor, &old, ARN, reset, next_day_cutoff(), &replication::COMPLETED).replicate;
+
+    assert!(decide(&compat, "reset-1"), "an older mark is reset by a newer reset");
+    assert!(!decide(&compat, "reset-0"), "the same reset is done");
+    // under the product's own profile the mark of the original is no mark: the object counts as never replicated
+    assert!(decide(&s3lite_kernel::domain::kernel::vendor::Vendor::default(), "reset-0"));
 }
 
 #[test]
