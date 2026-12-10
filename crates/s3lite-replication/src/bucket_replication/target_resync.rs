@@ -122,12 +122,6 @@ pub fn schedule_replication_delete(repl: &ReplState, _ctx: &Ctx, dv: DeletedObje
     }
 }
 
-/// The key under which a server of `vendor` stored the reset mark of an object before the marks were kept per target. It is
-/// a stored name, so it is spelled as the profile spells what it persists, not as the product names its headers.
-fn legacy_reset_status_key(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor) -> String {
-    format!("{}Replication-Reset-Status", vendor.header_prefix_canonical())
-}
-
 pub fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_date: Timestamp, tgt_status: &replication::StatusType) -> ResyncTargetDecision {
     resync_target_for(s3lite_kernel::domain::kernel::vendor::active(), oi, arn, reset_id, reset_before_date, tgt_status)
 }
@@ -141,7 +135,8 @@ fn resync_target_for(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor, oi:
     };
     let rs = match oi.user_defined.get(&target_reset_header(arn)) {
         Some(rs) => Some(rs),
-        None => oi.user_defined.get(&legacy_reset_status_key(vendor)), // for backward compatibility
+        // for backward compatibility: the mark of the volume, in the spelling of the profile or of the native volume it fell back to
+        None => s3lite_types::reloc::legacy_reset_status::legacy_reset_status(vendor, &oi.user_defined),
     };
     let Some(rs) = rs else {
         // existing object replication is enabled and object version is unreplicated so far.
