@@ -27,19 +27,15 @@ fn fmt_err_slice(items: &[Error]) -> String {
     format!("[{}]", items.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
-/// Adds the settings that all nodes of a cluster must share to the compared environment map. The system directory travels unless
-/// it is the one a non-default vendor profile derives, and the metadata prefix travels only when it is the product's own, so a
-/// difference between two nodes is reported as a mismatch of the entry: `S3LITE_SYSTEM_VOLUME` (the system directory is the
-/// volume name of every inter-node storage call; no variable sets it) and `S3LITE_INTERNAL_META_PREFIX` (the prefix of internal
-/// metadata keys on disk and in storage calls).
+/// Adds the settings that all nodes of a cluster must share to the compared environment map, always and as resolved on this node
+/// (a value that matches the vendor profile is compared too, since nodes may differ in the profile itself): `S3LITE_SYSTEM_VOLUME`
+/// (the system directory is the volume name of every inter-node storage call; no variable sets it), `S3LITE_INTERNAL_META_PREFIX`
+/// (the prefix of internal metadata keys on disk and in storage calls) and `VENDOR_COMPAT` (the profile that names what is stored;
+/// it is outside the `S3LITE_` variables that are collected).
 fn add_deployment_settings(env_values: &mut HashMap<String, String>, sys_dirs: &SysDirs, metadata: MetaPrefix, vendor: &Vendor) {
-    if vendor.is_default() || sys_dirs.meta() != vendor.sys_volume() {
-        env_values.insert(SYSTEM_VOLUME_ENTRY.to_string(), logger::hash_string(sys_dirs.meta()));
-    }
-    if !metadata.is_upstream() {
-        let name = s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX;
-        env_values.insert(name.to_string(), logger::hash_string(metadata.lower()));
-    }
+    env_values.insert(SYSTEM_VOLUME_ENTRY.to_string(), logger::hash_string(sys_dirs.meta()));
+    env_values.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX.to_string(), logger::hash_string(metadata.lower()));
+    env_values.insert(s3lite_kernel::domain::kernel::vendor::ENV_VENDOR_COMPAT.to_string(), logger::hash_string(vendor.name()));
 }
 
 // The compared environment travels with the primary spelling of the names, whichever spelling an operator used on a node.
