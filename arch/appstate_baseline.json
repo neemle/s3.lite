@@ -137,7 +137,7 @@
   "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
-  "slice_field": 15
+  "slice_field": 32
  },
  "s3lite-pool-listing": {
   "app_state_type": 0,
@@ -154,11 +154,11 @@
   "slice_field": 45
  },
  "s3lite-replication": {
-  "app_state_type": 39,
+  "app_state_type": 43,
   "hub_concrete": 0,
   "owner_cells": 0,
   "slice_accessor": 0,
-  "slice_field": 35
+  "slice_field": 50
  },
  "s3lite-replication-state": {
   "app_state_type": 7,
@@ -203,11 +203,11 @@
   "slice_field": 106
  },
  "s3lite-service-core": {
-  "app_state_type": 62,
+  "app_state_type": 66,
   "hub_concrete": 0,
   "owner_cells": 2,
   "slice_accessor": 0,
-  "slice_field": 85
+  "slice_field": 90
  },
  "s3lite-services": {
   "app_state_type": 1,
