@@ -189,6 +189,23 @@ fn clearing_an_absent_process_variable_hides_each_of_its_overridden_spellings() 
 }
 
 #[test]
+fn retired_root_settings_are_the_set_names_of_a_vendor_and_never_values() {
+    let (compat, _) = crate::domain::kernel::vendor_tests::compat_fixture();
+    let prefix = compat.name().to_ascii_uppercase();
+    let (user, secret_file, blank) = (format!("{prefix}_ROOT_USER"), format!("{prefix}_ROOT_PASSWORD_FILE"), format!("{prefix}_ACCESS_KEY"));
+    override_var(&user, Some("fixture-user"));
+    override_var(&secret_file, Some("/fixture/secret"));
+    override_var(&blank, Some("  "));
+
+    assert_eq!(retired_root_settings(&compat), vec![user.clone(), secret_file.clone()], "set and not blank, names only");
+    assert!(retired_root_settings(&crate::domain::kernel::vendor::Vendor::default()).is_empty(), "the default profile has no other server");
+    for name in [&user, &secret_file, &blank] {
+        drop_override(name);
+    }
+    assert!(retired_root_settings(&compat).is_empty());
+}
+
+#[test]
 fn clearing_all_overrides_restores_inherited_environment_values() {
     const CHILD: &str = "S3LITE_KERNEL_TEST_CLEAR_OVERRIDES_CHILD";
     const VALUE: &str = "S3LITE_KERNEL_TEST_CLEAR_OVERRIDES_VALUE";
