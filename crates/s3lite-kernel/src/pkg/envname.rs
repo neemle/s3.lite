@@ -202,13 +202,16 @@ pub(crate) fn legacy_warning_text(usage: &LegacyUse) -> Option<String> {
     Some(message)
 }
 
-/// The root credential variables a vendor's own server read (`<VENDOR>_ROOT_USER` and so on). They are not read any more.
-const RETIRED_ROOT_SETTINGS: [&str; 8] = [
+/// The variables a vendor's own server read its root credential from (`<VENDOR>_ROOT_USER` and so on), and the pointer to the
+/// environment file that may hold them (`<VENDOR>_CONFIG_ENV_FILE`). They are not read any more.
+const RETIRED_ROOT_SETTINGS: [&str; 9] = [
     "ROOT_USER", "ROOT_PASSWORD", "ROOT_USER_FILE", "ROOT_PASSWORD_FILE", "ACCESS_KEY", "SECRET_KEY", "ACCESS_KEY_FILE", "SECRET_KEY_FILE",
+    "CONFIG_ENV_FILE",
 ];
 
-/// The names (never the values) of the root credential variables of `vendor`'s own server that are set. Nothing for the default
-/// profile: it has no other server whose variables could be meant.
+/// The names (never the values) of the root credential variables of `vendor`'s own server that are set, and of its environment
+/// file pointer (the file itself is never opened). Nothing for the default profile: it has no other server whose variables could
+/// be meant.
 pub fn retired_root_settings(vendor: &crate::domain::kernel::vendor::Vendor) -> Vec<String> {
     if vendor.is_default() {
         return Vec::new();

@@ -46,30 +46,30 @@ async fn add_public_ip(domain_i_ps: &mut set::StringSet, endpoint: &str) -> Boot
 // Check if the supported credential env vars,
 // "S3LITE_ROOT_USER" and "S3LITE_ROOT_PASSWORD" are provided together.
 pub(super) fn check_root_credential_env() -> BootResult<()> {
-    check_root_credential_env_of(s3lite_kernel::domain::kernel::vendor::active())
-}
-
-/// [`check_root_credential_env`] for the vendor name of a volume. Root credential variables of that vendor's own server are not
-/// read: with none of ours beside them the server would start with the public built-in root credential, so it does not start.
-pub(super) fn check_root_credential_env_of(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor) -> BootResult<()> {
     match (env::is_set(config::ENV_ROOT_USER), env::is_set(config::ENV_ROOT_PASSWORD)) {
         (false, true) => Err(BootError::fatal("Unable to start s3.lite", config::err_missing_env_credential_root_user(None))),
         (true, false) => Err(BootError::fatal("Unable to start s3.lite", config::err_missing_env_credential_root_password(None))),
-        (false, false) => {
-            let retired = s3lite_kernel::pkg::envname::retired_root_settings(vendor);
-            if retired.is_empty() {
-                return Ok(());
-            }
-            let message = format!(
-                "the root credential variables {} are not read any more: set {} and {} (or their _FILE variants) instead",
-                retired.join(", "),
-                config::ENV_ROOT_USER,
-                config::ENV_ROOT_PASSWORD
-            );
-            Err(BootError::fatal("Unable to start s3.lite", anyhow!(message)))
-        }
-        (true, true) => Ok(()),
+        (false, false) | (true, true) => Ok(()),
     }
+}
+
+/// The server is about to start with the public built-in root credential, because no supported source (the environment, the
+/// secret files, the configuration file, the KMS) gave a valid one. If the root credential variables of the vendor's own server
+/// (or the pointer to its environment file) are set, the operator meant them: they are not read any more, so the server does not
+/// start. Names only: neither a value nor the content of a file is read.
+pub(crate) fn refuse_retired_root_settings(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor) -> BootResult<()> {
+    let retired = s3lite_kernel::pkg::envname::retired_root_settings(vendor);
+    if retired.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "the root credential settings {} are not read any more: set {} and {} (or their _FILE variants, or {} for a file of settings) instead",
+        retired.join(", "),
+        config::ENV_ROOT_USER,
+        config::ENV_ROOT_PASSWORD,
+        config::ENV_CONFIG_ENV_FILE
+    );
+    Err(BootError::fatal("Unable to start s3.lite", anyhow!(message)))
 }
 
 /// The root credentials of the environment (or of the config file); none when neither names a user and a password.

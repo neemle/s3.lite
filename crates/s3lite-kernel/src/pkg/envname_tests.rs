@@ -193,13 +193,15 @@ fn retired_root_settings_are_the_set_names_of_a_vendor_and_never_values() {
     let (compat, _) = crate::domain::kernel::vendor_tests::compat_fixture();
     let prefix = compat.name().to_ascii_uppercase();
     let (user, secret_file, blank) = (format!("{prefix}_ROOT_USER"), format!("{prefix}_ROOT_PASSWORD_FILE"), format!("{prefix}_ACCESS_KEY"));
+    let pointer = format!("{prefix}_CONFIG_ENV_FILE");
     override_var(&user, Some("fixture-user"));
     override_var(&secret_file, Some("/fixture/secret"));
     override_var(&blank, Some("  "));
+    override_var(&pointer, Some("/fixture/file"));
 
-    assert_eq!(retired_root_settings(&compat), vec![user.clone(), secret_file.clone()], "set and not blank, names only");
+    assert_eq!(retired_root_settings(&compat), vec![user.clone(), secret_file.clone(), pointer.clone()], "set and not blank, names only, the file pointer too");
     assert!(retired_root_settings(&crate::domain::kernel::vendor::Vendor::default()).is_empty(), "the default profile has no other server");
-    for name in [&user, &secret_file, &blank] {
+    for name in [&user, &secret_file, &blank, &pointer] {
         drop_override(name);
     }
     assert!(retired_root_settings(&compat).is_empty());
