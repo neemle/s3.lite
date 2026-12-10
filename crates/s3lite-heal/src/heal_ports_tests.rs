@@ -4,21 +4,18 @@ use super::*;
 
 const READERS: usize = 8;
 
+// What one reader on its own thread gets on the first use of the state (inside the runtime: installing starts a task).
+fn read_services(runtime: &tokio::runtime::Handle, heal: &HealState) -> (Arc<AllHealState>, Arc<MrfState>) {
+    let _inside = runtime.enter();
+    (heal.all_heal_state(), heal.mrf_state())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn readers_that_race_on_the_first_use_of_a_state_all_get_the_same_services() {
     let heal = HealState::new();
     let runtime = tokio::runtime::Handle::current();
     let seen: Vec<(Arc<AllHealState>, Arc<MrfState>)> = std::thread::scope(|scope| {
-        let readers: Vec<_> = (0..READERS)
-            .map(|_| {
-                let runtime = runtime.clone();
-                let heal = &heal;
-                scope.spawn(move || {
-                    let _inside = runtime.enter();
-                    (heal.all_heal_state(), heal.mrf_state())
-                })
-            })
-            .collect();
+        let readers: Vec<_> = (0..READERS).map(|_| scope.spawn(|| read_services(&runtime, &heal))).collect();
         readers.into_iter().map(|reader| reader.join().expect("a reader of the heal services")).collect()
     });
     let (first_state, first_mrf) = &seen[0];
