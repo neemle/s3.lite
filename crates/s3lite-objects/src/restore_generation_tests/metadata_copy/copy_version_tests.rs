@@ -1,0 +1,266 @@
+use super::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replica_copy_preserves_a_held_version_when_the_new_reference_has_different_bytes() {
+    use crate::internal::hash;
+    use s3lite_ports::ports::object::ObjectRef;
+    use s3lite_types::reloc::readers::new_put_obj_reader;
+    use std::io::Cursor;
+    use tokio::io::AsyncReadExt;
+
+    let object = ObjectRef::new("reports", "report.csv");
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let held = set
+        .put_object(
+            object.bucket,
+            object.object,
+            &mut object_upload::hello_body(),
+            ObjectOptions {
+                user_defined: HashMap::from([(legal_hold_key(), "ON".into())]),
+                ..options.clone()
+            },
+        )
+        .await
+        .unwrap();
+    let body = hash::new_reader(
+        &Ctx::background(),
+        Box::new(hash::PlainReader(Box::new(Cursor::new(b"world")))),
+        hash::Options {
+            size: 5,
+            actual_size: 5,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let incoming = set
+        .put_object(
+            object.bucket,
+            object.object,
+            &mut new_put_obj_reader(Arc::new(body)),
+            options.clone(),
+        )
+        .await
+        .unwrap();
+    let source = ObjectOptions {
+        version_id: incoming.version_id.clone(),
+        ..options.clone()
+    };
+    let mut incoming = incoming;
+    incoming.metadata_only = true;
+    incoming.version_only = true;
+    let destination = ObjectOptions {
+        version_id: held.version_id.clone(),
+        replica_lock_reconcile: true,
+        replication_request: true,
+        ..options.clone()
+    };
+
+    let error = set
+        .copy_object(CopySpec {
+            src_bucket: object.bucket,
+            src_object: object.object,
+            dst_bucket: object.bucket,
+            dst_object: object.object,
+            src_info: incoming,
+            src_opts: source,
+            dst_opts: destination,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<ObjectLocked>().unwrap().version_id,
+        held.version_id
+    );
+
+    let held_version = ObjectOptions {
+        version_id: held.version_id,
+        ..options
+    };
+    let mut opened = set
+        .get_object_n_info(object, None, &::http::HeaderMap::new(), held_version)
+        .await
+        .unwrap();
+    assert_eq!(opened.obj_info.user_defined[&legal_hold_key()], "ON");
+    let mut bytes = Vec::new();
+    opened.reader.read_to_end(&mut bytes).await.unwrap();
+    assert_eq!(bytes, b"hello");
+}
+
+#[tokio::test]
+async fn replacing_latest_metadata_keeps_the_source_version_and_etag() {
+    let mut info = object_info();
+    info.metadata.insert("etag".into(), "etag-csv".into());
+    let set = erasure_set_with_version(&info);
+    let source = address(&info);
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let mut src_info = set
+        .get_object_info(source.bucket, source.object, options.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    src_info.user_defined.insert("content-type".into(), "text/csv".into());
+    let copied = set
+        .copy_object(CopySpec {
+            src_bucket: source.bucket,
+            src_object: source.object,
+            dst_bucket: source.bucket,
+            dst_object: source.object,
+            src_info,
+            src_opts: options.clone(),
+            dst_opts: options.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(copied.version_id, info.version_id);
+    assert!(copied.mod_time > info.mod_time);
+    let latest = set
+        .get_object_info(source.bucket, source.object, options)
+        .await
+        .unwrap();
+    assert_eq!(latest.version_id, info.version_id);
+    assert_eq!(latest.mod_time, copied.mod_time);
+    assert_eq!(latest.e_tag, "etag-csv");
+    assert_eq!(latest.content_type, "text/csv");
+}
+
+#[tokio::test]
+async fn versioned_metadata_copy_assigns_a_destination_version_when_omitted() {
+    let info = object_info();
+    let set = erasure_set_with_version(&info);
+    let source = address(&info);
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let original = ObjectOptions {
+        version_id: info.version_id.clone(),
+        ..options.clone()
+    };
+    let mut src_info = set
+        .get_object_info(source.bucket, source.object, original.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    src_info.version_only = true;
+    src_info.user_defined.insert("content-type".into(), "text/csv".into());
+    let copied = set
+        .copy_object(CopySpec {
+            src_bucket: source.bucket,
+            src_object: source.object,
+            dst_bucket: source.bucket,
+            dst_object: source.object,
+            src_info,
+            src_opts: original.clone(),
+            dst_opts: options.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(uuid::Uuid::parse_str(&copied.version_id).is_ok());
+    assert_ne!(copied.version_id, info.version_id);
+    assert!(copied.is_latest);
+    let latest = set
+        .get_object_info(source.bucket, source.object, options)
+        .await
+        .unwrap();
+    assert_eq!(latest.version_id, copied.version_id);
+    let old = set
+        .get_object_info(source.bucket, source.object, original)
+        .await
+        .unwrap();
+    assert_eq!(old.mod_time, info.mod_time);
+    assert_ne!(old.content_type, latest.content_type);
+}
+
+#[tokio::test]
+async fn retrying_a_metadata_copy_after_source_deletion_reports_the_delete_marker() {
+    let info = object_info();
+    let old_set = erasure_set_with_version(&info);
+    let source = address(&info);
+    let options = ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
+    let mut src_info = old_set
+        .get_object_info(source.bucket, source.object, options.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    let request = |src_opts| CopySpec {
+        src_bucket: source.bucket,
+        src_object: source.object,
+        dst_bucket: source.bucket,
+        dst_object: source.object,
+        src_info: src_info.clone(),
+        src_opts,
+        dst_opts: options.clone(),
+    };
+    let absent = erasure_set((0..4).map(|_| missing_version()).collect());
+    let error = absent.copy_object(request(options.clone())).await.unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+
+    let mut marker = info.clone();
+    marker.deleted = true;
+    let set = erasure_set_with_version(&marker);
+    let error = set.copy_object(request(options.clone())).await.unwrap_err();
+    assert!(is_err_object_not_found(&error), "{error:#}");
+    let error = set
+        .copy_object(request(ObjectOptions {
+            version_id: info.version_id.clone(),
+            ..options.clone()
+        }))
+        .await
+        .unwrap_err();
+    assert!(is_err_method_not_allowed(&error), "{error:#}");
+}
+
+#[tokio::test]
+async fn a_metadata_copy_refuses_to_replace_a_protected_null_version() {
+    let mut info = object_info();
+    info.version_id = NULL_VERSION_ID.into();
+    info.metadata.insert(legal_hold_key(), "ON".into());
+    info.metadata.insert("content-type".into(), "text/csv".into());
+    let set = erasure_set_with_version(&info);
+    lifecycle_policy::install_with_lock(&set, None, true);
+    let source = address(&info);
+    let version = ObjectOptions {
+        version_id: info.version_id.clone(),
+        ..Default::default()
+    };
+    let mut src_info = set
+        .get_object_info(source.bucket, source.object, version.clone())
+        .await
+        .unwrap();
+    src_info.metadata_only = true;
+    src_info
+        .user_defined
+        .insert("content-type".into(), "application/csv".into());
+    let error = set
+        .copy_object(CopySpec {
+            src_bucket: source.bucket,
+            src_object: source.object,
+            dst_bucket: source.bucket,
+            dst_object: source.object,
+            src_info,
+            src_opts: version.clone(),
+            dst_opts: version.clone(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<ObjectLocked>().unwrap().version_id,
+        NULL_VERSION_ID
+    );
+    let kept = set
+        .get_object_info(source.bucket, source.object, version)
+        .await
+        .unwrap();
+    assert_eq!(kept.content_type, "text/csv");
+    assert_eq!(kept.user_defined[&legal_hold_key()], "ON");
+}
