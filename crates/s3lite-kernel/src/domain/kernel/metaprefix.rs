@@ -193,7 +193,11 @@ impl MetaPrefix {
     /// internal keys, and in the product's own spelling on its native volume, where a profile has fallen back to it. A volume
     /// of any other name (a custom `.<name>.sys`) is of no vendor: the user keys stay as they are.
     pub fn on_volume(self, sys: &SysDirs) -> Self {
-        let vendor = vendor::active();
+        self.on_volume_of(sys, vendor::active())
+    }
+
+    /// [`Self::on_volume`] for the profile `vendor` of the process.
+    fn on_volume_of(self, sys: &SysDirs, vendor: &'static Vendor) -> Self {
         let user = if sys.reserves(DEFAULT_VENDOR) {
             None
         } else if !vendor.is_default() && sys.reserves(vendor.name()) {

@@ -20,7 +20,7 @@ pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
 
 
 pub async fn save_server_config_with<T: Serialize + ?Sized>(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
-    save_server_config_after_read(auth, ctx, obj_api, cfg, None).await
+    save_server_config_data(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from)).await
 }
 
 /// [`save_server_config_with`] for a caller that read the stored configuration just before ([`read_server_config_and_stored`]):

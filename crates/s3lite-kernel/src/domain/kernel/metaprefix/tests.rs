@@ -177,6 +177,21 @@ fn on_the_native_volume_the_user_keys_are_the_products_whatever_the_setting() {
 }
 
 #[test]
+fn on_the_volume_of_a_compatibility_profile_the_user_keys_are_the_vendors() {
+    use crate::domain::kernel::sysdirs::SysDirs;
+    let compat: &'static Vendor = Box::leak(Box::new(upstream("a").0));
+    let (own, native) = (SysDirs::for_vendor(compat), SysDirs::for_vendor(&Vendor::default()));
+    let user = Some(compat.internal_spelling());
+    assert_eq!(MetaPrefix::S3lite.on_volume_of(&own, compat), MetaPrefix::Split { internal: None, user });
+    assert_eq!(MetaPrefix::of(compat).on_volume_of(&own, compat), MetaPrefix::of(compat));
+    let other = MetaPrefix::upstream_of(&Vendor::new("other").unwrap());
+    assert_eq!(other.on_volume_of(&own, compat), MetaPrefix::Split { internal: other.internal_of(), user });
+    assert_eq!(MetaPrefix::of(compat).on_volume_of(&native, compat), MetaPrefix::Split { internal: Some(compat.internal_spelling()), user: None });
+    let custom = SysDirs::new(".custom.sys").unwrap();
+    assert_eq!(MetaPrefix::S3lite.on_volume_of(&custom, compat), MetaPrefix::S3lite, "a volume of no vendor keeps the prefix");
+}
+
+#[test]
 fn logical_spellings_match_the_default() {
     assert_eq!(LOGICAL_LOWER, MetaPrefix::S3lite.lower());
     assert_eq!(LOGICAL_CANONICAL, MetaPrefix::S3lite.canonical());

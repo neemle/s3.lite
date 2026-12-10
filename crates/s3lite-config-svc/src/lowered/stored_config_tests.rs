@@ -150,6 +150,7 @@ async fn a_save_after_a_read_does_not_read_the_stored_configuration_again() {
     let stored: Value = serde_json::from_slice(&store.bytes(&config_file).unwrap()).unwrap();
     assert_eq!(stored["subnet"]["_"][0]["value"], "http://127.0.0.1:3128", "what another server stored is kept");
     save_server_config_after_read(&AuthCtx::of(&state), &ctx, &store, &config, None).await.unwrap_err();
+    save_server_config_after_read(&AuthCtx::of(&state), &ctx, &store, &config, Some(b"[]")).await.unwrap_err();
 
     // nothing is read when there is nothing stored, or when the document is given
     let (_, none) = read_server_config_and_stored(&state, &ctx, &compat_store(), &[]).await.unwrap();
