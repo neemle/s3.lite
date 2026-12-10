@@ -113,6 +113,54 @@
      "SIGHUP_RELOADS"
     ]
    }
+  },
+  {
+   "reason": "test support: one lock over the process environment for the boot tests of the composition root, which set environment variables the server reads at start (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-app/src/testkit/mod.rs": [
+     "ENVIRONMENT_LOCK"
+    ]
+   }
+  },
+  {
+   "reason": "test support: the environment values tests set in place of the process environment (writing the real one races readers in C code); production never writes it and reads it empty (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-kernel/src/pkg/envname.rs": [
+     "OVERRIDES"
+    ]
+   }
+  },
+  {
+   "reason": "test support: the configuration lines a test server of the test bed reads before its identity providers start (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-testkit/src/services_server.rs": [
+     "PENDING_CONFIG"
+    ]
+   }
+  },
+  {
+   "reason": "test code: the switch of the recycle test handlers in a test folder (handlers_tests/) that the census reads as source (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-grid/src/handlers_tests/recycle_switch.rs": [
+     "RECYCLING"
+    ]
+   }
+  },
+  {
+   "reason": "TEMPORARY until DOS-121: the process-wide count of REST client calls that failed on the network; moving it into the clients changes get_rpc_stats, which existing tests call (rule 701.1) (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-http/src/internal/rest/rpc_stats.rs": [
+     "ERRORS"
+    ]
+   }
+  },
+  {
+   "reason": "TEMPORARY until DOS-121: the vendor profile installed once at start, which every stored name derives from; it is being reworked under DOS-199 (owner decision 2026-12-10, DOS-200)",
+   "files": {
+    "crates/s3lite-kernel/src/domain/kernel/vendor.rs": [
+     "INSTALLED"
+    ]
+   }
   }
  ]
 }

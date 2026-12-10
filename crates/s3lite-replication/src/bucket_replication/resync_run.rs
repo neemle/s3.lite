@@ -20,10 +20,6 @@ pub(super) struct ResyncRun {
 }
 
 impl ResyncRun {
-    pub(super) fn app(&self) -> &'static AppState {
-        self.resyncer.app
-    }
-
     pub(super) async fn execute(&self, cancel: &Ctx) {
         if !self.acquire_worker().await {
             return;
@@ -47,7 +43,7 @@ impl ResyncRun {
     async fn mark_canceled(&self) {
         if self.ctx.cause().is_some_and(|error| error.is::<ErrResyncCanceled>()) {
             let status = self.resyncer.mark_status(RESYNC_CANCELED, &self.options, self.object_api.clone()).await;
-            let repl = &self.app().repl;
+            let repl = &self.resyncer.app.repl;
             repl.site_resync_metrics.inc_bucket(repl, &self.options, status);
         }
     }
@@ -55,8 +51,8 @@ impl ResyncRun {
     /// The config of the bucket and the client of the target, when the target can be resynced.
     async fn prepare(&self) -> Option<(ReplicationConfig, Arc<TargetClient>)> {
         let (ctx, options) = (&self.ctx, &self.options);
-        let repl = &self.app().repl;
-        let config = get_replication_config(&self.app().buckets, ctx, &options.bucket).await
+        let repl = &self.resyncer.app.repl;
+        let config = get_replication_config(&self.resyncer.app.buckets, ctx, &options.bucket).await
             .inspect_err(|error| repl_log_if(ctx, anyhow!("replication resync of {} for arn {} failed with {}", options.bucket, options.arn, error), &[])).ok()?;
         let targets = repl.targets().list_bucket_targets(ctx, &options.bucket)
             .inspect_err(|error| repl_log_if(ctx, anyhow!("replication resync of {} for arn {} failed  {}", options.bucket, options.arn, error), &[])).ok()?;
@@ -158,7 +154,7 @@ impl ResyncRun {
                 continue;
             }
             last_checkpoint = String::new();
-            let info = get_heal_replicate_object_info(self.app(), item.item, config).await;
+            let info = get_heal_replicate_object_info(self.resyncer.app, item.item, config).await;
             // Scope dispatch to this resync's target: the worker pool is for
             // opts.arn, so skip objects that only need resync for a different
             // target (each target has its own resync). Without this, a cross-target
@@ -194,7 +190,7 @@ impl ResyncRun {
         // Runs after workers/results drain and before our own deferred cancel.
         let status = final_resync_status(progress.status, self.ctx.cause().as_deref());
         let status = self.resyncer.mark_status(status, &self.options, self.object_api.clone()).await;
-        let repl = &self.app().repl;
+        let repl = &self.resyncer.app.repl;
         repl.site_resync_metrics.inc_bucket(repl, &self.options, status);
         let _ = self.resyncer.worker_ch.send(()).await;
     }
