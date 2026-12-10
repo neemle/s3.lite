@@ -1,8 +1,7 @@
 """The differences the bed accepts when one server reads what the other wrote, and why. Every other difference fails the bed.
 
 Each entry names who reads (`reader`: the kind of the server that looks), in which looks (`labels`), what differs (`path`, a
-regular expression over the whole path of the observation) and the reason. The list is also in docs/vendor-compat-cutover.md,
-section "What the compatibility bed accepts". Adding to it is a decision about compatibility, not about the bed."""
+regular expression over the whole path of the observation) and the reason. The reasons are recorded on the DOS-199 item of the board. Adding to it is a decision about compatibility, not about the bed."""
 import re
 
 DOOMED = r"/admin/(svc/SVCDOOMED[AB]001|user/doomed-[ab]|users/SVCDOOMED[AB]001|users/doomed-[ab])"
