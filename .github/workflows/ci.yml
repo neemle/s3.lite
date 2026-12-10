@@ -5,7 +5,7 @@
 #
 # A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
 # required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
-# docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh. docs/ci.md says how to run each stage locally.
+# docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh.
 #
 # Repository variables: CI_RUNNER (runs-on label of the heavy jobs, default ubuntu-latest), PUBLISH ('true' enables the publish
 # stage), CI_TARGET_CACHE ('off' skips the actions/cache of the cargo target directories), FMT_ENFORCE ('true' makes rustfmt a gate).
