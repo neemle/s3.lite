@@ -8,9 +8,27 @@
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
 use crate::reloc::usage_cache::msgp;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use indexmap::IndexMap;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+
+/// The entries with their keys rewritten to the prefix `to`, in the order they came. Two keys that ask for the same name (the
+/// `x-<name>-meta-a` an older server wrote and an `x-s3lite-meta-a` beside it, or the same key in two letter cases of the prefix)
+/// must not swallow each other's value: a key that already has the name keeps it, among the others the smallest key takes it,
+/// and the rest keep the key they have. No value is lost, and what is kept does not depend on the order of a hash map.
+fn rekeyed<V>(entries: Vec<(String, V)>, to: MetaPrefix) -> Vec<(String, V)> {
+    let mut taken: HashSet<String> = entries.iter().filter(|(key, _)| !to.changes(key)).map(|(key, _)| key.clone()).collect();
+    let mut asking: Vec<usize> = (0..entries.len()).filter(|&index| to.changes(&entries[index].0)).collect();
+    asking.sort_by(|&left, &right| entries[left].0.cmp(&entries[right].0));
+    let mut names: Vec<Option<String>> = vec![None; entries.len()];
+    for index in asking {
+        let wanted = to.to_stored(&entries[index].0).into_owned();
+        if taken.insert(wanted.clone()) {
+            names[index] = Some(wanted);
+        }
+    }
+    entries.into_iter().zip(names).map(|((key, value), name)| (name.unwrap_or(key), value)).collect()
+}
 
 /// Rewrites the keys of `m` that carry another internal prefix than `to`, keeping the order of the map. A map in which
 /// nothing changes is not touched (a nil map stays nil).
@@ -18,9 +36,9 @@ fn rekey_index_map<V>(map: &mut msgp::Nilable<IndexMap<String, V>>, to: MetaPref
     if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(&mut **map);
-    for (k, value) in old {
-        map.insert(to.to_stored(&k).into_owned(), value);
+    let old: Vec<(String, V)> = std::mem::take(&mut **map).into_iter().collect();
+    for (key, value) in rekeyed(old, to) {
+        map.insert(key, value);
     }
 }
 
@@ -33,10 +51,8 @@ fn rekey_hash_map(map: &mut HashMap<String, String>, to: MetaPrefix) {
     if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(map);
-    for (k, value) in old {
-        map.insert(to.to_stored(&k).into_owned(), value);
-    }
+    let old: Vec<(String, String)> = std::mem::take(map).into_iter().collect();
+    map.extend(rekeyed(old, to));
 }
 
 impl XlMetaV2Version {
