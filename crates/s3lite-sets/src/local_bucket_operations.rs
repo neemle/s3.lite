@@ -100,12 +100,20 @@ pub async fn recreate_missing_bucket<'a>(local_drives: &[Option<Arc<dyn StorageA
     after_state
 }
 
-/// Looks the bucket up on every drive: the state each drive reports for it, and the errors of the lookups.
+/// Looks the bucket up on every drive: the state each drive reports for it, and the errors of the lookups. The name the native
+/// volume reserves for the server is not a volume of the drives.
 pub async fn look_up_bucket(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str) -> (Vec<&'static str>, Vec<Option<Error>>) {
+    look_up_bucket_on(local_drives, ctx, bucket, Some(SYS_RESERVED_BUCKET)).await
+}
+
+/// [`look_up_bucket`] on a volume that reserves the bucket name `reserved` (see `SysDirs::reserved_bucket`): that name is no volume
+/// of the drives, and any other, `s3lite` included, is looked up.
+pub async fn look_up_bucket_on(local_drives: &[Option<Arc<dyn StorageAPI>>], ctx: &Ctx, bucket: &str, reserved: Option<&str>) -> (Vec<&'static str>, Vec<Option<Error>>) {
+    let reserved = reserved.map(str::to_string);
     let (_, lookup_errs) = fan_out_to(local_drives, disk_not_found, 0, |local_drive| {
-        let (ctx, bucket) = (ctx.clone(), bucket.to_string());
+        let (ctx, bucket, reserved) = (ctx.clone(), bucket.to_string(), reserved.clone());
         async move {
-            if bucket == SYS_RESERVED_BUCKET {
+            if reserved.as_deref() == Some(bucket.as_str()) {
                 return Ok(());
             }
             local_drive.stat_vol(&ctx, bucket).await.map(drop)
@@ -128,7 +136,7 @@ pub async fn delete_bucket_on_drives(local_drives: &[Option<Arc<dyn StorageAPI>>
 
 pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, options: admin_types::HealOpts, sys_dirs: &SysDirs) -> Result<admin_types::HealResultItem> {
     let local_drives = drives.snapshot();
-    let (before_state, lookup_errs) = look_up_bucket(&local_drives, ctx, bucket).await;
+    let (before_state, lookup_errs) = look_up_bucket_on(&local_drives, ctx, bucket, sys_dirs.reserved_bucket()).await;
 
     // Initialize heal result info
     let mut res = admin_types::HealResultItem {

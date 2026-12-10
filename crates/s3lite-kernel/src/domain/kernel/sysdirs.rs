@@ -18,7 +18,7 @@ use std::sync::Arc;
 const MAX_LEN: usize = 64;
 
 /// The tail every vendor system volume name ends with (`.<vendor>.sys`).
-const SYS_SUFFIX: &str = ".sys";
+pub(super) const SYS_SUFFIX: &str = ".sys";
 
 /// Why a system directory name was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

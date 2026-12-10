@@ -125,8 +125,9 @@ pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys_dirs:
         return true;
     }
     // Both are asked (no short circuit): the meta bucket starts with a dot, no valid bucket name, so the checks above
-    // have refused it already and only the reserved bucket is left to tell.
-    is_sys_meta_bucket(sys_dirs, bucket_entry) | is_sys_reserved_bucket(bucket_entry)
+    // have refused it already and only the reserved bucket is left to tell. The reserved bucket is the one of the volume that is
+    // open, which is not that of the profile when the profile has fallen back to the native volume.
+    is_sys_meta_bucket(sys_dirs, bucket_entry) | sys_dirs.reserves(bucket_entry)
 }
 
 // Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).

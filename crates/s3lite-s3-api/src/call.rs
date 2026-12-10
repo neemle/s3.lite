@@ -7,8 +7,9 @@ use s3lite_services::cmd::BucketsState;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::domain::kernel::objnames::path2_bucket_object;
-use s3lite_services::cmd::{get_resource, must_get_request_id, AppState, ReqHead};
+use s3lite_services::cmd::{get_resource_of, must_get_request_id, AppState, ReqHead};
 use s3lite_time::Timestamp;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -50,7 +51,7 @@ impl Call {
     /// caller in its request info; the API statistics start counting it.
     pub(crate) fn identify(&self, prepared: &Prepared, api: &str, bucket: &str) {
         self.identified.get_or_init(|| {
-            let stat_bucket = if counts_for_bucket(&self.state.buckets, bucket) { bucket.to_string() } else { String::new() };
+            let stat_bucket = if counts_for_bucket(&self.state.buckets, &self.host.node.sys_dirs(), bucket) { bucket.to_string() } else { String::new() };
             crate::stats::begin(self.state, api, &stat_bucket);
             (prepared.clone(), Tracked { api: api.to_string(), stat_bucket })
         });
@@ -80,7 +81,7 @@ impl Call {
     pub(crate) fn target(&self) -> (String, String) {
         let domains = self.host.node.domain_names();
         let path = &self.head.url.path;
-        let resource = get_resource(path, &self.head.host, &domains).unwrap_or_else(|_| path.clone());
+        let resource = get_resource_of(path, &self.head.host, &domains, self.host.node.sys_dirs().reserved_bucket()).unwrap_or_else(|_| path.clone());
         path2_bucket_object(&resource)
     }
 
@@ -96,8 +97,8 @@ impl Call {
 }
 
 /// The per-bucket statistics count a request of an existing bucket (the check of `collectAPIStats`).
-fn counts_for_bucket(buckets: &BucketsState, bucket: &str) -> bool {
-    if bucket.is_empty() || s3lite_kernel::domain::kernel::bucketname::is_sys_reserved_bucket(bucket) {
+fn counts_for_bucket(buckets: &BucketsState, sys: &SysDirs, bucket: &str) -> bool {
+    if bucket.is_empty() || sys.reserves(bucket) {
         return false;
     }
     let sys = buckets.bucket_metadata_sys.read();

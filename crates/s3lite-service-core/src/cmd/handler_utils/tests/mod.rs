@@ -6,3 +6,4 @@ mod header_metadata;
 mod replication_are;
 mod resource_paths_tests;
 
+mod volume_resource_tests;

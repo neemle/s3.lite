@@ -11,6 +11,7 @@ pub mod objnames;
 pub mod vendor;
 pub mod vendor_ident;
 pub mod sysdirs;
+mod sysdirs_reserved;
 pub mod metaprefix;
 pub mod miscutil;
 pub mod hostaddr;
