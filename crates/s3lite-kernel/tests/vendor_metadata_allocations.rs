@@ -38,7 +38,7 @@ fn allocations_of<R>(work: impl FnOnce() -> R) -> (R, usize) {
 
 #[test]
 fn checking_whether_a_key_changes_allocates_nothing() {
-    let prefix = MetaPrefix::upstream_of(&Vendor::new("minio").unwrap());
+    let prefix = MetaPrefix::upstream_of(&Vendor::new("acme").unwrap());
     vendor::active(); // the profile of the process is read at boot, not by the first key
     let keys = ["x-s3lite-meta-city", "X-S3lite-Meta-City", "x-s3lite-internal-actual-size", "X-S3lite-Internal-Actual-Size", "x-amz-meta-plain", "content-type", "x-s3lite-meta-Z\u{fc}rich"];
     for key in keys {

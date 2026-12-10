@@ -3,7 +3,7 @@ use super::sysdirs::{SYS_SUFFIX, SysDirs};
 
 impl SysDirs {
     /// The bucket name the server of this volume keeps to itself: the vendor name in `.<vendor>.sys`, which is what the original
-    /// reserves on its own volume (`.minio.sys` reserves `minio`, `.s3lite.sys` reserves `s3lite`). It follows the volume that is
+    /// reserves on its own volume (`.acme.sys` reserves `acme`, `.s3lite.sys` reserves `s3lite`). It follows the volume that is
     /// opened and not the profile that runs: a profile that falls back to the native volume reserves the native name. None
     /// for a name that has not the shape of a vendor volume.
     pub fn reserved_bucket(&self) -> Option<&str> {

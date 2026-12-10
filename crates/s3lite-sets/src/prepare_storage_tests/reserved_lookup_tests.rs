@@ -14,10 +14,10 @@ async fn only_the_reserved_name_of_the_volume_is_taken_for_present_without_a_loo
 
     let (states, _) = look_up_bucket_on(&drives, &ctx, "s3lite", Some("s3lite")).await;
     assert_eq!(states, [admin_types::DRIVE_STATE_OK], "the native volume reserves it: no volume is asked for");
-    let (states, errors) = look_up_bucket_on(&drives, &ctx, "s3lite", Some("minio")).await;
+    let (states, errors) = look_up_bucket_on(&drives, &ctx, "s3lite", Some("acme")).await;
     assert_ne!(states, [admin_types::DRIVE_STATE_OK], "on the volume of the other server it is a bucket that is not there");
     assert!(errors[0].is_some());
-    let (states, _) = look_up_bucket_on(&drives, &ctx, "minio", Some("minio")).await;
+    let (states, _) = look_up_bucket_on(&drives, &ctx, "acme", Some("acme")).await;
     assert_eq!(states, [admin_types::DRIVE_STATE_OK]);
     let (_, errors) = look_up_bucket_on(&drives, &ctx, "s3lite", None).await;
     assert!(errors[0].is_some(), "a volume that reserves no name looks every name up");

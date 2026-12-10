@@ -49,9 +49,9 @@ fn the_service_takes_signature_v2_and_five_tib_objects() {
 #[test]
 fn on_the_volume_of_another_server_the_native_name_is_a_bucket_host() {
     let list = ["s3.example.com".to_string()];
-    let other = Domains::for_volume(&list, Some("minio")).unwrap();
+    let other = Domains::for_volume(&list, Some("acme")).unwrap();
     assert_eq!(bucket_of(&other, "s3lite.s3.example.com"), Some("s3lite".to_string()), "a bucket like any other on that volume");
-    assert_eq!(bucket_of(&other, "minio.s3.example.com"), None, "the name that volume reserves is the server");
+    assert_eq!(bucket_of(&other, "acme.s3.example.com"), None, "the name that volume reserves is the server");
     let none = Domains::for_volume(&list, None).unwrap();
     assert_eq!(bucket_of(&none, "s3lite.s3.example.com"), Some("s3lite".to_string()));
 }
