@@ -71,3 +71,18 @@ async fn a_changed_factor_restarts_the_sleep_that_is_running() {
     sleeper.update(0.01, Duration::ZERO);
     assert_eq!(running.await.unwrap(), Some(Duration::from_millis(10)));
 }
+
+#[test]
+fn the_bucket_a_volume_reserves_is_the_one_of_its_profile_and_not_the_root_of_the_routes() {
+    use super::bucketname::is_reserved_bucket_of;
+    use super::objnames::SYS_RESERVED_BUCKET;
+    use super::vendor::Vendor;
+    use super::vendor_tests::compat_fixture;
+    let (compat, _) = compat_fixture();
+    let default = Vendor::default();
+
+    assert!(is_reserved_bucket_of(&compat, compat.name()), "the original reserves its own name");
+    assert!(!is_reserved_bucket_of(&compat, SYS_RESERVED_BUCKET), "a user bucket named like the route root is a bucket");
+    assert!(is_reserved_bucket_of(&default, SYS_RESERVED_BUCKET));
+    assert!(!is_reserved_bucket_of(&default, compat.name()));
+}

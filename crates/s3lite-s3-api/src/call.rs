@@ -7,7 +7,7 @@ use s3lite_services::cmd::BucketsState;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_kernel::domain::kernel::objnames::{path2_bucket_object, SYS_RESERVED_BUCKET};
+use s3lite_kernel::domain::kernel::objnames::path2_bucket_object;
 use s3lite_services::cmd::{get_resource, must_get_request_id, AppState, ReqHead};
 use s3lite_time::Timestamp;
 use std::sync::{Arc, OnceLock};
@@ -97,7 +97,7 @@ impl Call {
 
 /// The per-bucket statistics count a request of an existing bucket (the check of `collectAPIStats`).
 fn counts_for_bucket(buckets: &BucketsState, bucket: &str) -> bool {
-    if bucket.is_empty() || bucket == SYS_RESERVED_BUCKET {
+    if bucket.is_empty() || s3lite_kernel::domain::kernel::bucketname::is_sys_reserved_bucket(bucket) {
         return false;
     }
     let sys = buckets.bucket_metadata_sys.read();

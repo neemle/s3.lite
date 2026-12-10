@@ -55,7 +55,8 @@ pub(super) async fn scan_all_sets(&self, ctx: &Ctx, updates: &tokio::sync::mpsc:
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
         if !self.sys().is_meta_bucket(bucket) {
-            if bucketname::validate_strict(bucket).is_err() {
+            // (the name the volume reserves for its server: the original refuses it too, and its server must go on reading the volume)
+            if bucketname::validate_strict(bucket).is_err() || bucketname::is_sys_reserved_bucket(bucket) {
                 return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
             }
 

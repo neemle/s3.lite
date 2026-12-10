@@ -10,8 +10,9 @@
 //! reference-spelled wrappers ([`CheckValidBucketName`] and friends) keep the ported call sites unchanged.
 #![warn(unused_must_use)]
 
-use super::objnames::{SLASH_SEPARATOR, SYS_RESERVED_BUCKET};
+use super::objnames::SLASH_SEPARATOR;
 use super::sysdirs::SysDirs;
+use super::vendor::{self, Vendor};
 use regex::Regex;
 use std::fmt;
 use std::sync::LazyLock;
@@ -133,7 +134,15 @@ pub fn is_sys_meta_bucket(sys_dirs: &SysDirs, bucket_name: &str) -> bool {
     bucket_name == sys_dirs.meta()
 }
 
-// Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
+/// Whether `bucket_name` is the bucket a server of `vendor` reserves for itself on a volume: the name of the vendor. This is the
+/// stored reservation, which follows the persisted profile; the root of the
+/// control-plane routes (`SYS_RESERVED_BUCKET_PATH`) is a name on the wire and does not decide what a volume holds, so a
+/// bucket that merely has the name of that root is a bucket like any other.
+pub fn is_reserved_bucket_of(vendor: &Vendor, bucket_name: &str) -> bool {
+    bucket_name == vendor.name()
+}
+
+/// [`is_reserved_bucket_of`] for the vendor name of this process.
 pub fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
-    bucket_name == SYS_RESERVED_BUCKET
+    is_reserved_bucket_of(vendor::active(), bucket_name)
 }
