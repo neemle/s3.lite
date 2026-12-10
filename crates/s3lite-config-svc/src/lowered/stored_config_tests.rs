@@ -1,9 +1,10 @@
 //! What a save keeps of the configuration stored before, and what it leaves out, on a volume of another vendor.
 #![warn(unused_must_use)]
 use super::*;
-use crate::cmd::{AppState, HostPorts};
+use crate::cmd::{AppState, AuthCtx};
 use crate::config_storage_fixture_tests::ConfigObjects;
-use crate::lowered::{open_stored, save_config_data_for};
+use crate::cmd::decrypt_data_with;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use crate::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX, save_server_config_with};
 use s3lite_crypto::internal::kms;
 use s3lite_ctx::Ctx;
@@ -14,41 +15,52 @@ use std::sync::Arc;
 #[path = "../../../../tests/vendor_fixture/mod.rs"]
 mod vendor_fixture;
 
-async fn save_compat(state: HostPorts<'_>, store: &ConfigObjects, config: &Value) -> anyhow::Result<()> {
-    let compat = vendor_fixture::compat_vendor();
-    save_config_data_for(&compat, state, &Ctx::background(), store, Ok(serde_json::to_vec(config).unwrap())).await
+/// The system volume of the compatibility profile: one that another server holds too.
+fn compat_volume() -> SysDirs {
+    SysDirs::for_vendor(&vendor_fixture::compat_vendor())
+}
+
+/// A store on that volume.
+fn compat_store() -> ConfigObjects {
+    ConfigObjects::on_volume(compat_volume())
+}
+
+/// A save to a volume of the compatibility profile.
+async fn save_compat(state: &AppState, store: &ConfigObjects, config: &Value) -> anyhow::Result<()> {
+    save_server_config_with(&AuthCtx::of(state), &Ctx::background(), store, config).await
 }
 
 #[tokio::test]
 async fn a_save_keeps_the_settings_of_sub_systems_this_server_does_not_have() {
     let state = AppState::new();
-    let store = ConfigObjects::default();
+    state.cells.rt.set_sys_dirs(compat_volume()).unwrap();
+    let store = compat_store();
     let config_file = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
     let unknown = json!({"_": [{"key": "proxy", "value": "http://127.0.0.1:3128"}]});
     // what another server left on the volume, as it wrote it
     store.insert(&config_file, serde_json::to_vec(&json!({"subnet": unknown})).unwrap(), std::time::UNIX_EPOCH);
     let after = json!({"site": {"_": [{"key": "name", "value": "new"}]}});
 
-    save_compat(state.host_ports(), &store, &after).await.unwrap();
+    save_compat(&state, &store, &after).await.unwrap();
     let stored: Value = serde_json::from_slice(&store.bytes(&config_file).unwrap()).unwrap();
     assert_eq!(stored, json!({"site": after["site"], "subnet": unknown}));
 
     // the same through a sealed file
     state.cells.cfg.kms.svc_set(Some(Arc::from(kms::new_builtin("config-key", &[17; 32]).unwrap())));
-    save_compat(state.host_ports(), &store, &after).await.unwrap();
-    save_compat(state.host_ports(), &store, &after).await.unwrap();
+    save_compat(&state, &store, &after).await.unwrap();
+    save_compat(&state, &store, &after).await.unwrap();
     let sealed = store.bytes(&config_file).unwrap();
-    let plain = open_stored(state.host_ports(), &store, &config_file, sealed).await.expect("the file is sealed with the KMS");
+    let plain = decrypt_data_with(&AuthCtx::of(&state), &Ctx::background(), &sealed, &config_file).await.expect("the file is sealed with the KMS");
     assert_eq!(serde_json::from_slice::<Value>(&plain).unwrap(), json!({"site": after["site"], "subnet": unknown}));
 }
 
 #[tokio::test]
 async fn a_save_to_a_volume_with_no_configuration_yet_writes_it_as_given() {
     let state = AppState::new();
-    let store = ConfigObjects::default();
+    let store = compat_store();
     let given = json!({"site": {"_": [{"key": "name", "value": "first"}]}});
 
-    save_compat(state.host_ports(), &store, &given).await.unwrap();
+    save_compat(&state, &store, &given).await.unwrap();
     let stored: Value = serde_json::from_slice(&store.bytes(&format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}")).unwrap()).unwrap();
     assert_eq!(stored, given);
 }
@@ -60,7 +72,7 @@ async fn a_volume_of_our_own_stores_what_it_is_given_without_reading_first() {
     store.read_failure = Some(StorageError::FaultyDisk);
     let given = json!({"identity_ldap": {"_": [{"key": "sts_trusted_proxies", "value": ""}]}});
 
-    save_server_config_with(state.host_ports(), &Ctx::background(), &store, &given).await.unwrap();
+    save_server_config_with(&AuthCtx::of(&state), &Ctx::background(), &store, &given).await.unwrap();
     let stored: Value = serde_json::from_slice(&store.bytes(&format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}")).unwrap()).unwrap();
     assert_eq!(stored, given);
 }
@@ -68,32 +80,57 @@ async fn a_volume_of_our_own_stores_what_it_is_given_without_reading_first() {
 #[tokio::test]
 async fn a_save_that_cannot_read_what_another_server_stored_writes_nothing() {
     let state = AppState::new();
-    let mut store = ConfigObjects::default();
+    let mut store = compat_store();
     store.read_failure = Some(StorageError::FaultyDisk);
 
-    save_compat(state.host_ports(), &store, &json!({})).await.unwrap_err();
+    save_compat(&state, &store, &json!({})).await.unwrap_err();
     assert_eq!(store.bytes(&format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}")), None);
 }
 
 #[tokio::test]
-async fn a_stored_file_this_server_cannot_open_yields_nothing() {
+async fn a_stored_file_this_server_cannot_open_stops_the_save() {
     let state = AppState::new();
-    let store = ConfigObjects::default();
+    state.cells.rt.set_sys_dirs(compat_volume()).unwrap();
+    let store = compat_store();
+    let config_file = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
     let sealed = vec![0xff, 0xfe, 0x00];
+    store.insert(&config_file, sealed.clone(), std::time::UNIX_EPOCH);
 
-    assert_eq!(open_stored(state.host_ports(), &store, "config.json", sealed.clone()).await, None, "no KMS");
+    save_compat(&state, &store, &json!({})).await.unwrap_err();
     state.cells.cfg.kms.svc_set(Some(Arc::from(kms::new_builtin("config-key", &[17; 32]).unwrap())));
-    assert_eq!(open_stored(state.host_ports(), &store, "config.json", sealed).await, None, "not sealed with this KMS");
+    save_compat(&state, &store, &json!({})).await.unwrap_err();
+    assert_eq!(store.bytes(&config_file), Some(sealed), "what is stored stays as it is");
+
+    // a stored file that opens but is no configuration
+    store.insert(&config_file, b"not json".to_vec(), std::time::UNIX_EPOCH);
+    save_compat(&state, &store, &json!({})).await.unwrap_err();
+    store.insert(&config_file, b"[]".to_vec(), std::time::UNIX_EPOCH);
+    save_compat(&state, &store, &json!({})).await.unwrap_err();
+    assert_eq!(store.bytes(&config_file), Some(b"[]".to_vec()));
+}
+
+#[tokio::test]
+async fn native_fallback_config_save_skips_the_read() {
+    let state = AppState::new();
+    let mut store = ConfigObjects::default();
+    let sys = s3lite_ports::ports::object::ObjectLayer::sys_dirs(&store);
+    assert_eq!(sys.meta(), ".s3lite.sys");
+
+    // Any attempted read fails. A write to the native volume still succeeds.
+    store.read_failure = Some(StorageError::FaultyDisk);
+    let config = json!({"site": {"_": [{"key": "name", "value": "fixture"}]}});
+    save_compat(&state, &store, &config).await.expect("saving to the native volume must skip the read");
 }
 
 #[test]
 fn what_is_not_a_configuration_is_left_as_it_is() {
     let without_own_keys = serde_json::to_vec(&json!({"site": {"_": []}})).unwrap();
 
-    assert_eq!(stored_form(b"[]".to_vec(), None), b"[]");
-    assert_eq!(stored_form(without_own_keys.clone(), Some(b"not json")), without_own_keys);
+    assert_eq!(stored_form(b"[]".to_vec(), b"{}").unwrap(), b"[]");
+    assert_eq!(stored_form(without_own_keys.clone(), b"{}").unwrap(), without_own_keys);
+    stored_form(without_own_keys.clone(), b"not json").unwrap_err();
     let given = serde_json::to_vec(&json!({"subnet": {"_": []}})).unwrap();
-    assert_eq!(stored_form(given.clone(), Some(br#"{"subnet":{}}"#)), given, "what the new configuration says wins");
+    assert_eq!(stored_form(given.clone(), br#"{"subnet":{}}"#).unwrap(), given, "what the new configuration says wins");
 }
 
 #[test]
@@ -106,7 +143,7 @@ fn an_own_key_without_a_value_is_not_written() {
         .unwrap()
     };
 
-    let stored: Value = serde_json::from_slice(&stored_form(kvs(""), None)).unwrap();
+    let stored: Value = serde_json::from_slice(&stored_form(kvs(""), b"{}").unwrap()).unwrap();
     assert_eq!(stored, json!({"identity_ldap": {"_": [{"key": "server_addr", "value": ""}]}}));
-    assert_eq!(stored_form(kvs("10.0.0.0/8"), None), kvs("10.0.0.0/8"), "a value somebody set is not lost");
+    assert_eq!(stored_form(kvs("10.0.0.0/8"), b"{}").unwrap(), kvs("10.0.0.0/8"), "a value somebody set is not lost");
 }

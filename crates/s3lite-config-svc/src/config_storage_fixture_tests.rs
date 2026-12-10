@@ -47,6 +47,11 @@ impl Default for ConfigObjects {
 }
 
 impl ConfigObjects {
+    /// An empty store whose system volume is `sys`.
+    pub(super) fn on_volume(sys: SysDirs) -> Self {
+        Self { sys, ..Self::default() }
+    }
+
     pub(super) fn insert(&self, name: &str, data: Vec<u8>, modified: SystemTime) -> ObjectInfo {
         let info = ObjectInfo {
             bucket: self.sys.meta().into(),

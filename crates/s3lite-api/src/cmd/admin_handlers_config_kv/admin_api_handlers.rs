@@ -22,7 +22,7 @@ impl AdminAPIHandlers {
         let mut cfg = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         // A key that is reset has its default again: what was valid stays valid, so there is nothing to validate.
-        save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &cfg).await.map_err(|error| call.fail_err(&error))?;
         // freshly retrieve the config so that default values are loaded for reset config
         let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|error| call.fail_err(&error))?;
         let dynamic = config::SUB_SYSTEMS_DYNAMIC.includes(&sub_sys);
@@ -95,7 +95,7 @@ impl AdminAPIHandlers {
         let mut config = read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await.map_err(|error| call.fail_err(&error))?;
         config.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         validate_config(self.app, &call.ctx, &config, "").await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
-        save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
         let _ = del_server_config_history(&call.ctx, &*object_api, &restore_id).await;
         call.ok()
     }
@@ -123,7 +123,7 @@ impl AdminAPIHandlers {
         config.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|error| call.fail_err(&error))?;
         validate_config(self.app, &call.ctx, &config, "").await.map_err(|error| call.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &error.to_string()))?;
         // Update the actual server config on disk.
-        save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
+        save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await.map_err(|error| call.fail_err(&error))?;
         // Write to the config input KV to history.
         save_server_config_history_with(self.app.host_ports(), &call.ctx, &*object_api, kv_bytes.to_vec()).await.map_err(|error| call.fail_err(&error))?;
         call.ok()

@@ -1,7 +1,7 @@
 //! Items lowered out of `cmd/config` so that the crates form a DAG (services split, phase A).
 
 use crate::cmd::{
-    AppState, AuthCtx, ConfigApplier, HostPorts, bootstrap_trace_msg, decrypt_data_with,
+    AppState, AuthCtx, ConfigApplier, bootstrap_trace_msg, decrypt_data_with,
     read_config, read_config_without_migrate_with, save_config,
 };
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
@@ -12,37 +12,27 @@ use serde::Serialize;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_kernel::domain::kernel::{pathx, vendor, vendor::Vendor};
+use s3lite_kernel::domain::kernel::{pathx, sysdirs::SysDirs};
 use crate::lowered::stored_config::stored_form;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
 
 
-pub async fn save_server_config_with<T: Serialize + ?Sized>(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
+pub async fn save_server_config_with<T: Serialize + ?Sized>(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     // (the work is not generic: the types of the callers' configurations do not make an instance each)
-    save_server_config_data(state, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from)).await
+    save_server_config_data(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from)).await
 }
 
 /// Saves the configuration in its serialised form (or the reason it could not be serialised), sealed with the KMS when there is one.
-pub async fn save_server_config_data(state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
-    save_config_data_for(vendor::active(), state, ctx, obj_api, serialised).await
-}
-
-/// [`save_server_config_data`] for a volume written under `vendor`.
-pub(crate) async fn save_config_data_for(vendor: &Vendor, state: HostPorts<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
+pub async fn save_server_config_data(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
     let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
-    // only a volume of another vendor is shared with another server
-    if !vendor.is_default() {
-        let previous = match read_config(ctx, &obj_api, &config_file).await {
-            Ok(stored) => open_stored(state, obj_api, &config_file, stored).await,
-            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => None,
-            Err(error) => return Err(error),
-        };
-        data = stored_form(data, previous.as_deref());
+    // only a volume that is not our own is shared with another server
+    if obj_api.sys_dirs() != &SysDirs::standard() {
+        data = keep_what_another_server_stored(auth, ctx, obj_api, &config_file, data).await?;
     }
-    if let Some(kms_inst) = state.kms.kms() {
+    if let Some(kms_inst) = auth.host.kms.kms() {
         data = config::encrypt_bytes(&kms_inst, &data, &kms::Context::from([
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),
         ])).await?;
@@ -50,20 +40,16 @@ pub(crate) async fn save_config_data_for(vendor: &Vendor, state: HostPorts<'_>, 
     save_config(ctx, &obj_api, &config_file, &data).await
 }
 
-/// The plain bytes of a stored configuration file, `None` when this server cannot open it.
-pub(crate) async fn open_stored(state: HostPorts<'_>, obj_api: &dyn ObjectLayer, config_file: &str, stored: Vec<u8>) -> Option<Vec<u8>> {
-    if std::str::from_utf8(&stored).is_ok() {
-        return Some(stored);
-    }
-    let kms_inst = state.kms.kms()?;
-    let meta = obj_api.sys_dirs().meta();
-    for path in [pathx::join(&[meta, config_file]), config_file.to_string()] {
-        let context = kms::Context::from([(meta.to_string(), path)]);
-        if let Ok(plain) = config::decrypt_bytes(&kms_inst, &stored, &context).await {
-            return Some(plain);
-        }
-    }
-    None
+/// `data` with what the stored configuration says and this server does not know (see [`stored_form`]). A configuration that is
+/// stored but cannot be opened or read is an error: saving over it would lose what only it holds. No configuration yet is none.
+async fn keep_what_another_server_stored(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str, data: Vec<u8>) -> Result<Vec<u8>> {
+    let stored = match read_config(ctx, &obj_api, config_file).await {
+        Ok(stored) => stored,
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Ok(data),
+        Err(error) => return Err(error),
+    };
+    let previous = decrypt_data_with(auth, ctx, &stored, config_file).await?;
+    stored_form(data, &previous)
 }
 
 /// data is optional. If nil it will be loaded from backend.

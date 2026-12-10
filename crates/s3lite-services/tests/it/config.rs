@@ -106,7 +106,7 @@ async fn the_server_config_is_saved_and_read_back_and_a_missing_one_gives_the_de
     let server = TestServer::start("config-save").await;
     let (ctx, objects) = (Ctx::background(), server.objects());
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("stored config");
-    save_server_config_with(server.app.host_ports(), &ctx, &*objects, &current).await.expect("save");
+    save_server_config_with(&AuthCtx::of(&server.app), &ctx, &*objects, &current).await.expect("save");
     let again = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("read back");
     assert_eq!(serde_json::to_value(&again).unwrap(), serde_json::to_value(&current).unwrap());
 

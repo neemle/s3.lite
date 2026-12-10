@@ -50,7 +50,7 @@ pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn Ob
     }
 
     // Update the actual server config on disk.
-    save_server_config_with(app.host_ports(), &ctx, object_api, &result.cfg).await?;
+    save_server_config_with(&AuthCtx::of(app), &ctx, object_api, &result.cfg).await?;
 
     // Write the config input KV to history.
     save_server_config_history_with(app.host_ports(), &ctx, object_api, kv_bytes.to_vec()).await?;

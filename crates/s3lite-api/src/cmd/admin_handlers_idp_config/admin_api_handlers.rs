@@ -46,7 +46,7 @@ impl AdminAPIHandlers {
         call.or_fail(config.read_config(&mut std::io::Cursor::new(cfg_data.as_bytes())))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
         // Update the actual server config on disk, and write the config input to the history.
-        call.or_fail(save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await)?;
         call.or_fail(save_server_config_history_with(self.app.host_ports(), &call.ctx, &*object_api, cfg_data.into_bytes()).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
@@ -118,7 +118,7 @@ impl AdminAPIHandlers {
         let cfg_key = if cfg_name == admin_types::DEFAULT { sub_sys.to_string() } else { format!("{sub_sys}:{cfg_name}") };
         call.or_fail(config.del_kvs(&cfg_key))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
-        call.or_fail(save_server_config_with(self.app.host_ports(), &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
 }
