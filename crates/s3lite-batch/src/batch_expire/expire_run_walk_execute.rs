@@ -93,7 +93,7 @@ impl ExpireRun {
 /// Saves the state of the job under a context of its own, which the end of the run does not cancel.
     pub(super) async fn persist(&self, after: Duration) {
         let save_ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
-        let saved = tokio::time::timeout(self.persist_limit, self.info.get().update_after(&save_ctx, &*self.api, after, &self.job)).await;
+        let saved = tokio::time::timeout(self.persist_limit, self.info.update_after(&save_ctx, &*self.api, after, &self.job)).await;
         match saved {
             Ok(Err(error)) => batch_log_if(&save_ctx, error, &[]),
             Err(_) => batch_log_if(&save_ctx, anyhow!("context deadline exceeded"), &[]),
@@ -104,17 +104,17 @@ impl ExpireRun {
 
 /// Records how the run ended: stopped before the end of the walk, or complete.
     pub(super) async fn settle(&self, walk: WalkEnd) -> Result<()> {
-        let refused = self.info.get().refused();
+        let refused = self.info.read().refused();
         if let Some(cause) = self.ctx.cause_err().or(walk.listing_error)
             && !refused
         {
             return self.stop_early(cause).await;
         }
         self.mark_outcome(refused);
-        self.app.batch.job_metrics().save(&self.job.id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         self.persist(Duration::ZERO).await;
         // Notify expire jobs final status to the configured endpoint
-        let buffer = serde_json::to_vec(&*self.info.get()).unwrap_or_default();
+        let buffer = serde_json::to_vec(&*self.info.read()).unwrap_or_default();
         if let Err(err) = self.expire.notify(&self.app.repl, &Ctx::default(), buffer).await {
             batch_log_if(&Ctx::default(), anyhow!("unable to notify {err}"), &[]);
         }
@@ -124,23 +124,20 @@ impl ExpireRun {
 /// Settles a run that stopped before the end of the walk, for `cause`.
     pub(super) async fn stop_early(&self, cause: Error) -> Result<()> {
         if is_batch_job_unavailable(&cause) {
-            return self.info.get().save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await;
+            return self.info.save_paused(self.app, BatchRun { ctx: &self.ctx, api: &*self.api, job: &self.job }, cause).await;
         }
         if is_err_bucket_not_found(&cause) {
-            let lock = self.info.get().mu.clone();
-            let _guard = lock.write();
-            self.info.get().failed = true;
+            self.info.write().failed = true;
         }
         self.persist(Duration::ZERO).await;
-        self.app.batch.job_metrics().save(&self.job.id, self.info.get());
+        self.app.batch.job_metrics().save(&self.job.id, &self.info.read());
         Err(cause)
     }
 
 pub(super) fn mark_outcome(&self, refused: bool) {
-        let lock = self.info.get().mu.clone();
-        let _guard = lock.write();
-        let items_failed = self.info.get().expire_failures();
-        self.info.get().complete = !refused && !items_failed;
-        self.info.get().failed = refused || items_failed;
+        let mut info = self.info.write();
+        let items_failed = info.expire_failures();
+        info.complete = !refused && !items_failed;
+        info.failed = refused || items_failed;
     }
 }

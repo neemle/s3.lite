@@ -14,6 +14,19 @@ use crate::batch_handlers::batch_object::{first_progress_version, logged, report
 use crate::batch_handlers::batch_spawn::report_layout_of;
 use crate::batch_handlers::batch_job_request::BatchJobRequest;
 
+pub(crate) struct BatchReport {
+    path: Result<String>,
+    data: Vec<u8>,
+}
+
+pub(crate) async fn save_report(ctx: &Ctx, api: &dyn ObjectLayer, report: Option<BatchReport>) -> Result<()> {
+    let Some(BatchReport { path, data }) = report else {
+        return Ok(());
+    };
+    let path = logged(ctx, path)?;
+    save_config(ctx, &api, &path, &data).await
+}
+
 impl BatchJobInfo {
 pub fn get_job_report_path(&self) -> Result<String> {
         let job_type = admin_types::BatchJobType::from(self.job_type.clone());
@@ -62,14 +75,10 @@ pub async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &st
         }
         self.check_header(&data, format, version)?;
 
-        let mutex = self.mu.clone();
-        let _guard = mutex.write();
-
         // OK, parse data.
         let mut loaded = BatchJobInfo::default();
         loaded.unmarshal_msg(&data[4..])?;
         *self = loaded;
-        self.mu = mutex.clone();
 
         if self.version != BATCH_REPL_VERSION_V1 as i64 {
             return Err(anyhow!("unexpected batch {} meta version: {}", self.job_type, self.version));
@@ -92,36 +101,6 @@ pub async fn load_by_path(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, path: &st
         Ok(())
     }
 
-pub fn clone(&self) -> BatchJobInfo {
-        let _guard = self.mu.read();
-
-        BatchJobInfo {
-            version: self.version,
-            job_id: self.job_id.clone(),
-            job_type: self.job_type.clone(),
-            retry_attempts: self.retry_attempts,
-            complete: self.complete,
-            failed: self.failed,
-            start_time: self.start_time,
-            last_update: self.last_update,
-            bucket: self.bucket.clone(),
-            object: self.object.clone(),
-            objects: self.objects,
-            objects_failed: self.objects_failed,
-            delete_markers: self.delete_markers,
-            delete_markers_failed: self.delete_markers_failed,
-            bytes_transferred: self.bytes_transferred,
-            bytes_failed: self.bytes_failed,
-            attempts: self.attempts,
-
-            versions_skipped_locked: self.versions_skipped_locked,
-            keys_refused: self.keys_refused,
-            failure_reason: self.failure_reason.clone(),
-            paused_reason: self.paused_reason.clone(),
-            ..Default::default()
-        }
-    }
-
 // countItem counts the outcome of one item in the current attempt of a
     // replicate job, which resets its counters before it retries.
     pub fn count_item(&mut self, size: i64, delete_marker: bool, success: bool) {
@@ -141,11 +120,14 @@ pub fn clone(&self) -> BatchJobInfo {
 
 // Saves the report of the job unless it was saved less than `duration` ago.
     pub async fn update_after(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, duration: Duration, job: &BatchJobRequest) -> Result<()> {
+        let report = self.due_report(duration, job)?;
+        save_report(ctx, api, report).await
+    }
+
+    pub(crate) fn due_report(&mut self, duration: Duration, job: &BatchJobRequest) -> Result<Option<BatchReport>> {
         let now = utc_now();
-        let mutex = self.mu.clone();
-        let guard = mutex.write();
         if (now - self.last_update).num_nanoseconds().unwrap_or(i64::MAX) < duration.as_nanos() as i64 {
-            return Ok(());
+            return Ok(None);
         }
         let job_type = job.type_();
         let Some((format, mut version, progress_version)) = report_layout_of(&job_type) else {
@@ -160,15 +142,11 @@ pub fn clone(&self) -> BatchJobInfo {
         if job.submitter.is_some() {
             version = BATCH_AUTHORIZED_REPORT_VERSION;
         }
-        let body = self.encode_msg(Vec::new());
-        drop(guard);
-
         // The header: the format, then the version.
         let mut data: Vec<u8> = format.to_le_bytes().to_vec();
         data.extend_from_slice(&version.to_le_bytes());
-        data.extend_from_slice(&body);
-        let path = logged(ctx, self.get_job_report_path())?;
-        save_config(ctx, &api, &path, &data).await
+        data.extend_from_slice(&self.encode_msg(Vec::new()));
+        Ok(Some(BatchReport { path: self.get_job_report_path(), data }))
     }
 
 // expireFailures reports whether an expiration job failed to remove an
@@ -178,9 +156,6 @@ pub fn clone(&self) -> BatchJobInfo {
     }
 
 pub fn track_current_bucket_object(&mut self, bucket: &str, object: &ObjectInfo, success: bool) {
-        let mutex = self.mu.clone();
-        let _guard = mutex.write();
-
         if success {
             self.bucket = bucket.to_string();
             self.object = object.name.clone();
@@ -189,8 +164,6 @@ pub fn track_current_bucket_object(&mut self, bucket: &str, object: &ObjectInfo,
     }
 
 pub fn reset_replication_attempt(&mut self) {
-        let mutex = self.mu.clone();
-        let _guard = mutex.write();
         self.complete = false;
         self.failed = false;
         self.objects_failed = 0;

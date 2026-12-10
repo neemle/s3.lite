@@ -2,6 +2,8 @@ use crate::common::{clean, ev, wait_for};
 use s3lite_bucket_rules::internal::event::{Event, STORE_EXTENSION};
 use s3lite_logger::internal::store;
 use s3lite_logger::internal::store::Store;
+use s3lite_config::internal::config;
+use s3lite_notify::internal::config::notify;
 use s3lite_notify::internal::event::target::{WebhookTarget, new_webhook_target};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -76,4 +78,37 @@ async fn the_client_certificate_is_offered_to_an_https_endpoint_that_asks_for_on
     let expected = CertificateDer::pem_slice_iter(&certificate_pem).next().unwrap().unwrap();
     wait_for("the server to record the certificate", || !presented.lock().is_empty());
     assert_eq!(presented.lock()[0], expected.as_ref());
+}
+
+fn private_authority() -> rustls::RootCertStore {
+    use rustls::pki_types::{pem::PemObject as _, CertificateDer};
+    let mut roots = rustls::RootCertStore::empty();
+    for authority in CertificateDer::pem_slice_iter(&std::fs::read(CERTIFICATE_AUTHORITY).unwrap()) {
+        roots.add(authority.unwrap()).unwrap();
+    }
+    roots
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_endpoint_of_a_private_authority_is_trusted_by_a_target_with_a_client_certificate() {
+    let _e = clean();
+    crate::common::install_crypto_provider();
+    let presented = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let port = https_server(presented.clone());
+    let mut kvs = notify::DEFAULT_NOTIFICATION_KVS["notify_webhook"].clone();
+    let endpoint = format!("https://localhost:{port}/hook");
+    for (key, value) in [("enable", "on"), ("endpoint", &endpoint), ("client_cert", CLIENT_CERTIFICATE), ("client_key", CLIENT_KEY)] {
+        kvs.set(key, value);
+    }
+    let mut server_config = config::Config::default();
+    server_config.insert("notify_webhook".to_string(), [("private".to_string(), kvs)].into());
+    let tls = s3lite_http::internal::http::TlsConfig { root_c_as: Some(private_authority()), ..Default::default() };
+    let transport = notify::NotifyTransport { client: None, tls };
+
+    let targets = notify::fetch_enabled_targets(&CancellationToken::new(), &server_config, transport).await.unwrap();
+    let target = targets.targets.read().values().next().unwrap().clone();
+    assert!(target.is_active().unwrap());
+    target.save(ev("b", "k")).unwrap_or_else(|error| panic!("{error:#}"));
+
+    wait_for("the server to record the certificate", || !presented.lock().is_empty());
 }

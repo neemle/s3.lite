@@ -3,7 +3,7 @@ use crate::prelude::{Error, Result};
 use crate::{
     AppState, BATCH_JOB_METRIC_REPLICATION, BATCH_REPL_JOB_DEFAULT_RETRIES,
     BATCH_REPL_JOB_DEFAULT_RETRY_DELAY, BatchActor, BatchJobReplicateV1, BatchJobRequest,
-    BatchRun, GLOBAL_CONTEXT, ObjectInfo, ObjectLayer, SourceListing, SourceWalk, batch_log_if,
+    BatchJobInfoRef, BatchRun, GLOBAL_CONTEXT, ObjectInfo, ObjectLayer, SourceListing, SourceWalk, batch_log_if,
     batch_log_once_if, is_batch_job_authz_error, is_batch_job_unavailable,
 };
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use crate::batch_handlers::replication_run::replication_env::ReplicationEnv;
 use crate::batch_handlers::replication_run::direction::Direction;
 use crate::batch_handlers::replication_run::verdict::Verdict;
 use crate::batch_handlers::replication_run::attempt_end::AttemptEnd;
-use crate::batch_handlers::replication_run::owned_progress::OwnedProgress;
+use crate::batch_handlers::replication_run::owned_progress::load_progress;
 use crate::batch_handlers::replication_run::dispatch::Dispatch;
 
 /// One run of a replication job: the attempts that copy its objects, with the progress they report.
@@ -30,7 +30,7 @@ pub(crate) struct ReplicationRun {
     pub filter: Arc<ObjectFilter>,
     pub direction: Direction,
     pub(super) app: &'static AppState,
-    pub(super) progress: OwnedProgress,
+    pub(super) progress: BatchJobInfoRef,
     pub(super) retry_attempts: i64,
     pub(super) retry_delay: i64,
 }
@@ -38,10 +38,9 @@ pub(crate) struct ReplicationRun {
 impl ReplicationRun {
 /// Prepares the run of a job, resuming its saved progress. `None` when the job has nothing left to run.
     pub async fn begin(replication: &BatchJobReplicateV1, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: Arc<BatchJobRequest>, app: &'static AppState) -> Result<Option<Self>> {
-        let progress = OwnedProgress::new(&job);
-        if !progress.prepare(ctx, &*api, &job, app).await? {
+        let Some(progress) = load_progress(ctx, &*api, &job, app).await? else {
             return Ok(None);
-        }
+        };
         let retry = &replication.flags.retry;
         let (direction, remote) = if replication.remote_to_local() {
             (Direction::Pull, RemoteEndpoint::of_source(&replication.source))
@@ -93,16 +92,14 @@ impl ReplicationRun {
 
 // Each attempt lists the source from the start and counts every locked collision again.
     fn forget_locked_skips(&self) {
-        let info = self.progress.0.get();
-        let _guard = info.mu.write();
-        info.versions_skipped_locked = 0;
+        self.progress.write().versions_skipped_locked = 0;
     }
 
 pub(super) fn stop_handler(&self, ctx: &Ctx) -> StopFn {
-        let (ctx, progress) = (ctx.clone(), self.progress.0);
+        let (ctx, progress) = (ctx.clone(), self.progress.clone());
         Arc::new(move |error: Error| {
             if is_batch_job_authz_error(&error) {
-                progress.get().refuse(&error);
+                progress.write().refuse(&error);
             }
             ctx.cancel_with_cause(Some(error));
         })
@@ -121,8 +118,8 @@ pub(super) fn stop_handler(&self, ctx: &Ctx) -> StopFn {
             Verdict::Ignore => {}
             Verdict::Skip => {
                 trace(object, Some(&error));
-                self.progress.0.get().count_skipped();
-                self.app.batch.job_metrics().save(&self.job.id, self.progress.0.get());
+                self.progress.write().count_skipped();
+                self.app.batch.job_metrics().save(&self.job.id, &self.progress.read());
             }
             Verdict::Fail => {
                 trace(object, Some(&error));
@@ -143,7 +140,7 @@ async fn copy(&self, ctx: &Ctx, object: &ObjectInfo, attempt: i64) -> Result<()>
 
 async fn record_object(&self, ctx: &Ctx, object: &ObjectInfo, success: bool) {
         let bucket = self.direction.tracked_bucket(&self.replication);
-        self.progress.0.get().track_current_bucket_object(bucket, object, success);
+        self.progress.write().track_current_bucket_object(bucket, object, success);
         // persist in-memory state to disk after every 10secs.
         self.persist(ctx, Duration::from_secs(10), "updateAfter2").await;
         let wait = self.app.batch.batch_config.read().replication_wait();
@@ -154,21 +151,20 @@ async fn record_object(&self, ctx: &Ctx, object: &ObjectInfo, success: bool) {
 
 /// Publishes the progress to the metrics and saves it to disk unless it was saved less than `throttle` ago.
     async fn persist(&self, ctx: &Ctx, throttle: Duration, site: &str) {
-        self.app.batch.job_metrics().save(&self.job.id, self.progress.0.get());
-        let saved = self.progress.0.get().update_after(ctx, &*self.api, throttle, &self.job).await;
+        self.app.batch.job_metrics().save(&self.job.id, &self.progress.read());
+        let saved = self.progress.update_after(ctx, &*self.api, throttle, &self.job).await;
         self.log(ctx, saved.err().as_ref(), site);
     }
 
 async fn notify(&self, ctx: &Ctx) {
-        if let Err(error) = self.replication.notify(&self.app.repl, ctx, self.progress.0.get()).await {
+        if let Err(error) = self.replication.notify(&self.app.repl, ctx, &self.progress.snapshot()).await {
             self.log(ctx, Some(&anyhow!("unable to notify {error}")), "notify");
         }
     }
 
 /// Settles the attempt after its workers are done: a refused, canceled or failed attempt ends the run or is retried.
     async fn finish_attempt(&self, ctx: &Ctx, attempt: i64) -> AttemptEnd {
-        let info = self.progress.0.get();
-        if info.refused() {
+        if self.progress.read().refused() {
             ctx.cancel_with_cause(None);
             self.persist(&GLOBAL_CONTEXT, Duration::ZERO, "updateAfter3").await;
             self.notify(&GLOBAL_CONTEXT).await;
@@ -179,21 +175,27 @@ async fn notify(&self, ctx: &Ctx) {
             if !is_batch_job_unavailable(&cause) {
                 return AttemptEnd::Finished(Err(cause));
             }
-            info.reset_replication_attempt();
+            self.progress.write().reset_replication_attempt();
             let run = BatchRun { ctx, api: &*self.api, job: &self.job };
-            return AttemptEnd::Finished(info.save_paused(self.app, run, cause).await);
+            return AttemptEnd::Finished(self.progress.save_paused(self.app, run, cause).await);
         }
-        info.retry_attempts = attempt;
-        info.complete = info.objects_failed == 0 && info.delete_markers_failed == 0;
-        info.failed = !info.complete;
+        let failed = self.close_attempt(attempt);
         self.persist(ctx, Duration::ZERO, "updateAfter3").await;
         self.notify(ctx).await;
         ctx.cancel_with_cause(None);
-        if !info.failed {
+        if !failed {
             return AttemptEnd::Succeeded;
         }
-        info.reset_replication_attempt();
+        self.progress.write().reset_replication_attempt();
         AttemptEnd::Failed
+    }
+
+    fn close_attempt(&self, attempt: i64) -> bool {
+        let mut info = self.progress.write();
+        info.retry_attempts = attempt;
+        info.complete = info.objects_failed == 0 && info.delete_markers_failed == 0;
+        info.failed = !info.complete;
+        info.failed
     }
 
 async fn pause_before_retry(&self) {

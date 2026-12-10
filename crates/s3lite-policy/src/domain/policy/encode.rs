@@ -172,7 +172,7 @@ pub(super) fn serialize_with<S: Serializer>(serializer: S, f: impl FnOnce(&mut S
     let mut text = String::new();
     f(&mut text)
         .map_err(serde::ser::Error::custom)
-        .and_then(|()| serde_json::value::RawValue::from_string(text).map_err(serde::ser::Error::custom))
+        .and_then(|()| s3lite_kernel::domain::kernel::json_text::JsonText::from_string(text).map_err(serde::ser::Error::custom))
         .and_then(|raw| serde::Serialize::serialize(&raw, serializer))
 }
 

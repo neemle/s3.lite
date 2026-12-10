@@ -11,7 +11,7 @@ use s3lite_idp::internal::config::identity::openid;
 use s3lite_notify::internal::config::notify;
 use s3lite_idp::internal::config::policy::opa;
 use crate::cmd::{
-    AppState, cfg_http_client,
+    AppState,
 };
 use anyhow::Result;
 use s3lite_ctx::Ctx;
@@ -198,7 +198,7 @@ pub(crate) async fn validate_sub_sys_config_with(
 
     if config::NOTIFY_SUB_SYSTEMS.includes(sub_sys) {
         let ctx_targets = ctx.value::<config::TargetsFromConfig>().map(|targets| targets.0);
-        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, config, sub_sys, cfg_http_client(app.host_ports())).await?;
+        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, config, sub_sys, crate::lowered::notify_transport(app.host_ports())).await?;
     }
 
     Ok(())

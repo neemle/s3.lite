@@ -218,7 +218,8 @@ fn a_server_that_refuses_the_ping_is_logged_and_a_refused_connection_is_not() {
     let (logger, lines) = recording_logger();
     let target = target::new_redis_target("3", args_for(&redis.address, NAMESPACE_FORMAT), logger).unwrap();
     assert!(target.is_active().unwrap_err().to_string().contains("busy"));
-    assert_eq!(lines.lock().len(), 1, "an error that is not a refusal is logged: {:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "an error that is not a refusal is logged: {logged:?}");
     let (logger, lines) = recording_logger();
     let target = target::new_redis_target("4", args_for(&dead_addr(), NAMESPACE_FORMAT), logger).unwrap();
     assert!(target.is_active().is_err());

@@ -4,10 +4,12 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::time::SystemTime;
 
 use serde::de::DeserializeOwned;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 // "github.com/klauspost/compress/s2" -> placeholder vendor module.
 // TODO(port): assumes s2::Encode(&[u8]) -> Vec<u8> and s2::Decode(&[u8]) -> Result<Vec<u8>> (dst arg dropped).
@@ -20,6 +22,8 @@ pub(crate) const COMPRESS_EXT: &str = ".snappy";
 // errLimitExceeded error is sent when the maximum limit is reached.
 // (errors.New("the maximum store limit reached"))
 pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
+
+const STORE_MODE: u32 = 0o770;
 
 // QueueStore - Filestore for persisting items.
 pub struct QueueStore<I> {
@@ -34,6 +38,12 @@ pub struct QueueStore<I> {
 // The modification time as nanoseconds since the epoch (the store orders its entries by it; earlier times count as 0).
 fn unix_nano(time: SystemTime) -> i64 {
     time.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos() as i64)
+}
+
+fn write_entry_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true).mode(STORE_MODE);
+    options.open(path)?.write_all(bytes)
 }
 
 // NewQueueStore - Creates an instance for QueueStore.
@@ -75,11 +85,10 @@ impl<I> QueueStore<I> {
 
     // writeBytes - writes bytes to the directory (s2 compressed when the key says so) and registers the entry.
     fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: &Key, bytes: &[u8]) -> Result<()> {
-        // TODO(port): file mode 0o770
         if key.compress {
-            std::fs::write(self.path_of(key), s2::encode_value(bytes))?;
+            write_entry_file(&self.path_of(key), &s2::encode_value(bytes))?;
         } else {
-            std::fs::write(self.path_of(key), bytes)?;
+            write_entry_file(&self.path_of(key), bytes)?;
         }
         // Increment the item count.
         entries.insert(key.string(), unix_nano(SystemTime::now()));
@@ -92,8 +101,9 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     fn open(&self) -> Result<()> {
         let mut entries = self.entries.write();
 
-        // TODO(port): os.MkdirAll mode 0o770
-        let files = std::fs::create_dir_all(&self.directory).and_then(|()| std::fs::read_dir(&self.directory))?;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true).mode(STORE_MODE);
+        let files = builder.create(&self.directory).and_then(|()| std::fs::read_dir(&self.directory))?;
 
         for file in files.filter_map(std::result::Result::ok) {
             if file.file_type().is_ok_and(|kind| kind.is_dir()) {

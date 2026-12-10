@@ -131,7 +131,11 @@ async fn a_set_with_too_few_drives_to_list_cannot_heal_a_drive() {
     server.make_bucket(BUCKET).await;
     server.put_object(BUCKET, "obj", &[6u8; 300_000]).await;
     save_tracker(&server, 0, "heal-id-few").await;
-    for drive in 1..4 {
+    // The one drive that still answers the listing is not the healing one: whether drive 0 is seen as healing depends on
+    // the age of its cached disk info, and a listing of healing drives only ends the heal as successful. Drive 0 answers
+    // the two checks the heal makes before it lists.
+    faults.inject(Rule::failing(Op::DiskInfo, 0).after(2));
+    for drive in [2, 3] {
         faults.inject(Rule::failing(Op::DiskInfo, drive));
     }
 

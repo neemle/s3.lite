@@ -30,6 +30,7 @@ mod outgoing;
 mod write_loop_state;
 mod debug_arg;
 mod ws_writer;
+mod out_backlog;
 
 pub use grid_err::GridErr;
 pub use grid_log::err_disconnected;
@@ -52,6 +53,7 @@ pub(crate) use connection_params::ConnectionParams;
 pub use into_err::IntoErr;
 pub use debug_arg::DebugArg;
 pub(crate) use ws_writer::WsWriter;
+pub(crate) use out_backlog::OutBacklog;
 
 
 #[cfg(test)]

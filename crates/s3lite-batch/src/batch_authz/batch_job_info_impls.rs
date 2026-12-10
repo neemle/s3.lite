@@ -1,7 +1,7 @@
 use crate::batch_authz::BatchJobSubmitterPtr;
 use crate::batch_ports::BatchSlots;
 use crate::{
-    AppState, AuthCtx, BatchJobInfo, BatchJobRequest, BatchRun, ObjectLayer, batch_log_if,
+    AppState, AuthCtx, BatchJobInfo, BatchJobInfoRef, BatchJobRequest, BatchRun, ObjectLayer, batch_log_if,
     batch_unavailable, is_batch_job_unavailable,
 };
 use crate::prelude::Error;
@@ -13,7 +13,6 @@ use crate::batch_authz::constants::ERR_BATCH_JOB_SECTIONS;
 impl BatchJobInfo {
 // refuse ends the job for its submitter.
     pub fn refuse(&mut self, err: &Error) {
-        let _g = self.mu.write();
         if self.failure_reason.is_empty() {
             self.failure_reason = err.to_string();
         }
@@ -23,7 +22,6 @@ impl BatchJobInfo {
     }
 
 pub fn refused(&self) -> bool {
-        let _guard = self.mu.read();
         !self.failure_reason.is_empty()
     }
 
@@ -37,10 +35,7 @@ pub fn refused(&self) -> bool {
 // The submitter is allowed: the job is no longer paused, and the report version is persisted before acting. Older
     // binaries must not resume an authorization-bearing job with server authority.
     async fn record_authorized(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
-        {
-            let _guard = self.mu.write();
-            self.paused_reason = String::new();
-        }
+        self.paused_reason = String::new();
         if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {
             return (true, batch_unavailable("saving job progress", Some(err)));
         }
@@ -56,7 +51,10 @@ pub fn refused(&self) -> bool {
             match Self::submitter_error(app, ctx, job).await {
                 None => return self.record_authorized(ctx, api, job).await,
                 Some(err) if is_batch_job_unavailable(&err) => {
-                    return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
+                    let progress = BatchJobInfoRef::new(self.clone());
+                    let paused = progress.save_paused(app, BatchRun { ctx, api, job }, err).await;
+                    *self = progress.snapshot();
+                    return (true, paused.err());
                 }
                 Some(err) => {
                     self.refuse(&err);

@@ -210,6 +210,11 @@ pub(super) fn proxied(address: std::net::SocketAddr, peer: &str, headers: &[(&st
     req
 }
 
+pub(super) async fn forwarded(forwarder: &handlers::Forwarder, request: http::Request<Bytes>) -> http::Response<Bytes> {
+    let (head, body) = forwarder.serve_http(request).await.into_parts();
+    http::Response::from_parts(head, axum::body::to_bytes(body, 1 << 20).await.unwrap())
+}
+
 pub(super) fn lines(resp: &http::Response<Bytes>) -> Vec<String> {
     String::from_utf8_lossy(resp.body()).lines().map(String::from).collect()
 }
@@ -220,7 +225,7 @@ async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
     set_result.unwrap();
     let (_srv, address) = serve(upstream()).await;
     let f = handlers::new_forwarder(handlers::Forwarder::default());
-    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
+    let response = forwarded(&f, proxied(address, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
     assert_eq!(response.status(), 200);
     let got = lines(&response);
     assert_eq!(got[0], "POST /obj/a?x=1");
@@ -238,7 +243,7 @@ async fn an_existing_real_ip_is_kept_when_forwarded_headers_are_trusted() {
     set_result.unwrap();
     let (_srv, address) = serve(upstream()).await;
     let f = handlers::new_forwarder(handlers::Forwarder::default());
-    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
+    let response = forwarded(&f, proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
     assert_eq!(lines(&response)[2], "X-Real-IP=198.51.100.2");
 }
 
@@ -248,6 +253,6 @@ async fn an_untrusted_client_cannot_inject_a_real_ip() {
     set_result.unwrap();
     let (_srv, address) = serve(upstream()).await;
     let f = handlers::new_forwarder(handlers::Forwarder { source_trust: Arc::new(handlers::SourceTrust::from_env().0), ..Default::default() });
-    let response = f.serve_http(proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
+    let response = forwarded(&f, proxied(address, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
     assert_eq!(lines(&response)[2], "X-Real-IP=203.0.113.5", "the claim is replaced by the TCP peer");
 }

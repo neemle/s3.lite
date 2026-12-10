@@ -13,12 +13,9 @@ pub struct BatchJobMetrics {
 
 // batchJobInfo current batch replication information
 // (json:"-" fields: Version, Bucket, Object are persisted by msgpack but omitted from JSON, see batchJobInfoJSON)
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "batchJobInfo")]
 pub struct BatchJobInfo {
-    #[serde(skip)] // json:"-" msg:"-"
-    pub mu: Arc<parking_lot::RwLock<()>>,
-
     #[serde(rename = "Version", default)] // json:"-" msg:"v"
     pub version: i64,
     #[serde(rename = "jobID", default)] // msg:"jid"
@@ -75,16 +72,5 @@ pub struct BatchJobInfo {
     pub paused_reason: String,
 }
 
-// The reference shares *batchJobInfo between tasks; this is the same pointer in Rust. TODO(port):
-// replace with Arc<Mutex<batchJobInfo>> in the compile pass.
-#[derive(Clone, Copy)]
-pub struct BatchJobInfoRef(pub *mut BatchJobInfo);
-
-impl BatchJobInfoRef {
-    // The pointer is the reference shared pointer: its owner (the job box or `OwnedProgress`)
-    // outlives every use, so the reference is not tied to a borrow of this handle
-    // (clippy::mut_from_ref).
-    pub fn get<'a>(self) -> &'a mut BatchJobInfo {
-        unsafe { &mut *self.0 }
-    }
-}
+#[derive(Clone)]
+pub struct BatchJobInfoRef(pub(crate) Arc<parking_lot::RwLock<BatchJobInfo>>);

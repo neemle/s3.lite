@@ -1,5 +1,5 @@
 use crate::cmd::{
-    AppState, HostPorts, bootstrap_trace_msg, cfg_http_client, config_log_if,
+    AppState, HostPorts, bootstrap_trace_msg, config_log_if,
     global_root_ca_ders, global_root_cert_store,
     new_http_transport_with_timeout,
 };
@@ -233,10 +233,10 @@ pub fn lookup_site_and_crypto(&self, ctx: &Ctx, server_config: &config::Config) 
     }
 
 pub async fn lookup_targets(&self, ctx: &Ctx, server_config: &config::Config) {
-        let transport = cfg_http_client(self.app.host_ports());
+        let transport = crate::lowered::notify_transport(self.app.host_ports());
 
         bootstrap_trace_msg(self.app, "initialize the event notification targets");
-        match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport.clone()).await {
+        match notify::fetch_enabled_targets(&GLOBAL_CONTEXT.to_token(), server_config, transport).await {
             Ok(target_list) => {
                 *self.app.notify.notify_target_list.write() = Some(target_list);
             }

@@ -137,9 +137,6 @@ impl AliasedExpression {
     }
 }
 
-// aggregateRow of the expressions: the reference traverses the nodes down to the function calls (the
-// arguments of the functions are not traversed: an aggregation inside of another function is never
-// updated).
 impl Expression {
     pub(crate) fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
         for and in self.and.iter() {
@@ -204,24 +201,35 @@ impl PrimaryTerm {
     }
 }
 
+fn count_present(argument: &Expression, count: &RefCell<i64>, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+    // the rows with a value (e.g. the column or field does not exist in the record - in all such cases
+    // the aggregation is not updated)
+    if !argument.eval_node(record, table_alias)?.is_null() {
+        *count.borrow_mut() += 1;
+    }
+    Ok(())
+}
+
 impl FuncExpr {
     fn aggregate_row(&self, record: Option<&dyn Record>, table_alias: &str) -> Result<()> {
+        let primary = |term: &PrimaryTerm| term.aggregate_row(record, table_alias);
+        let operand = |operand: &Operand| operand.aggregate_row(record, table_alias);
+        let expression = |expression: &Expression| expression.aggregate_row(record, table_alias);
         match self {
             FuncExpr::CountStar(count) => {
                 *count.borrow_mut() += 1;
                 Ok(())
             }
-            FuncExpr::Count(argument, count) => {
-                // the rows with a value (e.g. the column or field does not exist in the record - in all such cases
-                // the aggregation is not updated)
-                if !argument.eval_node(record, table_alias)?.is_null() {
-                    *count.borrow_mut() += 1;
-                }
-                Ok(())
-            }
+            FuncExpr::Count(argument, count) => count_present(argument, count, record, table_alias),
             FuncExpr::Aggregate(aggregate) => aggregate.eval_aggregation_node(record, table_alias),
-            // TODO: traverse arguments and call aggregateRow on them if they could be an ancestor of an aggregation.
-            _ => Ok(()),
+            FuncExpr::Simple(_, arguments) => arguments.iter().try_for_each(expression),
+            FuncExpr::Cast(cast) => expression(&cast.expr),
+            FuncExpr::Extract(extract) => primary(&extract.from),
+            FuncExpr::Trim(trim) => trim.trim_chars.iter().chain([&trim.trim_from]).try_for_each(primary),
+            FuncExpr::Substring(substring) => primary(&substring.expr)
+                .and_then(|()| std::iter::once(&substring.start).chain(&substring.length).try_for_each(operand)),
+            FuncExpr::DateAdd(date_add) => operand(&date_add.quantity).and_then(|()| primary(&date_add.timestamp)),
+            FuncExpr::DateDiff(date_diff) => [&date_diff.timestamp1, &date_diff.timestamp2].into_iter().try_for_each(primary),
         }
     }
 }

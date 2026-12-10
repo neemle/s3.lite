@@ -55,6 +55,12 @@ multiple-versions = "warn"
 wildcards = "allow"
 allow-wildcard-paths = true
 
+# serde_json's raw_value feature lets a document nest past the parser's depth limit and overflow the stack
+# (RUSTSEC-2026-0650): no crate may turn it on. `s3lite_kernel::domain::kernel::json_text` does what RawValue did.
+[[bans.features]]
+crate = "serde_json"
+deny = ["raw_value", "unbounded_depth"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

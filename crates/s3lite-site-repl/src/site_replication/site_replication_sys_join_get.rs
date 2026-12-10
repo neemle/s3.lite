@@ -27,7 +27,7 @@ impl SiteReplicationSys {
                 Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, error)))),
             };
 
-            let s3_client = get_s3_client(site);
+            let s3_client = get_s3_client(site, deps.repl.remote_target_transport.read().clone());
 
             let info = match site_client.info().await {
                 Ok(i) => i,

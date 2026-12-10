@@ -62,7 +62,7 @@ impl Connection {
     pub async fn send(&self, ctx: &Ctx, message: Vec<u8>) {
         tokio::select! {
             _ = ctx.cancelled() => {}
-            _ = self.out_queue_tx.send(message) => {}
+            () = self.backlog.deliver(&self.out_queue_tx, ctx, message) => {}
         }
     }
 

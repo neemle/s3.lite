@@ -7,7 +7,9 @@ use crate::internal::event::target::{EventFormat, deliver_stored, log_unless_off
 use crate::internal::event::target::postgresql::PsqlStmt;
 use crate::internal::event::target::postgresql::psql_conn::{prepared, psql_fmt};
 #[cfg(feature = "postgres")]
-use s3lite_notify_adapters::postgres::{Connection, Dial, connect};
+use s3lite_notify_adapters::postgres::{Connection, Dial};
+#[cfg(feature = "postgres")]
+use crate::internal::event::target::postgresql::psql_tls::dial;
 use crate::internal::event::target::postgresql::constants::{PSQL_CREATE_ACCESS_TABLE, PSQL_CREATE_NAMESPACE_TABLE, PSQL_DELETE_ROW, PSQL_INSERT_ROW, PSQL_TABLE_EXISTS, PSQL_UPDATE_ROW};
 use crate::internal::event::target::postgresql::PostgreSQLArgs;
 
@@ -53,7 +55,7 @@ impl PostgreSQLTarget {
             update_stmt: Mutex::new(None),
             delete_stmt: Mutex::new(None),
             insert_stmt: Mutex::new(None),
-            dial: Arc::new(connect),
+            dial: Arc::new(dial),
             db: Mutex::new(None),
             store,
             conn_string,
@@ -201,7 +203,6 @@ pub fn init(&self) -> Result<()> {
     }
 
 pub(crate) fn init_postgre_sql(&self) -> Result<()> {
-        // TODO(port): SetMaxOpenConns - a single connection is used
         (self.dial)(&self.conn_string)
             .and_then(|client| {
                 *self.db.lock().unwrap() = Some(client);

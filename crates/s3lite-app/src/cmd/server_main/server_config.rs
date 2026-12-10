@@ -221,20 +221,21 @@ pub(crate) fn require_fixed_port(dynamic_port: bool, distributed: bool, address:
 pub(crate) fn setup_transports(app: App, ctxt: &ServerCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
     *app.infra.internode_transport.write() = Some(new_internode_http_transport(app.host_ports(), ctxt.max_idle_conns_per_host as i32)());
-    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(app.host_ports(), false)());
+    let remote_targets: Arc<dyn s3lite_http::internal::http::RoundTripper> = new_remote_target_http_transport(app.host_ports(), false)();
+    *app.repl.remote_target_transport.write() = Some(remote_targets.clone());
     *app.cells.rt.proxy_endpoints.write() = get_proxy_endpoints(&app.cells.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
 
-    *app.infra.forwarder.write() = Some(Arc::new(handlers::new_forwarder(handlers::Forwarder {
+    let forwarder = handlers::new_forwarder(handlers::Forwarder {
         pass_host: true,
         source_trust: Arc::new(handlers::SourceTrust::from_env().0),
-        round_tripper: None, // TODO(compile): Forwarder.RoundTripper is a reqwest::Client (defaults to a new client); should be globalRemoteTargetTransport
         logger: Some(Arc::new(|err: &Error| {
             if !logger::errors_is_msg(err, "context canceled") {
                 proxy_log_if(&GLOBAL_CONTEXT, Some(err), &[]);
             }
         })),
         ..Default::default()
-    })));
+    });
+    *app.infra.forwarder.write() = Some(Arc::new(forwarder.with_transport(Arc::new(remote_targets))));
 }
 
 pub(crate) fn fatal_server_config_error(err: &Error) -> bool {

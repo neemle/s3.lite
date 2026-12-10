@@ -62,7 +62,7 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }

@@ -27,7 +27,7 @@ reqwest = { workspace = true, features = ["rustls"] }
 rustls = { workspace = true }
 scopeguard = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 url = { workspace = true }
 

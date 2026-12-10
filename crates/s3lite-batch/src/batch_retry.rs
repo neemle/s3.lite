@@ -74,7 +74,6 @@ pub struct BatchRun<'a> {
 
 impl BatchJobInfo {
     pub fn pause(&mut self, err: &Error) {
-        let _g = self.mu.write();
         // A concurrent explicit denial wins over a transient worker error.
         if !self.failure_reason.is_empty() {
             return;
@@ -82,21 +81,6 @@ impl BatchJobInfo {
         self.complete = false;
         self.failed = false;
         self.paused_reason = err.to_string();
-    }
-
-    pub async fn save_paused(&mut self, app: &AppState, run: BatchRun<'_>, err: Error) -> Result<()> {
-        let BatchRun { ctx, api, job } = run;
-        self.pause(&err);
-        app.batch.job_metrics().save(&job.id, self);
-        let save_ctx = ctx.without_cancel().with_timeout(Duration::from_secs(30));
-        let save_err = self.update_after(&save_ctx, api, Duration::from_secs(0), job).await;
-        save_ctx.cancel();
-        if let Err(save_err) = save_err {
-            // errors.Join(err, saveErr)
-            let joined = anyhow!("{err}\n{save_err}");
-            return Err(batch_unavailable("saving paused job", Some(joined)).unwrap());
-        }
-        Err(err)
     }
 }
 

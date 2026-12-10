@@ -5,7 +5,7 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
 use crate::cmd::admin_handlers::get_server_info;
-use crate::cmd::admin_handlers::info_fetch::{get_kubernetes_info, get_tls_info};
+use crate::cmd::admin_handlers::info_fetch::{KubernetesProbe, get_kubernetes_info, get_tls_info};
 use crate::cmd::admin_handlers::ReportAnonymizer;
 use crate::cmd::admin_handlers::constants::{HEALTH_DATA_TYPE_SRV_CONFIG, HEALTH_DATA_TYPE_SRV_INFO};
 
@@ -67,7 +67,8 @@ fn asked_for(&self, key: &str) -> bool {
 // getAndWritePlatformInfo
     async fn platform_info(&mut self) {
         if let Some(endpoint) = self.kubernetes.clone() {
-            self.info.sys.kubernetes_info = get_kubernetes_info(&self.ctx, &endpoint).await;
+            let transport = self.app.repl.remote_target_transport.read().clone();
+            self.info.sys.kubernetes_info = get_kubernetes_info(&self.ctx, KubernetesProbe { endpoint, transport }).await;
             self.publish().await;
         }
     }

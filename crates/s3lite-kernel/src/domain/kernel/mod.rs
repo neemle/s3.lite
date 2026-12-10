@@ -34,6 +34,7 @@ pub mod randreader;
 pub mod mimedb;
 pub mod url;
 pub mod wire_json;
+pub mod json_text;
 pub mod headerkey;
 pub mod roundtrip;
 pub mod pathx;

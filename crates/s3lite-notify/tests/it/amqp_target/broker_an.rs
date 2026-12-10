@@ -26,7 +26,9 @@ async fn a_refused_connection_is_logged_when_the_target_starts() {
     let (logger, lines) = recording_logger();
     let target = target::new_amqp_target("6", args_for(&dead_addr()), logger).unwrap();
     assert!(target.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    // a copy: the message of a failed assertion must not lock the lines the comparison still holds
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -37,8 +39,7 @@ async fn a_full_queue_refuses_the_next_event_and_an_offline_broker_keeps_the_sto
         args.queue_dir = directory.path();
         args.queue_limit = 1;
     });
-    // no replay may run in the background: the test drives the replay of the stored event itself
-    target.quit_ch.cancel();
+    // the replay of the background finds nobody either; the target stays open, a closed one refuses the events
     target.save(ev("b", "one")).unwrap();
     assert!(target.save(ev("b", "two")).unwrap_err().to_string().contains("limit"));
     let key = target.store().unwrap().list_all().pop().unwrap();

@@ -29,7 +29,7 @@ tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 anyhow = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 serde_yaml_ng = { workspace = true }
 http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
@@ -46,4 +46,4 @@ workspace = true
 
 [dev-dependencies]
 async-trait = { workspace = true }
-s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server"] }

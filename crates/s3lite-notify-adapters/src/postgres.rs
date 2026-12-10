@@ -3,8 +3,9 @@
 use anyhow::{Error, Result};
 use s3lite_rt::block_on;
 use std::sync::Arc;
+use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::ToSql;
-use tokio_postgres::{Client, NoTls};
+use tokio_postgres::{Client, Config, Socket};
 
 pub type Connection = Arc<dyn PostgresConnection>;
 pub type Dial = Arc<dyn Fn(&str) -> Result<Connection> + Send + Sync>;
@@ -15,11 +16,14 @@ pub trait PostgresConnection: Send + Sync {
     fn execute(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<()>;
 }
 
-pub fn connect(conn_string: &str) -> Result<Connection> {
+pub fn connect<T>(config: &Config, tls: T) -> Result<Connection>
+where
+    T: MakeTlsConnect<Socket>,
+    T::Stream: Send + 'static,
+{
     // The connection task must be spawned inside the runtime used to dial.
-    // The current PostgreSQL driver uses NoTls; libpq TLS options are not implemented.
     block_on(async {
-        let (client, connection) = tokio_postgres::connect(conn_string, NoTls).await?;
+        let (client, connection) = config.connect(tls).await?;
         tokio::spawn(connection);
         Ok(Arc::new(client) as Connection)
     })

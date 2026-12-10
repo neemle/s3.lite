@@ -2,7 +2,7 @@
 //! over several header lines, chain entries of every shape, a trust list that cannot be read and the forwarder with a
 //! request that has no host to go to.
 use super::policy::Policy;
-use super::policy_listed::{lines, proxied, request, upstream};
+use super::policy_listed::{forwarded, lines, proxied, request, upstream};
 use super::src;
 use crate::common::serve;
 use bytes::Bytes;
@@ -102,13 +102,13 @@ fn host_and_port_splitting_refuses_unbalanced_brackets() {
 async fn a_request_without_a_host_cannot_be_forwarded_and_a_port_less_host_keeps_the_default_port() {
     let forwarder = handlers::new_forwarder(handlers::Forwarder::default());
     let request = http::Request::builder().method("GET").uri("/relative").body(Bytes::new()).unwrap();
-    assert_eq!(forwarder.serve_http(request).await.status().as_u16(), 502);
+    assert_eq!(forwarded(&forwarder, request).await.status().as_u16(), 502);
 
     let (_srv, address) = serve(upstream()).await;
     let passing = handlers::new_forwarder(handlers::Forwarder { pass_host: true, ..Default::default() });
     let no_host_header = http::Request::builder().method("GET").uri(format!("http://{address}/obj")).body(Bytes::new()).unwrap();
-    let got = lines(&passing.serve_http(no_host_header).await);
+    let got = lines(&forwarded(&passing, no_host_header).await);
     assert_eq!(got[5], format!("X-Forwarded-Host={address}"), "the authority of the target stands in for the Host header");
-    let empty_port = lines(&passing.serve_http(proxied(address, "203.0.113.5:4444", &[("Host", "example.com:")])).await);
+    let empty_port = lines(&forwarded(&passing, proxied(address, "203.0.113.5:4444", &[("Host", "example.com:")])).await);
     assert_eq!(empty_port[4], "X-Forwarded-Port=80");
 }

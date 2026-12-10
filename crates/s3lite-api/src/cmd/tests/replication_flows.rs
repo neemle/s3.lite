@@ -74,6 +74,20 @@ async fn the_replication_credentials_of_a_bucket_are_checked_against_the_live_ta
     assert_eq!(set.status / 100, 4, "a target bucket without versioning is refused when the target is set: {}", set.text());
 }
 
+/// A reset runs in the background of its request, and a second one is refused while it does.
+async fn resync_ended(source: &TestServer, arn: &str) {
+    let path = format!("/api/v1/buckets/docs/replication/reset-status?arn={arn}");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let status = source.get(&path).await.json();
+        if matches!(status["target"][0]["resyncStatus"].as_str(), Some("Completed" | "Failed")) {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "the resync did not end: {status}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reset_resyncs_the_existing_objects_to_the_target_and_reports_its_status() {
     let (source, _target, arn) = replicating_pair("repl-reset", "Enabled").await;
@@ -90,6 +104,7 @@ async fn a_reset_resyncs_the_existing_objects_to_the_target_and_reports_its_stat
     assert_eq!(status.status, 200, "{}", status.text());
     let all = source.get("/api/v1/buckets/docs/replication/reset-status").await;
     assert_eq!(all.status, 200, "{}", all.text());
+    resync_ended(&source, &arn).await;
     let again = source.put(&format!("/api/v1/buckets/docs/replication/reset?arn={arn}"), "").await;
     assert_eq!(again.status / 100, 2, "{}", again.text());
     let metrics = source.get("/api/v1/buckets/docs/replication/metrics").await;

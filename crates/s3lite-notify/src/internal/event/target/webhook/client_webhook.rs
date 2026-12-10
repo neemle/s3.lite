@@ -50,11 +50,11 @@ fn post(request: reqwest::RequestBuilder) -> Result<reqwest::StatusCode> {
 // A client that offers the client certificate of the target to the endpoint. A reqwest::Client cannot be re-configured
 // once built, so a client with the same client-certificate resolver (re-read on every handshake, hence picking up reloads)
 // replaces the shared transport.
-// TODO(port): the shared transport's other settings (proxy, timeouts, custom root CAs) are not carried over.
 pub(super) fn client_with_certificate(args: &WebhookArgs) -> Result<reqwest::Client> {
+    let builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
     certificate_tls_settings(args)
         .and_then(|tls_cfg| crate::internal::http::new_client_config(&tls_cfg, false))
-        .and_then(|cfg| reqwest::Client::builder().use_preconfigured_tls(cfg).build().map_err(Error::from))
+        .and_then(|cfg| builder.use_preconfigured_tls(cfg).build().map_err(Error::from))
 }
 
 // The TLS settings that offer the client certificate of the target: the resolver asks the certificate manager on every
@@ -65,7 +65,7 @@ fn certificate_tls_settings(args: &WebhookArgs) -> Result<crate::internal::http:
     crate::pkg::certs::new_manager(&Ctx::background(), &args.client_cert, &args.client_key, crate::internal::config::load_x509_key_pair).map(|manager| {
         manager.reload_on_signal(libc::SIGHUP); // allow reloads upon SIGHUP
         let get_cert: crate::internal::http::GetClientCertificateFunc = Arc::new(move || manager.get_client_certificate());
-        crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..Default::default() }
+        crate::internal::http::TlsConfig { get_client_certificate: Some(get_cert), ..args.tls.clone() }
     })
 }
 

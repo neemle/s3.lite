@@ -37,12 +37,14 @@ mod amqp_args;
 mod constants;
 mod target_env;
 mod dyn_target;
+mod notify_transport;
 
 pub use targets_kafka::{
     check_targets_state, check_valid_notification_keys_for_sub_sys, fetch_enabled_targets,
     fetch_sub_sys_targets, log_once_if, test_sub_sys_notification_targets,
 };
 pub use args_notify::{get_notify_amqp, get_notify_webhook};
+pub use notify_transport::NotifyTransport;
 pub use constants::{DEFAULT_NOTIFICATION_KVS, DEFAULT_WEBHOOK_KVS, LEGACY_NATS_USER_CREDENTIALS_KEY};
 
 use dyn_target::{DynTarget};

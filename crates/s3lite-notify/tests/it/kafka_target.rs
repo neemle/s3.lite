@@ -268,10 +268,12 @@ async fn a_certificate_that_cannot_be_read_is_logged_and_a_refused_connection_is
     args.tls = KafkaArgsTLS { enable: true, skip_verify: true, client_tls_cert: "/nonexistent/client.crt".to_string(), client_tls_key: "/nonexistent/client.key".to_string(), ..Default::default() };
     let target = target::new_kafka_target("7", args, logger.clone()).unwrap();
     assert!(target.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "{:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
     let offline = target::new_kafka_target("8", args_for(&dead_addr()), logger).unwrap();
     assert!(offline.is_active().is_err());
-    assert_eq!(lines.lock().len(), 1, "a connection that is refused is the offline case: {:?}", lines.lock());
+    let logged = lines.lock().clone();
+    assert_eq!(logged.len(), 1, "a connection that is refused is the offline case: {logged:?}");
     target.close().unwrap();
     offline.close().unwrap();
 }

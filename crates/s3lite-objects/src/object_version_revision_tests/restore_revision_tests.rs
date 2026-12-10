@@ -1,0 +1,197 @@
+use super::*;
+
+#[test]
+fn a_version_revision_matches_its_shards_and_changes_with_user_metadata() {
+    let mut first = object_info();
+    first.metadata.insert("content-type".into(), "text/csv".into());
+    first
+        .metadata
+        .insert("x-amz-meta-report-date".into(), "2026-11-28".into());
+    let mut second = first.clone();
+    second.erasure.index = 2;
+    let first = version_revision(&encoded(first), XL_META_VERSION);
+    assert!(first == version_revision(&encoded(second.clone()), XL_META_VERSION));
+
+    second
+        .metadata
+        .insert("x-amz-meta-report-date".into(), "2026-11-29".into());
+    assert_ne!(first.digest, version_revision(&encoded(second), XL_META_VERSION).digest);
+}
+
+#[test]
+fn the_restore_neutral_revision_ignores_restore_progress_and_preserves_other_metadata() {
+    let mut ongoing = object_info();
+    ongoing
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut untouched = object_info();
+    let with_restore = encoded(ongoing);
+    let without_restore = encoded(untouched.clone());
+    assert_ne!(
+        version_revision(&with_restore, XL_META_VERSION).digest,
+        version_revision(&without_restore, XL_META_VERSION).digest,
+    );
+    let neutral = restore_neutral_revision(&with_restore, XL_META_VERSION).unwrap();
+    assert!(neutral == restore_neutral_revision(&without_restore, XL_META_VERSION).unwrap());
+
+    untouched.metadata.insert("content-type".into(), "text/csv".into());
+    let changed = restore_neutral_revision(&encoded(untouched), XL_META_VERSION).unwrap();
+    assert_ne!(neutral.digest, changed.digest);
+}
+
+#[test]
+fn delete_markers_and_truncated_metadata_do_not_produce_a_restore_generation() {
+    let mut deleted = object_info();
+    deleted.deleted = true;
+    let marker = encoded(deleted);
+    assert!(restore_neutral_revision(&marker, XL_META_VERSION).is_none());
+    assert_eq!(marker.header.type_, DELETE_TYPE);
+    assert_eq!(version_revision(&marker, XL_META_VERSION).header.type_, DELETE_TYPE);
+
+    let mut damaged = encoded(object_info());
+    damaged.meta.truncate(1);
+    assert!(restore_neutral_revision(&damaged, XL_META_VERSION).is_none());
+    let revision = version_revision(&damaged, XL_META_VERSION);
+    assert!(revision.header == damaged.header);
+    assert!(revision == version_revision(&damaged.clone(), XL_META_VERSION));
+    damaged.meta.clear();
+    assert_ne!(revision.digest, version_revision(&damaged, XL_META_VERSION).digest);
+}
+
+#[test]
+fn healing_copies_only_restore_fields_that_have_a_quorum_for_the_same_version() {
+    let mut latest = object_info();
+    latest.metadata.insert("content-type".into(), "text/csv".into());
+    let mut restoring = latest.clone();
+    restoring
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut other_revision = restoring.clone();
+    other_revision.mod_time = Timestamp::from_secs_nanos(1_700_000_001, 0);
+
+    let (healed, error) = restore_heal_meta(&[restoring.clone(), latest.clone(), other_revision], latest.clone(), 2);
+    assert!(
+        error
+            .as_ref()
+            .is_some_and(|error| s3lite_errkit::has(error, &ErasureError::ReadQuorum))
+    );
+    assert_eq!(healed.metadata, latest.metadata);
+
+    let (healed, error) = restore_heal_meta(&[restoring.clone(), latest.clone(), restoring], latest, 2);
+    assert!(error.is_none());
+    assert_eq!(healed.metadata[xhttp::AMZ_RESTORE], "ongoing-request=\"true\"");
+    assert_eq!(healed.metadata["content-type"], "text/csv");
+}
+
+#[test]
+fn a_legacy_revision_matches_different_shard_hashes_and_release_versions() {
+    use s3lite_types::reloc::erasure::SHA256;
+    use sha2::{Digest, Sha256};
+
+    let object = object_info();
+    let mut metadata = XlMetaV1Object {
+        version: "1.0.1".into(),
+        format: "xl".into(),
+        stat: StatInfo {
+            size: object.size,
+            mod_time: object.mod_time,
+            ..Default::default()
+        },
+        erasure: object.erasure,
+        parts: object.parts,
+        data_dir: "legacy".into(),
+        meta: Some(HashMap::from([("content-type".into(), "text/csv".into())])),
+        ..Default::default()
+    };
+    metadata.srv.release = "RELEASE.2021-12-10T23-03-39Z".into();
+    metadata.erasure.checksums = vec![ChecksumInfo {
+        part_number: 1,
+        algorithm: SHA256,
+        hash: Sha256::digest(b"re").to_vec(),
+    }];
+    let encode = |legacy| {
+        let mut metadata = XlMetaV2::default();
+        metadata.add_legacy(legacy).unwrap();
+        version_revision(&metadata.versions[0], XL_META_VERSION)
+    };
+    let first = encode(metadata.clone());
+    metadata.erasure.index = 2;
+    metadata.srv.release = "RELEASE.2022-01-25T19-56-04Z".into();
+    metadata.erasure.checksums[0].hash = Sha256::digest(b"ad").to_vec();
+    let second = encode(metadata.clone());
+    assert_eq!(first.header.type_, LEGACY_TYPE);
+    assert!(first == second);
+    assert_eq!(
+        first.header.signature.as_slice(),
+        &first.digest[..first.header.signature.len()]
+    );
+    metadata
+        .meta
+        .as_mut()
+        .unwrap()
+        .insert("content-type".into(), "application/csv".into());
+    assert_ne!(first.digest, encode(metadata).digest);
+}
+
+#[test]
+fn a_revision_counts_the_etag_of_a_part_and_the_original_size_it_records() {
+    let plain = encoded(object_info());
+
+    let mut with_etag = object_info();
+    with_etag.parts[0].e_tag = "9a1f8cba4a4c8d5b".into();
+    assert_ne!(
+        version_revision(&encoded(with_etag), XL_META_VERSION).digest,
+        version_revision(&plain, XL_META_VERSION).digest,
+        "the ETag of a part belongs to the revision of the version",
+    );
+
+    let mut without_original_size = object_info();
+    without_original_size.parts[0].actual_size = 0;
+    assert_ne!(
+        version_revision(&encoded(without_original_size), XL_META_VERSION).digest,
+        version_revision(&plain, XL_META_VERSION).digest,
+        "a version that recorded no original size is not the version that did",
+    );
+}
+
+#[test]
+fn metadata_that_cannot_be_decoded_leaves_the_version_without_a_read_quorum() {
+    use s3lite_ctx::Ctx;
+
+    let set = crate::restore_generation_tests::erasure_set(vec![None; 4]);
+    let ctx = Ctx::background();
+    let quorum = VersionQuorum {
+        erasure: &set,
+        ctx: &ctx,
+        object: ObjectRef::new("reports", "report.csv"),
+        drive_count: 4,
+    };
+
+    let mut damaged = encoded(object_info());
+    damaged.meta.truncate(1);
+    assert_eq!(quorum.read_quorum(&damaged, XL_META_VERSION), 5, "undecodable metadata: every drive has to be read");
+
+    let mut empty = encoded(object_info());
+    empty.meta.clear();
+    assert_eq!(quorum.read_quorum(&empty, XL_META_VERSION), 5);
+}
+
+#[test]
+fn a_drive_that_answered_nothing_or_a_delete_marker_contributes_no_restore_fields() {
+    let mut latest = object_info();
+    latest.metadata.insert("content-type".into(), "text/csv".into());
+    let mut restoring = latest.clone();
+    restoring
+        .metadata
+        .insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+    let mut marker = latest.clone();
+    marker.deleted = true;
+    let mut other_time = latest.clone();
+    other_time.mod_time = Timestamp::from_secs_nanos(1_700_000_001, 0);
+
+    let (healed, error) = restore_heal_meta(&[FileInfo::default(), marker, other_time, restoring.clone(), restoring], latest.clone(), 2);
+
+    assert!(error.is_none(), "a drive that answered nothing is not counted against the quorum: {error:?}");
+    assert_eq!(healed.metadata[xhttp::AMZ_RESTORE], "ongoing-request=\"true\"");
+    assert_eq!(healed.mod_time, latest.mod_time, "the fields are copied onto the latest version itself");
+}

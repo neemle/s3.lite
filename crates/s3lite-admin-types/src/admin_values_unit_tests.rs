@@ -165,7 +165,7 @@ fn a_policy_association_requires_policy_names_and_exactly_one_identity() {
 #[test]
 fn service_account_requests_validate_description_status_and_embedded_policy() {
     let mut add = AddServiceAccountReq {
-        name: "é".repeat(32),
+        name: format!("a{}", "x".repeat(31)),
         comment: "x".repeat(257),
         ..Default::default()
     };

@@ -4,6 +4,7 @@ use std::time::SystemTime;
 use crate::internal::grid::connection::WaitGroup;
 use crate::internal::grid::connection::Connection;
 use crate::internal::grid::connection::STATE_UNCONNECTED;
+use crate::internal::grid::connection::OutBacklog;
 
 // The part of a Connection that starts out idle.
 pub struct ConnRuntime {
@@ -41,6 +42,8 @@ pub struct ConnRuntime {
 
     // weak self reference (the reference has pointer identity for free)
     pub me: std::sync::Weak<Connection>,
+
+    pub(crate) backlog: OutBacklog,
 }
 
 impl Default for ConnRuntime {
@@ -62,6 +65,7 @@ impl Default for ConnRuntime {
             last_connect: parking_lot::Mutex::new(None),
             last_ping_dur: AtomicI64::new(0),
             me: std::sync::Weak::new(),
+            backlog: OutBacklog::default(),
         }
     }
 }

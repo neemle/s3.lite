@@ -35,7 +35,7 @@ rand = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream"] }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 sha2 = { workspace = true, features = ["oid"] }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util", "fs", "net"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }

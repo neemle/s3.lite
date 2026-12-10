@@ -41,7 +41,7 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 http = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 rand = { workspace = true }

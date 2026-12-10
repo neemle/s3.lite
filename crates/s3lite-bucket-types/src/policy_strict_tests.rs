@@ -7,7 +7,7 @@ use crate::{
 const ALLOW_ALL: &str = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}]}"#;
 
 fn raw(text: &str) -> RawMessage {
-    Some(serde_json::value::RawValue::from_string(text.to_string()).unwrap())
+    Some(Box::new(s3lite_kernel::domain::kernel::json_text::JsonText::from_string(text.to_string()).unwrap()))
 }
 
 fn refusal(result: anyhow::Result<impl std::fmt::Debug>) -> String {

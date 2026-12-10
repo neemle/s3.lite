@@ -11,6 +11,10 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use std::sync::LazyLock;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll, ready};
+use tokio_util::sync::{PollSender, WaitForCancellationFutureOwned};
 
 // Copyright (c) 2015-2023 MinIO, Inc.
 //
@@ -112,13 +116,14 @@ pub(crate) fn get_deadline(duration: Duration) -> Duration {
 pub struct WriterWrapper {
     pub ch: tokio::sync::mpsc::Sender<Vec<u8>>,
     pub ctx: Ctx,
+    room: PollSender<Vec<u8>>,
+    ended: Pin<Box<WaitForCancellationFutureOwned>>,
 }
 
 impl WriterWrapper {
     pub async fn write_from(&mut self, data: &[u8]) -> Result<usize> {
-        let mut buffer = get_byte_buffer_cap(data.len());
-        buffer.resize(data.len(), 0);
-        buffer.copy_from_slice(data);
+        self.room.abort_send();
+        let buffer = pooled_copy(data);
         tokio::select! {
             result = self.ch.send(buffer) => {
                 match result {
@@ -135,24 +140,16 @@ impl WriterWrapper {
 }
 
 impl tokio::io::AsyncWrite for WriterWrapper {
-    fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, data: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
-        use tokio::sync::mpsc::error::TrySendError;
+    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
+        let _ = this.ended.as_mut().poll(cx);
         if this.ctx.err().is_some() {
-            return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
+            return Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
         }
-        let mut buffer = get_byte_buffer_cap(data.len());
-        buffer.resize(data.len(), 0);
-        buffer.copy_from_slice(data);
-        match this.ch.try_send(buffer) {
-            Ok(()) => std::task::Poll::Ready(Ok(data.len())),
-            Err(TrySendError::Full(_)) => {
-                // TODO(compile): no waker on a full bounded channel; yield and retry.
-                cx.waker().wake_by_ref();
-                std::task::Poll::Pending
-            }
-            Err(TrySendError::Closed(_)) => std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "channel closed"))),
-        }
+        let reserved = ready!(this.room.poll_reserve(cx));
+        let sent = reserved.and_then(|()| this.room.send_item(pooled_copy(data)));
+        let closed = |_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "channel closed");
+        Poll::Ready(sent.map(|()| data.len()).map_err(closed))
     }
     fn poll_flush(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
         std::task::Poll::Ready(Ok(()))
@@ -166,7 +163,16 @@ impl tokio::io::AsyncWrite for WriterWrapper {
 // The context both allows returning errors on writes and to ensure that
 // this isn't abandoned if the channel is no longer being read from.
 pub fn writer_to_channel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> WriterWrapper {
-    WriterWrapper { ch, ctx }
+    let room = PollSender::new(ch.clone());
+    let ended = Box::pin(ctx.cancelled());
+    WriterWrapper { ch, ctx, room, ended }
+}
+
+fn pooled_copy(data: &[u8]) -> Vec<u8> {
+    let mut buffer = get_byte_buffer_cap(data.len());
+    buffer.resize(data.len(), 0);
+    buffer.copy_from_slice(data);
+    buffer
 }
 
 // bytesOrLength returns small (<=100b) byte slices as string, otherwise length.

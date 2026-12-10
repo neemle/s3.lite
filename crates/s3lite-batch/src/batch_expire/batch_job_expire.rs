@@ -102,18 +102,17 @@ pub fn tags_filtered(&self) -> bool {
 impl BatchJobExpire {
 // Start the batch expiration job, resumes if there was a pending job via "job.ID"
     pub async fn start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, app: &'static AppState) -> Result<()> {
-        let mut info_box = Box::new(BatchJobInfo {
+        let mut info = BatchJobInfo {
             job_id: job.id.clone(),
             job_type: job.type_().to_string(),
             start_time: job.started,
             ..Default::default()
-        });
-        // The reference shares *batchJobInfo between tasks (see batchJobInfoRef).
-        let info = BatchJobInfoRef(&mut *info_box as *mut BatchJobInfo);
-        if !batch_load_and_authorize(info, ctx, &*api, job, app).await? {
+        };
+        if !batch_load_and_authorize(&mut info, ctx, &*api, job, app).await? {
             return Ok(());
         }
-        app.batch.job_metrics().save(&job.id, info.get());
+        app.batch.job_metrics().save(&job.id, &info);
+        let info = BatchJobInfoRef::new(info);
         let run = Arc::new(ExpireRun::new(self, ExpireLaunch { ctx, api, job, app, info }).await?);
         let outcome = run.execute().await;
         run.ctx.cancel();

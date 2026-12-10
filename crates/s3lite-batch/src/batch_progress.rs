@@ -35,12 +35,9 @@ impl BatchCounts {
 // neither skips an item that was not done nor counts an item twice.
 pub struct BatchProgress {
     pub mu: PMutex<BatchProgressInner>,
-    pub ri: *mut BatchJobInfo,
+    pub ri: BatchJobInfoRef,
     pub bucket: String,
 }
-
-unsafe impl Send for BatchProgress {}
-unsafe impl Sync for BatchProgress {}
 
 pub struct BatchProgressInner {
     pub issued: u64,
@@ -58,7 +55,7 @@ pub struct BatchProgressItem {
     pub counts: BatchCounts,
 }
 
-pub fn new_batch_progress(ri: *mut BatchJobInfo, bucket: String) -> BatchProgress {
+pub fn new_batch_progress(ri: BatchJobInfoRef, bucket: String) -> BatchProgress {
     BatchProgress {
         ri,
         bucket,
@@ -114,9 +111,7 @@ impl BatchProgress {
         if progress.key.is_empty() {
             return;
         }
-        // SAFETY: the reference shares the pointer; guarded by ri.mu below
-        let ri = unsafe { &mut *self.ri };
-        let mu = ri.mu.write();
+        let mut ri = self.ri.write();
         ri.bucket = self.bucket.clone();
         ri.object = progress.key.clone();
         ri.objects += progress.held.objects;
@@ -124,7 +119,7 @@ impl BatchProgress {
         ri.delete_markers_failed += progress.held.delete_markers_failed;
         ri.versions_skipped_locked += progress.held.versions_skipped;
         ri.keys_refused += progress.held.keys_refused;
-        drop(mu);
+        drop(ri);
         progress.held = BatchCounts::default();
     }
 }
@@ -133,7 +128,6 @@ impl BatchJobInfo {
     // countRemoved counts versions a job removed. A removed version is gone for
     // any later run, so it is counted at once, not at the cursor.
     pub fn count_removed(&mut self, bucket: &str, objects: i64, markers: i64) {
-        let _g = self.mu.write();
         self.bucket = bucket.to_string();
         self.objects += objects;
         self.delete_markers += markers;
@@ -142,7 +136,6 @@ impl BatchJobInfo {
     // countSkipped counts a version a job left in place because Object Lock
     // protects it, for a job that is counted per run rather than at a cursor.
     pub fn count_skipped(&mut self) {
-        let _g = self.mu.write();
         self.versions_skipped_locked += 1;
     }
 }
@@ -186,7 +179,6 @@ pub struct BatchJobStatus {
 
 impl BatchJobInfo {
     pub fn status_metric(&self) -> BatchJobStatusMetric {
-        let _g = self.mu.read();
         let versions_skipped = self.versions_skipped_locked;
         BatchJobStatusMetric {
             job_metric: self.metric(),

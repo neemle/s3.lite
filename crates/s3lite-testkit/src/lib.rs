@@ -37,6 +37,11 @@ pub mod faulty_objects;
 #[path = "tests/drive_states.rs"]
 pub mod drive_states;
 
+// Test-support code, like the faulty object layer: a TLS server of a private authority.
+#[cfg(feature = "ldap-server")]
+#[path = "tests/https_endpoint.rs"]
+pub mod https_endpoint;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Runs `f` and turns a panic into `Err(message)`.  Used by the panic-path tests of every crate that

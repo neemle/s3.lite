@@ -16,51 +16,51 @@ fn counts_add_up_field_by_field() {
 
 #[test]
 fn the_cursor_moves_past_a_key_only_when_all_items_up_to_it_are_done() {
-    let mut info = BatchJobInfo::default();
-    let progress = new_batch_progress(&mut info, "bucket".to_string());
+    let info = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(info.clone(), "bucket".to_string());
     let (first, second, third) = (progress.begin(), progress.begin(), progress.begin());
     assert_eq!((first, second, third), (0, 1, 2));
 
     // the second item is done first: nothing moves, the first is still open
     progress.done(second, "b".to_string(), counts(1, 0));
-    assert!(info.object.is_empty());
+    assert!(info.read().object.is_empty());
 
     // the first item opens key "a"; the second is the next key, so "a" is committed with its counts
     progress.done(first, "a".to_string(), counts(1, 1));
-    assert_eq!((info.object.as_str(), info.objects, info.objects_failed), ("a", 1, 1));
+    assert_eq!((info.read().object.as_str(), info.read().objects, info.read().objects_failed), ("a", 1, 1));
 }
 
 #[test]
 fn counts_become_part_of_the_job_when_the_key_ends() {
-    let mut info = BatchJobInfo::default();
-    let progress = new_batch_progress(&mut info, "bucket".to_string());
+    let info = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(info.clone(), "bucket".to_string());
     let items: Vec<u64> = (0..4).map(|_| progress.begin()).collect();
     progress.done(items[0], "a".to_string(), counts(1, 0));
     progress.done(items[1], "a".to_string(), counts(1, 1));
     progress.done(items[2], "b".to_string(), counts(1, 0));
     // key "a" has ended when the first item of "b" is taken in order
-    let (object, committed, failed) = (info.object.clone(), info.objects, info.objects_failed);
+    let (object, committed, failed) = (info.read().object.clone(), info.read().objects, info.read().objects_failed);
     assert_eq!((object.as_str(), committed, failed), ("a", 2, 1));
-    assert_eq!(info.bucket, "bucket");
+    assert_eq!(info.read().bucket, "bucket");
 
     // an unfinished walk keeps the last key open; once every item is done, finish commits it
     progress.finish();
-    assert_eq!(info.object, "a", "item 3 is not done, so key b stays open");
+    assert_eq!(info.read().object, "a", "item 3 is not done, so key b stays open");
     progress.done(items[3], "b".to_string(), counts(1, 0));
     progress.finish();
-    assert_eq!((info.object.as_str(), info.objects, info.objects_failed), ("b", 4, 1));
+    assert_eq!((info.read().object.as_str(), info.read().objects, info.read().objects_failed), ("b", 4, 1));
 
     // nothing left to commit: an empty key changes nothing
     progress.finish();
-    assert_eq!(info.objects, 4);
+    assert_eq!(info.read().objects, 4);
 }
 
 #[test]
 fn a_walk_without_items_commits_nothing() {
-    let mut info = BatchJobInfo::default();
-    let progress = new_batch_progress(&mut info, "bucket".to_string());
+    let info = BatchJobInfoRef::new(BatchJobInfo::default());
+    let progress = new_batch_progress(info.clone(), "bucket".to_string());
     progress.finish();
-    assert!(info.bucket.is_empty() && info.object.is_empty());
+    assert!(info.read().bucket.is_empty() && info.read().object.is_empty());
 }
 
 #[test]
