@@ -5,7 +5,7 @@ use crate::cmd::{AppState, AuthCtx};
 use crate::config_storage_fixture_tests::ConfigObjects;
 use crate::cmd::decrypt_data_with;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use crate::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX, save_server_config_with};
+use crate::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX, read_server_config_and_stored, save_server_config_after_read, save_server_config_with};
 use s3lite_crypto::internal::kms;
 use s3lite_ctx::Ctx;
 use s3lite_types::cmd::StorageError;
@@ -118,6 +118,44 @@ async fn a_stored_file_this_server_cannot_open_stops_the_save() {
     store.insert(&config_file, b"[]".to_vec(), std::time::UNIX_EPOCH);
     save_compat(&state, &store, &json!({})).await.unwrap_err();
     assert_eq!(store.bytes(&config_file), Some(b"[]".to_vec()));
+}
+
+#[tokio::test]
+async fn an_empty_stored_configuration_is_not_taken_for_none_and_stops_the_save() {
+    let state = AppState::new();
+    let store = compat_store();
+    let config_file = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
+    store.insert(&config_file, Vec::new(), std::time::UNIX_EPOCH);
+
+    let error = save_compat(&state, &store, &json!({"site": {"_": []}})).await.unwrap_err().to_string();
+    assert!(error.contains("is empty"), "{error}");
+    assert_eq!(store.bytes(&config_file), Some(Vec::new()), "what is stored stays as it is");
+}
+
+#[tokio::test]
+async fn a_save_after_a_read_does_not_read_the_stored_configuration_again() {
+    let state = AppState::new();
+    let mut store = compat_store();
+    let config_file = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
+    store.insert(&config_file, serde_json::to_vec(&json!({"subnet": {"_": [{"key": "proxy", "value": "http://127.0.0.1:3128"}]}})).unwrap(), std::time::UNIX_EPOCH);
+    let ctx = Ctx::background();
+
+    let (config, read) = read_server_config_and_stored(&state, &ctx, &store, &[]).await.unwrap();
+    let read = read.expect("the stored configuration, opened");
+    assert_eq!(serde_json::from_slice::<Value>(&read).unwrap()["subnet"]["_"][0]["key"], "proxy");
+
+    // any attempt to read it again fails: the one read stands for it
+    store.read_failure = Some(StorageError::FaultyDisk);
+    save_server_config_after_read(&AuthCtx::of(&state), &ctx, &store, &config, Some(&read)).await.unwrap();
+    let stored: Value = serde_json::from_slice(&store.bytes(&config_file).unwrap()).unwrap();
+    assert_eq!(stored["subnet"]["_"][0]["value"], "http://127.0.0.1:3128", "what another server stored is kept");
+    save_server_config_after_read(&AuthCtx::of(&state), &ctx, &store, &config, None).await.unwrap_err();
+
+    // nothing is read when there is nothing stored, or when the document is given
+    let (_, none) = read_server_config_and_stored(&state, &ctx, &compat_store(), &[]).await.unwrap();
+    assert!(none.is_none());
+    let (_, given) = read_server_config_and_stored(&state, &ctx, &store, b"{}").await.unwrap();
+    assert!(given.is_none());
 }
 
 #[tokio::test]

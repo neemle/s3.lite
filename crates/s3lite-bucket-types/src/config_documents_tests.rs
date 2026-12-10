@@ -24,6 +24,7 @@ mod document_store_and_quota;
 mod policy_keys_and_configuration_metadata;
 mod legacy_files_and_kms_targets;
 mod bucket_defaults_and_corruption;
+mod stored_object;
 
 /// What the store answers to a read.
 enum Read {

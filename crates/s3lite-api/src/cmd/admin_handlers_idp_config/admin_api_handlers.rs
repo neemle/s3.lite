@@ -41,12 +41,12 @@ impl AdminAPIHandlers {
             return Err(call.fail(api_err_code));
         }
         let cfg_data = idp_config_line(sub_sys, &cfg_target, &kv);
-        let mut config = call.or_fail(read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await)?;
+        let (mut config, stored) = call.or_fail(read_server_config_and_stored(self.app, &call.ctx, &*object_api, &[]).await)?;
         // The sub-systems of the identity providers are not dynamic: nothing applies before the restart.
         call.or_fail(config.read_config(&mut std::io::Cursor::new(cfg_data.as_bytes())))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
         // Update the actual server config on disk, and write the config input to the history.
-        call.or_fail(save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_after_read(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config, stored.as_deref()).await)?;
         call.or_fail(save_server_config_history_with(self.app.host_ports(), &call.ctx, &*object_api, cfg_data.into_bytes()).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
@@ -114,11 +114,11 @@ impl AdminAPIHandlers {
         if cfg_infos.iter().any(|ci| ci.is_cfg && ci.is_env) {
             return Err(call.fail(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN));
         }
-        let mut config = call.or_fail(read_server_config_with(self.app, &call.ctx, &*object_api, &[]).await)?;
+        let (mut config, stored) = call.or_fail(read_server_config_and_stored(self.app, &call.ctx, &*object_api, &[]).await)?;
         let cfg_key = if cfg_name == admin_types::DEFAULT { sub_sys.to_string() } else { format!("{sub_sys}:{cfg_name}") };
         call.or_fail(config.del_kvs(&cfg_key))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
-        call.or_fail(save_server_config_with(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config).await)?;
+        call.or_fail(save_server_config_after_read(&AuthCtx::of(self.app), &call.ctx, &*object_api, &config, stored.as_deref()).await)?;
         call.ok_json(&serde_json::json!({ "restart": true }))
     }
 }
