@@ -32,7 +32,8 @@ pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api
 pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn ObjectLayer, kv_bytes: &[u8]) -> Result<SetConfigResult> {
     let mut ctx = ctx.clone();
     let mut result = SetConfigResult::default();
-    result.cfg = read_server_config_with(app, &ctx, object_api, &[]).await?;
+    let (cfg, stored) = read_server_config_and_stored(&ConfigApplier::new(app), &ctx, object_api, &[]).await?;
+    result.cfg = cfg;
 
     result.dynamic = result.cfg.read_config(&mut std::io::Cursor::new(kv_bytes))?;
 
@@ -50,7 +51,7 @@ pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn Ob
     }
 
     // Update the actual server config on disk.
-    save_server_config_with(app.host_ports(), &ctx, object_api, &result.cfg).await?;
+    save_server_config_after_read(&AuthCtx::of(app), &ctx, object_api, &result.cfg, stored.as_deref()).await?;
 
     // Write the config input KV to history.
     save_server_config_history_with(app.host_ports(), &ctx, object_api, kv_bytes.to_vec()).await?;

@@ -1,7 +1,6 @@
 use crate::*;
 use crate::prelude::*;
 use crate::s3_client as s3c;
-use crate::internal::http as xhttp;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
@@ -124,6 +123,11 @@ pub fn schedule_replication_delete(repl: &ReplState, _ctx: &Ctx, dv: DeletedObje
 }
 
 pub fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_date: Timestamp, tgt_status: &replication::StatusType) -> ResyncTargetDecision {
+    resync_target_for(s3lite_kernel::domain::kernel::vendor::active(), oi, arn, reset_id, reset_before_date, tgt_status)
+}
+
+/// [`resync_target`] for the objects of a volume written under `vendor`.
+fn resync_target_for(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor, oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_date: Timestamp, tgt_status: &replication::StatusType) -> ResyncTargetDecision {
     let mut reader = ResyncTargetDecision {
         reset_id: reset_id.to_string(),
         reset_before_date: reset_before_date,
@@ -131,7 +135,8 @@ pub fn resync_target(oi: &ObjectInfo, arn: &str, reset_id: &str, reset_before_da
     };
     let rs = match oi.user_defined.get(&target_reset_header(arn)) {
         Some(rs) => Some(rs),
-        None => oi.user_defined.get(xhttp::SRV_REPLICATION_RESET_STATUS.get()), // for backward compatibility
+        // for backward compatibility: the mark of the volume, in the spelling of the profile or of the native volume it fell back to
+        None => s3lite_types::reloc::legacy_reset_status::legacy_reset_status(vendor, &oi.user_defined),
     };
     let Some(rs) = rs else {
         // existing object replication is enabled and object version is unreplicated so far.
@@ -261,3 +266,6 @@ pub fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObj
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod legacy_mark_tests;

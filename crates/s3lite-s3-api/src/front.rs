@@ -36,7 +36,8 @@ pub(crate) fn service(state: &'static AppState) -> S3Service {
     builder.set_access(IamAccess { state });
     builder.set_config(s3conf::config());
     builder.set_validation(StrictNames);
-    if let Some(hosts) = Domains::of(&state.host_ports().node.domain_names()) {
+    let node = &state.host_ports().node;
+    if let Some(hosts) = Domains::for_volume(&node.domain_names(), node.sys_dirs().reserved_bucket()) {
         builder.set_host(hosts);
     }
     builder.build()

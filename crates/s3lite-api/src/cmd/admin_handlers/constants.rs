@@ -1,5 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
-use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use crate::prelude::*;
 use std::sync::LazyLock;
 
@@ -59,17 +57,16 @@ pub(super) const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 /// 2 - flags e.g. `--address :9000 --certs-dir /etc/s3.lite/certs`
 /// 3 - pool args e.g. `https://node{01...16}.domain/data/disk{001...204} https://node{17...32}.domain/data/disk{001...204}`
 pub(super) static SERVER_COMMAND: LazyLock<regex::Regex> =
-    LazyLock::new(|| server_command(vendor::active()));
+    LazyLock::new(server_command);
 
-/// [`SERVER_COMMAND`] under `vendor`, whose server command is recognised beside the product's own.
-pub(crate) fn server_command(vendor: &Vendor) -> regex::Regex {
-    let pattern = format!(r"^(.*s3lite\s+server\s+|.*silo\s+server\s+|.*{}\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)", vendor.name());
-    regex::Regex::new(&pattern).expect("a vendor name needs no escaping in a pattern")
+/// Builds [`SERVER_COMMAND`].
+pub(crate) fn server_command() -> regex::Regex {
+    regex::Regex::new(r"^(.*s3lite\s+server\s+|.*silo\s+server\s+)(--[^\s]+\s+[^\s]+\s+)*(.*)").expect("a constant pattern")
 }
 
-/// The health report data types of the server's configuration and of its info: `{vendor}config` and `{vendor}info`.
-pub(crate) static HEALTH_DATA_TYPE_SRV_CONFIG: Ident = Ident::name("config");
-pub(crate) static HEALTH_DATA_TYPE_SRV_INFO: Ident = Ident::name("info");
+/// The health report data types of the server's configuration and of its info.
+pub(crate) const HEALTH_DATA_TYPE_SRV_CONFIG: &str = "s3liteconfig";
+pub(crate) const HEALTH_DATA_TYPE_SRV_INFO: &str = "s3liteinfo";
 
 /// Ellipses pattern in pool args. Regex groups:
 /// 1 - server prefix

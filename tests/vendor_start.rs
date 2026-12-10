@@ -1,5 +1,5 @@
-//! A server started under the compatibility profile carries that vendor name everywhere from its first moment: the variables
-//! spelled with its prefix reach the code that reads them at start, and no metric keeps the default name.
+//! A server started under the compatibility profile keeps the product's own names on the wire: health and metrics paths and
+//! metric names; the variables spelled with the vendor's prefix are not read.
 
 #[path = "vendor_fixture/mod.rs"]
 mod vendor_fixture;
@@ -38,23 +38,20 @@ fn get(address: &str, path: &str) -> Option<(String, String)> {
     Some((status.to_string(), body.to_string()))
 }
 
-#[test]
-fn a_compat_server_reads_its_own_variables_and_names_every_metric_after_the_vendor() {
-    let name = vendor_fixture::compat_vendor_name();
-    let prefix = name.to_ascii_uppercase();
-    let root = std::env::temp_dir().join(format!("s3lite-vendor-start-{}", std::process::id()));
+/// A server over four drives under the vendor name `name`, with `environment` on top of a CI/CD run, once its cluster is healthy.
+fn start(tag: &str, name: &str, environment: &[(&str, &str)]) -> (Server, String) {
+    let root = std::env::temp_dir().join(format!("s3lite-vendor-start-{tag}-{}", std::process::id()));
     for drive in 1..=4 {
         std::fs::create_dir_all(root.join(format!("d{drive}"))).expect("a drive");
     }
     let address = TcpListener::bind("127.0.0.1:0").expect("a port of this host").local_addr().expect("the address").to_string();
     let log = root.join("server.log");
     let output = std::fs::File::create(&log).expect("the log");
-    // four drives on one disk are only taken in a CI/CD run, which only the vendor's variable asks for here
+    // four drives on one disk are only taken in a CI/CD run
     let process = Command::new(env!("CARGO_BIN_EXE_s3lite"))
         .env_clear()
-        .envs([("VENDOR_COMPAT", name.as_str()), ("HOME", root.to_str().expect("a path"))])
-        .env(format!("{prefix}_CI_CD"), "1")
-        .env(format!("{prefix}_PROMETHEUS_AUTH_TYPE"), "public")
+        .envs([("VENDOR_COMPAT", name), ("HOME", root.to_str().expect("a path")), ("S3LITE_CI_CD", "1")])
+        .envs(environment.iter().copied())
         .args(["server", "--address", &address])
         .arg(format!("{}/d{{1...4}}", root.display()))
         .stdout(Stdio::from(output.try_clone().expect("the log")))
@@ -64,18 +61,39 @@ fn a_compat_server_reads_its_own_variables_and_names_every_metric_after_the_vend
     let mut server = Server { process, root };
 
     let started = Instant::now();
-    while !get(&address, &format!("/{name}/health/cluster")).is_some_and(|(status, _)| status.contains(" 200 ")) {
+    while !get(&address, "/s3lite/health/cluster").is_some_and(|(status, _)| status.contains(" 200 ")) {
         let exited = server.process.try_wait().expect("the process state");
         assert!(exited.is_none() && started.elapsed() < READY_DEADLINE, "not ready ({exited:?}): {}", std::fs::read_to_string(&log).unwrap_or_default());
         std::thread::sleep(Duration::from_millis(200));
     }
+    (server, address)
+}
 
-    for path in [format!("/{name}/v2/metrics/cluster"), format!("/{name}/v2/metrics/node"), format!("/{name}/prometheus/metrics")] {
-        let (status, body) = get(&address, &path).expect("the metrics answer");
+const METRICS_PATHS: [&str; 3] = ["/s3lite/v2/metrics/cluster", "/s3lite/v2/metrics/node", "/s3lite/prometheus/metrics"];
+
+#[test]
+fn a_compat_server_serves_the_products_paths_and_metric_names() {
+    let name = vendor_fixture::compat_vendor_name();
+    let (_server, address) = start("wire", &name, &[("S3LITE_PROMETHEUS_AUTH_TYPE", "public")]);
+
+    for path in METRICS_PATHS {
+        let (status, body) = get(&address, path).expect("the metrics answer");
         assert!(status.contains(" 200 "), "{path}: {status}");
         let metrics = || body.lines().filter(|line| line.starts_with(|first: char| first.is_ascii_alphabetic()));
-        assert!(metrics().any(|line| line.starts_with(&format!("{name}_"))), "{path} lists no metric of the vendor:\n{body}");
-        let default_named: Vec<&str> = metrics().filter(|line| line.starts_with("s3lite")).collect();
-        assert!(default_named.is_empty(), "{path}: {default_named:#?}");
+        assert!(metrics().any(|line| line.starts_with("s3lite_")), "{path} lists no metric of the product:\n{body}");
+        let vendor_named: Vec<&str> = metrics().filter(|line| line.starts_with(&name)).collect();
+        assert!(vendor_named.is_empty(), "{path}: {vendor_named:#?}");
     }
+    let (status, _) = get(&address, &format!("/{name}/health/cluster")).expect("an answer");
+    assert!(!status.contains(" 200 "), "the vendor's health path is not served: {status}");
+}
+
+#[test]
+fn a_compat_server_does_not_read_the_variables_of_the_vendor() {
+    let name = vendor_fixture::compat_vendor_name();
+    let ignored = format!("{}_PROMETHEUS_AUTH_TYPE", name.to_ascii_uppercase());
+    let (_server, address) = start("env", &name, &[(&ignored, "public")]);
+
+    let (status, _) = get(&address, METRICS_PATHS[0]).expect("an answer");
+    assert!(status.contains(" 403 "), "the metrics still ask for a token: {status}");
 }

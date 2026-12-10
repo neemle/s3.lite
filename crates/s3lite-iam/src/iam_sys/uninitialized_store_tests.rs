@@ -69,7 +69,7 @@ async fn listing_reports_a_cancelled_request_while_the_first_load_is_pending() {
     canceled.cancel();
 
     let (client, _watch, _released) = memory_client_with_watch();
-    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE.get());
+    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
     let errors = [
         failed("list_groups", iam.list_groups(&canceled).await.err()),
         failed("list_service_accounts", iam.list_service_accounts(&canceled, "report-reader").await.err()),

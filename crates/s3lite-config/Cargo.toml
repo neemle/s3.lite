@@ -31,7 +31,7 @@ pem = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 x509-parser = { workspace = true, features = ["verify"] }
 
 [dev-dependencies]

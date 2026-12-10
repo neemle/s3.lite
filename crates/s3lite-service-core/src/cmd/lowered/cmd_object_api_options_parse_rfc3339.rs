@@ -29,12 +29,12 @@ pub fn invalid_argument(bucket: &str, object: &str, error: Error) -> Error {
 pub fn get_default_opts(header: &::http::HeaderMap, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     let mut options = ObjectOptions { user_defined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
-    let proxy_values = xhttp::hdr::values(header, xhttp::SRV_SOURCE_PROXY_REQUEST.get());
+    let proxy_values = xhttp::hdr::values(header, xhttp::SRV_SOURCE_PROXY_REQUEST);
     if !proxy_values.is_empty() {
         options.proxy_header_set = true;
         options.proxy_request = proxy_values.join("") == "true";
     }
-    options.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA.get()).is_empty();
+    options.speedtest = !xhttp::hdr::get(header, GLOBAL_OBJECT_PERF_USER_METADATA).is_empty();
 
     if crypto::SSEC.is_requested(header) {
         // (The key that was just parsed has the length of a key.)
@@ -84,9 +84,9 @@ pub async fn get_opts(buckets: &BucketsState, ctx: &Ctx, request_head: &ReqHead,
     options.version_id = version_id;
     options.replication_request = is_trusted_replication(ctx);
     if options.replication_request {
-        options.delete_marker = parse_bool_header(bucket, object, headers, xhttp::SRV_SOURCE_DELETE_MARKER.get())?;
+        options.delete_marker = parse_bool_header(bucket, object, headers, xhttp::SRV_SOURCE_DELETE_MARKER)?;
     }
-    options.check_dm_replication_ready = parse_bool_header(bucket, object, headers, xhttp::SRV_CHECK_DM_REPLICATION_READY.get())?;
+    options.check_dm_replication_ready = parse_bool_header(bucket, object, headers, xhttp::SRV_CHECK_DM_REPLICATION_READY)?;
     options.tagging = xhttp::hdr::get(headers, xhttp::AMZ_TAG_DIRECTIVE) == ACCESS_DIRECTIVE;
     options.versioned = buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await;
     options.version_suspended = buckets.bucket_versioning_sys.prefix_suspended(bucket, object).await;

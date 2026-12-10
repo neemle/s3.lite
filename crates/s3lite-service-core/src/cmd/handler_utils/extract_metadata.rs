@@ -198,7 +198,7 @@ pub fn extract_req_params(cred: &auth::Credentials, region: String, request_head
     }
 
     if is_trusted_replication(ctx) {
-        m.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().to_string(), String::new());
+        m.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.to_string(), String::new());
     }
     m
 }
@@ -232,6 +232,13 @@ pub fn trim_aws_chunked_content_encoding(content_enc: &str) -> String {
 
 // Returns "/bucketName/objectName" for path-style or virtual-host-style requests.
 pub fn get_resource(path: &str, host: &str, domains: &[String]) -> Result<String> {
+    get_resource_of(path, host, domains, Some(SYS_RESERVED_BUCKET))
+}
+
+/// [`get_resource`] on a volume that reserves the bucket name `reserved` for its server (none: no name is reserved): the host
+/// `<reserved>.<domain>` is the server itself and any other `<bucket>.<domain>` is a bucket, whichever name the product's own
+/// control routes have.
+pub fn get_resource_of(path: &str, host: &str, domains: &[String], reserved: Option<&str>) -> Result<String> {
     if domains.is_empty() {
         return Ok(path.to_string());
     }
@@ -240,7 +247,7 @@ pub fn get_resource(path: &str, host: &str, domains: &[String]) -> Result<String
     let xhost = xnet::parse_host(host)?;
 
     for domain in domains {
-        if xhost.name == SYS_RESERVED_BUCKET.to_string() + "." + domain {
+        if reserved.is_some_and(|reserved| xhost.name == format!("{reserved}.{domain}")) {
             continue;
         }
         let Some(bucket) = xhost.name.strip_suffix(&format!(".{domain}")) else {

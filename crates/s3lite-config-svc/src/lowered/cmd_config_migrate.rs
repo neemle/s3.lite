@@ -129,7 +129,7 @@ impl LegacyConfigReader<'_> {
     /// Initializes and saves a fresh server config.
     pub async fn fresh_config(&self) -> Result<LegacyConfig> {
         let fresh = new_server_config();
-        save_server_config_with(self.auth.host, self.ctx, self.obj_api, &fresh).await?;
+        save_server_config_with(&self.auth, self.ctx, self.obj_api, &fresh).await?;
         Ok(LegacyConfig::Current(fresh))
     }
 }

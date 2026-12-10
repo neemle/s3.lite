@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 pub(crate) const PROCESS_LOCKS_READ_TOTAL: &str = "locks_read_total";
 pub(crate) const PROCESS_LOCKS_WRITE_TOTAL: &str = "locks_write_total";
 pub(crate) const PROCESS_CPU_TOTAL_SECONDS: &str = "cpu_total_seconds";
-pub(crate) const PROCESS_TASK_TOTAL: &str = "go_routine_total";
+pub(crate) const PROCESS_TASK_TOTAL: &str = "task_total";
 pub(crate) const PROCESS_IOR_CHAR_BYTES: &str = "io_rchar_bytes";
 pub(crate) const PROCESS_IO_READ_BYTES: &str = "io_read_bytes";
 pub(crate) const PROCESS_IOW_CHAR_BYTES: &str = "io_wchar_bytes";
@@ -30,7 +30,7 @@ pub(crate) const PROCESS_VIRTUAL_MEMORY_MAX_BYTES: &str = "virtual_memory_max_by
 pub(crate) static PROCESS_LOCKS_READ_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_LOCKS_READ_TOTAL, "Number of current READ locks on this peer", &[]));
 pub(crate) static PROCESS_LOCKS_WRITE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_LOCKS_WRITE_TOTAL, "Number of current WRITE locks on this peer", &[]));
 pub(crate) static PROCESS_CPU_TOTAL_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_CPU_TOTAL_SECONDS, "Total user and system CPU time spent in seconds", &[]));
-pub(crate) static PROCESS_TASK_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_TASK_TOTAL, "Total number of go routines running", &[]));
+pub(crate) static PROCESS_TASK_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_TASK_TOTAL, "Total number of tasks running", &[]));
 pub(crate) static PROCESS_IOR_CHAR_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IOR_CHAR_BYTES, "Total bytes read by the process from the underlying storage system including cache, /proc/[pid]/io rchar", &[]));
 pub(crate) static PROCESS_IO_READ_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IO_READ_BYTES, "Total bytes read by the process from the underlying storage system, /proc/[pid]/io read_bytes", &[]));
 pub(crate) static PROCESS_IOW_CHAR_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IOW_CHAR_BYTES, "Total bytes written by the process to the underlying storage system including page cache, /proc/[pid]/io wchar", &[]));

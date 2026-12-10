@@ -54,7 +54,7 @@ fn the_replication_header_tables_agree_with_each_other() {
         assert!(SUPPORTED_HEADERS.contains(header), "{header} is a supported header");
     }
     // The checksum header of an SSE-C replica is kept under its own name.
-    assert_eq!(REPLICATION_TO_INTERNAL_HEADERS[REPLICATION_SSEC_CHECKSUM_HEADER.get()], REPLICATION_SSEC_CHECKSUM_HEADER.get());
+    assert_eq!(REPLICATION_TO_INTERNAL_HEADERS[REPLICATION_SSEC_CHECKSUM_HEADER], REPLICATION_SSEC_CHECKSUM_HEADER);
     assert_eq!(REPLICATION_TO_INTERNAL_HEADERS.len(), VALID_SSE_REPLICATION_HEADERS.len() + 1);
 }
 

@@ -92,7 +92,7 @@ pub(in super::super) fn bucket_policy_from_json(data: &[u8]) -> std::result::Res
 
 /// raw_text - reads the next JSON value of a serde_json deserializer as raw text.
 pub(super) fn raw_text<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<u8>, D::Error> {
-    Box::<serde_json::value::RawValue>::deserialize(deserializer).map(|raw| raw.get().as_bytes().to_vec())
+    s3lite_kernel::domain::kernel::json_text::JsonText::deserialize(deserializer).map(|raw| raw.get().as_bytes().to_vec())
 }
 
 /// decode_raw - the next JSON value of a serde_json deserializer, scanned like the reference does it and handed

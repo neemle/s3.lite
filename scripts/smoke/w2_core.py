@@ -184,12 +184,12 @@ def usage_quota():
     res("quota-set", rc == 0, out)
     rc, out = quota_info("quota-b")
     res("quota-info", rc == 0 and "1" in out, out)
-    ok, c = fails(lambda: s3.put_object(Bucket="quota-b", Key="toobig", Body=os.urandom(1_500_000)), "XMinioAdminBucketQuotaExceeded", 400)
+    ok, c = fails(lambda: s3.put_object(Bucket="quota-b", Key="toobig", Body=os.urandom(1_500_000)), "XS3liteAdminBucketQuotaExceeded", 400)
     res("quota-single-put-over-quota-refused", ok, c)   # the incoming size counts against the quota
     s3.put_object(Bucket="quota-b", Key="first", Body=os.urandom(800_000))   # allowed: usage was 0
 
     def refused():
-        return fails(lambda: s3.put_object(Bucket="quota-b", Key="second", Body=b"x" * 400_000), "XMinioAdminBucketQuotaExceeded", 400)[0]
+        return fails(lambda: s3.put_object(Bucket="quota-b", Key="second", Body=b"x" * 400_000), "XS3liteAdminBucketQuotaExceeded", 400)[0]
     res("quota-enforced-after-scan", wait_for(refused, timeout=180, every=3), "PUT beyond quota still accepted")
     rc, out = quota_set("quota-b", 0)
     res("quota-clear", rc == 0, out)
@@ -204,7 +204,7 @@ def hook_records():
 def notify():
     requests.delete(HOOK + "/events")
     mkb("notify-b")
-    arn = "arn:minio:sqs::w1:webhook"
+    arn = "arn:s3lite:sqs::w1:webhook"
     s3.put_bucket_notification_configuration(Bucket="notify-b", NotificationConfiguration={"QueueConfigurations": [
         {"Id": "q1", "QueueArn": arn, "Events": ["s3:ObjectCreated:*", "s3:ObjectRemoved:*"]}]})
     got = s3.get_bucket_notification_configuration(Bucket="notify-b").get("QueueConfigurations", [{}])
@@ -222,7 +222,7 @@ def notify():
                                                "s3:ObjectRemoved:Delete"]), names)
     put = [r for r in recs if r["eventName"] == "s3:ObjectCreated:Put"]
     res("notify-record-fields", bool(put) and put[0]["s3"]["bucket"]["name"] == "notify-b" and put[0]["s3"]["object"]["key"] == "dir%2Fa+b.txt"
-        and put[0]["s3"]["object"].get("size") == 5 and put[0]["eventSource"] == "minio:s3", put[:1])
+        and put[0]["s3"]["object"].get("size") == 5 and put[0]["eventSource"] == "s3lite:s3", put[:1])
     res("notify-eventversion", all(r.get("eventVersion") == "2.0" for r in recs))
     requests.delete(HOOK + "/events")
     mkb("notify-none")
@@ -230,7 +230,7 @@ def notify():
     time.sleep(3)
     res("notify-no-config-no-event", requests.get(HOOK + "/events").json() == [], requests.get(HOOK + "/events").text[:200])
     ok, c = fails(lambda: s3.put_bucket_notification_configuration(Bucket="notify-b", NotificationConfiguration={"QueueConfigurations": [
-        {"QueueArn": "arn:minio:sqs::nope:webhook", "Events": ["s3:ObjectCreated:*"]}]}), "InvalidArgument", 400)
+        {"QueueArn": "arn:s3lite:sqs::nope:webhook", "Events": ["s3:ObjectCreated:*"]}]}), "InvalidArgument", 400)
     res("notify-unknown-arn-refused", ok, c)
 
 
@@ -329,26 +329,26 @@ def bad_lines(text):
 
 @case
 def metrics():
-    want = {"cluster": ["minio_cluster_", "minio_s3_requests"], "node": ["minio_node_", "minio_s3_"], "bucket": ["minio_bucket_"],
-            "resource": ["minio_node_"]}
+    want = {"cluster": ["s3lite_cluster_", "s3lite_s3_requests"], "node": ["s3lite_node_", "s3lite_s3_"], "bucket": ["s3lite_bucket_"],
+            "resource": ["s3lite_node_"]}
     for name, prefixes in want.items():
-        r = requests.get(f"{EP}/minio/v2/metrics/{name}", timeout=30)
+        r = requests.get(f"{EP}/s3lite/v2/metrics/{name}", timeout=30)
         lines = [l for l in r.text.splitlines() if l and not l.startswith("#")] if r.status_code == 200 else []
         res(f"metrics-v2-{name}-200-nonempty", r.status_code == 200 and len(lines) > 0, f"{r.status_code} {r.text[:150]}")
         res(f"metrics-v2-{name}-valid-exposition", not bad_lines(r.text), bad_lines(r.text)[:3])
         res(f"metrics-v2-{name}-content-type", r.headers.get("Content-Type", "").startswith("text/plain"), r.headers.get("Content-Type"))
         res(f"metrics-v2-{name}-names", any(l.startswith(p) for l in lines for p in prefixes), lines[:3])
-    r = requests.get(EP + "/minio/v2/metrics/cluster", timeout=30)
-    res("metrics-cluster-usage-after-scan", "minio_cluster_usage_object_total" in r.text, r.text[:100])
-    r = requests.get(EP + "/minio/metrics/v3", timeout=30)
+    r = requests.get(EP + "/s3lite/v2/metrics/cluster", timeout=30)
+    res("metrics-cluster-usage-after-scan", "s3lite_cluster_usage_object_total" in r.text, r.text[:100])
+    r = requests.get(EP + "/s3lite/metrics/v3", timeout=30)
     res("metrics-v3-root", r.status_code == 200 and len(r.text) > 0, f"{r.status_code} {r.text[:200]}")
     res("metrics-v3-valid-exposition", r.status_code != 200 or not bad_lines(r.text), bad_lines(r.text)[:3])
     for sub in ("api/requests", "system/process", "system/memory", "cluster/health", "bucket/api", "scanner", "ilm", "replication",
                 "cluster/usage/objects", "audit", "logger/webhook", "notification"):
-        r = requests.get(f"{EP}/minio/metrics/v3/{sub}", timeout=30)
+        r = requests.get(f"{EP}/s3lite/metrics/v3/{sub}", timeout=30)
         res(f"metrics-v3-{sub.replace('/', '-')}", r.status_code in (200, 404) and (r.status_code == 404 or not bad_lines(r.text)),
             f"{r.status_code} {bad_lines(r.text)[:2]} {r.text[:100]}")
-    r = requests.get(EP + "/minio/v2/metrics/cluster", headers={"Authorization": "Bearer not-a-jwt"}, timeout=30)
+    r = requests.get(EP + "/s3lite/v2/metrics/cluster", headers={"Authorization": "Bearer not-a-jwt"}, timeout=30)
     res("metrics-public-ignores-bad-bearer", r.status_code in (200, 401, 403), r.status_code)
 
 
@@ -395,8 +395,8 @@ def batch():
     blobs = {f"r/{i}": os.urandom(50_000 + i) for i in range(5)}
     for k, v in blobs.items():
         s3.put_object(Bucket="bsrc", Key=k, Body=v)
-    run_batch("replicate", f"replicate:\n  apiVersion: v1\n  source:\n    type: minio\n    bucket: bsrc\n    prefix: r/\n  target:\n"
-                           f"    type: minio\n    bucket: bdst\n    endpoint: {TIER_EP}\n    credentials:\n      accessKey: {TAK}\n"
+    run_batch("replicate", f"replicate:\n  apiVersion: v1\n  source:\n    type: s3lite\n    bucket: bsrc\n    prefix: r/\n  target:\n"
+                           f"    type: s3lite\n    bucket: bdst\n    endpoint: {TIER_EP}\n    credentials:\n      accessKey: {TAK}\n"
                            f"      secretKey: {TSK}\n")
     res("batch-replicate-target-has-objects", wait_for(lambda: sorted(keys(t3, "bdst", "r/")) == sorted(blobs), timeout=30, every=2),
         keys(t3, "bdst"))

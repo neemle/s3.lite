@@ -1,4 +1,4 @@
-//! The trace event of a finished request for `mc admin trace` (call type `s3`): published only while someone listens.
+//! The trace event of a finished request for the admin trace stream (call type `s3`): published only while someone listens.
 //! Bodies are not traced (the old chain traced them only for the small requests; the front knows no recorder).
 use crate::call::Call;
 use crate::stats::Ended;

@@ -104,7 +104,7 @@ impl AdminAPIHandlers {
 
 /// Settles the user the account is for and the groups of that user, with the claims the account carries.
     pub(crate) async fn service_account_target(&self, call: &AdminCall, cred: &auth::Credentials, options: &mut NewServiceAccountOpts, target_user: &mut String) -> Failable<Vec<String>> {
-        if self.app.iam.iam_sys.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() && *target_user != cred.access_key {
+        if self.app.iam.iam_sys.get_users_sys_type() == SRV_USERS_SYS_TYPE && *target_user != cred.access_key {
             self.require_parent_user(call, target_user).await?;
         }
         // The request sender may act through a service account or an STS account: then the parent is who the account is for.

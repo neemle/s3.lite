@@ -41,8 +41,8 @@ fn assert_ops_are_numbered_from_one() {
 
 fn assert_flag_bits_and_routes() {
     assert_eq!((FLAG_CR_CXXH3.0, FLAG_EOF.0, FLAG_STATELESS.0, FLAG_PAYLOAD_IS_ERR.0, FLAG_PAYLOAD_IS_ZERO.0, FLAG_SUBROUTE.0), (1, 2, 4, 8, 16, 32));
-    assert_eq!(ROUTE_PATH.get(), "/s3lite/grid/v1");
-    assert_eq!(ROUTE_LOCK_PATH.get(), "/s3lite/grid/lock/v1");
+    assert_eq!(ROUTE_PATH, "/s3lite/grid/v1");
+    assert_eq!(ROUTE_LOCK_PATH, "/s3lite/grid/lock/v1");
 }
 
 fn assert_test_handler_ids() {

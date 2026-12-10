@@ -142,7 +142,7 @@ async fn a_named_put_uses_the_callers_permissions() {
     for (name, value) in [
         (xhttp::AMZ_OBJECT_LOCK_MODE, "GOVERNANCE"),
         (xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE, "2030-01-01T00:00:00Z"),
-        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), "2024-01-01T00:00:00Z"),
+        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, "2024-01-01T00:00:00Z"),
     ] {
         let mut signed_fields = request.clone();
         signed_fields.headers.insert(name, value.parse().unwrap());

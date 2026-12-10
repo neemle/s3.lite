@@ -80,5 +80,3 @@ mod batch_job_wire_tests;
 mod batch_objects_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod vendor_idents_tests;

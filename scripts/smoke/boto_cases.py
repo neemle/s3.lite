@@ -103,7 +103,7 @@ def presigned_post_sse():
               "x-amz-server-side-encryption-customer-key-MD5": kmd5}
     r = post_form("post/ssec", fields)
     check("post-ssec-needs-tls", r.status_code == 400 and "secure connection" in r.text, f"{r.status_code} {r.text}")
-    r = post_form("post/fanout", {"x-minio-fanout-list": "{}"})
+    r = post_form("post/fanout", {"x-s3lite-fanout-list": "{}"})
     check("post-fanout-refused", r.status_code == 501, f"{r.status_code} {r.text}")
     r = post_form("post/sses3", {"x-amz-server-side-encryption": "AES256"})
     check("post-sses3-status", r.status_code == 204, f"{r.status_code} {r.text}")
@@ -891,10 +891,10 @@ def lock_and_encryption_cases(cb):
 def notification_and_replication_cases(cb):
     got = s3.get_bucket_notification_configuration(Bucket=cb)
     check("notification-empty-get", not any(k in got for k in ("QueueConfigurations", "TopicConfigurations")), got)
-    queue = {"QueueConfigurations": [{"QueueArn": "arn:minio:sqs::1:webhook", "Events": ["s3:ObjectCreated:*"]}]}
+    queue = {"QueueConfigurations": [{"QueueArn": "arn:s3lite:sqs::1:webhook", "Events": ["s3:ObjectCreated:*"]}]}
     check("notification-unknown-target", code_of(s3.put_bucket_notification_configuration, Bucket=cb,
                                                  NotificationConfiguration=queue) == "InvalidArgument")
-    repl = {"Role": "arn:minio:replication::none:dest", "Rules": [{"Status": "Enabled", "Priority": 1, "Filter": {"Prefix": ""},
+    repl = {"Role": "arn:s3lite:replication::none:dest", "Rules": [{"Status": "Enabled", "Priority": 1, "Filter": {"Prefix": ""},
             "DeleteMarkerReplication": {"Status": "Disabled"}, "Destination": {"Bucket": "arn:aws:s3:::dest"}}]}
     check("replication-none", code_of(s3.get_bucket_replication, Bucket=cb) == "ReplicationConfigurationNotFoundError")
     check("replication-needs-versioning", code_of(s3.put_bucket_replication, Bucket=cb, ReplicationConfiguration=repl)
@@ -1090,7 +1090,7 @@ def dropped_extensions_are_plain_s3():
         z.writestr("in.txt", "zipped")
     s3.put_object(Bucket=B, Key="zip/a.zip", Body=zipped.getvalue())
     def extract(params, **_):
-        params["headers"]["x-minio-extract"] = "true"
+        params["headers"]["x-s3lite-extract"] = "true"
     s3.meta.events.register("before-call.s3.GetObject", extract)
     try:
         body = s3.get_object(Bucket=B, Key="zip/a.zip")["Body"].read()

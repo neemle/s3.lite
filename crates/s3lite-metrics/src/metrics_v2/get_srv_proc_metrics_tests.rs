@@ -16,7 +16,7 @@ fn histogram(label_names: &[&str]) -> prom::HistogramVec {
 }
 
 fn description() -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), S3_METRIC_NAMESPACE.get().into(), Cow::Borrowed("ttfb"), "Time to first byte", HISTOGRAM_METRIC)
+    MetricDescription::new(NODE_METRIC_NAMESPACE.into(), S3_METRIC_NAMESPACE.into(), Cow::Borrowed("ttfb"), "Time to first byte", HISTOGRAM_METRIC)
 }
 
 fn counts_by_bound(metrics: &[MetricV2], api: &str) -> Vec<(String, f64)> {

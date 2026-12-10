@@ -156,7 +156,7 @@ async fn a_trusted_replica_takes_its_lock_from_the_source_and_never_reads_the_de
     assert_eq!(lock.legal_hold.status.0, "ON");
     assert!(!lock.mode.valid(), "the retention of the replica is the one it carries and it carries none");
 
-    let marker = s3lite_services::internal::http::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get();
+    let marker = s3lite_services::internal::http::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP;
     let mut removal = Case::new(&server, head("/docs/obj", &[(marker, "2021-01-01T00:00:00Z")]));
     removal.trusted = true;
     let lock = removal.run().await.unwrap();

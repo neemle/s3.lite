@@ -30,18 +30,6 @@ fn draining_nothing_is_fine() {
 }
 
 #[test]
-fn neutral_request_headers_are_copied_to_their_upstream_names() {
-    let mut headers = http::HeaderMap::new();
-    headers.insert("x-s3lite-force-delete", "true".parse().unwrap());
-    x::alias_request_headers(&mut headers);
-    assert_eq!(headers[x::SRV_FORCE_DELETE.get()], "true");
-    assert_eq!(headers["x-s3lite-force-delete"], "true", "the neutral header stays");
-    let mut none = http::HeaderMap::new();
-    x::alias_request_headers(&mut none);
-    assert!(none.is_empty());
-}
-
-#[test]
 fn reference_maps_keep_every_value_under_the_canonical_name() {
     use x::hdr;
     let mut headers = http::HeaderMap::new();

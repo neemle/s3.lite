@@ -15,8 +15,7 @@ impl HealRun<'_> {
 // Heals the sets of one pool, at most three at a time; returns the error of each set.
     pub(super) async fn heal_sets(&self, erasure_set: &ErasureSets) -> Vec<Option<Error>> {
         let mut errs: Vec<Option<Error>> = (0..erasure_set.sets.len()).map(|_| None).collect();
-        // wk := workers.New(3); wk.Take(); go func() {...}; wk.Wait()
-        // -- expressed as a bounded concurrent stream of at most 3 sets
+        // a bounded concurrent stream of at most 3 sets
         let mut wanted: Vec<(usize, Arc<ErasureObjects>)> = Vec::new();
         for (set_index, set) in erasure_set.sets.iter().enumerate() {
             if self.options.set.is_none_or(|only| only == set_index as i64) {

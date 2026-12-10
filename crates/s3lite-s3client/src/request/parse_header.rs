@@ -85,7 +85,7 @@ fn header_error(bucket_name: &str, object_name: &str, headers: &reqwest::header:
 fn apply_metadata_headers(oi: &mut ObjectInfo, headers: &reqwest::header::HeaderMap) {
     let (metadata, user_metadata) = collect_metadata(headers);
     oi.replication_status = header_str(headers, "x-amz-replication-status");
-    oi.replication_ready = header_str(headers, vendor_names::REPLICATION_READY.get()) == "true";
+    oi.replication_ready = header_str(headers, vendor_names::REPLICATION_READY) == "true";
     oi.storage_class = header_str(headers, "x-amz-storage-class");
     oi.expiration = expiry_date_of(&header_str(headers, "x-amz-expiration"));
     oi.metadata = metadata;

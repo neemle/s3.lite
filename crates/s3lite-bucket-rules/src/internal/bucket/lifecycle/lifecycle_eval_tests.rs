@@ -55,7 +55,7 @@ fn lifecycle_prefers_due_expiration_and_predicts_the_next_future_action() {
     let mut headers = http::HeaderMap::new();
     policy.set_prediction_headers(&mut headers, &object);
     assert_eq!(
-        headers[xhttp::SRV_TRANSITION.get()],
+        headers[xhttp::SRV_TRANSITION],
         r#"transition-date="Mon, 23 Nov 2026 00:00:00 GMT", rule-id="cold""#
     );
     assert!(policy.has_active_rules("reports/"));

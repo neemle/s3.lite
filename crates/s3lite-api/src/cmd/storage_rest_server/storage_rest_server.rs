@@ -12,8 +12,6 @@ pub(crate) struct StorageRESTServer {
     pub endpoint: Endpoint,
     // the drives of this node (the drive of `endpoint` is looked up per request: it may come up later)
     pub drives: Arc<LocalDrives>,
-    // the prefix of internal metadata keys on the wire (S3LITE_INTERNAL_META_PREFIX)
-    pub meta: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
     // the process state the requests are authenticated against (the root credentials)
     pub app: &'static AppState,
 }
@@ -37,7 +35,7 @@ pub(crate) fn get_storage(&self) -> Option<GuardedStorage> {
         };
         // Reject traversal in paths carried by request bodies and grid RPC frames,
         // neither of which the global HTTP middleware can see. See guardedStorage.
-        Some(GuardedStorage { storage_api: state, meta: self.meta })
+        Some(GuardedStorage { storage_api: state })
     }
 }
 

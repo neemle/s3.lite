@@ -46,7 +46,7 @@ async fn a_compressed_version_that_the_client_encrypted_is_refused_and_one_that_
     let version = ObjectInfo { checksum: vec![1, 2, 3, 4], ..version_with(&[(crypto::META_SEALED_KEY_SSEC, "sealed")]) };
     let (options, multipart) = options_of(&version).await;
     assert!(!multipart);
-    assert_eq!(options.user_metadata.get(REPLICATION_SSEC_CHECKSUM_HEADER.get()).map(String::as_str), Some("AQIDBA=="), "the checksum travels sealed");
+    assert_eq!(options.user_metadata.get(REPLICATION_SSEC_CHECKSUM_HEADER).map(String::as_str), Some("AQIDBA=="), "the checksum travels sealed");
 }
 
 #[tokio::test]

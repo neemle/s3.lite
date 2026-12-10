@@ -70,7 +70,7 @@ async fn with_a_kms_the_config_and_its_history_are_sealed_and_read_back() {
     assert!(meta.len() > 0);
 
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
-    save_server_config_with(server.app.host_ports(), &ctx, &*objects, &current).await.expect("sealed config");
+    save_server_config_with(&AuthCtx::of(&server.app), &ctx, &*objects, &current).await.expect("sealed config");
     read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("the sealed config is read back");
 
     // a history file the KMS of today cannot open is left out of the listing with data and kept in the one without
@@ -87,7 +87,7 @@ async fn a_stored_config_the_kms_cannot_open_is_an_error_and_a_broken_store_is_r
     let (ctx, objects) = (Ctx::background(), server.objects());
     *server.app.cells.cfg.kms.write() = Some(kms());
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
-    save_server_config_with(server.app.host_ports(), &ctx, &*objects, &current).await.expect("sealed config");
+    save_server_config_with(&AuthCtx::of(&server.app), &ctx, &*objects, &current).await.expect("sealed config");
     *server.app.cells.cfg.kms.write() = Some(Arc::from(s3lite_services::internal::kms::new_builtin("test-key", &[9u8; 32]).unwrap()));
     assert!(read_server_config_with(server.app, &ctx, &*objects, &[]).await.is_err(), "another key does not open what the first one sealed");
 
@@ -119,9 +119,9 @@ async fn a_kms_that_cannot_seal_keeps_the_config_and_its_history_from_being_save
     let history = save_server_config_history_with(server.app.host_ports(), &ctx, &*objects, b"first".to_vec()).await.unwrap_err();
     assert!(format!("{history:#}").contains("kms fault"), "{history:#}");
     let current = read_server_config_with(server.app, &ctx, &*objects, &[]).await.expect("a config");
-    let config = save_server_config_with(server.app.host_ports(), &ctx, &*objects, &current).await.unwrap_err();
+    let config = save_server_config_with(&AuthCtx::of(&server.app), &ctx, &*objects, &current).await.unwrap_err();
     assert!(format!("{config:#}").contains("kms fault"), "{config:#}");
     // a configuration that could not be serialised is refused before the KMS is asked
-    let refused = save_server_config_data(server.app.host_ports(), &ctx, &*objects, Err(anyhow::anyhow!("cannot be serialised"))).await.unwrap_err();
+    let refused = save_server_config_data(&AuthCtx::of(&server.app), &ctx, &*objects, Err(anyhow::anyhow!("cannot be serialised"))).await.unwrap_err();
     assert!(refused.to_string().contains("cannot be serialised"));
 }

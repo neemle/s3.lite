@@ -138,7 +138,7 @@ async fn the_host_of_the_internode_clients_answers_from_the_process_and_a_state_
     let server = TestServer::start("rpc-host").await;
     let host = rpc_host_of(server.app);
     assert!(!host.is_tls() && !host.is_dist_erasure());
-    let _ = (host.internode_transport(), host.cached_auth_token()(), host.meta_prefix(), host.drive_max_timeout(), host.grid(), host.lock_grid(), host.srv_port());
+    let _ = (host.internode_transport(), host.cached_auth_token()(), host.drive_max_timeout(), host.grid(), host.lock_grid(), host.srv_port());
 
     let bare: &'static AppState = Box::leak(Box::new(AppState::new()));
     let mut options = s3lite_ports::cmd::ObjectOptions::default();

@@ -53,7 +53,7 @@ fn every_sse_header_entry_is_removed() {
 fn every_internal_crypto_entry_is_removed() {
     let names = [
         META_MULTIPART, META_ALGORITHM, META_IV, META_SEALED_KEY_SSEC, META_SEALED_KEY_S3,
-        META_SEALED_KEY_KMS, META_KEY_ID, META_DATA_ENCRYPTION_KEY, META_SSEC_CRC.get(),
+        META_SEALED_KEY_KMS, META_KEY_ID, META_DATA_ENCRYPTION_KEY, META_SSEC_CRC,
     ];
     let mut metadata = map(&names.iter().map(|name| (*name, "x")).collect::<Vec<_>>());
     metadata.insert("Content-Type".to_string(), "text/plain".to_string());

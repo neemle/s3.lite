@@ -29,12 +29,15 @@ pub const ALPHA_NUMERIC_TABLE_LEN: u8 = ALPHA_NUMERIC_TABLE.len() as u8;
 
 pub const RESERVED_CHARS: &str = "=,";
 
+/// The default root credential: the access key and the secret key are the same word.
+const DEFAULT_CREDENTIAL: &str = "s3liteadmin";
+
 pub fn default_access_key() -> &'static str {
-    s3lite_kernel::domain::kernel::vendor::active().default_credential()
+    DEFAULT_CREDENTIAL
 }
 
 pub fn default_secret_key() -> &'static str {
-    s3lite_kernel::domain::kernel::vendor::active().default_credential()
+    DEFAULT_CREDENTIAL
 }
 
 /// claim key found in credentials which are service accounts

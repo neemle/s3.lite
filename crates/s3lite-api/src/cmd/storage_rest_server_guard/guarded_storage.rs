@@ -30,9 +30,6 @@ use crate::cmd::storage_rest_server_guard::guard_paths::{guard_erasure_params, g
 #[derive(Clone)]
 pub(crate) struct GuardedStorage {
     pub storage_api: Arc<dyn StorageAPI>, // embedded
-    // The prefix of internal metadata keys on the wire: a FileInfo of a request is rewritten to the logical prefix
-    // (any spelling is accepted) and a FileInfo of a response to this one.
-    pub meta: s3lite_kernel::domain::kernel::metaprefix::MetaPrefix,
 }
 
 // ---------------------------------------------------------------------------
@@ -42,7 +39,7 @@ pub(crate) struct GuardedStorage {
 impl GuardedStorage {
 pub async fn delete_version(&self, ctx: &Ctx, target: StoragePath, file_info: FileInfo, delete: DeleteVersionOpts) -> Result<()> {
         guard_paths(&[target.path.as_str(), file_info.data_dir.as_str(), delete.opts.old_data_dir.as_str()])?;
-        self.storage_api.delete_version(ctx, target, file_info.from_wire(), delete).await
+        self.storage_api.delete_version(ctx, target, file_info, delete).await
     }
 
 pub async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
@@ -53,7 +50,6 @@ pub async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<Fil
             let shared = s3lite_errkit::Shared::new(err);
             return (0..versions.len()).map(|_| Some(shared.error())).collect();
         }
-        let versions = versions.into_iter().map(FileInfoVersions::from_wire).collect();
         self.storage_api.delete_versions(ctx, volume, versions, options).await
     }
 
@@ -65,18 +61,17 @@ pub(crate) async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<Str
 
 pub(crate) async fn write_metadata(&self, ctx: &Ctx, origvolume: String, target: StoragePath, file_info: FileInfo) -> Result<()> {
         guard_paths(&[target.path.as_str(), file_info.data_dir.as_str()])?;
-        self.storage_api.write_metadata(ctx, origvolume, target, file_info.from_wire()).await
+        self.storage_api.write_metadata(ctx, origvolume, target, file_info).await
     }
 
 pub(crate) async fn update_metadata(&self, ctx: &Ctx, target: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
         guard_paths(&[target.path.as_str(), file_info.data_dir.as_str()])?;
-        self.storage_api.update_metadata(ctx, target, file_info.from_wire(), options).await
+        self.storage_api.update_metadata(ctx, target, file_info, options).await
     }
 
 pub(crate) async fn read_version(&self, ctx: &Ctx, location: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
         guard_paths(&[location.path.path.as_str()])?;
-        let file_info = self.storage_api.read_version(ctx, location, options).await?;
-        Ok(file_info.for_wire(self.meta))
+        self.storage_api.read_version(ctx, location, options).await
     }
 
 pub async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
@@ -89,7 +84,7 @@ pub async fn rename_data(&self, ctx: &Ctx, rename: RenameMove, file_info: FileIn
         // DataDir is empty for inline and transitioned objects, so it must not be
         // held to the non-empty rule above.
         guard_paths(&[file_info.data_dir.as_str()])?;
-        self.storage_api.rename_data(ctx, rename, file_info.from_wire(), options).await
+        self.storage_api.rename_data(ctx, rename, file_info, options).await
     }
 
 // ---------------------------------------------------------------------------
@@ -135,7 +130,7 @@ pub(crate) async fn rename_part(&self, ctx: &Ctx, rename: RenameMove, metadata: 
 pub(crate) async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
         guard_erasure_params(&file_info)?;
-        self.storage_api.check_parts(ctx, volume, path, file_info.from_wire()).await
+        self.storage_api.check_parts(ctx, volume, path, file_info).await
     }
 
 pub async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
@@ -146,7 +141,7 @@ pub async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: Del
 pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         guard_paths(&[path.as_str(), file_info.data_dir.as_str()])?;
         guard_erasure_params(&file_info)?;
-        self.storage_api.verify_file(ctx, volume, path, file_info.from_wire()).await
+        self.storage_api.verify_file(ctx, volume, path, file_info).await
     }
 
 pub(crate) async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {

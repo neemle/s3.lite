@@ -1,13 +1,13 @@
 {
 "crates/s3lite-api/src/cmd/bootstrap_peer_server_gen.rs": {
   "sources": ["go-src/cmd/bootstrap-peer-server_gen.go"],
-  "uses": ["use super::*;", "use crate::cmd::bootstrap_peer_server::server_system_config::srv_env_key;", "use crate::prelude::*;"],
+  "uses": ["use super::*;", "use crate::prelude::*;"],
   "manual": [],
   "go_types": {},
   "rust_types": {},
   "test_module": false,
   "types": [
-    {"fields": [{"allownil": false, "go_name": "NEndpoints", "go_type": "int", "omitempty": false, "rust": "n_endpoints", "rust_type": "i64", "wire": "NEndpoints"}, {"allownil": false, "go_name": "CmdLines", "go_type": "[]string", "omitempty": false, "rust": "cmd_lines", "rust_type": "Vec<String>", "wire": "CmdLines"}, {"allownil": false, "go_name": "MinioEnv", "go_type": "map[string]string", "omitempty": false, "rust": "srv_env", "rust_type": "HashMap<String, String>", "wire": "MinioEnv", "wire_ident": "srv_env_key::KEY"}, {"allownil": false, "go_name": "Checksum", "go_type": "string", "omitempty": false, "rust": "checksum", "rust_type": "String", "wire": "Checksum"}], "go": "ServerSystemConfig", "kind": "struct", "rust": "ServerSystemConfig"}
+    {"fields": [{"allownil": false, "go_name": "NEndpoints", "go_type": "int", "omitempty": false, "rust": "n_endpoints", "rust_type": "i64", "wire": "NEndpoints"}, {"allownil": false, "go_name": "CmdLines", "go_type": "[]string", "omitempty": false, "rust": "cmd_lines", "rust_type": "Vec<String>", "wire": "CmdLines"}, {"allownil": false, "go_name": "S3liteEnv", "go_type": "map[string]string", "omitempty": false, "rust": "srv_env", "rust_type": "HashMap<String, String>", "wire": "S3liteEnv"}, {"allownil": false, "go_name": "Checksum", "go_type": "string", "omitempty": false, "rust": "checksum", "rust_type": "String", "wire": "Checksum"}], "go": "ServerSystemConfig", "kind": "struct", "rust": "ServerSystemConfig"}
   ]
 },
 "crates/s3lite-batch/src/batch_authz_gen.rs": {

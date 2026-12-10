@@ -1,4 +1,4 @@
-"""Cut a crate of the engine (Go-port layout: lib.rs = name environment + `pub mod <stem>; pub use <stem>::*;`) into two crates.
+"""Cut a crate of the engine (ported layout: lib.rs = name environment + `pub mod <stem>; pub use <stem>::*;`) into two crates.
 usage: splitcrate.py <from-short> <new-short> "<description>" <below|above> <stem>[,<stem>...] [<lowered-name>,...]
   below: the new crate sits UNDER <from> (<from> depends on it and re-exports it, paths stay valid);
   above: the new crate sits OVER <from> (it depends on <from> and re-exports it; the facade must re-export the new crate).

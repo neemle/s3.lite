@@ -19,7 +19,7 @@ fn nodes_with_a_different_prefix_do_not_join_and_the_message_names_the_variable(
         assert!(error.contains(ENV_INTERNAL_META_PREFIX), "{error}");
     }
     assert!(own.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "the default is part of the compared settings");
-    assert!(!older.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "an upstream-prefix node sends what an upstream node sends");
+    assert!(older.srv_env.contains_key(ENV_INTERNAL_META_PREFIX), "the prefix of an upstream-prefix node is compared too");
 }
 
 /// The prefix of the vendor name of an older server (any name that is not the default one).

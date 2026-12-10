@@ -75,7 +75,7 @@ impl<'a> ReplicaPutOptions<'a> {
         }
         if self.ssec {
             // Add encrypted CRC to metadata for SSE-C objects.
-            self.options.user_metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), base64::engine::general_purpose::STANDARD.encode(&source.checksum));
+            self.options.user_metadata.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), base64::engine::general_purpose::STANDARD.encode(&source.checksum));
             return multipart;
         }
         let (checksums, from_parts) = get_crc_meta(config, source, 0, None).await;

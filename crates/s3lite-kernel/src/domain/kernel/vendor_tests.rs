@@ -21,10 +21,8 @@ pub(crate) fn compat_expect(key: &str) -> &'static str {
 fn the_default_profile_derives_the_s3lite_identifiers() {
     let vendor = Vendor::default();
     assert_eq!(vendor.name(), "s3lite");
-    assert_eq!(vendor.upper(), "S3LITE");
     assert_eq!(vendor.title(), "S3lite");
     assert_eq!(vendor.sys_volume(), ".s3lite.sys");
-    assert_eq!(vendor.reserved_root(), "s3lite");
     assert!(vendor.is_default());
     assert_eq!(Vendor::new("s3lite"), Ok(vendor));
 }
@@ -33,8 +31,6 @@ fn the_default_profile_derives_the_s3lite_identifiers() {
 fn the_compat_profile_derives_the_identifiers_recorded_in_the_fixture() {
     let (vendor, volume) = compat_fixture();
     assert_eq!(vendor.sys_volume(), volume);
-    assert_eq!(vendor.reserved_root(), vendor.name());
-    assert_eq!(vendor.upper(), vendor.name().to_uppercase());
     assert!(vendor.title().starts_with(&vendor.name()[..1].to_uppercase()));
     assert_eq!(vendor.title().to_lowercase(), vendor.name());
     assert!(!vendor.is_default());
@@ -45,10 +41,7 @@ fn the_default_profile_derives_the_s3lite_prefixes() {
     let vendor = Vendor::default();
     assert_eq!(vendor.header_prefix(), "x-s3lite-");
     assert_eq!(vendor.header_prefix_canonical(), "X-S3lite-");
-    assert_eq!(vendor.error_prefix(), "XS3lite");
     assert_eq!(vendor.arn_prefix(), "arn:s3lite:");
-    assert_eq!(vendor.env_prefix(), "S3LITE_");
-    assert_eq!(vendor.default_credential(), "s3liteadmin");
     assert_eq!(Vendor::new("s3lite").unwrap().header_prefix(), "x-s3lite-");
 }
 
@@ -57,10 +50,7 @@ fn the_compat_profile_derives_the_prefixes_recorded_in_the_fixture() {
     let (vendor, _) = compat_fixture();
     assert_eq!(vendor.header_prefix(), compat_expect("header_prefix"));
     assert_eq!(vendor.header_prefix_canonical(), compat_expect("header_prefix_canonical"));
-    assert_eq!(vendor.error_prefix(), compat_expect("error_prefix"));
     assert_eq!(vendor.arn_prefix(), compat_expect("arn_prefix"));
-    assert_eq!(vendor.env_prefix(), compat_expect("env_prefix"));
-    assert_eq!(vendor.default_credential(), compat_expect("default_credential"));
     assert!(std::panic::catch_unwind(|| compat_expect("no_such_key")).is_err());
 }
 
@@ -120,4 +110,14 @@ fn a_refused_arn_of_another_vendor_name_tells_the_default_profile_what_reads_it(
     }
     let other = Vendor::new("other").unwrap();
     assert_eq!(other.arn_hint("arn:acme:sqs::1:webhook"), "", "another profile was chosen on purpose");
+}
+
+#[test]
+fn a_mistyped_resource_arn_gets_no_hint_and_every_vendor_service_does() {
+    for arn in ["arn:aws:sqs::1:x", "arn:awx:s3:b1", "arn:awss3:::bucket/*", "arn:as:s3:::bucket", "arn:aw:s3tables:::bucket"] {
+        assert_eq!(Vendor::default().arn_hint(arn), "", "{arn}");
+    }
+    for service in ["sqs", "replication", "kms", "iam", "lambda", "s3-object-lambda"] {
+        assert!(Vendor::default().arn_hint(&format!("arn:acme:{service}::1:x")).contains("VENDOR_COMPAT=acme"), "{service}");
+    }
 }

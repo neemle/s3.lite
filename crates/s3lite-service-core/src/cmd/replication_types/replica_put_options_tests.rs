@@ -181,7 +181,7 @@ async fn a_replica_of_an_encrypted_object_is_asked_to_be_encrypted_and_a_compres
     assert!(options_of(&compressed, "").await.unwrap_err().to_string().contains("compressed SSE-C"));
     let with_checksum = ObjectInfo { checksum: vec![1, 2, 3], ..ssec };
     let options = options_of(&with_checksum, "").await.unwrap();
-    assert!(options.user_metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()), "an encrypted checksum goes along as it is");
+    assert!(options.user_metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER), "an encrypted checksum goes along as it is");
 }
 
 #[tokio::test]

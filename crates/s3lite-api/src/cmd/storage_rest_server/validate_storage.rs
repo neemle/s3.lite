@@ -111,8 +111,8 @@ pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_se
     drives.reset(&endpoint_server_pools.iter().map(|pool| (pool.set_count, pool.drives_per_set)).collect::<Vec<_>>());
     let local_endpoints = endpoint_server_pools.iter().flat_map(|pool| pool.endpoints.iter()).filter(|endpoint| endpoint.is_local);
     for endpoint in local_endpoints {
-        let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.host_ports().node.meta_prefix(), app });
-        servers.insert(path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str()]), server.clone());
+        let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), app });
+        servers.insert(path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]), server.clone());
         GridRegistration { manager, server }.register_all();
         DriveStarter { endpoint: endpoint.clone(), drives: drives.clone(), host, sys_dirs: sys_dirs.clone() }.start_with_retries();
     }
@@ -136,7 +136,7 @@ pub(crate) fn storage_request_validate(iam: &IamState, authorization: &str, peer
 }
 
 pub(super) fn validate_headers(iam: &IamState, rest_request: &RestReq) -> Result<()> {
-    storage_request_validate(iam, rest_request.header("authorization"), rest_request.header(crate::internal::http::SRV_TIME.get()))
+    storage_request_validate(iam, rest_request.header("authorization"), rest_request.header(crate::internal::http::SRV_TIME))
 }
 
 async fn storage_dispatch(State(routes): State<Arc<StorageHttp>>, req: axum::extract::Request) -> Response {

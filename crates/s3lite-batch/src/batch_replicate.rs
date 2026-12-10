@@ -1,5 +1,4 @@
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
@@ -91,15 +90,15 @@ impl BatchJobReplicateResourceType {
     }
 
     pub fn is_srv(&self) -> bool {
-        self.0 == BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME.get()
+        self.0 == BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME
     }
 }
 
 // Different types of batch jobs..
-pub static BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME: Ident = Ident::name("");
+pub const BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME: &str = "s3lite";
 /// The resource of a server of the same product, named after the vendor.
 pub fn batch_job_replicate_resource_remote() -> BatchJobReplicateResourceType {
-    BatchJobReplicateResourceType(Cow::Borrowed(BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME.get()))
+    BatchJobReplicateResourceType(Cow::Borrowed(BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME))
 }
 pub const BATCH_JOB_REPLICATE_RESOURCE_S3: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("s3"));

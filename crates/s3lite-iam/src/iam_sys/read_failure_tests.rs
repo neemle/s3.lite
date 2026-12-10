@@ -59,7 +59,7 @@ fn refused_write(error: anyhow::Error, what: &str) {
 
 #[tokio::test]
 async fn a_batch_policy_read_the_store_refuses_stops_at_the_principal_it_names() {
-    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE.get()).await;
+    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let batch: &dyn IamBatchPolicies = &iam;
     let snapshot = batch.batch_snapshot(&ctx).await;
@@ -83,7 +83,7 @@ async fn a_batch_policy_read_the_store_refuses_stops_at_the_principal_it_names()
 
 #[tokio::test]
 async fn a_batch_job_refuses_to_decide_when_a_claimed_policy_document_cannot_be_read() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
     stored_client(&iam).put(&get_policy_doc_path("damaged"), b"{", None).await.unwrap();
@@ -108,7 +108,7 @@ async fn a_batch_job_refuses_to_decide_when_a_claimed_policy_document_cannot_be_
 
 #[tokio::test]
 async fn a_session_policy_the_batch_principal_carries_is_reported_when_it_cannot_be_read() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let args = get_report("session-key", "reports");
     let principal = BatchJobPrincipal {
         access_key: "session-key".into(),
@@ -129,7 +129,7 @@ async fn a_session_policy_the_batch_principal_carries_is_reported_when_it_cannot
 
 #[tokio::test]
 async fn the_policy_names_of_a_credential_stop_at_the_mapping_the_store_refuses() {
-    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE.get()).await;
+    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE).await;
     let cred = auth::create_credentials("report-reader", "unit-report-reader-key").unwrap();
 
     assert!(iam.explicit_deny_policy_names(&cred, false).await.is_none(), "the mapping cannot be read");
@@ -137,7 +137,7 @@ async fn the_policy_names_of_a_credential_stop_at_the_mapping_the_store_refuses(
 
 #[tokio::test]
 async fn the_group_policies_of_a_credential_stop_at_the_group_the_store_refuses() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     super::administration_tests::add_reader(&iam, &ctx).await;
     // The store has to know the group: in the internal IDP mode a group it does not know grants no
@@ -154,7 +154,7 @@ async fn the_group_policies_of_a_credential_stop_at_the_group_the_store_refuses(
 
 #[tokio::test]
 async fn an_sts_decision_refuses_to_merge_a_policy_document_that_cannot_be_read() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
     stored_client(&iam).put(&get_policy_doc_path("damaged"), b"{", None).await.unwrap();
@@ -170,7 +170,7 @@ async fn an_sts_decision_refuses_to_merge_a_policy_document_that_cannot_be_read(
 
 #[tokio::test]
 async fn an_sts_decision_names_the_role_arn_it_cannot_parse() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let mut args = get_report("session-key", "reports");
     args.claims.insert("roleArn".into(), json!("not-an-arn"));
 
@@ -179,7 +179,7 @@ async fn an_sts_decision_names_the_role_arn_it_cannot_parse() {
 
 #[tokio::test]
 async fn an_sts_decision_without_a_parent_mapping_falls_back_to_the_policy_claim() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();
 
@@ -194,7 +194,7 @@ async fn an_sts_decision_without_a_parent_mapping_falls_back_to_the_policy_claim
 
 #[tokio::test]
 async fn revoking_tokens_reports_the_store_that_refuses_the_revocation() {
-    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE.get()).await;
+    let (iam, _records) = iam_refusing_reads(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
 
     refused(iam.revoke_tokens(&ctx, "report-reader", "").await.unwrap_err(), "revoke_tokens");
@@ -223,7 +223,7 @@ async fn an_uninitialized_store_has_no_ldap_users_to_list() {
 
 #[tokio::test]
 async fn attaching_a_policy_to_a_group_that_is_not_there_reports_the_group() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let request = admin_types::PolicyAssociationReq { group: "report-team".into(), policies: vec!["read-reports".into()], ..Default::default() };
 
@@ -234,7 +234,7 @@ async fn attaching_a_policy_to_a_group_that_is_not_there_reports_the_group() {
 #[tokio::test]
 async fn an_internal_assignment_reports_the_mapping_the_store_refuses_to_write() {
     let (client, records) = outage_client();
-    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     super::administration_tests::add_reader(&iam, &ctx).await;
     iam.set_policy(&ctx, "read-reports", report_policy()).await.unwrap();

@@ -90,5 +90,3 @@ mod prelude;
 
 pub mod internal;
 pub mod kes_client;
-#[cfg(test)]
-mod vendor_idents_tests;

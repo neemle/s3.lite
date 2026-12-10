@@ -4,14 +4,13 @@ use crate::cmd::support::bug_log_if;
 use s3lite_types::reloc::misc::must_get_uuid;
 use anyhow::anyhow;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 
 // markerTagVersion is the marker version.
 // Should not need to be updated unless a fundamental change is made to the marker format.
 pub const MARKER_TAG_VERSION: &str = "v2";
 
 /// The name of the marker tag that carries the listing cache of a continuation marker.
-pub(crate) static LIST_CACHE_TAG: Ident = Ident::name("_cache");
+pub(crate) const LIST_CACHE_TAG: &str = "s3lite_cache";
 
 impl ListPathOptions {
     // parseMarker will parse a marker possibly encoded with encodeMarker

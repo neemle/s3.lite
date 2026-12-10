@@ -1,0 +1,235 @@
+use super::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_of_a_tiered_version_marks_it_ongoing_and_hands_the_restore_lock_to_its_attempt() {
+    let pools = tiered_node(2).await;
+
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let info = info_of(&pools).await;
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+
+    assert_eq!(attempt.version_id, NULL_VERSION, "the attempt addresses the null version of the unversioned bucket");
+    assert_eq!((attempt.e_tag.as_str(), attempt.size, attempt.mod_time), (info.e_tag.as_str(), info.size, info.mod_time), "the attempt is the version the POST resolved");
+    assert!(status.obj_info.restore_ongoing, "the POST answers the version as ongoing");
+    assert!(info.restore_ongoing, "the drives answer the version as ongoing");
+    assert_eq!(info.user_defined.get(RESTORE_ATTEMPT_KEY).map(String::as_str), Some(attempt.id.as_str()), "the marker names this attempt alone");
+    assert_eq!(info.user_defined.get(xhttp::AMZ_RESTORE_EXPIRY_DAYS).map(String::as_str), Some("3"), "the POST recorded for how many days the copy is wanted");
+    assert_eq!(info.user_defined.get(xhttp::AMZ_RESTORE_REQUEST_DATE).map(String::as_str), Some(status.date.as_str()), "the request date the POST recorded is the one it answers");
+    assert!(status.date.ends_with(" GMT"), "the request date is the HTTP time the tiered copy carries: {date}", date = status.date);
+    assert!(!owner.ctx.is_cancelled(), "the worker of the attempt may keep working under the handed-over lock");
+    owner.release();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_of_a_version_that_never_left_for_a_tier_is_refused() {
+    let (pools, _) = writable_pools(2, 4);
+    install_tier_services(&pools);
+    write(&pools).await;
+
+    let failure = post_refused(&pools, post(3, at(1_800_000_000))).await;
+
+    assert!(s3lite_errkit::find::<_, InvalidObjectState>(&failure).is_some(), "a version whose content is local cannot be restored: {failure:#}");
+    assert!(!info_of(&pools).await.restore_ongoing, "the refused POST left no marker on the drives");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_of_a_name_no_pool_holds_answers_that_the_version_is_gone() {
+    let (pools, _) = writable_pools(2, 4);
+    install_tier_services(&pools);
+
+    let gone = ObjectInfo { version_id: NULL_VERSION.to_string(), ..Default::default() };
+    let failure = match pools.as_ref().restore_request(&Ctx::background(), ObjRef { bucket: WRITABLE_BUCKET, object: WRITABLE_OBJECT }, post(1, at(1_800_000_000)), &gone).await {
+        Ok(status) => panic!("the POST of a name no pool holds was accepted: {:?}", status.attempt.map(|attempt| attempt.id)),
+        Err(error) => error,
+    };
+
+    assert!(is_err_version_not_found(&failure), "the pools answer the absence of the version: {failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_while_the_restore_of_the_version_is_running_answers_that_a_restore_is_in_progress() {
+    let pools = tiered_node(2).await;
+    let first = posted(&pools, post(3, at(1_800_000_000))).await;
+    let held = first.owner.clone().expect("the running restore holds the lock of the version");
+
+    let failure = post_refused(&pools, post(3, at(1_800_000_000))).await;
+    held.release();
+
+    assert!(s3lite_errkit::has(&failure, &RestoreError::RestoreInProgress), "the drives show the ongoing marker of the running restore: {failure:#}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_post_that_cannot_take_the_restore_lock_of_a_version_no_restore_holds_gives_up_retryably() {
+    let pools = tiered_node(2).await;
+    let held = pools.take_restore_owner(&Ctx::background(), version(), None).await.expect("the restore lock of the version is free");
+
+    let failure = post_refused(&pools, post(3, at(1_800_000_000))).await;
+    held.release();
+
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&failure).is_some(), "no restore holds the version, so the POST is asked to retry: {failure:#}");
+    assert!(!info_of(&pools).await.restore_ongoing, "the POST that never took the lock wrote no marker");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_pools_answer_that_no_restore_of_a_version_is_running_until_a_post_marks_it() {
+    let pools = tiered_node(2).await;
+
+    assert!(!pools.restore_running(&Ctx::background(), version()).await.unwrap(), "a tiered version without a marker restores nothing");
+    let status = posted(&pools, post(2, at(1_800_000_000))).await;
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+
+    assert!(pools.restore_running(&Ctx::background(), version()).await.unwrap(), "the marker of the attempt makes the restore a running one");
+    owner.release();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_pool_an_attempt_rehydrates_is_the_one_that_holds_the_version_it_marked() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(attempt.clone())), ..Default::default() }, ..Default::default() };
+    let (index, error) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await;
+
+    assert!(error.is_none(), "the pool that holds the version answers the marker of the attempt: {error:?}");
+    assert!(matches!(index, 0 | 1), "the version is placed in one of the two pools of the node");
+    let held = match pools.server_pools[index as usize].get_hashed_set(WRITABLE_OBJECT).read_restore_generation(&Ctx::background(), version()).await {
+        Ok(generation) => generation,
+        Err(error) => panic!("the pool answers for the version: {error:#}"),
+    };
+    assert!(attempt.owns_generation(&held, WRITABLE_BUCKET, WRITABLE_OBJECT), "the pool the restore was sent to is the one carrying its marker");
+    owner.release();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_attempt_for_a_name_no_pool_holds_finds_nothing_to_restore() {
+    let pools = tiered_node(2).await;
+
+    let attempt = RestoreAttempt { id: "an-attempt-of-an-absent-name".into(), version_id: NULL_VERSION.into(), ..Default::default() };
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(attempt)), ..Default::default() }, ..Default::default() };
+    let (index, error) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, "a-name-nothing-wrote", &options).await;
+
+    assert_eq!(index, -1);
+    assert!(is_err_version_not_found(&error.expect("no pool holds the name the attempt addresses")), "the pools answer the absence of the version the attempt addresses");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_attempt_whose_marker_no_pool_answers_is_superseded() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+
+    let other = RestoreAttempt { id: "another-attempt".into(), ..attempt.clone() };
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(other)), ..Default::default() }, ..Default::default() };
+    let (index, error) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await;
+
+    assert_eq!(index, -1);
+    assert!(s3lite_errkit::has(&error.expect("a pool holds the version but not this marker"), &RestoreError::RestoreSuperseded));
+    owner.release();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_pool_a_direct_caller_restores_is_the_one_that_holds_the_name() {
+    let pools = tiered_node(2).await;
+
+    let (index, error) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, &Default::default()).await;
+
+    assert!(error.is_none(), "the pools answer the pool of the name: {error:?}");
+    assert!(matches!(index, 0 | 1));
+
+    let (index, error) = pools.restore_pool_idx(&Ctx::background(), WRITABLE_BUCKET, "a-name-nothing-wrote", &Default::default()).await;
+
+    assert_eq!(index, -1);
+    assert!(is_err_object_not_found(&error.expect("the name is not in any pool")), "the pools answer the absence of the name");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reset_of_a_failed_attempt_clears_the_marker_it_left() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(attempt.clone())), ..Default::default() }, ..Default::default() };
+    pools.reset_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await.unwrap();
+
+    let info = info_of(&pools).await;
+    assert!(!info.restore_ongoing, "the marker of the failed attempt is gone");
+    assert_eq!(info.user_defined.get(RESTORE_ATTEMPT_KEY), None, "the reset removed the marker and the request fields with it");
+    assert_eq!(info.user_defined.get(xhttp::AMZ_RESTORE), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reset_of_another_attempt_leaves_the_marker_of_the_running_one_alone() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    let other = RestoreAttempt { id: "another-attempt".into(), ..attempt };
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(other)), ..Default::default() }, ..Default::default() };
+    pools.reset_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await.unwrap();
+
+    let info = info_of(&pools).await;
+    assert!(info.restore_ongoing, "a reset of an attempt that is not the one on the version clears nothing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_reset_of_a_restore_that_names_no_attempt_clears_no_marker_and_answers_done() {
+    let pools = tiered_node(2).await;
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    // The restore surface of the pools takes the options its caller hands it, and a caller may name only the version
+    // without an attempt of its own (erasure_server_pool/object_layer_surface_tests.rs:403 hands exactly such options
+    // to restore_transitioned_object). The reset then addresses that version and finds a marker it does not own.
+    let options = ObjectOptions { version_id: NULL_VERSION.to_string(), ..Default::default() };
+    pools.reset_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, &options).await.expect("a reset without an attempt is answered, not refused");
+
+    let info = info_of(&pools).await;
+    assert!(info.restore_ongoing, "a reset that names no attempt leaves the marker of the attempt that posted the restore where it is");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_recovery_of_a_failed_restore_clears_the_marker_in_the_background() {
+    let pools = tiered_node(2).await;
+    *pools.deps.ilm.restore_recovery_delays.write() = vec![Duration::from_millis(5), Duration::from_millis(5)];
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(attempt)), ..Default::default() }, ..Default::default() };
+    pools.recover_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, options);
+
+    for _ in 0..40 {
+        if !info_of(&pools).await.restore_ongoing {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the background recovery did not clear the marker of the failed attempt");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_recovery_of_a_failed_restore_stops_when_the_node_stops() {
+    let pools = tiered_node(2).await;
+    *pools.deps.ilm.restore_recovery_delays.write() = vec![Duration::from_secs(60)];
+    let status = posted(&pools, post(3, at(1_800_000_000))).await;
+    let attempt = attempt_of(&status);
+    let owner = status.owner.clone().expect("the POST holds the restore lock for its attempt");
+    owner.release();
+
+    pools.deps.ilm.restore_shutdown.cancel();
+    let options = ObjectOptions { transition: TransitionOptions { attempt: Some(Arc::new(attempt)), ..Default::default() }, ..Default::default() };
+    pools.recover_restore_status(WRITABLE_BUCKET, WRITABLE_OBJECT, options);
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(info_of(&pools).await.restore_ongoing, "a node that is stopping does not clear the marker of a restore it will not run");
+}

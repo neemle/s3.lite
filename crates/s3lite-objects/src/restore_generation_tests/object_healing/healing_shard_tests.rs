@@ -1,0 +1,224 @@
+use super::*;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn healing_rebuilds_the_exact_inline_shard_on_a_drive_that_lost_its_object() {
+    let (set, drives) = set_with_endpoints();
+    let uploaded = upload(&set).await;
+    let lost = &drives[1];
+    let original = shard(lost, &uploaded.version_id).await.unwrap();
+    lost.lose_object("reports", "report.csv");
+    let object = ObjectRef::new("reports", "report.csv");
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), object, &uploaded.version_id, HealOpts::default())
+        .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.before.drives[1].state, DRIVE_STATE_MISSING);
+    assert!(result.after.drives.iter().all(|drive| drive.state == DRIVE_STATE_OK));
+    let repaired = shard(lost, &uploaded.version_id).await.unwrap();
+    assert_eq!(repaired.data, original.data);
+    assert_eq!(repaired.erasure.index, original.erasure.index);
+    assert_eq!(repaired.mod_time, original.mod_time);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_heal_dry_run_reports_the_missing_shard_without_repairing_it() {
+    let (set, drives) = set_with_endpoints();
+    let uploaded = upload(&set).await;
+    drives[1].lose_object("reports", "report.csv");
+    let object = ObjectRef::new("reports", "report.csv");
+    let options = HealOpts {
+        dry_run: true,
+        ..Default::default()
+    };
+
+    let (result, error) = set
+        .heal_object(&Ctx::background(), object, &uploaded.version_id, options)
+        .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(result.before.drives[1].state, DRIVE_STATE_MISSING);
+    assert_eq!(result.after.drives[1].state, DRIVE_STATE_MISSING);
+    assert!(s3lite_errkit::has(
+        &shard(&drives[1], &uploaded.version_id).await.unwrap_err(),
+        &StorageError::FileVersionNotFound
+    ));
+    assert!(shard(&drives[0], &uploaded.version_id).await.is_ok());
+}
+
+#[tokio::test]
+async fn healing_an_absent_version_reports_missing_drives() {
+    let (set, _) = set_with_endpoints();
+    let version = object_info().version_id;
+    let object = ObjectRef::new("reports", "report.csv");
+    let (result, error) = set
+        .heal_object(&Ctx::background(), object, &version, HealOpts::default())
+        .await;
+    assert!(is_err_version_not_found(&error.unwrap()));
+    assert_eq!(result.version_id, version);
+    assert_eq!(result.before.drives.len(), 4);
+    assert!(
+        result
+            .before
+            .drives
+            .iter()
+            .all(|drive| drive.state == DRIVE_STATE_MISSING)
+    );
+}
+
+#[tokio::test]
+async fn directory_healing_repairs_an_absent_copy_only_outside_dry_run() {
+    let (set, drives) = set_with_endpoints();
+    for drive in &drives[..3] {
+        drive.set_directories(&["reports/archive"]);
+    }
+    drives[3].set_directories(&[]);
+    let ctx = Ctx::background();
+    let object = ObjectRef::new("reports", "archive/");
+    let dry_run = HealOpts { dry_run: true, ..Default::default() };
+
+    let (probe, error) = set.heal_object_dir(&ctx, object, &dry_run).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(probe.before.drives[3].state, DRIVE_STATE_MISSING);
+    assert_eq!(probe.after.drives[3].state, DRIVE_STATE_MISSING);
+    assert!(!drives[3].contains_directory("reports/archive"));
+
+    let (healed, error) = set.heal_object_dir(&ctx, object, &HealOpts::default()).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(healed.before.drives[3].state, DRIVE_STATE_MISSING);
+    assert!(healed.after.drives.iter().all(|drive| drive.state == DRIVE_STATE_OK));
+    assert!(drives[3].contains_directory("reports/archive"));
+}
+
+#[tokio::test]
+async fn directory_healing_removes_a_minority_copy_when_removal_is_requested() {
+    let (set, drives) = set_with_endpoints();
+    drives[0].set_directories(&["reports/obsolete"]);
+    for drive in &drives[1..] {
+        drive.set_directories(&[]);
+    }
+    let ctx = Ctx::background();
+    let object = ObjectRef::new("reports", "obsolete/");
+    let dry_run = HealOpts { remove: true, dry_run: true, ..Default::default() };
+    let (_, error) = set.heal_object_dir(&ctx, object, &dry_run).await;
+    assert!(s3lite_errkit::has(&error.unwrap(), &StorageError::FileNotFound));
+    assert!(drives[0].contains_directory("reports/obsolete"));
+
+    let remove = HealOpts { remove: true, ..Default::default() };
+    let (_, error) = set.heal_object_dir(&ctx, object, &remove).await;
+    assert!(s3lite_errkit::has(&error.unwrap(), &StorageError::FileNotFound));
+    assert!(drives.iter().all(|drive| !drive.contains_directory("reports/obsolete")));
+}
+
+#[tokio::test]
+async fn a_removal_run_checks_abandoned_parts_on_each_drive_even_after_a_fault() {
+    let (set, drives) = set_with_endpoints();
+    let ctx = Ctx::background();
+    let dry_run = HealOpts { remove: true, dry_run: true, ..Default::default() };
+    set.check_abandoned_parts(&ctx, "reports", "report.csv", &dry_run).await.unwrap();
+    assert!(drives.iter().all(|drive| drive.cleanup_calls().is_empty()));
+
+    drives[0].fail_next_write();
+    let remove = HealOpts { remove: true, ..Default::default() };
+    set.check_abandoned_parts(&ctx, "reports", "report.csv", &remove).await.unwrap();
+    let expected = [("reports".to_string(), "report.csv".to_string())];
+    for drive in &drives {
+        assert_eq!(drive.cleanup_calls(), expected);
+    }
+}
+
+#[tokio::test]
+async fn healing_trace_reports_the_version_damage_and_abandoned_cleanup_separately() {
+    use crate::admin_types::{HEAL_DEEP_SCAN, TRACE_HEALING};
+    use tokio_util::sync::CancellationToken;
+
+    let (set, _) = set_with_endpoints();
+    let stop = CancellationToken::new();
+    let _stop_on_exit = stop.clone().drop_guard();
+    let (send, mut receive) = tokio::sync::mpsc::channel(4);
+    set.deps
+        .tele
+        .trace
+        .subscribe(TRACE_HEALING, send, stop.clone(), None)
+        .unwrap();
+    let ctx = Ctx::background();
+    let version_id = object_info().version_id;
+    let options = HealOpts {
+        dry_run: true,
+        scan_mode: HEAL_DEEP_SCAN,
+        ..Default::default()
+    };
+    let (_, error) = set
+        .perform_heal_object(&ctx, ObjectRef::new("reports", "report.csv"), &version_id, options)
+        .await;
+    let error = error.unwrap();
+    let heal = receive.try_recv().unwrap();
+    assert_eq!(heal.trace_type, TRACE_HEALING);
+    assert_eq!(heal.path, "reports/report.csv");
+    assert_eq!(heal.custom["version-id"], version_id);
+    assert_eq!(heal.custom["disks"], "4");
+    assert_eq!(heal.custom["dry"], "true");
+    assert_eq!(heal.error, error.to_string());
+    assert_eq!(heal.heal_result.unwrap().get_missing_counts(), (4, 4));
+
+    let options = HealOpts {
+        remove: true,
+        ..Default::default()
+    };
+    set.check_abandoned_parts(&ctx, "reports", "report.csv", &options)
+        .await
+        .unwrap();
+    let cleanup = receive.try_recv().unwrap();
+    assert_eq!(cleanup.path, heal.path);
+    assert_ne!(cleanup.func_name, heal.func_name);
+    assert!(cleanup.custom.is_empty());
+    assert!(cleanup.error.is_empty());
+    assert!(cleanup.heal_result.is_none());
+}
+
+#[tokio::test]
+async fn healing_waits_for_restore_state_to_agree_before_rewriting_a_version() {
+    let (set, drives) = set_with_endpoints();
+    let mut info = object_info();
+    info.transition_status = internal::bucket::lifecycle::TRANSITION_COMPLETE.into();
+    info.transition_tier = "archive".into();
+    info.transitioned_obj_name = "archive-key".into();
+    info.transition_version_id = "remote-version-1".into();
+    let ctx = Ctx::background();
+    let object = ObjectRef::new("reports", "report.csv");
+    let key = StoragePath::new(object.bucket, object.object);
+    for (index, drive) in drives.iter().enumerate() {
+        let mut version = info.clone();
+        version.erasure.index = version.erasure.distribution[index];
+        if index < 2 {
+            version.metadata.insert(xhttp::AMZ_RESTORE.into(), "ongoing-request=\"true\"".into());
+            version.metadata.insert(RESTORE_ATTEMPT_KEY.into(), "restore-attempt-1".into());
+        }
+        drive.write_metadata(&ctx, String::new(), key.clone(), version).await.unwrap();
+    }
+    let (_, error) = set.heal_object(&ctx, object, &info.version_id, HealOpts::default()).await;
+    let error = error.unwrap();
+    assert!(is_err_read_quorum(&error), "{error:#}");
+    let generation = set.read_restore_generation(&ctx, address(&info)).await.unwrap();
+    assert!(generation.split);
+    assert_eq!(generation.ongoing, HashMap::from([("restore-attempt-1".into(), true)]));
+}
+
+#[tokio::test]
+async fn healing_reports_a_failed_shard_commit_and_leaves_the_available_copies_readable() {
+    let (set, drives) = set_with_endpoints();
+    let object = ObjectRef::new("reports", "report.csv");
+    let uploaded = upload(&set).await;
+    let target = &drives[2];
+    target.lose_object(object.bucket, object.object);
+    target.fail_next_write();
+    let ctx = Ctx::background();
+    let (reported, error) = set.heal_object(&ctx, object, &uploaded.version_id, HealOpts::default()).await;
+    let error = error.unwrap();
+    assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk), "{error:#}");
+    assert_eq!(reported.before.drives[2].state, DRIVE_STATE_MISSING);
+    assert_eq!(reported.after.drives[2].state, DRIVE_STATE_MISSING);
+    assert!(shard(target, &uploaded.version_id).await.is_err());
+    let latest = set.get_object_info(object.bucket, object.object, ObjectOptions { versioned: true, ..Default::default() }).await.unwrap();
+    assert_eq!(latest.version_id, uploaded.version_id);
+    assert_eq!(latest.e_tag, uploaded.e_tag);
+}

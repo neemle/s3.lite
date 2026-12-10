@@ -57,7 +57,7 @@ async fn upload_part_does_not_apply_the_public_limit_to_a_trusted_replica_part()
         query: vec![("partNumber".into(), "1".into()), ("uploadId".into(), "upload-1".into())],
         headers: vec![
             ("content-length".into(), size.to_string()),
-            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
+            (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
         ],
     };
     sign_v4(

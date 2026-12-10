@@ -1,9 +1,9 @@
-// madmin GetProcInfo on top of gopsutil process (linux):
+// Process information (linux):
 // /proc/<pid>/{stat,status,statm,io,smaps_rollup,fd}.
 use super::sysroot::sys_path;
 use serde::{Deserialize, Serialize};
 
-/// cpu.TimesStat as gopsutil's process.Times fills it (user, system, iowait; the rest stays zero).
+/// CPU times of a process as the report carries them (user, system, iowait; the rest stays zero).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProcTimesStat {

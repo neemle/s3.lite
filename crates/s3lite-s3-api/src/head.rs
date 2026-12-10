@@ -97,7 +97,7 @@ async fn authorize(reader: &Read, oi: &ObjectInfo, err: Option<&Error>, proxy: &
 async fn refuse(reader: &Read, err: &Error, oi: &ObjectInfo) -> S3Error {
     let mut extra = HeaderMap::new();
     if reader.opts.check_dm_replication_ready && replication_ready(reader).await {
-        put(&mut extra, xhttp::SRV_TARGET_REPLICATION_READY.get(), "true");
+        put(&mut extra, xhttp::SRV_TARGET_REPLICATION_READY, "true");
     }
     reader.marker_error(err, Some(oi), extra, true).await
 }

@@ -64,13 +64,13 @@ struct Server {
 }
 
 impl Server {
-    /// Waits until the cluster of `vendor` answers as healthy.
-    fn wait_ready(&mut self, vendor: &str, drives: &Drives) {
+    /// Waits until the cluster answers as healthy.
+    fn wait_ready(&mut self, drives: &Drives) {
         let started = Instant::now();
         let healthy = |address: &str| {
             let mut stream = TcpStream::connect(address).ok()?;
             stream.set_read_timeout(Some(Duration::from_secs(20))).ok()?;
-            write!(stream, "GET /{vendor}/health/cluster HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n\r\n").ok()?;
+            write!(stream, "GET /s3lite/health/cluster HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n\r\n").ok()?;
             let mut answer = Vec::new();
             stream.read_to_end(&mut answer).ok()?;
             answer.starts_with(b"HTTP/1.1 200 ").then_some(())
@@ -113,12 +113,12 @@ fn the_compat_profile_serves_the_volume_of_the_default_name_when_the_drives_hold
     let name = vendor_fixture::compat_vendor_name();
     let compat = vendor_fixture::compat_vendor().sys_volume();
     let drives = Drives::new("adopt");
-    drives.start(&[("VENDOR_COMPAT", &name)]).wait_ready(&name, &drives);
+    drives.start(&[("VENDOR_COMPAT", &name)]).wait_ready(&drives);
     for number in 1..=4 {
         std::fs::rename(drives.drive(number).join(&compat), drives.drive(number).join(DEFAULT_VOLUME)).expect("the older layout");
     }
 
-    drives.start(&[("VENDOR_COMPAT", &name)]).wait_ready(&name, &drives);
+    drives.start(&[("VENDOR_COMPAT", &name)]).wait_ready(&drives);
 
     for number in 1..=4 {
         assert_eq!(entries(&drives.drive(number)), [DEFAULT_VOLUME], "{}", drives.log());

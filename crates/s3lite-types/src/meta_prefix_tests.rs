@@ -140,16 +140,28 @@ fn legacy_json_metadata_is_read_with_either_prefix() {
 }
 
 #[test]
-fn file_info_changes_prefix_on_the_wire_and_back() {
-    let file_info = version("obj", &uuid::Uuid::new_v4().to_string(), 1_700_000_000);
-    let wire = file_info.clone().for_wire(upstream());
-    assert!(wire.metadata.contains_key("X-Older-Internal-compression") && wire.metadata.contains_key("x-older-internal-actual-size"));
-    assert!(wire.metadata.contains_key("etag"), "plain keys are not touched");
-    assert_eq!(wire.from_wire().metadata, file_info.metadata);
-    assert_eq!(file_info.clone().for_wire(MetaPrefix::S3lite).metadata, file_info.metadata);
-    let versions = FileInfoVersions { versions: vec![file_info.clone()], ..Default::default() };
-    assert!(versions.clone().for_wire(upstream()).versions[0].metadata.contains_key("X-Older-Internal-compression"));
-    assert_eq!(versions.for_wire(upstream()).from_wire().versions[0].metadata, file_info.metadata);
+fn two_internal_keys_for_one_name_both_keep_their_value() {
+    let older_key = format!("{}actual-size", upstream().lower());
+    let mut map = std::collections::HashMap::from([(size_key(), "product".to_string()), (older_key.clone(), "older".to_string())]);
+    crate::cmd::xl_storage_meta_prefix::rekey_metadata(&mut map, upstream());
+    assert_eq!(map.get(&older_key).map(String::as_str), Some("older"), "the key that has the name keeps it");
+    assert_eq!(map.get(&size_key()).map(String::as_str), Some("product"), "the other keeps its own key");
+}
+
+#[test]
+fn the_stored_versions_keep_the_internal_keys_in_the_spelling_on_the_volume() {
+    let vid = uuid::Uuid::new_v4().to_string();
+    let mut written = XlMetaV2::with_prefix(upstream());
+    written.add_version(version("obj", &vid, 1_700_000_000)).unwrap();
+    let mut x = XlMetaV2::default();
+    x.load(&written.append_to(Vec::new()).unwrap()).unwrap();
+    let versions = x.stored_versions().unwrap();
+    assert_eq!(versions.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), [vid.as_str()]);
+    let meta_sys = &versions[0].1.object_v2.as_ref().unwrap().meta_sys;
+    assert!(meta_sys.contains_key(&format!("{}compression", upstream().canonical())), "stored under the spelling on the volume");
+    assert!(!meta_sys.contains_key(&compression_key()), "not rewritten to the logical spelling");
+    x.versions[0].meta = vec![0xc1];
+    assert!(x.stored_versions().is_err(), "a version that does not decode is an error");
 }
 
 /// The prefix of the vendor name of an older server (any name that is not the default one).

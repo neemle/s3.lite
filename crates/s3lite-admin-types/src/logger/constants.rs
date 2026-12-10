@@ -1,7 +1,6 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::logger::LogMask;
 
-// madmin LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7 there).
+// One bit for the server entries, then one bit per level; the mask of all is every one of these seven bits.
 pub const LOG_MASK_SRV: LogMask = LogMask(1 << 0);
 
 // Deprecated Jan 2024
@@ -21,7 +20,7 @@ pub const LOG_MASK_INFO: LogMask = LogMask(1 << 6);
 pub const LOG_MASK_ALL: LogMask = LogMask((1 << 7) - 1);
 
 /// The kind of the server's own log entries: the vendor name in upper case.
-pub static LOG_KIND_SRV: Ident = Ident::upper("");
+pub const LOG_KIND_SRV: &str = "S3LITE";
 
 pub const LOG_KIND_APPLICATION: &str = "APPLICATION";
 

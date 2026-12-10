@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# XML fidelity cross runs (DOS-83): the same S3 XML probe (xml_probe.py) against Go and Rust, raw bytes diffed, plus the
-# rollback check "bucket metadata written by Rust loads in Go".
+# XML fidelity cross runs (DOS-83): the same S3 XML probe (xml_probe.py) against the reference server and ours, raw bytes
+# diffed, plus the rollback check "bucket metadata written by ours loads in the reference server".
 #   xml_oracle.sh all            go-fresh, rust-fresh, go-on-rust, rust-on-go, then compare
-#   xml_oracle.sh go-fresh       Go on empty drive: probe setup + read -> .check/xml_out/go.json, export .check/xml_out/go.tar
-#   xml_oracle.sh rust-fresh     Rust on empty drive: same -> rust.json / rust.tar
-#   xml_oracle.sh go-on-rust     Go on rust.tar: probe read -> goonrust.json (every config API must answer 200 with Rust's bytes)
-#   xml_oracle.sh rust-on-go     Rust on go.tar: probe read -> rustongo.json
+#   xml_oracle.sh go-fresh       reference server on an empty drive: probe setup + read -> .check/xml_out/go.json, export go.tar
+#   xml_oracle.sh rust-fresh     ours on an empty drive: same -> rust.json / rust.tar
+#   xml_oracle.sh go-on-rust     reference server on rust.tar: probe read -> goonrust.json (every config API must answer 200)
+#   xml_oracle.sh rust-on-go     ours on go.tar: probe read -> rustongo.json
 #   xml_oracle.sh compare        xml_compare.py over the files above
-# Needs: .check/go_bin/silo-go, the Rust binary at $RUST_BIN inside volume silo-target-xml (SILO_TARGET_VOL=silo-target-xml
+# Needs: .check/go_bin/silo-go, our binary at $RUST_BIN inside volume silo-target-xml (SILO_TARGET_VOL=silo-target-xml
 # scripts/dk.sh cargo build), image s3lite-oracle-py, volume s3lite-oracle-certs, network s3lite-oracle-net (see gen_go_oracle.sh).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -30,7 +30,7 @@ import time, urllib3, requests, sys
 urllib3.disable_warnings()
 for _ in range($2):
     try:
-        if requests.get("https://$1:9000/minio/health/ready", verify=False, timeout=2).status_code == 200:
+        if requests.get("https://$1:9000/$H/health/ready", verify=False, timeout=2).status_code == 200:
             sys.exit(0)
     except Exception:
         pass
@@ -42,13 +42,14 @@ PYEOF
 start() { # start <go|rust> <name> <vol>
   local kind="$1" name="$2" vol="$3"
   docker rm -f "$name" >/dev/null 2>&1
+  local P=S3LITE_ H; [ "$kind" = go ] && P=MINIO_; H=${P%_}; H=${H,,}
   if [ "$kind" = go ]; then
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" \
-      -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
+      -e ${P}ROOT_USER=oracleroot -e ${P}ROOT_PASSWORD=oraclerootsecret -e ${P}KMS_SECRET_KEY="$KMSKEY" -e ${P}CI_CD=1 \
       alpine /bin/gobin/silo-go server /data --address :9000 --certs-dir /certs >/dev/null
   else
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro" \
-      -e MINIO_ROOT_USER=oracleroot -e MINIO_ROOT_PASSWORD=oraclerootsecret -e MINIO_KMS_SECRET_KEY="$KMSKEY" -e MINIO_CI_CD=1 \
+      -e ${P}ROOT_USER=oracleroot -e ${P}ROOT_PASSWORD=oraclerootsecret -e ${P}KMS_SECRET_KEY="$KMSKEY" -e ${P}CI_CD=1 \
       -e RUST_BACKTRACE=1 -e VENDOR_COMPAT=minio -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --certs-dir /certs >/dev/null
   fi
   if ! wait_ready "$name" "$BOOT_TIMEOUT"; then

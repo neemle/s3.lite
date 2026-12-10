@@ -2,7 +2,7 @@
 use crate::prelude::Error;
 use crate::internal::s3select::S3Error;
 
-// Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
+// Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3)
 
 pub(crate) fn err_parquet_parsing_error(err: Error) -> S3Error {
     S3Error::new("ParquetParsingError", "Error parsing Parquet file. Please check the file and try again.", Some(err))

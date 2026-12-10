@@ -13,31 +13,12 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use std::collections::HashMap;
-use std::sync::{Mutex, atomic::{AtomicUsize, Ordering}};
+use std::sync::atomic::Ordering;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-#[derive(Default)]
-pub(crate) struct MemoryDrive {
-    pub(super) endpoint: Endpoint,
-    pub(super) files: Mutex<HashMap<(String, String), Vec<u8>>>,
-    pub(super) volumes: Mutex<HashMap<String, Timestamp>>,
-    pub(crate) closes: AtomicUsize,
-    pub(super) refuses_volume_creation: std::sync::atomic::AtomicBool,
-    pub(super) disk_id_read_error: Mutex<Option<StorageError>>,
-    pub(super) file_read_error: Mutex<Option<StorageError>>,
-    pub(super) volume_list_error: Mutex<Option<StorageError>>,
-    pub(super) directory_list_error: Mutex<Option<StorageError>>,
-    pub(super) tracker: Mutex<Option<HealingTracker>>,
-    pub(super) online_samples: Mutex<std::collections::VecDeque<bool>>,
-    disk_id: Mutex<String>,
-}
+mod drive_state_tests;
+pub(crate) use drive_state_tests::MemoryDrive;
 
-impl MemoryDrive {
-    pub(crate) fn with_endpoint(endpoint: Endpoint) -> Self {
-        Self { endpoint, ..Default::default() }
-    }
-}
 
 #[async_trait]
 impl StorageAPI for MemoryDrive {

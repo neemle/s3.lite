@@ -74,15 +74,15 @@ pub(crate) fn debug_heal_check(&self, version_id: &str) {
 
 pub(crate) fn alert_excessive_versions(&self, svc: ScannerService, remaining_versions: usize, cumulative_size: i64) {
         if remaining_versions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
-            let versions = HashMap::from([(s3lite_http::internal::http::SRV_VERSIONS.get().to_string(), remaining_versions.to_string())]);
+            let versions = HashMap::from([(s3lite_http::internal::http::SRV_VERSIONS.to_string(), remaining_versions.to_string())]);
             self.alert(svc, event::OBJECT_MANY_VERSIONS, "scanner:manyversions", versions);
         }
 
         // Check if the cumulative size of all versions of this object is high.
         if cumulative_size >= svc.scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             let versions = HashMap::from([
-                (s3lite_http::internal::http::SRV_VERSIONS_COUNT.get().to_string(), remaining_versions.to_string()),
-                (s3lite_http::internal::http::SRV_VERSIONS_SIZE.get().to_string(), cumulative_size.to_string()),
+                (s3lite_http::internal::http::SRV_VERSIONS_COUNT.to_string(), remaining_versions.to_string()),
+                (s3lite_http::internal::http::SRV_VERSIONS_SIZE.to_string(), cumulative_size.to_string()),
             ]);
             self.alert(svc, event::OBJECT_LARGE_VERSIONS, "scanner:largeversions", versions);
         }

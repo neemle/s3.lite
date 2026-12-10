@@ -2,7 +2,7 @@
 use crate::internal::event::name::Name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use crate::internal::admin_types; // madmin/v3
+use crate::internal::admin_types;
 
 // NamespaceFormat - namespace log format used in some event targets.
 pub const NAMESPACE_FORMAT: &str = "namespace";

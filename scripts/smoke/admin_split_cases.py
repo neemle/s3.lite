@@ -34,7 +34,7 @@ r = signed(EP, "GET", "/api/v1/info")
 res("admin-info-not-on-s3-listener", r.status_code != 200, r.status_code)
 r = signed(EPA, "GET", "/")
 res("s3-not-on-admin-listener", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
-res("health-on-s3-listener", requests.get(EP + "/minio/health/live", timeout=10).status_code == 200)
+res("health-on-s3-listener", requests.get(EP + "/s3lite/health/live", timeout=10).status_code == 200)
 import boto3
 sts = boto3.client("sts", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK, region_name="us-east-1")
 try:

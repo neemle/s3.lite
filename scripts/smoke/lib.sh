@@ -7,9 +7,7 @@ SMOKE_NET="$SMOKE_PREFIX-net"
 SMOKE_TARGET_VOL="${S3LITE_TARGET_VOL:-silo-target-final}"
 SMOKE_SUBDIR="${S3LITE_TARGET_SUBDIR:-smoke}"
 SMOKE_BIN="${SMOKE_BIN:-/cargo-target/$SMOKE_SUBDIR/debug/s3lite}"
-# SMOKE_GO: directory holding the Go reference server binary (only the interop and mixed scenarios, SKIP without it). Admin
-# calls of the scenarios are curl --aws-sigv4 REST calls (admin.sh), no mc client is used.
-if [ -z "${SMOKE_GO:-}" ] && [ -f /dev/shm/s3lite-target/.tools/go/minio ]; then SMOKE_GO=/dev/shm/s3lite-target/.tools/go; fi
+# Admin calls of the scenarios are curl --aws-sigv4 REST calls (admin.sh), no external admin client is used.
 SMOKE_USER=smokeadmin
 SMOKE_PASS=smokesecret123
 SMOKE_OUT="${SMOKE_OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.check/smoke_out}"
@@ -35,23 +33,23 @@ sm_server() {
   while [ "$1" != "--" ]; do vols+=("$1" "$2"); shift 2; done; shift
   docker rm -f "$name" >/dev/null 2>&1
   docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" \
-    -v "$SMOKE_TARGET_VOL:/cargo-target:ro" -e RUST_BACKTRACE=1 -e VENDOR_COMPAT=minio -e MINIO_ROOT_USER=$SMOKE_USER -e MINIO_ROOT_PASSWORD=$SMOKE_PASS \
+    -v "$SMOKE_TARGET_VOL:/cargo-target:ro" -e RUST_BACKTRACE=1 -e S3LITE_ROOT_USER=$SMOKE_USER -e S3LITE_ROOT_PASSWORD=$SMOKE_PASS \
     "${SM_ENV[@]}" ${S3LITE_DEV_IMAGE:-silo-dev} "$SMOKE_BIN" "$@" >/dev/null
 }
 
 sm_wait_ready() { # name [seconds]
   local host="$SMOKE_PREFIX-$1" i
   for i in $(seq 1 "${2:-120}"); do
-    # ready answers 200 even before the object layer exists (it only sets x-minio-server-status: unavailable, as upstream does)
-    docker run --rm --network "$SMOKE_NET" alpine sh -c "wget -q -S -O /dev/null http://$host:9000/minio/health/ready 2>&1 | grep -qi 'HTTP/1.1 200' && ! wget -q -S -O /dev/null http://$host:9000/minio/health/ready 2>&1 | grep -qi 'x-minio-server-status: unavailable'" 2>/dev/null && return 0
+    # ready answers 200 even before the object layer exists (it only sets x-s3lite-server-status: unavailable)
+    docker run --rm --network "$SMOKE_NET" alpine sh -c "wget -q -S -O /dev/null http://$host:9000/s3lite/health/ready 2>&1 | grep -qi 'HTTP/1.1 200' && ! wget -q -S -O /dev/null http://$host:9000/s3lite/health/ready 2>&1 | grep -qi 'x-s3lite-server-status: unavailable'" 2>/dev/null && return 0
     [ "$(docker inspect -f '{{.State.Running}}' "$host" 2>/dev/null)" = true ] || { echo "server $host died"; return 1; }
     sleep 1
   done
   echo "server $host not ready"; return 1
 }
 
-# After /minio/health/ready: wait until an authenticated request is served (a distributed node answers ServerNotInitialized
-# for a while after ready, as upstream does) and print how long that took.
+# After /s3lite/health/ready: wait until an authenticated request is served (a distributed node answers ServerNotInitialized
+# for a while after ready) and print how long that took.
 sm_wait_api() { # name
   docker run --rm --network "$SMOKE_NET" --entrypoint bash -e AWS_ACCESS_KEY_ID=$SMOKE_USER -e AWS_SECRET_ACCESS_KEY=$SMOKE_PASS     -e AWS_DEFAULT_REGION=us-east-1 -e AWS_MAX_ATTEMPTS=1 amazon/aws-cli -c     "for i in \$(seq 1 120); do aws --endpoint-url http://$SMOKE_PREFIX-$1:9000 s3api list-buckets >/dev/null 2>&1 && { echo \"API of $1 served after \$i s of polling\"; exit 0; }; sleep 1; done; echo \"API of $1 never served\"; exit 1"
 }

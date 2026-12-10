@@ -24,8 +24,8 @@ const MOMENT: &str = "2024-05-06T07:08:09Z";
 fn a_time_is_read_in_rfc3339_and_a_header_without_one_gives_none() {
     assert_eq!(parse_rfc3339(MOMENT).unwrap().0.timestamp(), 1_714_979_289);
     assert!(parse_rfc3339("yesterday").is_err());
-    let headers = headers_of(&[(xhttp::SRV_SOURCE_M_TIME.get(), &format!(" {MOMENT} ")), ("x-empty", "  ")]);
-    assert_eq!(parse_source_time(&headers, xhttp::SRV_SOURCE_M_TIME.get()).unwrap(), parse_rfc3339(MOMENT).unwrap());
+    let headers = headers_of(&[(xhttp::SRV_SOURCE_M_TIME, &format!(" {MOMENT} ")), ("x-empty", "  ")]);
+    assert_eq!(parse_source_time(&headers, xhttp::SRV_SOURCE_M_TIME).unwrap(), parse_rfc3339(MOMENT).unwrap());
     assert_eq!(parse_source_time(&headers, "x-empty").unwrap(), Timestamp::default());
     assert_eq!(parse_source_time(&headers, "x-absent").unwrap(), Timestamp::default());
     let broken = headers_of(&[("x-time", "soon")]);
@@ -48,11 +48,11 @@ fn a_caller_chosen_version_must_be_a_uuid_and_the_bucket_must_be_versioned() {
 #[test]
 fn only_a_trusted_replication_source_sets_the_times_and_the_etag_of_a_write() {
     let headers = headers_of(&[
-        (xhttp::SRV_SOURCE_M_TIME.get(), MOMENT),
-        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), "2024-01-01T00:00:00Z"),
-        (xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get(), "2024-02-01T00:00:00Z"),
-        (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get(), "2024-03-01T00:00:00Z"),
-        (xhttp::SRV_SOURCE_E_TAG.get(), " abc "),
+        (xhttp::SRV_SOURCE_M_TIME, MOMENT),
+        (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, "2024-01-01T00:00:00Z"),
+        (xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP, "2024-02-01T00:00:00Z"),
+        (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, "2024-03-01T00:00:00Z"),
+        (xhttp::SRV_SOURCE_E_TAG, " abc "),
     ]);
     let plain = put_opts_from_headers(&headers, None, false).unwrap();
     assert!(!plain.replication_request);
@@ -67,7 +67,7 @@ fn only_a_trusted_replication_source_sets_the_times_and_the_etag_of_a_write() {
     assert_eq!(replicated.preserve_e_tag, "abc");
     assert_eq!(replicated.user_defined.get("k").map(String::as_str), Some("v"));
 
-    let broken = headers_of(&[(xhttp::SRV_SOURCE_M_TIME.get(), "soon")]);
+    let broken = headers_of(&[(xhttp::SRV_SOURCE_M_TIME, "soon")]);
     assert!(put_opts_from_headers(&broken, None, true).is_err());
     assert!(put_opts_from_headers(&broken, None, false).is_ok(), "an untrusted caller's times are not read");
 }
@@ -98,10 +98,10 @@ fn a_copy_source_is_a_replica_request_only_for_a_trusted_replica() {
 #[test]
 fn the_completion_of_an_upload_takes_the_checksum_type_and_the_replication_details_of_a_trusted_caller() {
     let head = head_of(&[
-        (xhttp::SRV_SOURCE_M_TIME.get(), MOMENT),
+        (xhttp::SRV_SOURCE_M_TIME, MOMENT),
         (xhttp::AMZ_CHECKSUM_TYPE, xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE),
-        (xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get(), "1234"),
-        (REPLICATION_SSEC_CHECKSUM_HEADER.get(), "c2VjcmV0"),
+        (xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE, "1234"),
+        (REPLICATION_SSEC_CHECKSUM_HEADER, "c2VjcmV0"),
     ]);
     let plain = complete_multipart_opts(&Ctx::background(), &head, "b", "o").unwrap();
     assert!(!plain.replication_request && plain.m_time == Timestamp::default() && plain.user_defined.is_empty());
@@ -111,13 +111,13 @@ fn the_completion_of_an_upload_takes_the_checksum_type_and_the_replication_detai
     assert!(replicated.replication_request);
     assert_eq!(replicated.m_time, parse_rfc3339(MOMENT).unwrap());
     assert_eq!(replicated.user_defined.get(&format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size")).map(String::as_str), Some("1234"));
-    assert_eq!(replicated.user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER.get()).map(String::as_str), Some("c2VjcmV0"));
+    assert_eq!(replicated.user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).map(String::as_str), Some("c2VjcmV0"));
 
-    let without_ssec = head_of(&[(xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get(), "5")]);
-    assert!(!complete_multipart_opts(&trusted(), &without_ssec, "b", "o").unwrap().user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
+    let without_ssec = head_of(&[(xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE, "5")]);
+    assert!(!complete_multipart_opts(&trusted(), &without_ssec, "b", "o").unwrap().user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
     let wrong_type = head_of(&[(xhttp::AMZ_CHECKSUM_TYPE, "SOMETHING")]);
     assert!(complete_multipart_opts(&Ctx::background(), &wrong_type, "b", "o").is_err());
-    let wrong_time = head_of(&[(xhttp::SRV_SOURCE_M_TIME.get(), "soon")]);
+    let wrong_time = head_of(&[(xhttp::SRV_SOURCE_M_TIME, "soon")]);
     assert!(complete_multipart_opts(&trusted(), &wrong_time, "b", "o").is_err());
 }
 
@@ -164,14 +164,14 @@ async fn a_delete_takes_the_force_flag_the_bucket_suspension_and_the_null_versio
     let app = state_with(true, true);
     let plain = del_opts(&app.buckets, &Ctx::background(), &head_to("/b/o", &[]), "b", "o").await.unwrap();
     assert!(!plain.delete_prefix && plain.version_suspended && plain.version_id.is_empty());
-    let forced = del_opts(&app.buckets, &Ctx::background(), &head_to("/b/o", &[(xhttp::SRV_FORCE_DELETE.get(), "true")]), "b", "o").await.unwrap();
+    let forced = del_opts(&app.buckets, &Ctx::background(), &head_to("/b/o", &[(xhttp::SRV_FORCE_DELETE, "true")]), "b", "o").await.unwrap();
     assert!(forced.delete_prefix);
-    assert!(del_opts(&app.buckets, &Ctx::background(), &head_to("/b/o", &[(xhttp::SRV_FORCE_DELETE.get(), "perhaps")]), "b", "o").await.is_err());
+    assert!(del_opts(&app.buckets, &Ctx::background(), &head_to("/b/o", &[(xhttp::SRV_FORCE_DELETE, "perhaps")]), "b", "o").await.is_err());
     let directory = del_opts(&app.buckets, &Ctx::background(), &head_to("/b/d/", &[]), "b", "d/").await.unwrap();
     assert_eq!(directory.version_id, NULL_VERSION_ID);
-    let replicated = del_opts(&app.buckets, &trusted(), &head_to("/b/o", &[(xhttp::SRV_SOURCE_M_TIME.get(), MOMENT)]), "b", "o").await.unwrap();
+    let replicated = del_opts(&app.buckets, &trusted(), &head_to("/b/o", &[(xhttp::SRV_SOURCE_M_TIME, MOMENT)]), "b", "o").await.unwrap();
     assert_eq!(replicated.m_time, parse_rfc3339(MOMENT).unwrap());
-    assert!(del_opts(&app.buckets, &trusted(), &head_to("/b/o", &[(xhttp::SRV_SOURCE_M_TIME.get(), "soon")]), "b", "o").await.is_err());
+    assert!(del_opts(&app.buckets, &trusted(), &head_to("/b/o", &[(xhttp::SRV_SOURCE_M_TIME, "soon")]), "b", "o").await.is_err());
 }
 
 #[tokio::test]
@@ -247,7 +247,7 @@ async fn a_version_asked_for_stays_when_the_object_is_a_directory_and_a_bad_requ
 
 #[test]
 fn a_replication_source_with_a_broken_timestamp_is_refused_whichever_timestamp_it_is() {
-    for header in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get(), xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP.get(), xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get()] {
+    for header in [xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP, xhttp::SRV_SOURCE_TAGGING_TIMESTAMP] {
         assert!(put_opts_from_headers(&headers_of(&[(header, "soon")]), None, true).is_err(), "{header}");
     }
 }

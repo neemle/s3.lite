@@ -5,6 +5,7 @@ use super::kes::{connect, failure, serve, start_mock, start_mock_counting};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::Router;
+use crate::json_body::Json;
 use s3lite_crypto::internal::kms::{self, CreateKeyRequest, DecryptRequest, GenerateKeyRequest, ListRequest, MACRequest};
 use s3lite_crypto::kes_client::kes;
 use serde_json::json;
@@ -152,9 +153,9 @@ async fn answers_that_are_not_json_are_errors() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn members_missing_from_an_answer_are_empty_and_bad_base64_is_an_error() {
     let router = Router::new()
-        .route("/version", get(|| async { axum::Json(json!({})) }))
-        .route("/v1/key/generate/{name}", post(|| async { axum::Json(json!({})) }))
-        .route("/v1/key/decrypt/{name}", post(|| async { axum::Json(json!({ "plaintext": "!!!" })) }));
+        .route("/version", get(|| async { Json(json!({})) }))
+        .route("/v1/key/generate/{name}", post(|| async { Json(json!({})) }))
+        .route("/v1/key/decrypt/{name}", post(|| async { Json(json!({ "plaintext": "!!!" })) }));
     let k = connect(&serve(router).await).await;
     assert_eq!(k.version().await.unwrap(), "");
     let dek = k.generate_key(&mut generate("my-key")).await.unwrap();
@@ -273,7 +274,7 @@ async fn listing_keys_on_a_server_that_forbids_it_is_an_error() {
 async fn a_generated_data_key_with_bad_base64_in_either_member_is_an_error() {
     for body in [json!({ "plaintext": "!!!" }), json!({ "plaintext": "", "ciphertext": "!!!" })] {
         let answer = body.clone();
-        let router = Router::new().route("/v1/key/generate/{name}", post(move || async move { axum::Json(answer) }));
+        let router = Router::new().route("/v1/key/generate/{name}", post(move || async move { Json(answer) }));
         let k = connect(&serve(router).await).await;
         let error = k.generate_key(&mut generate("my-key")).await.unwrap_err();
         assert_eq!(kms_error(&error).api_code, "kms:KeyGenerationFailed", "{body}");

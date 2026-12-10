@@ -32,7 +32,7 @@ tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 anyhow = { workspace = true }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 url = { workspace = true }

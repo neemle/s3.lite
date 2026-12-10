@@ -47,7 +47,7 @@ CARGO MODE (--cargo)
   rules/metadata.  External (non-workspace) dependencies are ignored.
 
 KNOWN BLIND SPOTS (first version - read before trusting a zero)
-  1. Glob imports inside a Go-package module.  Ported files are Go-package namespaces: every file
+  1. Glob imports inside a package module.  Ported files are package namespaces: every file
      of `cmd` does `use super::super::*;` / `use super::*;` and `cmd/mod.rs` glob re-exports every
      file.  Names that arrive through such a glob are NOT attributed to their defining module:
      a dependency that exists only through `use super::*` leaves no edge.  The edges found are

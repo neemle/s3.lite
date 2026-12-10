@@ -126,7 +126,7 @@ impl IAMStoreSys {
 
         let policy = policies.join(",");
 
-        if self.get_users_sys_type() != SRV_USERS_SYS_TYPE.get() {
+        if self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
             return Ok(admin_types::GroupDesc {
                 name: group.to_string(),
                 policy,
@@ -159,7 +159,7 @@ impl IAMStoreSys {
         let mut group_set = set::new_string_set();
         if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
             let listed_config_items = iam_os.list_all_iam_config_items(ctx).await?;
-            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() {
+            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
                 let groups_list = listed_config_items.get(GROUPS_LIST_KEY).cloned().unwrap_or_default();
                 Self::reload_listed_groups(iam_os, ctx, cache, &groups_list, &mut group_set).await?;
             }
@@ -225,7 +225,7 @@ impl IAMStoreSys {
         let cache = self.rlock();
 
         let mut groups: Vec<String> = Vec::new();
-        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() {
+        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
             groups.extend(cache.iam_groups_map.keys().cloned());
         }
 

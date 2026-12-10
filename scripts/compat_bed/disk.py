@@ -1,5 +1,5 @@
 """The drives themselves: file digests (what a turn changed), planted records, and the structure of what was written
-(docs/formats/), so that the bytes of two writers can be compared without their random ids and times."""
+, so that the bytes of two writers can be compared without their random ids and times."""
 import hashlib
 import json
 import os

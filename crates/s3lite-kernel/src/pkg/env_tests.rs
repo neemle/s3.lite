@@ -285,33 +285,3 @@ async fn an_endpoint_that_never_answers_is_a_connect_error_of_the_request() {
     let request = error.downcast_ref::<reqwest::Error>().unwrap();
     assert!(request.is_connect(), "{request}");
 }
-
-#[test]
-fn what_finds_the_vendor_name_is_read_under_the_default_spellings() {
-    const KEY: &str = "S3LITE_coverage_before_vendor";
-    const OLDER: &str = "SILO_coverage_before_vendor";
-    struct DropOverrides;
-    impl Drop for DropOverrides {
-        fn drop(&mut self) {
-            set_env_on();
-            envname::drop_override(KEY);
-            envname::drop_override(OLDER);
-        }
-    }
-
-    let _lock = lock_set_env();
-    let _overrides = DropOverrides;
-    envname::override_var(KEY, None);
-    envname::override_var(OLDER, None);
-    assert_eq!(get_value_before_vendor(KEY), "");
-    envname::override_var(OLDER, Some(" older	"));
-    assert_eq!(get_value_before_vendor(KEY), "older");
-    envname::override_var(KEY, Some("primary"));
-    assert_eq!(get_value_before_vendor(KEY), "primary");
-    set_env_off();
-    assert_eq!(get_value_before_vendor(KEY), "");
-    set_env_on();
-    // a remote value is followed as `get_value` follows it: an unreachable server leaves nothing
-    envname::override_var(KEY, Some("env://127.0.0.1:1/value"));
-    assert_eq!(get_value_before_vendor(KEY), "");
-}

@@ -1,27 +1,27 @@
-//! The vendor name of a deployment and every identifier derived from it.
+//! The vendor name of a deployment and the names of stored data derived from it.
 //!
-//! This is the single place that knows which vendor name the server runs under. The name is a runtime setting, not a
-//! constant: the environment variable [`ENV_VENDOR_COMPAT`] selects it (default [`DEFAULT_VENDOR`]), and every
-//! vendor-flavoured identifier is built from it here, so that the rest of the code holds no literal of any vendor name.
-//! Starting with the vendor name of an older server whose data and clients must keep working reproduces that server's
-//! identifiers byte for byte; with the default the identifiers carry the s3.lite name.
+//! The environment variable [`ENV_VENDOR_COMPAT`] selects the name (default [`DEFAULT_VENDOR`]). It affects only what is kept on
+//! a volume or in other stored form: the system volume, the keys of stored object metadata, the section names of stored
+//! formats, the ARNs inside stored configuration and the queue directories. Starting with the vendor name of an older server
+//! serves the volumes that server wrote. What a client or a peer node sees on the wire (headers, paths, error codes, metric
+//! names, JSON keys, the default credential) and the names of environment variables are the product's own under every name.
 //!
-//! The name is `[a-z0-9]+`, so the derived identifiers need no escaping in a path, a header name or a variable name.
-//! All nodes of one cluster must run with the same name. A drive that holds the system volume of another name is refused (see
-//! [`super::sysdirs::foreign_sys_dir`]), except that another name than the default takes up a volume of the default name when
-//! the drives hold none of its own (see [`super::sysdirs::sys_dirs_of_drives`]).
+//! The name is `[a-z0-9]+`, so the derived names need no escaping. All nodes of one cluster must run with the same name. A drive
+//! that holds the system volume of another name is refused (see [`super::sysdirs::foreign_sys_dir`]), except that another name
+//! than the default takes up a volume of the default name when the drives hold none of its own (see
+//! [`super::sysdirs::sys_dirs_of_drives`]).
 //!
 //! Two ways to use a profile:
 //! * pure code takes a `&Vendor` (or a value derived from it, like [`super::sysdirs::SysDirs`]) as an explicit argument, so
 //!   one test can run the same code under two profiles without any process-global state;
-//! * code that cannot carry a value reads the process-global profile with [`active`], which [`install`] sets once, as the first
-//!   thing the process does. A name that is fixed per source line (a header, an error code) is an
-//!   [`super::vendor_ident::Ident`], which resolves against the global profile on first use and keeps the result.
+//! * code that cannot carry a value reads the process-global profile with [`active`], which [`install`] sets once, at start. A
+//!   name that is fixed per source line is a [`super::vendor_ident::Ident`], which resolves against the global profile on first
+//!   use and keeps the result.
 //!
 //! The first [`active`] without an install settles the process on the default profile: names derived from it may already be
-//! kept, so [`install`] refuses any other profile afterwards. Code that runs to find the vendor name must not call [`active`]
-//! (see [`crate::pkg::env::get_value_before_vendor`]).
+//! kept, so [`install`] refuses any other profile afterwards.
 #![warn(unused_must_use)]
+use super::metaprefix::Spelling;
 use std::sync::OnceLock;
 
 /// Environment variable that selects the vendor name.
@@ -31,6 +31,9 @@ pub const ENV_VENDOR_COMPAT: &str = "VENDOR_COMPAT";
 pub const DEFAULT_VENDOR: &str = "s3lite";
 
 const MAX_LEN: usize = 32;
+
+/// The services of the ARNs a vendor issues under its own name (a resource of S3 itself is always of `aws`).
+const VENDOR_ARN_SERVICES: [&str; 6] = ["sqs", "replication", "kms", "iam", "lambda", "s3-object-lambda"];
 
 /// Why a vendor name was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -45,17 +48,15 @@ pub enum VendorError {
     AlreadyInstalled { active: String, requested: String },
 }
 
-/// A validated vendor name with the identifiers derived from it. The derived prefixes are built once with the value, so the
-/// accessors hand out borrows (`&'static str` when the value is the process-global profile) and never format on a hot path.
+/// A validated vendor name with the prefixes derived from it. The prefixes are built once with the value, so the accessors hand
+/// out borrows (`&'static str` when the value is the process-global profile) and never format on a hot path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vendor {
     name: String,
     header_prefix: String,
     header_prefix_canonical: String,
-    error_prefix: String,
     arn_prefix: String,
-    env_prefix: String,
-    default_credential: String,
+    internal_spelling: Spelling,
 }
 
 impl Default for Vendor {
@@ -83,14 +84,13 @@ impl Vendor {
     fn build(name: &str) -> Self {
         let (first, rest) = name.split_at(1);
         let title = format!("{}{rest}", first.to_ascii_uppercase());
+        let (header_prefix, header_prefix_canonical) = (format!("x-{name}-"), format!("X-{title}-"));
         Self {
             name: name.to_string(),
-            header_prefix: format!("x-{name}-"),
-            header_prefix_canonical: format!("X-{title}-"),
-            error_prefix: format!("X{title}"),
+            internal_spelling: Spelling::behind(&header_prefix, &header_prefix_canonical),
+            header_prefix,
+            header_prefix_canonical,
             arn_prefix: format!("arn:{name}:"),
-            env_prefix: format!("{}_", name.to_ascii_uppercase()),
-            default_credential: format!("{name}admin"),
         }
     }
 
@@ -103,17 +103,12 @@ impl Vendor {
             .map_or_else(|| Ok(Self::default()), |value| Self::new(&value))
     }
 
-    /// The name itself, e.g. `s3lite`: the root of the reserved API paths and the ARN partition.
+    /// The name itself, e.g. `s3lite`: the ARN partition and the first part of stored names.
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// The name in upper case, e.g. `S3LITE`: the prefix of the environment variables.
-    pub fn upper(&self) -> String {
-        self.name.to_ascii_uppercase()
-    }
-
-    /// The name with a leading capital, e.g. `S3lite`: the part of the codes that start with `X`.
+    /// The name with a leading capital, e.g. `S3lite`.
     pub fn title(&self) -> String {
         let (first, rest) = self.name.split_at(1);
         format!("{}{rest}", first.to_ascii_uppercase())
@@ -134,7 +129,7 @@ impl Vendor {
         format!(".{}.sys", self.name)
     }
 
-    /// The prefix of the vendor's own HTTP headers and metadata keys in lower case, e.g. `x-s3lite-`.
+    /// The prefix of the vendor's own stored metadata keys in lower case, e.g. `x-s3lite-`.
     pub fn header_prefix(&self) -> &str {
         &self.header_prefix
     }
@@ -144,9 +139,9 @@ impl Vendor {
         &self.header_prefix_canonical
     }
 
-    /// The prefix of the vendor's own error codes, e.g. `XS3lite` (a code is this prefix and a name: `XS3liteBackendDown`).
-    pub fn error_prefix(&self) -> &str {
-        &self.error_prefix
+    /// The prefix of stored internal metadata keys, e.g. `x-s3lite-internal-` (see [`super::metaprefix`]).
+    pub(super) fn internal_spelling(&self) -> &Spelling {
+        &self.internal_spelling
     }
 
     /// The prefix of the vendor's own ARNs, e.g. `arn:s3lite:` (the partition field is [`Self::name`]).
@@ -154,26 +149,15 @@ impl Vendor {
         &self.arn_prefix
     }
 
-    /// The prefix of the vendor's environment variables, e.g. `S3LITE_`.
-    pub fn env_prefix(&self) -> &str {
-        &self.env_prefix
-    }
-
-    /// The default root credential (the access key and the secret key are the same word), e.g. `s3liteadmin`.
-    pub fn default_credential(&self) -> &str {
-        &self.default_credential
-    }
-
-    /// The root bucket name that is reserved for the server's own paths, e.g. `s3lite` (no user bucket may take it).
-    pub fn reserved_root(&self) -> &str {
-        &self.name
-    }
-
-    /// What to add to the error of a refused ARN: when this is the default profile and the ARN names another vendor as its
-    /// partition, the setting that reads such ARNs (stored configuration of a server of that name meets this); else nothing.
+    /// What to add to the error of a refused ARN: when this is the default profile and the ARN of a vendor service (not a
+    /// mistyped S3 resource) names another vendor as its partition, the setting that reads such ARNs (stored configuration of a server of that name meets this); else nothing.
     /// The name comes from the ARN, so no vendor is known here.
     pub fn arn_hint(&self, arn: &str) -> String {
-        let partition = arn.strip_prefix("arn:").and_then(|rest| rest.split_once(':')).and_then(|(partition, _)| Self::new(partition).ok());
+        let partition = arn
+            .strip_prefix("arn:")
+            .and_then(|rest| rest.split_once(':'))
+            .filter(|(_, rest)| rest.split_once(':').is_some_and(|(service, _)| VENDOR_ARN_SERVICES.contains(&service)))
+            .and_then(|(partition, _)| Self::new(partition).ok());
         match partition {
             Some(other) if self.is_default() && !other.is_default() && other.name() != "aws" => {
                 format!(" (an ARN of the vendor name {name:?}: data stored by a server of that name is read with {ENV_VENDOR_COMPAT}={name})", name = other.name())
@@ -195,15 +179,9 @@ pub fn active() -> &'static Vendor {
     INSTALLED.get_or_init(Vendor::default)
 }
 
-/// The profile [`install`] or an earlier [`active`] settled, `None` while the process has none: for code that runs to find the
-/// vendor name and must not settle it.
-pub(crate) fn installed() -> Option<&'static Vendor> {
-    INSTALLED.get()
-}
-
 /// Sets the process-global profile once, at boot, before anything reads [`active`]. Installing the profile that is already
-/// active succeeds; any other profile is refused, also one that comes after a read of the default profile, because identifiers
-/// derived from two names would mix in one process.
+/// active succeeds; any other profile is refused, also one that comes after a read of the default profile, because names
+/// derived from two vendor names would mix in one process.
 pub fn install(vendor: Vendor) -> Result<&'static Vendor, VendorError> {
     INSTALLED.set(vendor.clone()).ok();
     let current = active();

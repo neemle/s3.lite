@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# DOS-83: can the Rust binary take over a volume written by old s3.lite releases? Builds the legacy fixtures with the real Go
-# code (if missing), starts Go and Rust on them and prints the differences. Needs Docker, .check/go_bin/silo-go, the Go golden
+# DOS-83: can our binary take over a volume written by old releases? Builds the legacy fixtures with the real reference
+# code (if missing), starts both servers on them and prints the differences. Needs Docker, .check/go_bin/silo-go, the golden
 # tar .check/golden_go/four.tar (scripts/gen_go_oracle.sh) and the Rust binary in the target volume:
 #   SILO_TARGET_VOL=silo-target-oracle scripts/dk.sh cargo build
 #   TARGET_VOL=silo-target-oracle RUST_BIN=/cargo-target/debug/s3lite scripts/reference_oracle/legacy_suite.sh [quick]

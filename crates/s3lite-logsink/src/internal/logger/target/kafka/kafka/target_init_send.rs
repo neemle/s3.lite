@@ -18,8 +18,11 @@ use crate::internal::logger::target::stored::existing_only;
 use crate::internal::logger::target::kafka::kafka::constants::{KAFKA_LOGGER_EXTENSION, STATUS_OFFLINE, STATUS_ONLINE};
 use crate::internal::logger::target::kafka::kafka::Target;
 
-/// The name of the audit target, also the directory of its queue: `{vendor}-kafka-audit`.
-pub(crate) static NAME: Ident = Ident::name("-kafka-audit");
+/// The name of the audit target.
+pub(crate) const NAME: &str = "s3lite-kafka-audit";
+
+/// The directory of the audit target's queue: it follows the vendor name, because it holds stored entries.
+pub(crate) static QUEUE_DIR_NAME: Ident = Ident::name("-kafka-audit");
 
 impl Target {
 pub fn validate(&self) -> Result<()> {
@@ -31,7 +34,7 @@ pub fn validate(&self) -> Result<()> {
 
 // Name returns the name of the target
     pub fn name(&self) -> String {
-        NAME.get().to_string()
+        NAME.to_string()
     }
 
 // Endpoint - return kafka target
@@ -84,7 +87,7 @@ pub fn validate(&self) -> Result<()> {
     }
 
 pub(crate) async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
-        let queue_dir = Path::new(&self.kconfig.queue_dir).join(self.name()).to_string_lossy().to_string();
+        let queue_dir = Path::new(&self.kconfig.queue_dir).join(QUEUE_DIR_NAME.text()).to_string_lossy().to_string();
         let queue_store = Arc::new(store::new_queue_store::<Value>(&queue_dir, self.kconfig.queue_size as u64, KAFKA_LOGGER_EXTENSION));
         if let Err(error) = queue_store.open() {
             return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), error));

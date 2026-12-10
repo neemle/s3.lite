@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn an_unknown_access_key_is_sought_in_the_store_and_answers_with_no_identity() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
 
     let (identity, valid) = iam.check_key(&ctx, "departed-access-key").await.unwrap();
@@ -23,7 +23,7 @@ async fn an_unknown_access_key_is_sought_in_the_store_and_answers_with_no_identi
 
 #[tokio::test]
 async fn a_session_with_an_undecodable_embedded_policy_is_refused_on_the_way_in_and_reported_as_a_parse_error_on_the_way_out() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let claims = Map::from_iter([(policy::SESSION_POLICY_NAME.to_owned(), json!("not base64 at all"))]);
@@ -48,7 +48,7 @@ async fn a_session_with_an_undecodable_embedded_policy_is_refused_on_the_way_in_
 #[tokio::test]
 async fn before_the_config_is_loaded_the_store_is_asked_once_for_the_key_and_a_failing_load_is_not_a_missing_account() {
     let (client, records) = outage_client();
-    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE.get());
+    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
     let ctx = Ctx::background();
 
     let (identity, valid) = iam.check_key(&ctx, "departed-access-key").await.unwrap();

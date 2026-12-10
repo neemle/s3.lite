@@ -1,5 +1,5 @@
-"""Sign in as the users of the legacy IAM fixture (zz_oracle_legacysys_test.go, ORACLE_SYS_SET=iam) and record what each may do.
-Usage: legacy_iam_check.py <endpoint> <out.json>  (Go reference and Rust port alike; compare with compare_manifests.py)
+"""Sign in as the users of the legacy IAM fixture (the legacy IAM scratch test, ORACLE_SYS_SET=iam) and record what each may do.
+Usage: legacy_iam_check.py <endpoint> <out.json>  (reference server and ours alike; compare with compare_manifests.py)
 """
 import json
 import sys

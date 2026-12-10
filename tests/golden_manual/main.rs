@@ -3,7 +3,7 @@
 //! aliases. The expected bytes are DERIVED from the reference bodies (map sizes and key order as the generated
 //! MarshalMsg writes them, tinylib encodings of the values), they are not captured from a running the reference
 //! server: no fixture of these types ships in the reference tree. The admin_types types (TimedErrStats, RStat,
-//! LatencyStat, TierConfig) come from the madmin module, which is not in the reference tree: their wire names are
+//! LatencyStat, TierConfig) come from a module that is not in the reference tree: their wire names are
 //! UNVERIFIED.
 
 #[path = "../vendor_fixture/mod.rs"]

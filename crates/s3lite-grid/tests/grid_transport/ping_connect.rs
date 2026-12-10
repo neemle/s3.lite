@@ -144,7 +144,7 @@ async fn manager_pair(token_ok: bool) -> (Arc<Manager>, Arc<Manager>, Vec<HttpTe
         )
         .unwrap();
         let mux_router = MuxRouter::new();
-        mux_router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
+        mux_router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
         servers.push(start_http_server(value, &mux_router));
         managers.push(manager);
     }

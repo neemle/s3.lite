@@ -1,4 +1,4 @@
-//! madmin shim: (realtime metrics)
+//! Realtime metrics of the management API.
 
 #![warn(unused_must_use)]
 

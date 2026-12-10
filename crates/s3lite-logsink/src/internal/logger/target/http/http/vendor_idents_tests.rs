@@ -1,18 +1,14 @@
-//! The vendor-derived identifiers of this crate: the original under the compatibility profile (from the fixture), the same name
-//! with the vendor name of the default profile under that one.
+//! The stored names of this crate that follow the vendor name: the original under the compatibility profile (from the
+//! fixture), the same name with the vendor name of the default profile under that one.
 #[path = "../../../../../../../../tests/vendor_fixture/mod.rs"]
 mod vendor_fixture;
-use super::target::NAME_PREFIX;
-use crate::internal::logger::target::kafka::KAFKA_NAME;
-use super::constants::{SRV_DEPLOYMENT_ID, SRV_VERSION, WEBHOOK_EVENT_PAYLOAD_COUNT};
+use super::target::QUEUE_DIR_PREFIX;
+use crate::internal::logger::target::kafka::KAFKA_QUEUE_DIR_NAME;
 
 #[test]
-fn the_identifiers_follow_the_vendor_profile() {
+fn the_stored_names_follow_the_vendor_profile() {
     vendor_fixture::assert_parity("logsink", &[
-        ("WEBHOOK_EVENT_PAYLOAD_COUNT", &WEBHOOK_EVENT_PAYLOAD_COUNT),
-        ("SRV_VERSION", &SRV_VERSION),
-        ("SRV_DEPLOYMENT_ID", &SRV_DEPLOYMENT_ID),
-        ("HTTP_NAME_PREFIX", &NAME_PREFIX),
-        ("KAFKA_NAME", &KAFKA_NAME),
+        ("HTTP_QUEUE_DIR_PREFIX", &QUEUE_DIR_PREFIX),
+        ("KAFKA_QUEUE_DIR_NAME", &KAFKA_QUEUE_DIR_NAME),
     ]);
 }

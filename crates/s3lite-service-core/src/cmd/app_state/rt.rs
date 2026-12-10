@@ -165,9 +165,12 @@ impl RuntimeState {
         }
     }
 
-    /// The prefix of internal metadata keys of this deployment (the s3.lite default until the boot code has set it).
+    /// The prefix of internal metadata keys of this deployment (the s3.lite default until the boot code has set it), with the
+    /// user metadata keys in the spelling of the system volume that is open (see `MetaPrefix::on_volume`): the volume decides it,
+    /// not the setting of the internal prefix.
     pub fn meta_prefix(&self) -> MetaPrefix {
-        self.meta_prefix_cell.get().copied().unwrap_or_default()
+        let prefix = self.meta_prefix_cell.get().copied().unwrap_or_default();
+        self.sys_dirs_cell.get().map_or(prefix, |sys| prefix.on_volume(sys))
     }
 
     /// The system directory name of this deployment (the standard name until the boot code has set it).

@@ -1,4 +1,4 @@
-//! madmin shim: (heal API types)
+//! Heal types of the management API.
 
 #![warn(unused_must_use)]
 

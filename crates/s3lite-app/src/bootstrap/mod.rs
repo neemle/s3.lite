@@ -105,7 +105,6 @@ fn init_cmd_files(app: App) {
     use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(app);
 
-    // gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(app);
     metrics_v2::init_metrics_v2(app);
     metrics::init_metrics(app);

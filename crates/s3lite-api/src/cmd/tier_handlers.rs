@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use super::*;
 use super::rest_kit::{AdminCall, AdminResult, set_header};
 use crate::prelude::*;
@@ -45,7 +45,7 @@ impl AdminAPIHandlers {
         call.auth(policy::LIST_TIER_ACTION).await?;
         let tier_mgr = &self.app.tiers.tier_config_mgr;
         call.ok_json(&tier_mgr.list_tiers()).map(|mut response| {
-            set_header(&mut response, TIER_CFG_REFRESH_AT_HDR.get(), &tier_mgr.refreshed_at().to_string());
+            set_header(&mut response, TIER_CFG_REFRESH_AT_HDR, &tier_mgr.refreshed_at().to_string());
             response
         })
     }

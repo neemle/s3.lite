@@ -16,7 +16,7 @@ fn stored_form(mut checksum: hash::Checksum) -> Vec<u8> {
 }
 
 fn replicated(header: &str) -> ObjectOptions {
-    ObjectOptions { user_defined: [(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), header.to_string())].into_iter().collect(), ..Default::default() }
+    ObjectOptions { user_defined: [(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), header.to_string())].into_iter().collect(), ..Default::default() }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -28,13 +28,13 @@ async fn a_replicated_object_keeps_the_checksum_of_its_source_and_never_stores_t
     let stored = set.set.put_object(BUCKET, "carried", &mut reader_of(BODY), replicated(&header)).await.expect("put");
 
     assert_eq!(stored.checksum, source, "the checksum of the source is the checksum of the object");
-    assert!(!stored.user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()), "the header that carried it is not stored: {:?}", stored.user_defined);
+    assert!(!stored.user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER), "the header that carried it is not stored: {:?}", stored.user_defined);
     let read_back = set.set.get_object_info(BUCKET, "carried", ObjectOptions::default()).await.expect("info");
     assert_eq!(read_back.checksum, source);
 
     let broken = set.set.put_object(BUCKET, "broken", &mut reader_of(BODY), replicated("not base64 at all!")).await.expect("put");
     assert!(broken.checksum.is_empty(), "a checksum that does not decode is dropped, the object is stored without one");
-    assert!(!broken.user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
+    assert!(!broken.user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

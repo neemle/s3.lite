@@ -96,7 +96,7 @@ async fn the_tags_of_a_replica_are_written_and_removed_through_the_proxy() {
     stored.sort();
     assert_eq!(stored, vec![("env".to_string(), "prod".to_string()), ("team".to_string(), "storage".to_string())]);
     let put = replication.remote.fake.requests().into_iter().find(|request| request.method == "PUT" && request.target.contains("tagging")).expect("a tagging write");
-    assert_eq!(put.header(&xhttp::SRV_SOURCE_PROXY_REQUEST.get().to_ascii_lowercase()), Some("true"), "the write says it was proxied: {:?}", put.headers);
+    assert_eq!(put.header(&xhttp::SRV_SOURCE_PROXY_REQUEST.to_ascii_lowercase()), Some("true"), "the write says it was proxied: {:?}", put.headers);
 
     assert_eq!(write_as(server, "obj", &targets, None).await, (None, ERR_NONE));
     assert!(remote_tags(&replication.remote, "obj").is_empty());

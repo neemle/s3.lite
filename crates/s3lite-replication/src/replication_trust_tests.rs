@@ -29,7 +29,7 @@ fn authorization(signed: &str) -> String {
 
 #[test]
 fn the_replication_marker_has_one_accepted_wire_value() {
-    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST.get();
+    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST;
     assert!(has_replication_marker(&headers_of(&[(marker, "true")])));
     for refused in ["True", "false", "1", "", "true "] {
         let headers = headers_of(&[(marker, refused)]);
@@ -110,7 +110,7 @@ fn a_source_seal_makes_a_raw_ssec_replica_only_for_a_trusted_replica() {
 
 #[test]
 fn the_signature_has_to_cover_every_internal_header_the_request_carries() {
-    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST.get();
+    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST;
     let signed_marker = format!("host;{}", marker.to_lowercase());
     let covered = head_of("/bucket/object", &[(AUTHORIZATION, &authorization(&signed_marker)), (marker, "true")]);
     assert!(replication_headers_signed(&covered));
@@ -172,7 +172,7 @@ fn target() -> ObjRef<'static> {
 async fn the_permission_of_a_replication_needs_a_signed_in_principal_and_the_action_of_the_replication() {
     let app = peer_node();
     let auth = AuthCtx::of(app);
-    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST.get();
+    let marker = xhttp::SRV_SOURCE_REPLICATION_REQUEST;
     let head = peer_request(&[marker], &[(marker, "true")]);
 
     let anonymous = peer_caller("", true);
@@ -191,7 +191,7 @@ async fn the_permission_of_a_replication_needs_a_signed_in_principal_and_the_act
 async fn a_request_is_trusted_only_when_its_marker_is_signed_and_its_principal_may_replicate() {
     let app = peer_node();
     let auth = AuthCtx::of(app);
-    let (marker, status) = (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(), xhttp::AMZ_BUCKET_REPLICATION_STATUS);
+    let (marker, status) = (xhttp::SRV_SOURCE_REPLICATION_REQUEST, xhttp::AMZ_BUCKET_REPLICATION_STATUS);
     let owner = peer_caller("peer", true);
     let stranger = peer_caller("peer", false);
 

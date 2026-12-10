@@ -56,7 +56,7 @@ async fn a_corrupt_iam_format_leaves_the_storage_attached_and_startup_readiness_
 
 #[tokio::test]
 async fn startup_with_a_key_value_backend_installs_its_watcher_and_loads_the_iam_cache() {
-    let previous = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let previous = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let iam = startup_iam();
     let ctx = Ctx::background().child();
     let client = Some(stored_client(&previous));
@@ -261,6 +261,6 @@ fn a_builtin_directory_deployment_keeps_its_store_in_builtin_mode() {
 
     iam.init_store(Arc::new(MemoryObjects::default()), None);
 
-    assert_eq!(*iam.users_sys_type.read(), SRV_USERS_SYS_TYPE.get(), "no directory means the built-in accounts");
+    assert_eq!(*iam.users_sys_type.read(), SRV_USERS_SYS_TYPE, "no directory means the built-in accounts");
     assert!(iam.initialized());
 }

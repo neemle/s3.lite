@@ -48,5 +48,3 @@ pub use replication_state_slots::*;
 pub mod replication_state_ports;
 pub mod replication_destination_validation;
 pub use replication_destination_validation::*;
-#[cfg(test)]
-mod vendor_idents_tests;

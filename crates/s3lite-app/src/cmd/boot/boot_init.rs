@@ -132,6 +132,12 @@ pub(super) fn first_failed_self_test(outcomes: impl IntoIterator<Item = Result<(
 
 /// S7: the root credentials from the environment (or generated), and the internode token derived from them.
 pub(super) async fn init_root_credentials(app: App) -> BootResult<()> {
+    init_root_credentials_of(app, s3lite_kernel::domain::kernel::vendor::active()).await
+}
+
+/// [`init_root_credentials`] for the profile of a vendor: when no supported source gives a valid credential, the built-in one
+/// is not taken while the vendor's own root settings are set (see `refuse_retired_root_settings`).
+pub(super) async fn init_root_credentials_of(app: App, vendor: &s3lite_kernel::domain::kernel::vendor::Vendor) -> BootResult<()> {
     bootstrap_trace(app, "rootCredentials", async {
         let mut credentials = load_root_credentials(app)?;
         if !credentials.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
@@ -141,6 +147,7 @@ pub(super) async fn init_root_credentials(app: App) -> BootResult<()> {
         }
 
         if !credentials.is_valid() {
+            refuse_retired_root_settings(vendor)?;
             credentials = auth::default_credentials();
         }
 

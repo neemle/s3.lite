@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin v3 misc items: admin API version, service actions, notification target status.
+//! Misc items: admin API version, service actions, notification target status.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use super::users::str_newtype;

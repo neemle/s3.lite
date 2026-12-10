@@ -262,7 +262,7 @@ pub(super) fn audit_many_folders(&self, prefix_name: String, total_folders: usiz
                 api_name: "Scanner".to_string(),
                 bucket: self.scanner.root.clone(),
                 object: prefix_name,
-                tags: HashMap::from([(s3lite_http::internal::http::SRV_PREFIXES_TOTAL.get().to_string(), total_folders.to_string())]),
+                tags: HashMap::from([(s3lite_http::internal::http::SRV_PREFIXES_TOTAL.to_string(), total_folders.to_string())]),
                 ..Default::default()
             },
         );

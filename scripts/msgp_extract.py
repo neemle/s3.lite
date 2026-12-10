@@ -1,11 +1,11 @@
-"""Builds scripts/msgp_model.json (the input of scripts/msgp_gen.py) from a checkout of the Go sources and the Rust tree.
+"""Builds scripts/msgp_model.json (the input of scripts/msgp_gen.py) from a checkout of the reference sources and the Rust tree.
 
-Needs `go-src` (the Go reference tree, not part of this repository): the declarations of the types of every
-`*_gen.go` give the wire keys, their order, the `msg:"name,omitempty,allownil"` tags and the `//msgp:tuple` types. The
+Needs the reference sources (not part of this repository): the declarations of the types of every
+generated codec give the wire keys, their order, the `msg:"name,omitempty,allownil"` tags and the `//msgp:tuple` types. The
 Rust side comes from the tree: the `impl <Type> { .. }` of the current `*_gen.rs` files says which file hosts the codec
-of a type, and the struct declaration of the crate gives field names and types (matched to the Go names ignoring case
-and underscores; EXCEPTIONS lists the fields whose Rust name is not a respelling of the Go name).
-Run it only when a Go type or a Rust field changed; the result is reviewed and committed like any source.
+of a type, and the struct declaration of the crate gives field names and types (matched to the source names ignoring case
+and underscores; EXCEPTIONS lists the fields whose Rust name is not a respelling of the source name).
+Run it only when a source type or a Rust field changed; the result is reviewed and committed like any source.
 """
 import os
 import re
@@ -13,7 +13,7 @@ import sys
 
 NORM = re.compile(r'[^a-z0-9]')
 
-# Go fields that never travel (function values) and generated files that are written by hand as a whole (they carry
+# Fields that never travel (function values) and generated files that are written by hand as a whole (they carry
 # their own primitives): neither is part of the model.
 UNSERIALIZED = re.compile(r'^func\(')
 HAND_FILES = ('crates/s3lite-grid/src/internal/grid/msg_gen.rs', 'crates/s3lite-grid/src/internal/grid/msg_gen/mod.rs')
@@ -27,7 +27,7 @@ USES = {'xl_storage_format_v1_gen.rs': ['use super::*;']}
 # Rust types the generated file cannot name by their short name (the module of the same name shadows them)
 RUST_PATHS = {'Metacache': 'crate::cmd::metacache::Metacache'}
 
-# extra generated files that host the codecs of the types of a Go file next to the file the name suggests
+# extra generated files that host the codecs of the types of a source file next to the file the name suggests
 EXTRA_INTO = {
     'last-minute_gen.go': 'storage_datatypes_gen.rs',
     'batch-job-common-types_gen.go': 'batch_handlers_gen.rs',
@@ -63,7 +63,7 @@ class GoType:
 
 
 def parse_struct_fields(body):
-    """Fields of a Go struct body; an anonymous struct field keeps its own fields in `nested`."""
+    """Fields of a source struct body; an anonymous struct field keeps its own fields in `nested`."""
     fields, lines, index = [], body.split('\n'), 0
     while index < len(lines):
         line = lines[index]
@@ -100,7 +100,7 @@ def parse_struct_fields(body):
 
 
 def parse_go_types(path):
-    """Top-level type declarations of one Go file: {name: GoType}, plus the source text."""
+    """Top-level type declarations of one source file: {name: GoType}, plus the source text."""
     source = open(path, encoding='utf8').read()
     tuples = set(re.findall(r'//msgp:tuple\s+(\w+)', source))
     unexported = bool(re.search(r'go:generate msgp[^\n]*-unexported', source))
@@ -126,7 +126,7 @@ def parse_go_types(path):
 
 
 def go_codec_keys(source, name):
-    """Wire keys (map mode) or the field count (tuple mode) of the Go generated MarshalMsg of a type: the generated codec,
+    """Wire keys (map mode) or the field count (tuple mode) of the reference MarshalMsg of a type: the generated codec,
     not the declaration, is the wire truth (a field added to the declaration later is not on the wire)."""
     pattern = r'func \(z \*?%s\) MarshalMsg\(b \[\]byte\) \(o \[\]byte, err error\) \{\n(.*?)\n\}\n' % re.escape(name)
     match = re.search(pattern, source, re.S)
@@ -221,8 +221,8 @@ def identifiers(text):
 
 
 def sole_unmatched(go_type, rust):
-    """The Rust field of the one Go field that no Rust field is a respelling of, when exactly one of each is left over (the
-    Rust name is a rename of the Go name)."""
+    """The Rust field of the one source field that no Rust field is a respelling of, when exactly one of each is left over (the
+    Rust name is a rename of the source name)."""
     rust_norms = {norm(name) for name in rust['fields']}
     go_left = [field for field in go_type.fields if not field.skip and not UNSERIALIZED.match(field.typ) and norm(field.name) not in rust_norms]
     go_norms = {norm(field.name) for field in go_type.fields}
@@ -338,8 +338,8 @@ def run(go_src, model_path, dump):
 
 
 def reconcile_with_go_codec(spec, go_keys):
-    """Drops declared fields the Go generated codec does not write (the codec is the wire truth: a field added to the
-    declaration after the codec was generated is not on the wire). The Go codec inlines the keys of nested structs, so
+    """Drops declared fields the reference codec does not write (the codec is the wire truth: a field added to the
+    declaration after the codec was generated is not on the wire). The source codec inlines the keys of nested structs, so
     only a declared key that appears nowhere in the codec counts as missing. Returns a reason for a tuple mismatch."""
     if isinstance(go_keys, int):
         return None if go_keys == len(spec['fields']) else 'tuple of %d fields in the Go codec, %d declared' % (go_keys, len(spec['fields']))
@@ -354,7 +354,7 @@ def reconcile_with_go_codec(spec, go_keys):
 
 
 def record_named(entry, spec, go_types, rust_index):
-    """Keep what the emitter needs to resolve named types: the Go non-struct types and the Rust aliases / newtypes."""
+    """Keep what the emitter needs to resolve named types: the source non-struct types and the Rust aliases / newtypes."""
     texts = [spec.get('under', ''), spec.get('rust_inner', '')] + [field['go_type'] + ' ' + field['rust_type'] for field in spec.get('fields', [])]
     pending = set()
     for text in texts:

@@ -5,13 +5,30 @@
 //! (both spellings are accepted, so objects written with either one read correctly), and a version about to be encoded
 //! is rewritten to the configured one before its header (whose signature covers the keys) is computed.
 #![warn(unused_must_use)]
-use crate::cmd::storage_datatypes::{FileInfo, FileInfoVersions};
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
 use crate::reloc::usage_cache::msgp;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use indexmap::IndexMap;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+
+/// The entries with their keys rewritten to the prefix `to`, in the order they came. Two keys that ask for the same name (the
+/// `x-<name>-meta-a` an older server wrote and an `x-s3lite-meta-a` beside it, or the same key in two letter cases of the prefix)
+/// must not swallow each other's value: a key that already has the name keeps it, among the others the smallest key takes it,
+/// and the rest keep the key they have. No value is lost, and what is kept does not depend on the order of a hash map.
+fn rekeyed<V>(entries: Vec<(String, V)>, to: MetaPrefix) -> Vec<(String, V)> {
+    let mut taken: HashSet<String> = entries.iter().filter(|(key, _)| !to.changes(key)).map(|(key, _)| key.clone()).collect();
+    let mut asking: Vec<usize> = (0..entries.len()).filter(|&index| to.changes(&entries[index].0)).collect();
+    asking.sort_by(|&left, &right| entries[left].0.cmp(&entries[right].0));
+    let mut names: Vec<Option<String>> = vec![None; entries.len()];
+    for index in asking {
+        let wanted = to.to_stored(&entries[index].0).into_owned();
+        if taken.insert(wanted.clone()) {
+            names[index] = Some(wanted);
+        }
+    }
+    entries.into_iter().zip(names).map(|((key, value), name)| (name.unwrap_or(key), value)).collect()
+}
 
 /// Rewrites the keys of `m` that carry another internal prefix than `to`, keeping the order of the map. A map in which
 /// nothing changes is not touched (a nil map stays nil).
@@ -19,9 +36,9 @@ fn rekey_index_map<V>(map: &mut msgp::Nilable<IndexMap<String, V>>, to: MetaPref
     if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(&mut **map);
-    for (k, value) in old {
-        map.insert(to.to_stored(&k).into_owned(), value);
+    let old: Vec<(String, V)> = std::mem::take(&mut **map).into_iter().collect();
+    for (key, value) in rekeyed(old, to) {
+        map.insert(key, value);
     }
 }
 
@@ -34,19 +51,19 @@ fn rekey_hash_map(map: &mut HashMap<String, String>, to: MetaPrefix) {
     if !map.keys().any(|k| to.changes(k)) {
         return;
     }
-    let old = std::mem::take(map);
-    for (k, value) in old {
-        map.insert(to.to_stored(&k).into_owned(), value);
-    }
+    let old: Vec<(String, String)> = std::mem::take(map).into_iter().collect();
+    map.extend(rekeyed(old, to));
 }
 
 impl XlMetaV2Version {
-    /// Rewrites every internal metadata key of the version (object, delete marker and legacy object) to the prefix
+    /// Rewrites every internal metadata key and the prefix of every user metadata key of the version (object, delete marker and legacy object) to the prefix
     /// `to`: [`MetaPrefix::S3lite`] gives the logical form the process works with, the configured prefix gives the
     /// stored form.
     pub(crate) fn rekey(&mut self, to: MetaPrefix) {
         if let Some(object) = self.object_v2.as_mut() {
             rekey_index_map(&mut object.meta_sys, to);
+            // the keys the user set follow the same spelling: the original server reads them as its own `x-<name>-meta-*`
+            rekey_index_map(&mut object.meta_user, to);
         }
         if let Some(delete_marker) = self.delete_marker.as_mut() {
             rekey_index_map(&mut delete_marker.meta_sys, to);
@@ -81,6 +98,19 @@ impl Default for XlMetaSettings {
 }
 
 impl XlMetaV2 {
+    /// Every version as it is stored, with its ID: the keys of its metadata in the spelling on the volume, not rewritten to the
+    /// logical prefix the process works with. For a check of what a writer put on a volume.
+    pub fn stored_versions(&self) -> anyhow::Result<Vec<(String, XlMetaV2Version)>> {
+        self.versions
+            .iter()
+            .map(|shallow| {
+                let mut version = XlMetaV2Version::default();
+                version.unmarshal_v_raw(self.meta_v, &shallow.meta)?;
+                Ok((uuid::Uuid::from_bytes(shallow.header.version_id).to_string(), version))
+            })
+            .collect()
+    }
+
     /// An empty `xl.meta` that stores internal metadata keys under `stored` (stamp `0`, unlimited versions).
     pub fn with_prefix(stored: MetaPrefix) -> Self {
         Self::with_settings(XlMetaSettings { meta_prefix: stored, ..Default::default() })
@@ -99,37 +129,5 @@ impl XlMetaV1Object {
         let mut metadata = self.meta.clone().unwrap_or_default();
         rekey_hash_map(&mut metadata, MetaPrefix::S3lite);
         metadata
-    }
-}
-
-impl FileInfo {
-    /// Rewrites the internal metadata keys to the prefix `to`: [`MetaPrefix::S3lite`] gives the logical form the process
-    /// works with (any spelling is accepted), the configured prefix gives the form sent to another node.
-    pub(crate) fn rekey(&mut self, to: MetaPrefix) {
-        rekey_hash_map(&mut self.metadata, to);
-    }
-
-    /// The `FileInfo` as it travels between nodes under the prefix `wire`.
-    pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.rekey(wire);
-        self
-    }
-
-    /// The `FileInfo` received from another node, in the logical prefix.
-    pub fn from_wire(self) -> Self {
-        self.for_wire(MetaPrefix::S3lite)
-    }
-}
-
-impl FileInfoVersions {
-    /// Like [`FileInfo::for_wire`] for every version.
-    pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.versions.iter_mut().for_each(|file_info| file_info.rekey(wire));
-        self
-    }
-
-    /// Like [`FileInfo::from_wire`] for every version.
-    pub fn from_wire(self) -> Self {
-        self.for_wire(MetaPrefix::S3lite)
     }
 }

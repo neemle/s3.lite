@@ -41,7 +41,7 @@ fn a_resync_replicates_a_version_the_target_lacks_or_one_that_a_new_reset_covers
 
     // the version carries the reset it was replicated by, under the name of its target or the old name
     let stamp = |reset_id: &str| format!("Mon, 02 Jan 2006 15:04:05 GMT;{reset_id}");
-    for name in [target_reset_header(ARN), xhttp::SRV_REPLICATION_RESET_STATUS.get().to_string()] {
+    for name in [target_reset_header(ARN), xhttp::SRV_REPLICATION_RESET_STATUS.to_string()] {
         let replicated = version(now, &[(name.clone(), stamp("reset-1").as_str())]);
         assert!(!replicate(&replicated, "", before, ""), "{name}: no reset in progress");
         assert!(!replicate(&replicated, "reset-1", *TIME_SENTINEL, ""), "{name}: a reset without a date");

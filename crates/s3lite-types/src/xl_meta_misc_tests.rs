@@ -3,7 +3,7 @@
 use crate::cmd::VERSION_PURGE_STATUS_KEY;
 use crate::cmd::meta_decrypter::{MetaDecrypter, NoDecrypter};
 use crate::cmd::object_api_datatypes::ObjectInfo;
-use crate::cmd::storage_datatypes::{FileInfo, FileInfoVersions};
+use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::xl_storage_delete_marker::delete_marker_metadata;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{META_DATA_READ_DEFAULT, meta_data_pool_get, meta_data_pool_put};
@@ -11,7 +11,7 @@ use crate::cmd::xl_storage_meta_prefix::rekey_metadata;
 use crate::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};
 use crate::reloc::replication::target_reset_header;
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, marker, object};
+use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
@@ -113,20 +113,6 @@ fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {
     let before = metadata.clone();
     rekey_metadata(&mut metadata, upstream());
     assert_eq!(metadata, before, "nothing changes when the prefix is the one asked for");
-}
-
-#[test]
-fn a_file_info_travels_under_the_prefix_of_the_wire_and_comes_back_logical() {
-    let mut file_info = object(FIRST_VERSION, FIRST_DIR, 1_000);
-    file_info.metadata.insert(key("actual-size"), "10".to_string());
-    let wire = file_info.clone().for_wire(upstream());
-    assert!(wire.metadata.contains_key("x-older-internal-actual-size"));
-    assert_eq!(wire.from_wire().metadata, file_info.metadata);
-
-    let versions = FileInfoVersions { versions: vec![file_info.clone()], ..Default::default() };
-    let on_wire = versions.for_wire(upstream());
-    assert!(on_wire.versions[0].metadata.contains_key("x-older-internal-actual-size"));
-    assert_eq!(on_wire.from_wire().versions[0].metadata, file_info.metadata);
 }
 
 #[test]

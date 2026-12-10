@@ -1,4 +1,4 @@
-"""Mutations on a legacy (xl.json) volume, run against the Go reference and the Rust port alike (oracle_run.sh legacy-ops).
+"""Mutations on a legacy (xl.json) volume, run against the reference server and ours alike (oracle_run.sh legacy-ops).
 Usage: legacy_ops.py <endpoint> <out.json>. Records the outcome (status / error code, body hashes) of every step; the data set
 afterwards is captured by manifest.py. Buckets: plain (unversioned, xl.json objects), sse (xl.json SSE-C / SSE-S3 objects).
 """

@@ -299,10 +299,10 @@ async fn a_replica_metadata_copy_retries_an_unreadable_destination_and_preserves
                     xhttp::AMZ_COPY_SOURCE.into(),
                     format!("/records/source?versionId={VERSION}"),
                 ),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
-                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(), OLD.into()),
-                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.get().into(), OLD.into()),
+                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(), OLD.into()),
+                (xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP.into(), OLD.into()),
                 (xhttp::AMZ_OBJECT_TAGGING.into(), "review=draft".into()),
                 (xhttp::AMZ_TAG_DIRECTIVE.into(), "REPLACE".into()),
                 (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
@@ -410,10 +410,10 @@ async fn replica_copy_authorizes_the_newer_tags_it_preserves_on_the_destination(
             query: vec![("versionId".into(), VERSION.into())],
             headers: vec![
                 (xhttp::AMZ_COPY_SOURCE.into(), format!("/records/source?versionId={VERSION}")),
-                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into()),
+                (xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into()),
                 (xhttp::AMZ_BUCKET_REPLICATION_STATUS.into(), "REPLICA".into()),
                 (xhttp::AMZ_METADATA_DIRECTIVE.into(), "REPLACE".into()),
-                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.get().into(), "2025-09-22T00:00:00Z".into()),
+                (xhttp::SRV_SOURCE_TAGGING_TIMESTAMP.into(), "2025-09-22T00:00:00Z".into()),
             ],
         }, bytes::Bytes::new(), &credentials);
 
@@ -481,7 +481,7 @@ async fn a_replica_with_an_invalid_sse_c_copy_key_cannot_rewrap_the_metadata() {
     stored.version_id = VERSION.into();
     let mut headers = rotation_headers(&[19; 32], &[42; 32]);
     headers.insert(xhttp::AMZ_COPY_SOURCE, format!("/records/source?versionId={VERSION}").parse().unwrap());
-    headers.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(), http::HeaderValue::from_static("true"));
+    headers.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST, http::HeaderValue::from_static("true"));
     headers.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS, http::HeaderValue::from_static("REPLICA"));
     headers.insert(xhttp::AMZ_METADATA_DIRECTIVE, http::HeaderValue::from_static("REPLACE"));
 

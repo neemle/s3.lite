@@ -152,15 +152,15 @@ def verify():
     sv = s3client(ak="persistsvc1", sk="persistsvc-secret1")
     res("restart-svcacct-works", sv.get_object(Bucket=B, Key="public/p")["Body"].read() == b"pub")
     # prometheus with the default (jwt) auth: anonymous refused, the generated bearer token accepted
-    r = requests.get(f"{EP}/minio/v2/metrics/cluster", timeout=20)
+    r = requests.get(f"{EP}/s3lite/v2/metrics/cluster", timeout=20)
     res("metrics-jwt-anonymous-refused", r.status_code in (401, 403), r.status_code)
     rc, out = prometheus_token()
     tok = next((l.split(":", 1)[1].strip() for l in out.splitlines() if "bearer_token" in l), "")
     res("metrics-jwt-token-generated", rc == 0 and len(tok) > 20, out[:200])
-    for path in ("/minio/v2/metrics/cluster", "/minio/metrics/v3"):
+    for path in ("/s3lite/v2/metrics/cluster", "/s3lite/metrics/v3"):
         r = requests.get(EP + path, headers={"Authorization": "Bearer " + tok}, timeout=20)
-        res(f"metrics-jwt-{path.rsplit('/', 1)[-1]}-with-token", r.status_code == 200 and "minio_" in r.text, f"{r.status_code} {r.text[:100]}")
-    r = requests.get(f"{EP}/minio/v2/metrics/cluster", headers={"Authorization": "Bearer " + tok[:-3] + "xyz"}, timeout=20)
+        res(f"metrics-jwt-{path.rsplit('/', 1)[-1]}-with-token", r.status_code == 200 and "s3lite_" in r.text, f"{r.status_code} {r.text[:100]}")
+    r = requests.get(f"{EP}/s3lite/v2/metrics/cluster", headers={"Authorization": "Bearer " + tok[:-3] + "xyz"}, timeout=20)
     res("metrics-jwt-tampered-token-refused", r.status_code in (401, 403), r.status_code)
     d = os.urandom(3_000_000)
     s3.put_object(Bucket=B, Key="after-restart", Body=d)

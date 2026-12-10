@@ -20,7 +20,7 @@ pub(super) fn start() -> Self {
         let (ready, receiver) = tokio::sync::watch::channel(true);
         let manager = peer_manager(&server_host, &peer, receiver);
         let router = MuxRouter::new();
-        router.handle(ROUTE_PATH.get(), manager.handler(Arc::new(dummy_request_validate)));
+        router.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
         let server = start_http_server(listeners.remove(0), &router);
         let address = server_host.trim_start_matches("http://").to_string();
         Self { address, peer, manager, server, _ready: ready }

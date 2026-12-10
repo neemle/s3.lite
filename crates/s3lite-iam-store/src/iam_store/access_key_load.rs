@@ -55,7 +55,7 @@ impl AccessKeyLoad<'_> {
         };
         // Load parent user and mapped policies.
         let parent_user = &service_account.credentials.parent_user;
-        if self.store.get_users_sys_type() != SRV_USERS_SYS_TYPE.get() {
+        if self.store.get_users_sys_type() != SRV_USERS_SYS_TYPE {
             // In case of LDAP the parent user's policy mapping needs to be loaded into sts map
             self.load_mapping(ctx, cache, parent_user, STS_USER).await;
             return Ok((error, true));

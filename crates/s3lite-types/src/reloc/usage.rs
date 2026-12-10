@@ -1,6 +1,6 @@
 //! Relocation step: see `reloc/mod.rs`.
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use s3lite_time::Timestamp;
 use crate::reloc::replication::{ReplicationState, VersionPurgeStatusType};
 use s3lite_bucket_rules::internal::bucket::replication;

@@ -35,7 +35,7 @@ impl ObjectStoreLoad<'_> {
         set_default_canned_policies(&mut cache.iam_policy_docs_map);
         self.trace("loading policy documents");
         self.load_policy_docs(cache).await?;
-        if self.store.users_sys_type == SRV_USERS_SYS_TYPE.get() {
+        if self.store.users_sys_type == SRV_USERS_SYS_TYPE {
             self.trace("loading regular IAM users");
             self.load_regular_users(cache).await?;
             self.trace("loading regular IAM groups");

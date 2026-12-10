@@ -15,12 +15,14 @@ use s3lite_types::reloc::readers::new_put_obj_reader;
 use s3lite_hash::internal::hash;
 use s3lite_ctx::Ctx;
 
-pub async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, options: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
+/// The stored document as it is: `None` when there is no such object, and an empty document when the object is empty (which
+/// [`read_config_with_metadata`] calls not found, as every reader of a document without content has to).
+pub async fn read_config_object(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, options: ObjectOptions) -> Result<Option<(Vec<u8>, ObjectInfo)>> {
     let mut reader = match store.get_object_n_info(&ctx.to_token(), ObjectRef::new(store.store_sys_dirs().meta(), config_file), ReadRequest { rs: None, headers: ::http::HeaderMap::new() }, options).await {
         Ok(reader) => reader,
         Err(err) => {
             if is_err_object_not_found(&err) {
-                return Err(anyhow::Error::new(ConfigError::NotFound));
+                return Ok(None);
             }
 
             return Err(err);
@@ -34,13 +36,16 @@ pub async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_f
             return Err(err.into());
         }
     };
-    if buffer.is_empty() {
-        let _ = reader.close();
-        return Err(anyhow::Error::new(ConfigError::NotFound));
-    }
     let oi = reader.obj_info.clone();
     let _ = reader.close();
-    Ok((buffer, oi))
+    Ok(Some((buffer, oi)))
+}
+
+pub async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, options: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
+    match read_config_object(ctx, store, config_file, options).await? {
+        Some((buffer, info)) if !buffer.is_empty() => Ok((buffer, info)),
+        _ => Err(anyhow::Error::new(ConfigError::NotFound)),
+    }
 }
 
 pub async fn read_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str) -> Result<Vec<u8>> {

@@ -1,5 +1,6 @@
-//! `s3lite healthcheck` reads the answer of a server under the vendor name of that server, whether the process environment or
-//! the config environment file sets the name. Each probe is its own process: the name is set once per process.
+//! `s3lite healthcheck` asks the product's own health path and reads the product's own headers under every vendor name,
+//! whether the process environment or the config environment file sets the name. Each probe is its own process: the name is set
+//! once per process.
 
 #[path = "vendor_fixture/mod.rs"]
 mod vendor_fixture;
@@ -35,37 +36,35 @@ fn probe(environment: &[(&str, &str)], headers: &[(String, &str)]) -> (String, O
     (server.join().expect("the server thread"), output)
 }
 
-/// The headers a server of the vendor name of the fixture answers with.
-fn compat_headers() -> Vec<(String, &'static str)> {
-    let name = vendor_fixture::compat_vendor_name();
+/// The headers a server answers with.
+fn health_headers() -> Vec<(String, &'static str)> {
     [("server-status", "offline"), ("write-quorum", "3"), ("read-quorum", "2"), ("healing-drives", "1")]
         .into_iter()
-        .map(|(suffix, value)| (format!("x-{name}-{suffix}"), value))
+        .map(|(suffix, value)| (format!("x-s3lite-{suffix}"), value))
         .collect()
 }
 
-fn assert_compat_probe(request: &str, output: &Output) {
-    let name = vendor_fixture::compat_vendor_name();
-    assert!(request.starts_with(&format!("GET /{name}/health/cluster ")), "{request}");
+fn assert_probe(request: &str, output: &Output) {
+    assert!(request.starts_with("GET /s3lite/health/cluster "), "{request}");
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let report = String::from_utf8_lossy(&output.stderr);
     assert!(report.contains("server-status=offline write-quorum=3 read-quorum=2 healing-drives=1"), "{report}");
 }
 
 #[test]
-fn the_vendor_name_of_the_process_environment_selects_the_path_and_the_headers() {
+fn the_vendor_name_of_the_process_environment_keeps_the_path_and_the_headers() {
     let name = vendor_fixture::compat_vendor_name();
-    let (request, output) = probe(&[("VENDOR_COMPAT", name.as_str())], &compat_headers());
-    assert_compat_probe(&request, &output);
+    let (request, output) = probe(&[("VENDOR_COMPAT", name.as_str())], &health_headers());
+    assert_probe(&request, &output);
 }
 
 #[test]
-fn the_vendor_name_of_the_config_environment_file_selects_the_path_and_the_headers() {
+fn the_vendor_name_of_the_config_environment_file_keeps_the_path_and_the_headers() {
     let file = std::env::temp_dir().join(format!("s3lite-vendor-healthcheck-{}.env", std::process::id()));
     std::fs::write(&file, format!("VENDOR_COMPAT={}\n", vendor_fixture::compat_vendor_name())).expect("the file");
-    let (request, output) = probe(&[("S3LITE_CONFIG_ENV_FILE", file.to_str().expect("a path"))], &compat_headers());
+    let (request, output) = probe(&[("S3LITE_CONFIG_ENV_FILE", file.to_str().expect("a path"))], &health_headers());
     std::fs::remove_file(&file).expect("the file goes");
-    assert_compat_probe(&request, &output);
+    assert_probe(&request, &output);
 }
 
 #[test]

@@ -18,7 +18,7 @@ fn service_account_opts() -> NewServiceAccountOpts {
 // A store that answers while the IAM config is loaded and then refuses every write.
 async fn iam_with_an_outage_store() -> (IAMSys, Arc<crate::iam_sys::test_support::OutageRecords>) {
     let (client, records) = outage_client();
-    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE.get()).await;
+    let iam = iam_over_client(client, SRV_USERS_SYS_TYPE).await;
     (iam, records)
 }
 
@@ -68,7 +68,7 @@ async fn a_read_the_store_refuses_stops_the_policy_lookup_it_needs_first() {
 
 #[tokio::test]
 async fn a_service_account_may_not_expire_before_the_minimum_lifetime() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     iam.create_user(&ctx, "report-reader", user_request("unit-report-reader-key")).await.unwrap();
     let expired = NewServiceAccountOpts { expiration: Some(Timestamp::now()), ..service_account_opts() };
@@ -80,7 +80,7 @@ async fn a_service_account_may_not_expire_before_the_minimum_lifetime() {
 #[tokio::test]
 async fn an_entity_query_stops_when_the_config_never_finishes_loading() {
     let (client, _) = outage_client();
-    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE.get());
+    let iam = iam_before_first_load(client, SRV_USERS_SYS_TYPE);
     iam.ldap_config.write().ldap.enabled = true;
     let ctx = Ctx::background();
     ctx.cancel();
@@ -93,7 +93,7 @@ async fn an_entity_query_stops_when_the_config_never_finishes_loading() {
 
 #[tokio::test]
 async fn a_policy_may_not_be_attached_to_a_temporary_session() {
-    let iam = stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     add_reader(&iam, &ctx).await;
     let session = signed_temporary_key("report-reader", serde_json::Map::new());

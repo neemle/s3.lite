@@ -1,6 +1,6 @@
 //! `newWarmBackend`, which instantiates the concrete tier adapters, stays in the root crate.
 #![warn(unused_must_use)]
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use s3lite_types::cmd::{BackendDown, is_err_bucket_not_found, is_err_signature_does_not_match};
 use s3lite_types::reloc::usage::AdminError;
 use crate::prelude::Result;

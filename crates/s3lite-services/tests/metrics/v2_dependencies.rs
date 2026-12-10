@@ -192,7 +192,7 @@ async fn a_distributed_node_reports_the_locks_of_the_process_in_the_v3_group() {
     *server.app.infra.lock_server.write() = None;
     let without_lock_server = V3Scrape::of(&server).scrape("/system/process", &[]).expect("the process group");
     server.app.cells.rt.is_dist_erasure.store(false, Ordering::SeqCst);
-    assert!(exposition.has("s3lite_system_process_go_routine_total") && without_lock_server.has("s3lite_system_process_go_routine_total"));
+    assert!(exposition.has("s3lite_system_process_task_total") && without_lock_server.has("s3lite_system_process_task_total"));
     assert!(!exposition.has("s3lite_system_process_locks_read_total"), "no lock is held, and zero is not exported");
 }
 

@@ -1,5 +1,5 @@
 """Capture everything an S3 client can see on a server into a JSON manifest.
-Usage: manifest.py <endpoint> <out.json>   (works against the Go reference and the Rust port alike)
+Usage: manifest.py <endpoint> <out.json>   (works against the reference server and ours alike)
 """
 import json
 import sys
@@ -13,7 +13,7 @@ c = client(ep)
 KEY = b"0123456789abcdef0123456789abcdef"
 SSEC = {"SSECustomerAlgorithm": "AES256", "SSECustomerKey": KEY}
 SKIP_HDR = {"date", "x-amz-request-id", "x-amz-id-2", "server", "connection", "vary", "accept-ranges", "x-xss-protection",
-            "strict-transport-security", "x-content-type-options", "content-security-policy", "x-minio-deployment-id", "keep-alive",
+            "strict-transport-security", "x-content-type-options", "content-security-policy", "x-minio-deployment-id", "x-s3lite-deployment-id", "keep-alive",
             "transfer-encoding", "x-ratelimit-limit", "x-ratelimit-remaining"}
 
 
@@ -117,7 +117,7 @@ for b in sorted(x["Name"] for x in call(c.list_buckets).get("Buckets", [])):
     bm["list_v2_delim"] = clean({"keys": [o["Key"] for o in lv2.get("Contents", [])], "prefixes": [p["Prefix"] for p in lv2.get("CommonPrefixes", [])]}) if "__error__" not in lv2 else lv2
     lv2 = call(c.list_objects_v2, Bucket=b, Prefix="folder/", StartAfter="folder/")
     bm["list_v2_prefix"] = clean([o["Key"] for o in lv2.get("Contents", [])]) if "__error__" not in lv2 else lv2
-    # Go lists multipart uploads only for an exact key prefix, so ask for the known key as well as the empty prefix
+    # multipart uploads are listed only for an exact key prefix, so ask for the known key as well as the empty prefix
     bm["uploads"] = []
     for pre in ("", "mp-abandoned"):
         mu = call(c.list_multipart_uploads, Bucket=b, Prefix=pre)

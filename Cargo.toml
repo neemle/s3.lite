@@ -160,7 +160,7 @@ s3lite-app = { path = "crates/s3lite-app" }
 tokio = { workspace = true, features = ["full"] }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
-serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
 rmpv = { workspace = true }
 http = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }

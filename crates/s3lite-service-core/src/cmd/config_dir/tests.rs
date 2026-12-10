@@ -1,4 +1,4 @@
-//! The choice of the default configuration directory and the helpers that create directories and name the certificate files.
+//! The default configuration directory and the helpers that create directories and name the certificate files.
 use super::*;
 
 fn scratch(tag: &str) -> std::path::PathBuf {
@@ -9,35 +9,10 @@ fn scratch(tag: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn a_home_without_either_directory_gets_the_native_one() {
-    let home = scratch("none");
-    let (path, state) = select_default_config_dir(home.to_str().unwrap());
-    assert_eq!((path, state), (filepath_join(home.to_str().unwrap(), DEFAULT_NATIVE_CONFIG_DIR), DefaultConfigDirNew));
-    let _ = std::fs::remove_dir_all(&home);
-}
-
-#[test]
-fn the_directory_that_exists_is_the_one_chosen_and_both_are_ambiguous() {
-    let home = scratch("choice");
-    let home_text = home.to_str().unwrap();
-    std::fs::create_dir(home.join(LEGACY_CONFIG_DIR)).unwrap();
-    assert_eq!(select_default_config_dir(home_text), (filepath_join(home_text, LEGACY_CONFIG_DIR), DefaultConfigDirLegacy));
-    std::fs::create_dir(home.join(DEFAULT_NATIVE_CONFIG_DIR)).unwrap();
-    assert_eq!(select_default_config_dir(home_text), (filepath_join(home_text, DEFAULT_NATIVE_CONFIG_DIR), DefaultConfigDirAmbiguous));
-    std::fs::remove_dir(home.join(LEGACY_CONFIG_DIR)).unwrap();
-    assert_eq!(select_default_config_dir(home_text), (filepath_join(home_text, DEFAULT_NATIVE_CONFIG_DIR), DefaultConfigDirNew));
-    let _ = std::fs::remove_dir_all(&home);
-}
-
-#[test]
-fn a_directory_that_cannot_be_looked_at_counts_as_existing() {
-    // below a regular file the lookup fails with something other than "not found": the directory may be there
-    let home = scratch("unreadable");
-    let file = home.join("a-file");
-    std::fs::write(&file, b"x").unwrap();
-    let (_, state) = select_default_config_dir(file.to_str().unwrap());
-    assert_eq!(state, DefaultConfigDirAmbiguous);
-    let _ = std::fs::remove_dir_all(&home);
+fn the_default_configuration_directory_is_the_native_one_below_the_home() {
+    let home = dirs::home_dir().expect("the test process has a home");
+    assert_eq!(get_default_config_dir(), filepath_join(&home.to_string_lossy(), DEFAULT_NATIVE_CONFIG_DIR));
+    assert_eq!(*DEFAULT_CONFIG_DIR_PATH, get_default_config_dir());
 }
 
 #[test]
