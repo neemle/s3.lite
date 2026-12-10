@@ -7,6 +7,7 @@ mod batch_edges;
 mod batch_flows;
 mod bootstrap_config;
 mod bootstrap_peers;
+mod bootstrap_veto;
 mod bootstrap_verification;
 mod bucket_metadata;
 mod bucket_admin_units;

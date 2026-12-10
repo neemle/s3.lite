@@ -14,8 +14,7 @@ use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
 use crate::cmd::bootstrap_peer_server::peer_verification::PeerVerification;
 
-/// The entry of the compared environment that carries the system directory.
-const SYSTEM_VOLUME_ENTRY: &str = "S3LITE_SYSTEM_VOLUME";
+use crate::cmd::bootstrap_peer_server::server_system_config::SYSTEM_VOLUME_ENTRY;
 
 // helper for the reference's %v formatting of a string slice
 pub(super) fn fmt_slice(items: &[String]) -> String {

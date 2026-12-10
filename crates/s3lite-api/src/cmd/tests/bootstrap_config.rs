@@ -139,5 +139,6 @@ fn nodes_of_different_profiles_do_not_join_even_when_each_matches_its_own() {
     for name in ["S3LITE_SYSTEM_VOLUME", "S3LITE_INTERNAL_META_PREFIX", "VENDOR_COMPAT"] {
         assert!(message.contains(name), "{name}: {message}");
     }
-    node(&acme).diff(&node(&acme)).unwrap();
+    let report = node(&acme);
+    report.diff(&report.clone()).unwrap();
 }
