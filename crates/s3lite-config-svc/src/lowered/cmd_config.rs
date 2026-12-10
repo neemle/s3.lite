@@ -12,7 +12,7 @@ use serde::Serialize;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use s3lite_crypto::internal::kms;
-use s3lite_kernel::domain::kernel::{pathx, sysdirs::SysDirs};
+use s3lite_kernel::domain::kernel::{pathx, sysdirs::SysDirs, vendor::Vendor};
 use crate::lowered::stored_config::stored_form;
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
 pub use s3lite_types::reloc::misc::{SYS_CONFIG_FILE, SYS_CONFIG_PREFIX};
@@ -28,8 +28,9 @@ pub async fn save_server_config_data(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dy
     let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
-    // only a volume that is not our own is shared with another server
-    if obj_api.sys_dirs() != &SysDirs::standard() {
+    // only a volume that is not the product's native one is shared with another server; the native name is the default
+    // profile's whichever profile runs (a profile falls back to it when the drives hold only that)
+    if obj_api.sys_dirs() != &SysDirs::for_vendor(&Vendor::default()) {
         data = keep_what_another_server_stored(auth, ctx, obj_api, &config_file, data).await?;
     }
     if let Some(kms_inst) = auth.host.kms.kms() {
@@ -45,7 +46,8 @@ pub async fn save_server_config_data(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dy
 async fn keep_what_another_server_stored(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str, data: Vec<u8>) -> Result<Vec<u8>> {
     let stored = match read_config(ctx, &obj_api, config_file).await {
         Ok(stored) => stored,
-        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Ok(data),
+        // nothing stored yet: nothing to keep, but a key of our own without a value is still left out
+        Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return stored_form(data, b"{}"),
         Err(error) => return Err(error),
     };
     let previous = decrypt_data_with(auth, ctx, &stored, config_file).await?;

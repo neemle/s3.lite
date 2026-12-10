@@ -66,6 +66,17 @@ async fn a_save_to_a_volume_with_no_configuration_yet_writes_it_as_given() {
 }
 
 #[tokio::test]
+async fn a_first_save_to_such_a_volume_leaves_out_a_key_of_our_own_without_a_value() {
+    let state = AppState::new();
+    let store = compat_store();
+    let given = json!({"identity_ldap": {"_": [{"key": "sts_trusted_proxies", "value": ""}]}, "site": {"_": []}});
+
+    save_compat(&state, &store, &given).await.unwrap();
+    let stored: Value = serde_json::from_slice(&store.bytes(&format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}")).unwrap()).unwrap();
+    assert_eq!(stored, json!({"identity_ldap": {"_": []}, "site": {"_": []}}), "the original refuses the key");
+}
+
+#[tokio::test]
 async fn a_volume_of_our_own_stores_what_it_is_given_without_reading_first() {
     let state = AppState::new();
     let mut store = ConfigObjects::default();
