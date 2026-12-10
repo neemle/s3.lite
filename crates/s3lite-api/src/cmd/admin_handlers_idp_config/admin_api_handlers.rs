@@ -41,7 +41,7 @@ impl AdminAPIHandlers {
             return Err(call.fail(api_err_code));
         }
         let cfg_data = idp_config_line(sub_sys, &cfg_target, &kv);
-        let (mut config, stored) = call.or_fail(read_server_config_and_stored(self.app, &call.ctx, &*object_api, &[]).await)?;
+        let (mut config, stored) = call.or_fail(read_server_config_and_stored(&ConfigApplier::new(self.app), &call.ctx, &*object_api, &[]).await)?;
         // The sub-systems of the identity providers are not dynamic: nothing applies before the restart.
         call.or_fail(config.read_config(&mut std::io::Cursor::new(cfg_data.as_bytes())))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;
@@ -114,7 +114,7 @@ impl AdminAPIHandlers {
         if cfg_infos.iter().any(|ci| ci.is_cfg && ci.is_env) {
             return Err(call.fail(ERR_ADMIN_CONFIG_ENV_OVERRIDDEN));
         }
-        let (mut config, stored) = call.or_fail(read_server_config_and_stored(self.app, &call.ctx, &*object_api, &[]).await)?;
+        let (mut config, stored) = call.or_fail(read_server_config_and_stored(&ConfigApplier::new(self.app), &call.ctx, &*object_api, &[]).await)?;
         let cfg_key = if cfg_name == admin_types::DEFAULT { sub_sys.to_string() } else { format!("{sub_sys}:{cfg_name}") };
         call.or_fail(config.del_kvs(&cfg_key))?;
         self.validate_idp_config(&call, &config, sub_sys).await?;

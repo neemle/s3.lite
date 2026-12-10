@@ -71,13 +71,14 @@ async fn keep_what_another_server_stored(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api:
 
 /// data is optional. If nil it will be loaded from backend.
 pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
-    Ok(read_server_config_and_stored(app, ctx, obj_api, data).await?.0)
+    Ok(read_server_config_and_stored(&ConfigApplier::new(app), ctx, obj_api, data).await?.0)
 }
 
 /// [`read_server_config_with`], and the stored configuration (opened) when this call read it: none when `data` was given or
-/// nothing is stored. A save that follows hands it to [`save_server_config_after_read`].
-pub async fn read_server_config_and_stored(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer, data: &[u8]) -> Result<(config::Config, Option<Vec<u8>>)> {
-    let auth = AuthCtx::of(app);
+/// nothing is stored. A save that follows hands it to [`save_server_config_after_read`]. `applier` is the server's, for the
+/// settings that are not stored.
+pub async fn read_server_config_and_stored(applier: &ConfigApplier<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, data: &[u8]) -> Result<(config::Config, Option<Vec<u8>>)> {
+    let auth = AuthCtx::of(applier.app);
     let mut srv_cfg = config::new();
     let mut data: Vec<u8> = data.to_vec();
     let mut stored = None;
@@ -87,7 +88,7 @@ pub async fn read_server_config_and_stored(app: &AppState, ctx: &Ctx, obj_api: &
             Ok(content) => content,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) {
-                    ConfigApplier::new(app).lookup_configs(&mut srv_cfg, obj_api).await;
+                    applier.lookup_configs(&mut srv_cfg, obj_api).await;
                     return Ok((srv_cfg, None));
                 }
                 return Err(error);
@@ -97,7 +98,7 @@ pub async fn read_server_config_and_stored(app: &AppState, ctx: &Ctx, obj_api: &
         data = match decrypt_data_with(&auth, ctx, &data, &config_file).await {
             Ok(decrypted) => decrypted,
             Err(error) => {
-                ConfigApplier::new(app).lookup_configs(&mut srv_cfg, obj_api).await;
+                applier.lookup_configs(&mut srv_cfg, obj_api).await;
                 return Err(error);
             }
         };

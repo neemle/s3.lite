@@ -32,7 +32,7 @@ pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api
 pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn ObjectLayer, kv_bytes: &[u8]) -> Result<SetConfigResult> {
     let mut ctx = ctx.clone();
     let mut result = SetConfigResult::default();
-    let (cfg, stored) = read_server_config_and_stored(app, &ctx, object_api, &[]).await?;
+    let (cfg, stored) = read_server_config_and_stored(&ConfigApplier::new(app), &ctx, object_api, &[]).await?;
     result.cfg = cfg;
 
     result.dynamic = result.cfg.read_config(&mut std::io::Cursor::new(kv_bytes))?;
