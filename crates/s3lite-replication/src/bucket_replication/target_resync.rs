@@ -266,3 +266,6 @@ pub fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObj
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod legacy_mark_tests;

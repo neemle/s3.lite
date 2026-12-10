@@ -27,7 +27,7 @@ use std::time::SystemTime;
 use std::io::Read;
 
 pub(super) struct ConfigObjects {
-    sys: SysDirs,
+    pub(super) sys: SysDirs,
     files: Mutex<BTreeMap<String, (ObjectInfo, Vec<u8>)>>,
     pub(super) read_failure: Option<StorageError>,
     pub(super) write_failure: Option<StorageError>,
@@ -47,11 +47,6 @@ impl Default for ConfigObjects {
 }
 
 impl ConfigObjects {
-    /// An empty store whose system volume is `sys`.
-    pub(super) fn on_volume(sys: SysDirs) -> Self {
-        Self { sys, ..Self::default() }
-    }
-
     pub(super) fn insert(&self, name: &str, data: Vec<u8>, modified: SystemTime) -> ObjectInfo {
         let info = ObjectInfo {
             bucket: self.sys.meta().into(),

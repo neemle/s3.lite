@@ -1,14 +1,10 @@
 use super::*;
-use crate::internal::http as xhttp;
 use s3lite_types::reloc::replication::target_reset_header;
 
-#[path = "../../../../../tests/vendor_fixture/mod.rs"]
-mod vendor_fixture;
-
-const ARN: &str = "arn:s3lite:replication::id:dst";
+pub(super) const ARN: &str = "arn:s3lite:replication::id:dst";
 const RESET_CUTOFF_SECONDS: i64 = 1_700_000_000;
 
-fn object_with(reset: Option<&str>, age_secs: i64) -> ObjectInfo {
+pub(super) fn object_with(reset: Option<&str>, age_secs: i64) -> ObjectInfo {
     let mut info = ObjectInfo { mod_time: Timestamp::from_secs_nanos(RESET_CUTOFF_SECONDS - age_secs, 0), ..Default::default() };
     if let Some(reset) = reset {
         info.user_defined.insert(target_reset_header(ARN), reset.to_string());
@@ -16,7 +12,7 @@ fn object_with(reset: Option<&str>, age_secs: i64) -> ObjectInfo {
     info
 }
 
-fn next_day_cutoff() -> Timestamp {
+pub(super) fn next_day_cutoff() -> Timestamp {
     Timestamp::from_secs_nanos(RESET_CUTOFF_SECONDS + 86_400, 0)
 }
 
@@ -36,37 +32,8 @@ fn an_object_is_resynced_when_it_was_never_replicated_or_a_newer_reset_asks_for_
     assert!(resync_target(&object_with(Some("2024;reset-0"), 10), ARN, "reset-1", next_day_cutoff(), &replication::COMPLETED).replicate);
     // the mark of the older servers is read too
     let mut old = object_with(None, 10);
-    old.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-0".to_string());
+    old.user_defined.insert(crate::internal::http::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-0".to_string());
     assert!(resync_target(&old, ARN, "reset-1", next_day_cutoff(), &replication::COMPLETED).replicate);
-}
-
-#[test]
-fn the_reset_mark_of_the_original_server_is_read_in_the_spelling_it_stored() {
-    let compat = vendor_fixture::compat_vendor();
-    let original_key = format!("{}Replication-Reset-Status", compat.header_prefix_canonical());
-    let mut old = object_with(None, 10);
-    old.user_defined.insert(original_key, "2024;reset-0".to_string());
-    let decide = |vendor, reset: &str| resync_target_for(vendor, &old, ARN, reset, next_day_cutoff(), &replication::COMPLETED).replicate;
-
-    assert!(decide(&compat, "reset-1"), "an older mark is reset by a newer reset");
-    assert!(!decide(&compat, "reset-0"), "the same reset is done");
-    // under the product's own profile the mark of the original is no mark: the object counts as never replicated
-    assert!(decide(&s3lite_kernel::domain::kernel::vendor::Vendor::default(), "reset-0"));
-}
-
-#[test]
-fn the_reset_mark_of_the_native_volume_is_read_under_a_compatibility_profile_and_the_target_mark_comes_first() {
-    let compat = vendor_fixture::compat_vendor();
-    // a profile that fell back to the native volume finds the mark the product stored there
-    let mut native = object_with(None, 10);
-    native.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-1".to_string());
-    let decide = |object: &ObjectInfo, reset: &str| resync_target_for(&compat, object, ARN, reset, next_day_cutoff(), &replication::COMPLETED).replicate;
-    assert!(!decide(&native, "reset-1"), "the same reset is done: the completed version is not queued again");
-    assert!(decide(&native, "reset-2"), "a newer reset asks for it");
-    // the mark kept for the target wins over both legacy marks
-    let mut both = object_with(Some("2024;reset-2"), 10);
-    both.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;reset-1".to_string());
-    assert!(!decide(&both, "reset-2"));
 }
 
 #[test]
@@ -120,7 +87,7 @@ fn a_reset_is_exclusive_at_its_cutoff_and_prefers_the_named_targets_marker() {
     }
 
     let mut object = object_with(Some("2024;new-reset"), 1);
-    object.user_defined.insert(xhttp::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;old-reset".to_string());
+    object.user_defined.insert(crate::internal::http::SRV_REPLICATION_RESET_STATUS.to_string(), "2024;old-reset".to_string());
     assert!(!resync_target(&object, ARN, "new-reset", cutoff, &replication::COMPLETED).replicate);
     object.user_defined.remove(&target_reset_header(ARN));
     assert!(resync_target(&object, ARN, "new-reset", cutoff, &replication::COMPLETED).replicate);

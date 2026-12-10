@@ -1,6 +1,8 @@
 //! A stored document as it is: an empty one is told from none (see `read_config_object`).
-use super::*;
-use crate::read_config_object;
+use super::{Read, Store};
+use crate::{read_config, read_config_object};
+use s3lite_ctx::Ctx;
+use s3lite_ports::cmd::ObjectOptions;
 
 #[tokio::test]
 async fn an_empty_document_is_not_an_absent_one() {

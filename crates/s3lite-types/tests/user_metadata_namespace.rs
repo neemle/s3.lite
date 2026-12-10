@@ -5,7 +5,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::*;
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, ObjectPartInfo, XlMetaV2, new_file_info};
 
 const NON_ASCII: &str = "Zürich \u{1F680} ñandú";
 

@@ -1,7 +1,7 @@
 //! A node that has not started and finds a peer with another disk format stops at once, naming it: it does not wait for a
 //! configuration that will never match.
 use super::internode_rig::{Rig, UNREACHABLE_HOST};
-use crate::cmd::*;
+use crate::cmd::{AppState, verify_server_system_config};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;

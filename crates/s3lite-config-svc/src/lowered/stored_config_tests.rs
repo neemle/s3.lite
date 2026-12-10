@@ -1,7 +1,7 @@
 //! What a save keeps of the configuration stored before, and what it leaves out, on a volume of another vendor.
 #![warn(unused_must_use)]
 use super::*;
-use crate::cmd::{AppState, AuthCtx};
+use crate::cmd::{AppState, AuthCtx, ConfigApplier};
 use crate::config_storage_fixture_tests::ConfigObjects;
 use crate::cmd::decrypt_data_with;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -22,7 +22,9 @@ fn compat_volume() -> SysDirs {
 
 /// A store on that volume.
 fn compat_store() -> ConfigObjects {
-    ConfigObjects::on_volume(compat_volume())
+    let mut store = ConfigObjects::default();
+    store.sys = compat_volume();
+    store
 }
 
 /// A save to a volume of the compatibility profile.
@@ -140,7 +142,7 @@ async fn a_save_after_a_read_does_not_read_the_stored_configuration_again() {
     store.insert(&config_file, serde_json::to_vec(&json!({"subnet": {"_": [{"key": "proxy", "value": "http://127.0.0.1:3128"}]}})).unwrap(), std::time::UNIX_EPOCH);
     let ctx = Ctx::background();
 
-    let (config, read) = read_server_config_and_stored(&state, &ctx, &store, &[]).await.unwrap();
+    let (config, read) = read_server_config_and_stored(&ConfigApplier::new(&state), &ctx, &store, &[]).await.unwrap();
     let read = read.expect("the stored configuration, opened");
     assert_eq!(serde_json::from_slice::<Value>(&read).unwrap()["subnet"]["_"][0]["key"], "proxy");
 
@@ -153,9 +155,9 @@ async fn a_save_after_a_read_does_not_read_the_stored_configuration_again() {
     save_server_config_after_read(&AuthCtx::of(&state), &ctx, &store, &config, Some(b"[]")).await.unwrap_err();
 
     // nothing is read when there is nothing stored, or when the document is given
-    let (_, none) = read_server_config_and_stored(&state, &ctx, &compat_store(), &[]).await.unwrap();
+    let (_, none) = read_server_config_and_stored(&ConfigApplier::new(&state), &ctx, &compat_store(), &[]).await.unwrap();
     assert!(none.is_none());
-    let (_, given) = read_server_config_and_stored(&state, &ctx, &store, b"{}").await.unwrap();
+    let (_, given) = read_server_config_and_stored(&ConfigApplier::new(&state), &ctx, &store, b"{}").await.unwrap();
     assert!(given.is_none());
 }
 
