@@ -21,7 +21,9 @@ BASELINE = os.path.join(ROOT, "arch", "appstate_baseline.json")
 SLICES = "rt|cfg|iam|buckets|notify|repl|ilm|tiers|batch|scanner|heal|infra|tele|life"
 PATTERNS = {
     "app_state_type": re.compile(r"\bAppState\b"),
-    "slice_field": re.compile(r"\.(?:%s)\.[a-z_][a-z_0-9]*" % SLICES),
+    # a field that only shares a slice's name (`self.batch.as_ref()` of a Kafka target, `info.buckets.clone()`) is no slice: the
+    # Option and Clone adapters are never called on a slice of the process state
+    "slice_field": re.compile(r"\.(?:%s)\.(?!(?:as_ref|as_mut|as_deref|is_none|is_some|clone)\b)[a-z_][a-z_0-9]*" % SLICES),
     "slice_accessor": re.compile(r"\.(?:%s)\(\)\.[a-z_]|\.slice::<" % SLICES),
     # the owner cells of the process facts and the settings (HostCells, DOS-106): written by the composition root, the config
     # applier and the test beds; every other reader goes through the ports of HostPorts

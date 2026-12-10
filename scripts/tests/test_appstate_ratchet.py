@@ -43,6 +43,13 @@ class RatchetTest(unittest.TestCase):
         # the composition root is exempt from the hub count
         self.assertEqual(got["s3lite-app"]["hub_concrete"], 0)
 
+    def test_a_field_that_only_shares_a_slice_name_is_not_a_slice_use(self):
+        write(self.root, "crates/s3lite-notify/src/k.rs",
+              "fn close(&self) { self.batch.as_ref().map(|b| b.close()); info.buckets.clone(); x.iam.is_none(); }\n")
+        self.assertNotIn("s3lite-notify", A.count(), "Option and Clone adapters after a slice name are no slice use")
+        write(self.root, "crates/s3lite-notify/src/k.rs", "fn f(app: &App) { app.batch.batch_config.read(); }\n")
+        self.assertEqual(A.count()["s3lite-notify"]["slice_field"], 1, "a real field of a slice is still counted")
+
     def test_a_rise_fails_the_check_and_a_fall_does_not(self):
         write(self.root, "crates/s3lite-api/src/a.rs", "fn f(app: &AppState) { let _: IAMSys; }\n")
         with open(A.BASELINE, "w", encoding="utf8") as fh:
