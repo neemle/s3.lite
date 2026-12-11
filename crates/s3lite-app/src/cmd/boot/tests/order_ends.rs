@@ -68,7 +68,7 @@ fn the_web_console_is_served_from_a_directory_with_an_index_and_from_no_other() 
     std::fs::write(directory.join("index.html"), "<html/>").unwrap();
     let surface = console_surface_for(given).expect("the directory holds a console");
     assert_eq!(surface.name, "console");
-    // Nothing given and no `frontend/dist` next to the tests: no console.
+    // Nothing given and no `frontend-classic/dist` next to the tests: no console.
     assert!(console_surface_for("").is_none());
     std::fs::remove_dir_all(&directory).unwrap();
 }

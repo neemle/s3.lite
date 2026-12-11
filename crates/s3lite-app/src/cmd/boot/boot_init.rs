@@ -214,7 +214,7 @@ async fn init_grids(app: App) -> BootResult<()> {
     ]).await
 }
 
-/// The surface of the web console: the directory given with `--console-dir`, or `frontend/dist` when that holds a console
+/// The surface of the web console: the directory given with `--console-dir`, or `frontend-classic/dist` when that holds a console
 /// (a directory with an `index.html`). A directory that was given and holds none is a mistake worth a warning; without one
 /// the console is simply not served.
 pub(super) fn console_surface_for(console_dir: &str) -> Option<xhttp::Surface> {

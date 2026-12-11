@@ -48,7 +48,7 @@ pub(crate) struct ServerArgs {
     /// serve the management APIs (admin, KMS) on their own ADDRESS:PORT instead of the S3 address
     #[arg(long = "admin-address", env = "S3LITE_ADMIN_ADDRESS")]
     pub admin_address: Option<String>,
-    /// serve the web console from the DIR that holds its files (default: frontend/dist when it holds an index.html)
+    /// serve the web console from the DIR that holds its files (default: frontend-classic/dist when it holds an index.html)
     #[arg(long = "console-dir", env = "S3LITE_CONSOLE_DIR", value_name = "DIR")]
     pub console_dir: Option<String>,
     /// idle timeout is the maximum amount of time to wait for the next request when keep-alive are enabled
