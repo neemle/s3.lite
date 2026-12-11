@@ -6,16 +6,6 @@
 # VENDOR_COMPAT to its vendor name: its variable names are then read too. Same port, /data volume and `server /data`
 # arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
 
-# ---- web console (the Angular front end that the server serves under /_console/) ----
-FROM node:22-bookworm-slim AS console
-WORKDIR /web
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY frontend/angular.json frontend/tsconfig*.json ./
-COPY frontend/public public
-COPY frontend/src src
-RUN npm run build
-
 # ---- server binary ----
 # The toolchain is the one of docker/dev.Dockerfile (workspace rust-version 1.100). cmake and clang build aws-lc, protoc
 # (with the well-known-types include tree) builds the gRPC stubs of s3lite-sitepb and etcd-client.
@@ -57,11 +47,9 @@ ENV SILO_ACCESS_KEY_FILE=access_key \
     SILO_ROOT_PASSWORD_FILE=secret_key \
     SILO_KMS_SECRET_KEY_FILE=kms_master_key \
     SILO_CONFIG_ENV_FILE=config.env \
-    S3LITE_CONSOLE_DIR=/usr/share/s3lite/console \
     HOME=/tmp
 
 COPY --from=build /out/s3lite /usr/bin/s3lite
-COPY --from=console /web/dist /usr/share/s3lite/console
 COPY LICENSE NOTICE /licenses/
 
 EXPOSE 9000

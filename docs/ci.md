@@ -23,8 +23,7 @@ static -> unit -> build -> smoke -------> publish
 | | `static-arch` | script tests (`scripts/tests`), `archlint.py --cargo`, globals census, appstate / file size / glob import ratchets |
 | | `static-audit` | `cargo audit` (`.cargo/audit.toml`), `cargo deny check` (`deny.toml`) |
 | 2 `unit` | `unit-rust` | `cargo test --workspace --lib --locked --no-fail-fast` |
-| | `unit-console` | `npm ci`, `npm test` in `frontend/` (node 22) |
-| 3 `build` | `build-binary` | `cargo build --release --locked --bin s3lite` in the dev image, console `npm run build`; artifacts `s3lite-linux-x86_64` (binary, sha256) and `console-dist` |
+| 3 `build` | `build-binary` | `cargo build --release --locked --bin s3lite` in the dev image; artifact `s3lite-linux-x86_64` (binary, sha256) |
 | | `build-image` | `docker build -f docker/Dockerfile`, no push; starts the binary of the image |
 | 4 `smoke` | matrix over `single chunked tls erasure dist admin core repl pools bitrot restart` | `scripts/smoke/run.sh <scenario>` against the release binary of stage 3; logs `.check/smoke_out` are uploaded when a scenario fails |
 | 5 `coverage` | matrix `workspace`, `testkit`; push to `main` only; needs `unit` | `workspace`: one instrumented `--lib --branch` run (`scripts/cov_run.sh workspace`), then `scripts/ci/cov_check.py` holds every crate to its `arch/coverage/<crate>.json` (the exempt crate `s3lite-notify-adapters` is listed, not judged). `testkit`: its own `scripts/cov_run.sh pkg s3lite-testkit --unit`, because the workspace run unifies features and compiles code the crate alone does not |
@@ -65,8 +64,7 @@ the command with `scripts/dkr.sh`. Give a private target directory with `S3LITE_
 | static-arch | `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`; `scripts/dk.sh cargo metadata --format-version 1 --no-deps --locked > .check/cargo_metadata.json && python3 scripts/archlint.py --cargo --metadata .check/cargo_metadata.json`; `python3 scripts/appstate/globals_census.py --check`; `python3 scripts/appstate_ratchet.py check`; `python3 scripts/file_size_ratchet.py check`; `python3 scripts/glob_import_ratchet.py check` |
 | static-audit | `scripts/dk.sh cargo audit`; `scripts/dk.sh cargo deny check` |
 | unit-rust | `scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast` |
-| unit-console | `cd frontend && npm ci && npm test` |
-| build-binary | `scripts/dk.sh cargo build --release --locked --bin s3lite`; `cd frontend && npm ci && npm run build` |
+| build-binary | `scripts/dk.sh cargo build --release --locked --bin s3lite` |
 | build-image | `docker build -f docker/Dockerfile -t s3lite-ci-test .` |
 | smoke | `SMOKE_RELEASE=1 scripts/smoke/run.sh build` once, then `SMOKE_RELEASE=1 scripts/smoke/run.sh <scenario>` |
 | coverage | `COV_BRANCH=1 scripts/cov_run.sh workspace workspace && python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json`; `COV_BRANCH=1 scripts/cov_run.sh pkg s3lite-testkit --unit`; one crate: `COV_BRANCH=1 scripts/cov_run.sh pkg <crate> --unit` |

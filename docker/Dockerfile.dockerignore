@@ -7,7 +7,4 @@
 !src/
 !LICENSE
 !NOTICE
-!frontend/
 crates/*/target
-frontend/node_modules
-frontend/dist
