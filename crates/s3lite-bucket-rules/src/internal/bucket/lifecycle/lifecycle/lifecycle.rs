@@ -219,7 +219,7 @@ impl Lifecycle {
             }
             TRANSITION_ACTION | TRANSITION_VERSION_ACTION => {
                 let header_value = format!(r#"transition-date="{}", rule-id="{}""#, event.due.format(time_format), event.rule_id);
-                set_header(w, xhttp::SRV_TRANSITION.get(), &header_value);
+                set_header(w, xhttp::SRV_TRANSITION, &header_value);
             }
             _ => {}
         }

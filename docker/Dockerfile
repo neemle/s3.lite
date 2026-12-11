@@ -1,10 +1,11 @@
 # s3.lite (Rust port) container image.
 #   docker build -f docker/Dockerfile -t s3.lite .
 #   docker run -p 9000:9000 -v s3lite-data:/data -e S3LITE_ROOT_USER=admin -e S3LITE_ROOT_PASSWORD=change-me-please s3.lite
-# Variables are spelled S3LITE_*. Under the default vendor name the prefix of an original server is NOT read, and without
-# S3LITE_ROOT_USER the server runs with the public default credentials. To take over the drives of an original server, set
-# VENDOR_COMPAT to its vendor name: its variable names are then read too. Same port, /data volume and `server /data`
-# arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
+# Variables are spelled S3LITE_*; no other vendor's variable names are read. Without S3LITE_ROOT_USER the server runs with
+# the public default credentials. To take over the drives of an original server, set VENDOR_COMPAT to its vendor name (it
+# selects the names of stored data only) and give the root credentials again as S3LITE_ROOT_USER / S3LITE_ROOT_PASSWORD.
+# Same port, /data volume and `server /data` arguments. Build context: the repository root (docker/Dockerfile.dockerignore
+# trims it).
 
 # ---- server binary ----
 # The toolchain is the one of docker/dev.Dockerfile (workspace rust-version 1.100). cmake and clang build aws-lc, protoc

@@ -17,7 +17,7 @@ fn peer(transport: impl rest::RoundTripper + 'static) -> PeerRESTClient {
 }
 
 fn path(request: &rest::HttpRequest) -> &str {
-    request.url.path().strip_prefix(PEER_REST_PATH.get()).unwrap()
+    request.url.path().strip_prefix(PEER_REST_PATH).unwrap()
 }
 
 fn read_body(request: &mut rest::HttpRequest) -> Result<Vec<u8>> {

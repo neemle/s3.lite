@@ -28,14 +28,6 @@ fn the_checksum_of_a_file_is_its_md5_and_a_file_that_cannot_be_read_has_32_zeros
 }
 
 #[test]
-fn a_declared_checksum_is_32_hex_digits_in_lower_case() {
-    assert_eq!(declared_checksum_of(" 0123456789ABCDEF0123456789abcdef ").as_deref(), Some("0123456789abcdef0123456789abcdef"));
-    for unusable in ["", "  ", "short", "0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdeg", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] {
-        assert_eq!(declared_checksum_of(unusable), None, "{unusable:?}");
-    }
-}
-
-#[test]
 fn a_node_that_waits_says_how_many_peers_it_needs_and_what_it_found() {
     let mut findings = VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() };
     assert_eq!(waiting_messages(2, &findings), ["Waiting for at least 2 remote servers with valid configuration to be online"]);

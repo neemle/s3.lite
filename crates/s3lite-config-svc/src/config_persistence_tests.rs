@@ -89,14 +89,14 @@ async fn stored_server_config_merges_defaults_after_plain_or_encrypted_reading()
     let content = serde_json::json!({"site":{"_":[{"key":"name","value":"region-one"}]}});
     let inline = read_server_config_with(&state, &ctx, &store, &serde_json::to_vec(&content).unwrap()).await.unwrap();
     assert_eq!(inline.kv(config::SITE_SUB_SYS, config::DEFAULT).get_value("name"), "region-one");
-    save_server_config_with(state.host_ports(), &ctx, &store, &content).await.unwrap();
+    save_server_config_with(&AuthCtx::of(&state), &ctx, &store, &content).await.unwrap();
     let plain = store.bytes(&config_file).unwrap();
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&plain).unwrap(), content);
     let loaded = read_server_config_with(&state, &ctx, &store, &[]).await.unwrap();
     assert_eq!(loaded.kv(config::SITE_SUB_SYS, config::DEFAULT), inline.kv(config::SITE_SUB_SYS, config::DEFAULT));
 
     state.cells.cfg.kms.svc_set(Some(Arc::from(kms::new_builtin("config-key", &[17; 32]).unwrap())));
-    save_server_config_with(state.host_ports(), &ctx, &store, &content).await.unwrap();
+    save_server_config_with(&AuthCtx::of(&state), &ctx, &store, &content).await.unwrap();
     assert_ne!(store.bytes(&config_file).unwrap(), plain);
     let loaded = read_server_config_with(&state, &ctx, &store, &[]).await.unwrap();
     assert_eq!(loaded.kv(config::SITE_SUB_SYS, config::DEFAULT), inline.kv(config::SITE_SUB_SYS, config::DEFAULT));
@@ -125,13 +125,13 @@ async fn invalid_json_keys_or_an_unavailable_encryption_key_leave_config_unwritt
     let store = ConfigObjects::default();
     let path = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
     let unsupported_json_key = std::collections::BTreeMap::from([((1, 2), "value")]);
-    assert!(save_server_config_with(state.host_ports(), &ctx, &store, &unsupported_json_key).await.is_err());
+    assert!(save_server_config_with(&AuthCtx::of(&state), &ctx, &store, &unsupported_json_key).await.is_err());
     assert!(store.bytes(&path).is_none());
 
     let mut key_store = kms::new_builtin("available", &[11; 32]).unwrap();
     key_store.default_key = "deleted-key".into();
     state.cells.cfg.kms.svc_set(Some(Arc::from(key_store)));
-    let error = save_server_config_with(state.host_ports(), &ctx, &store, &config::Config::default()).await.unwrap_err();
+    let error = save_server_config_with(&AuthCtx::of(&state), &ctx, &store, &config::Config::default()).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &kms::ERR_KEY_NOT_FOUND));
     let error = save_server_config_history_with(state.host_ports(), &ctx, &store, b"api".to_vec()).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &kms::ERR_KEY_NOT_FOUND));

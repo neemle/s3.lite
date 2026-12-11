@@ -1,4 +1,3 @@
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::cmd::{GLOBAL_CONTEXT, HealState, InfraState, NotifyState, ReplState, TeleState};
 use s3lite_promkit as prom;
 use crate::cmd::{
@@ -31,11 +30,11 @@ pub fn init_metrics(app: &'static AppState) {
 }
 
 /// The name the collector of the server statistics registers under: `{vendor}_stats`.
-pub(crate) static SRV_COLLECTOR_NAME: Ident = Ident::name("_stats");
+pub(crate) const SRV_COLLECTOR_NAME: &str = "s3lite_stats";
 
 // newSrvCollector describes the collector: one placeholder descriptor, the samples are produced on every scrape.
 pub fn new_srv_collector(app: &'static AppState) -> prom::Unchecked {
-    prom::Unchecked::new(SRV_COLLECTOR_NAME.get(), "Statistics exposed by s3.lite server", move || srv_samples(app)).expect("the server collector descriptor")
+    prom::Unchecked::new(SRV_COLLECTOR_NAME, "Statistics exposed by s3.lite server", move || srv_samples(app)).expect("the server collector descriptor")
 }
 
 // srvSamples is the Collect of the server collector.
@@ -56,8 +55,8 @@ pub fn srv_samples(app: &'static AppState) -> Vec<prom::Sample> {
 
 pub fn node_health_metrics_prometheus(notify: &NotifyState, out: &mut Vec<prom::Sample>) {
     let (nodes_up, nodes_down) = notify.notification_sys.get_peer_online_count();
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "nodes", "online", "Total number of s3.lite nodes online").gauge(nodes_up as f64, &[]));
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "nodes", "offline", "Total number of s3.lite nodes offline").gauge(nodes_down as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "online", "Total number of s3.lite nodes online").gauge(nodes_up as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "nodes", "offline", "Total number of s3.lite nodes offline").gauge(nodes_down as f64, &[]));
 }
 
 // collects healing specific metrics for s3.lite instance in Prometheus specific format
@@ -175,24 +174,24 @@ pub fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
     let total_disks = offline_disks.merge(&online_disks);
 
     // Report total capacity
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "capacity_raw", "total", "Total capacity online in current s3.lite server instance").gauge(get_total_capacity(&server.disks) as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_raw", "total", "Total capacity online in current s3.lite server instance").gauge(get_total_capacity(&server.disks) as f64, &[]));
 
     // Report total capacity free
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "capacity_raw_free", "total", "Total free capacity online in current s3.lite server instance").gauge(get_total_capacity_free(&server.disks) as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_raw_free", "total", "Total free capacity online in current s3.lite server instance").gauge(get_total_capacity_free(&server.disks) as f64, &[]));
 
     let sinfo = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));
 
     // Report total usable capacity
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "capacity_usable", "total", "Total usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity(&server.disks, &sinfo) as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_usable", "total", "Total usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity(&server.disks, &sinfo) as f64, &[]));
 
     // Report total usable capacity free
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "capacity_usable_free", "total", "Total free usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity_free(&server.disks, &sinfo) as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "capacity_usable_free", "total", "Total free usable capacity online in current s3.lite server instance").gauge(get_total_usable_capacity_free(&server.disks, &sinfo) as f64, &[]));
 
     // s3.lite Offline Disks per node
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "disks", "offline", "Total number of offline drives in current s3.lite server instance").gauge(offline_disks.sum() as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "disks", "offline", "Total number of offline drives in current s3.lite server instance").gauge(offline_disks.sum() as f64, &[]));
 
     // s3.lite Total Disks per node
-    out.push(SampleFamily::new(SRV_NAMESPACE.get(), "drives", "total", "Total number of drives for current s3.lite server instance").gauge(total_disks.sum() as f64, &[]));
+    out.push(SampleFamily::new(SRV_NAMESPACE, "drives", "total", "Total number of drives for current s3.lite server instance").gauge(total_disks.sum() as f64, &[]));
 
     for disk in &server.disks {
         // Total disk usage by the disk

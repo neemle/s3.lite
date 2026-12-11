@@ -79,7 +79,11 @@ def dump(c):
 
 
 def cycles():
-    r = requests.get(ENDPOINT + "/minio/v2/metrics/cluster", verify=False, timeout=10)
+    # our server and the reference server publish the same report under their own paths
+    for path in ("/s3lite/v2/metrics/cluster", "/minio/v2/metrics/cluster"):
+        r = requests.get(ENDPOINT + path, verify=False, timeout=10)
+        if r.status_code == 200:
+            break
     n = 0.0
     for line in r.text.splitlines():
         if line.startswith("srv_") and "bucket_scans_finished" in line and not line.startswith("#"):
@@ -92,7 +96,7 @@ c = client(ENDPOINT)
 if mode == "setup":
     setup(c)
 elif mode == "wait":
-    # one cycle scans every bucket once (plus .minio.sys): N cycles = N * (buckets + 1) finished bucket scans
+    # one cycle scans every bucket once (plus the system volume): N cycles = N * (buckets + 1) finished bucket scans
     want, t0 = int(sys.argv[3]) * (len(BUCKETS) + 1), time.time()
     base = None
     while time.time() - t0 < 1800:

@@ -51,6 +51,15 @@ async fn a_name_that_is_not_a_bucket_name_is_refused_before_a_pool_is_asked() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_name_a_volume_reserves_for_its_server_is_refused_before_a_pool_is_asked() {
+    let (pools, _) = writable_pools(2, 4);
+    let reserved = s3lite_kernel::domain::kernel::vendor::active().name().to_string();
+    let error = pools.make_bucket(&Ctx::background(), &reserved, MakeBucketOptions::default()).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, BucketNameInvalid>(&error).is_some(), "{error:#}");
+    assert_eq!(listed(&pools).await, vec![WRITABLE_BUCKET.to_string()]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_bucket_that_already_exists_is_refused_and_keeps_its_volumes() {
     let (pools, _) = writable_pools(2, 4);
     let error = pools.make_bucket(&Ctx::background(), WRITABLE_BUCKET, MakeBucketOptions::default()).await.unwrap_err();

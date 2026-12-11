@@ -7,6 +7,7 @@ use crate::cmd::bootstrap_peer_server::ServerSystemConfig;
 use crate::cmd::bootstrap_peer_server::binary_checksum::{get_server_system_cfg, new_bootstrap_rest_clients, waiting_messages};
 use crate::cmd::bootstrap_peer_server::BootstrapRESTClient;
 use crate::cmd::bootstrap_peer_server::VerificationFindings;
+use crate::cmd::bootstrap_peer_server::server_system_config::DiskSettingMismatch;
 
 /// The check of the server configuration against the peers at start-up: it asks them in rounds until at least half of
 /// them are online with a configuration that matches.
@@ -17,6 +18,8 @@ pub(super) struct PeerVerification<'a> {
     pub(super) clients: Vec<BootstrapRESTClient>,
     // the findings are shared by the concurrent checks of a round
     pub(super) findings: parking_lot::Mutex<VerificationFindings>,
+    // the first peer whose settings of the disk format differ from ours: the verification does not go on past it
+    pub(super) refusal: parking_lot::Mutex<Option<anyhow::Error>>,
 }
 
 impl<'a> PeerVerification<'a> {
@@ -31,6 +34,7 @@ pub(super) fn new(app: &'a AppState, ctx: &'a Ctx, endpoint_server_pools: &Endpo
             config: get_server_system_cfg(endpoint_server_pools, &host.node.sys_dirs(), host.node.meta_prefix(), s3lite_kernel::domain::kernel::vendor::active()),
             clients: new_bootstrap_rest_clients(endpoint_server_pools, gm),
             findings: parking_lot::Mutex::new(VerificationFindings { online_servers: 0, offline_endpoints: Vec::new(), incorrect_configs: Vec::new() }),
+            refusal: parking_lot::Mutex::new(None),
         }
     }
 
@@ -39,6 +43,10 @@ pub(super) async fn run(&self) -> Result<()> {
         while self.findings.lock().online_servers < self.clients.len() / 2 {
             self.findings.lock().online_servers = 0;
             futures::future::join_all(self.clients.iter().map(|client| self.check(client))).await;
+            // a peer with another disk format is no peer to wait for, nor one to ignore because enough others match
+            if let Some(error) = self.refusal.lock().take() {
+                return Err(error);
+            }
             // select { case <-ctx.Done(): return ctx.Err() default: ... }
             if let Some(error) = self.ctx.err() {
                 return Err(error.into());
@@ -71,18 +79,29 @@ fn log_waiting(&self, findings: &VerificationFindings) {
         let ctx = self.ctx.with_timeout(Duration::from_secs(2));
         let verified = client.verify(self.app, &ctx, &self.config).await;
         ctx.cancel();
+        self.note(&client.to_string(), verified);
+    }
+
+/// Notes what the verification of the peer `peer` came out with.
+    pub(super) fn note(&self, peer: &str, verified: Result<()>) {
         let mut findings = self.findings.lock();
         match verified {
             Err(error) => {
-                bootstrap_trace_msg(self.app, &format!("bootstrapVerify: {}, endpoint: {}", error, client));
+                bootstrap_trace_msg(self.app, &format!("bootstrapVerify: {}, endpoint: {}", error, peer));
                 if is_network_error(Some(&error)) {
-                    findings.offline_endpoints.push(anyhow!("{} is unreachable: {}", client, error));
+                    findings.offline_endpoints.push(anyhow!("{} is unreachable: {}", peer, error));
+                } else if error.downcast_ref::<DiskSettingMismatch>().is_some() {
+                    let mut refusal = self.refusal.lock();
+                    refusal.get_or_insert_with(|| anyhow!("{peer} has other disk settings: {error}"));
                 } else {
-                    boot_log_once_if(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", client, error), &format!("incorrect_{}", client.string()), &[]);
-                    findings.incorrect_configs.push(anyhow!("{} has incorrect configuration: {}", client, error));
+                    boot_log_once_if(&Ctx::background(), &anyhow!("{} has incorrect configuration: {}", peer, error), &format!("incorrect_{}", peer), &[]);
+                    findings.incorrect_configs.push(anyhow!("{} has incorrect configuration: {}", peer, error));
                 }
             }
             Ok(()) => findings.online_servers += 1,
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

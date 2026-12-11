@@ -1,4 +1,4 @@
-//! madmin shim: (kernel version helpers; not referenced by ported code yet)
+//! Kernel version helpers (not referenced yet).
 #![warn(unused_must_use)]
 
 // VersionFromRelease converts a kernel release string like "5.15.0-91-generic"

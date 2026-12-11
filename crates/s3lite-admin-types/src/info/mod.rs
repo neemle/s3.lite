@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin v3 server / storage / backend / drive information.
+//! Server / storage / backend / drive information.
 //!
 //! Also re-exports (for `admin_types::X` paths) the items living in `client.rs` and `logger.rs`, because
 //! mod.rs only declares those files (no glob re-export).

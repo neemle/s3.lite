@@ -1,9 +1,5 @@
-use s3lite_kernel::vendor_key;
 use crate::prelude::*;
 use crate::cmd::bootstrap_peer_server::binary_checksum::fmt_slice;
-
-// The environment of the node, under `{Vendor}Env` on the wire.
-vendor_key!(srv_env_key, Ident::title("Env"));
 
 // ServerSystemConfig - captures information about server configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12,15 +8,41 @@ pub struct ServerSystemConfig {
     pub n_endpoints: i64,
     #[serde(rename = "CmdLines")]
     pub cmd_lines: Vec<String>,
-    #[serde(flatten, with = "srv_env_key")]
+    #[serde(rename = "S3liteEnv", default)]
     pub srv_env: HashMap<String, String>,
     #[serde(rename = "Checksum")]
     pub checksum: String,
 }
 
+/// The entry of the compared environment that carries the system directory.
+pub(super) const SYSTEM_VOLUME_ENTRY: &str = "S3LITE_SYSTEM_VOLUME";
+
+/// The entries of the compared environment that decide what the drives hold: the system volume, the prefix of internal metadata
+/// keys and the profile. A node that differs in one of them cannot share a cluster with the other, whatever else the peers say.
+pub(super) const DISK_SETTINGS: [&str; 3] = [
+    SYSTEM_VOLUME_ENTRY,
+    s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX,
+    s3lite_kernel::domain::kernel::vendor::ENV_VENDOR_COMPAT,
+];
+
+/// A peer whose settings of the disk format differ from ours (see [`DISK_SETTINGS`]): not a configuration to wait out, so the
+/// start-up check refuses to go on when it sees one, however many other peers match.
+#[derive(Debug, thiserror::Error)]
+#[error("Expected the same settings of the disk format across all servers ({0}); a node that differs cannot join the cluster")]
+pub(crate) struct DiskSettingMismatch(String);
+
 impl ServerSystemConfig {
+/// The disk settings the two reports do not share, named; none when they agree (also when neither carries them).
+    fn disk_setting_mismatch(&self, other: &ServerSystemConfig) -> Option<DiskSettingMismatch> {
+        let differing: Vec<String> = DISK_SETTINGS.iter().filter(|name| self.srv_env.get(**name) != other.srv_env.get(**name)).map(|name| name.to_string()).collect();
+        (!differing.is_empty()).then(|| DiskSettingMismatch(fmt_slice(&differing)))
+    }
+
 // Diff - returns error on first difference found in two configs.
     pub fn diff(&self, other: &ServerSystemConfig) -> Result<()> {
+        if let Some(mismatch) = self.disk_setting_mismatch(other) {
+            return Err(mismatch.into());
+        }
         if self.checksum != other.checksum {
             return Err(anyhow!("Expected s3.lite binary checksum: {}, seen: {}", self.checksum, other.checksum));
         }

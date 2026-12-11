@@ -24,7 +24,7 @@ struct PolicyStore {
 
 impl PolicyStore {
     fn internal() -> Self {
-        Self { mode: SRV_USERS_SYS_TYPE.get().into(), ..Default::default() }
+        Self { mode: SRV_USERS_SYS_TYPE.into(), ..Default::default() }
     }
 
     fn map(&mut self, name: &str, user_type: IAMUserType, is_group: bool, policy: &str) {

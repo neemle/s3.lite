@@ -15,7 +15,7 @@ fn the_replication_headers_are_not_ordinary_metadata_but_are_restored_for_a_trus
     let headers = wire_map(&[
         (sealed, &["sealed"]),
         ("X-S3lite-Replication-Actual-Object-Size", &["12"]),
-        (REPLICATION_SSEC_CHECKSUM_HEADER.get(), &["crc", "more"]),
+        (REPLICATION_SSEC_CHECKSUM_HEADER, &["crc", "more"]),
         ("Content-Type", &["text/plain"]),
         ("X-Amz-Meta-Colour", &["red"]),
     ]);
@@ -29,7 +29,7 @@ fn the_replication_headers_are_not_ordinary_metadata_but_are_restored_for_a_trus
     let expected: HashMap<String, String> = [
         (format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"), "sealed".to_string()),
         (format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), "12".to_string()),
-        (REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), "crc,more".to_string()),
+        (REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), "crc,more".to_string()),
     ]
     .into_iter()
     .collect();
@@ -75,11 +75,11 @@ fn the_range_and_the_replication_marker_are_reported_when_they_are_there() {
     let untrusted = Ctx::background();
     let params = extract_req_params(&cred, "r".to_string(), &request, &untrusted);
     assert_eq!(params["range"], "bytes=0-9");
-    assert!(!params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()));
+    assert!(!params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST));
     let trusted = with_replication_trust(&untrusted, true, false);
     assert!(is_trusted_replication(&trusted));
     let params = extract_req_params(&cred, "r".to_string(), &request, &trusted);
-    assert_eq!(params[xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()], "");
+    assert_eq!(params[xhttp::SRV_SOURCE_REPLICATION_REQUEST], "");
     assert_eq!(params["principalId"], "");
 }
 

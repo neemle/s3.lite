@@ -132,7 +132,7 @@ fn multipart_marker_and_cleanup_helpers() {
     assert!(is_multi_part(&marked) && !is_multi_part(&base_s3()));
     let mut full = base_s3();
     full.extend(meta(&[(META_MULTIPART, "")]));
-    full.insert(META_SSEC_CRC.get().into(), "1".into());
+    full.insert(META_SSEC_CRC.into(), "1".into());
     full.insert("X-Other".into(), "1".into());
     remove_internal_entries(&mut full);
     assert_eq!(full.keys().collect::<Vec<_>>(), vec!["X-Other"]);

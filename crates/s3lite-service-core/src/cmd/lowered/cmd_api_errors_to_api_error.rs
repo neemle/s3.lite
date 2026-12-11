@@ -1,7 +1,6 @@
 //! Items lowered out of `cmd/api_errors/part_05_to_api_error` so that the crates form a DAG (services split, phase A).
 
-use s3lite_kernel::domain::kernel::vendor::active;
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::{error_code, strip_error_prefix};
 use s3lite_types::cmd::InvalidArgument;
 use s3lite_types::reloc::api_errors::APIError;
 use crate::cmd::BatchReplicationJobError;
@@ -180,7 +179,7 @@ pub fn to_api_error(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError
                 ..Default::default()
             };
         }
-        code if active().strip_error_prefix(code) == Some("BackendDown") => {
+        code if strip_error_prefix(code) == Some("BackendDown") => {
             api_err.description = format!("{} ({})", api_err.description, err);
         }
         "InternalError" => api_err = interpret_internal_error(&api_err, err),

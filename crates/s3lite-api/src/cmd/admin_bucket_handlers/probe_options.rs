@@ -30,7 +30,7 @@ pub(super) fn resync_info(brs: &BucketReplicationResyncStatus, arn: &str) -> Res
 
 /// The object the credentials check writes and removes on the target.
 pub(crate) fn replication_validation_object(rt: HostPorts<'static>, rule: &replication::Rule) -> String {
-    pathx::join(&[rule.prefix().as_str(), SYS_RESERVED_BUCKET.get(), rt.node.local_node_name_hex().as_str(), "deleteme"])
+    pathx::join(&[rule.prefix().as_str(), SYS_RESERVED_BUCKET, rt.node.local_node_name_hex().as_str(), "deleteme"])
 }
 
 /// The options of the probe upload: a replica of a made-up version, flagged as a validity check.

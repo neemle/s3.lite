@@ -188,7 +188,7 @@ impl ErasureServerPools {
             }
         });
 
-        // Wait for the go routines.
+        // Wait for all of them.
         for (index, infos) in join_all(futs).await {
             storage_infos[index] = Some(infos);
         }

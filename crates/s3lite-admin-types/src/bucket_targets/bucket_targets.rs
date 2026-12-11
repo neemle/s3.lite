@@ -6,8 +6,8 @@ use crate::bucket_targets::BucketTarget;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketTargets {
-    // madmin: `json:"targets"` (the port used "Targets", which dropped every remote target stored by the
-    // reference)
+    // stored as "targets"; "Targets" is accepted too (an earlier build wrote it, and reading only that spelling dropped
+    // every remote target stored in the other one)
     #[serde(rename = "targets", alias = "Targets", deserialize_with = "targets_from_json")]
     pub targets: Vec<BucketTarget>,
 }

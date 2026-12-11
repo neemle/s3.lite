@@ -69,14 +69,14 @@ fn new_upload_metadata_consumes_replicated_checksum_and_records_public_headers()
         ..Default::default()
     };
     let mut metadata = HashMap::from([
-        (REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), "YWJj".into()),
+        (REPLICATION_SSEC_CHECKSUM_HEADER.into(), "YWJj".into()),
         (xhttp::AMZ_STORAGE_CLASS.into(), "STANDARD".into()),
     ]);
     let info = new_upload_file_info("photos", "image.jpg", &options, (2, 2), &mut metadata);
     assert_eq!(info.version_id, options.version_id);
     assert!(uuid::Uuid::parse_str(&info.data_dir).is_ok());
     assert_eq!(info.checksum.as_deref(), Some(b"abc".as_slice()));
-    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
+    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
 
     complete_upload_metadata("image.jpg", &options, &mut metadata);
     assert_eq!(metadata["content-type"], "image/jpeg");
@@ -87,12 +87,12 @@ fn new_upload_metadata_consumes_replicated_checksum_and_records_public_headers()
 #[test]
 fn malformed_replicated_checksum_is_consumed_without_overwriting_custom_metadata() {
     let mut metadata = HashMap::from([
-        (REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), "bad*encoding".into()),
+        (REPLICATION_SSEC_CHECKSUM_HEADER.into(), "bad*encoding".into()),
         ("content-type".into(), "application/octet-stream".into()),
         (xhttp::AMZ_STORAGE_CLASS.into(), "REDUCED_REDUNDANCY".into()),
     ]);
     assert!(take_replicated_checksum(&mut metadata).is_none());
-    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()));
+    assert!(!metadata.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER));
 
     complete_upload_metadata("image.jpg", &ObjectOptions::default(), &mut metadata);
     assert_eq!(metadata["content-type"], "application/octet-stream");

@@ -24,7 +24,7 @@ pub struct MappedPolicyKey<'a> {
 pub trait IAMStorageAPI: Send + Sync {
     fn as_any(&self) -> &dyn Any;
 
-    // The role of the read-write lock is to prevent go routines from concurrently reading and
+    // The role of the read-write lock is to prevent tasks from concurrently reading and
     // writing the IAM storage. The reference's lock()/rlock() hand out the iamCache while the lock
     // is held; here the lock owns the cache and the IAM store::lock()/rlock() return guards that
     // release it on drop. The cache can be written to only through the write guard.

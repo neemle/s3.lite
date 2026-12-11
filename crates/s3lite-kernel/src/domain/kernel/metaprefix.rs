@@ -1,20 +1,21 @@
 //! The prefix of internal object metadata keys (compression, actual size, server-side encryption material, replication
 //! and tiering state, inline-data flag, ...), a deployment setting like the system directory ([`super::sysdirs`]).
 //!
-//! Inside the process one logical prefix is used ([`LOGICAL_LOWER`] / [`LOGICAL_CANONICAL`], the constants of the object
-//! layer). What is stored in `xl.meta` and what crosses the inter-node storage calls is the configured prefix of
-//! [`MetaPrefix`]: [`DEFAULT_META_PREFIX`] for s3.lite, or the upstream spelling [`UPSTREAM_META_PREFIX`], set through
-//! [`ENV_INTERNAL_META_PREFIX`], so that a volume written by the upstream server stays readable and writable. Reading
-//! accepts both spellings in either letter case; writing emits the configured one, keeping the case style of the key
-//! (`X-...-Internal-name` or `x-...-internal-name`). All nodes of a cluster must use the same value.
+//! Inside the process and in the inter-node storage calls one logical prefix is used ([`LOGICAL_LOWER`] /
+//! [`LOGICAL_CANONICAL`], the constants of the object layer). What is stored is the prefix of [`MetaPrefix`]: the one of the
+//! vendor name the process runs with, so that a volume written by an older server goes on in its own format, unless
+//! [`ENV_INTERNAL_META_PREFIX`] asks for [`DEFAULT_META_PREFIX`]. Reading accepts both spellings in either letter case;
+//! writing emits the configured one, keeping the case style of the key (`X-...-Internal-name` or `x-...-internal-name`).
+//! All nodes of a cluster must use the same value.
 #![warn(unused_must_use)]
 use super::vendor::{self, DEFAULT_VENDOR, ENV_VENDOR_COMPAT, Vendor};
+use super::sysdirs::SysDirs;
 use std::borrow::Cow;
 
-/// Environment variable that selects the prefix of internal metadata keys on disk and on the wire.
+/// Environment variable that selects the prefix of stored internal metadata keys.
 pub const ENV_INTERNAL_META_PREFIX: &str = "S3LITE_INTERNAL_META_PREFIX";
 
-/// The prefix s3.lite writes by default (lower-case spelling).
+/// The prefix of s3.lite itself (lower-case spelling).
 pub(crate) const DEFAULT_META_PREFIX: &str = "x-s3lite-internal-";
 
 /// The logical (in-process) prefix, lower-case spelling. Equal to [`DEFAULT_META_PREFIX`].
@@ -33,21 +34,44 @@ pub enum MetaPrefixError {
     Unknown(String),
 }
 
-/// The two spellings of the internal prefix of one vendor name.
-#[derive(Debug, PartialEq, Eq)]
+/// The two spellings of the internal prefix of one vendor name, and of the prefix of its user metadata keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spelling {
     lower: String,
     canonical: String,
+    user_lower: String,
+    user_canonical: String,
 }
 
-/// The configured prefix of internal metadata keys as stored and sent between nodes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+impl Spelling {
+    /// The internal prefix behind the vendor prefix `x-<name>-` in its two spellings.
+    pub(super) fn behind(header_prefix: &str, header_prefix_canonical: &str) -> Self {
+        Self {
+            lower: format!("{header_prefix}internal-"),
+            canonical: format!("{header_prefix_canonical}Internal-"),
+            user_lower: format!("{header_prefix}meta-"),
+            user_canonical: format!("{header_prefix_canonical}Meta-"),
+        }
+    }
+}
+
+/// The configured prefix of stored internal metadata keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MetaPrefix {
     /// [`DEFAULT_META_PREFIX`].
-    #[default]
     S3lite,
-    /// The prefix of the vendor name of an older server (see [`MetaPrefix::upstream_of`]).
+    /// The prefix of the vendor name of an older server (see [`MetaPrefix::upstream_of`]), for the internal keys and the user keys.
     Upstream(&'static Spelling),
+    /// The two namespaces differ (see [`MetaPrefix::on_volume`]): the internal keys follow the setting, the user keys the volume.
+    /// None is the spelling of the product.
+    Split { internal: Option<&'static Spelling>, user: Option<&'static Spelling> },
+}
+
+impl Default for MetaPrefix {
+    /// What is written when [`ENV_INTERNAL_META_PREFIX`] is not set: the prefix of the active vendor name.
+    fn default() -> Self {
+        Self::of(vendor::active())
+    }
 }
 
 /// `key` split at an internal prefix `x-<name>-internal-` of any vendor name, in any letter case: the name, whether the prefix
@@ -91,14 +115,18 @@ pub fn to_logical(key: &str) -> Cow<'_, str> {
 }
 
 impl MetaPrefix {
+    /// [`Self::upstream_of`] for a profile that lives as long as the process, without a copy of its spelling.
+    fn of(vendor: &'static Vendor) -> Self {
+        if vendor.is_default() { Self::S3lite } else { Self::Upstream(vendor.internal_spelling()) }
+    }
+
     /// The prefix of `vendor`; the s3.lite one for the default profile.
     pub fn upstream_of(vendor: &Vendor) -> Self {
         if vendor.is_default() {
             return Self::S3lite;
         }
-        let spelling = Spelling { lower: format!("{}internal-", vendor.header_prefix()), canonical: format!("{}Internal-", vendor.header_prefix_canonical()) };
         // read once at boot: the spelling lives as long as the process
-        Self::Upstream(Box::leak(Box::new(spelling)))
+        Self::Upstream(Box::leak(Box::new(vendor.internal_spelling().clone())))
     }
 
     /// Parses a value of [`ENV_INTERNAL_META_PREFIX`]: the full prefix, or the short names `s3lite` and `upstream`.
@@ -127,157 +155,100 @@ impl MetaPrefix {
             .map_or_else(|| Ok(Self::default()), |value| Self::parse(&value))
     }
 
+    /// The spelling of the internal keys (none: the product's).
+    fn internal_of(self) -> Option<&'static Spelling> {
+        match self {
+            Self::S3lite => None,
+            Self::Upstream(spelling) => Some(spelling),
+            Self::Split { internal, .. } => internal,
+        }
+    }
+
+    /// The spelling of the user keys (none: the product's).
+    pub(super) fn user_of(self) -> Option<&'static Spelling> {
+        match self {
+            Self::S3lite => None,
+            Self::Upstream(spelling) => Some(spelling),
+            Self::Split { user, .. } => user,
+        }
+    }
+
     /// The prefix in lower-case spelling.
     pub fn lower(self) -> &'static str {
-        match self {
-            Self::S3lite => DEFAULT_META_PREFIX,
-            Self::Upstream(spelling) => &spelling.lower,
-        }
+        self.internal_of().map_or(DEFAULT_META_PREFIX, |spelling| &spelling.lower)
     }
 
     /// The prefix in header-canonical spelling.
     pub fn canonical(self) -> &'static str {
-        match self {
-            Self::S3lite => LOGICAL_CANONICAL,
-            Self::Upstream(spelling) => &spelling.canonical,
+        self.internal_of().map_or(LOGICAL_CANONICAL, |spelling| &spelling.canonical)
+    }
+
+    /// Whether the internal keys are in the upstream spelling (a node with it is indistinguishable from an upstream node).
+    pub fn is_upstream(self) -> bool {
+        self.internal_of().is_some()
+    }
+
+    /// This prefix for the volume `sys` of a server that runs with the active profile: the user metadata keys are in the
+    /// spelling of the vendor name the volume belongs to (`.<name>.sys`), whatever `S3LITE_INTERNAL_META_PREFIX` asks for the
+    /// internal keys, and in the product's own spelling on its native volume, where a profile has fallen back to it. A volume
+    /// of any other name (a custom `.<name>.sys`) is of no vendor: the user keys stay as they are.
+    pub fn on_volume(self, sys: &SysDirs) -> Self {
+        self.on_volume_of(sys, vendor::active())
+    }
+
+    /// [`Self::on_volume`] for the profile `vendor` of the process.
+    fn on_volume_of(self, sys: &SysDirs, vendor: &'static Vendor) -> Self {
+        let user = if sys.reserves(DEFAULT_VENDOR) {
+            None
+        } else if !vendor.is_default() && sys.reserves(vendor.name()) {
+            Some(vendor.internal_spelling())
+        } else {
+            return self;
+        };
+        match (self.internal_of(), user) {
+            (None, None) => Self::S3lite,
+            (Some(internal), Some(user)) if internal == user => Self::Upstream(user),
+            (internal, user) => Self::Split { internal, user },
         }
     }
 
-    /// Whether this is the upstream spelling (a node with it is indistinguishable from an upstream node).
-    pub fn is_upstream(self) -> bool {
-        matches!(self, Self::Upstream(_))
+    /// The prefix `key` takes under this one, and the rest of the key behind it; none for a key that stays as it is. Borrows
+    /// everything: nothing is built to tell.
+    fn rewrite<'k>(self, vendor: &Vendor, key: &'k str) -> Option<(&'static str, &'k str)> {
+        let Some((canonical, rest)) = split_known(vendor, key) else {
+            return self.rewrite_user(vendor, key);
+        };
+        let prefix = if canonical { self.canonical() } else { self.lower() };
+        (!key.starts_with(prefix)).then_some((prefix, rest))
     }
 
     /// `key` with its internal prefix (either spelling) replaced by this one, keeping the case style; keys without an
-    /// internal prefix, and keys that already have it, are returned as they are.
+    /// internal prefix, and keys that already have it, are returned as they are. The prefix of user metadata keys follows
+    /// the same way (see [`Self::on_volume`]): a key the client set as `x-s3lite-meta-*` is stored as `x-<vendor>-meta-*`
+    /// where the stored names are the vendor's, and is read back as `x-s3lite-meta-*`.
     pub fn to_stored<'a>(self, key: &'a str) -> Cow<'a, str> {
-        let Some((canonical, rest)) = split_known(vendor::active(), key) else {
-            return Cow::Borrowed(key);
-        };
-        let prefix = if canonical { self.canonical() } else { self.lower() };
-        if key.starts_with(prefix) {
-            return Cow::Borrowed(key);
-        }
-        Cow::Owned(format!("{prefix}{rest}"))
+        self.to_stored_in(vendor::active(), key)
     }
 
-    /// Whether [`Self::to_stored`] would change `key`.
+    /// [`Self::to_stored`] for a server that runs with `vendor`.
+    pub fn to_stored_in<'a>(self, vendor: &Vendor, key: &'a str) -> Cow<'a, str> {
+        match self.rewrite(vendor, key) {
+            Some((prefix, rest)) => Cow::Owned(format!("{prefix}{rest}")),
+            None => Cow::Borrowed(key),
+        }
+    }
+
+    /// Whether [`Self::to_stored`] would change `key`. Builds nothing.
     pub fn changes(self, key: &str) -> bool {
-        matches!(self.to_stored(key), Cow::Owned(_))
+        self.changes_in(vendor::active(), key)
+    }
+
+    /// [`Self::changes`] for a server that runs with `vendor`.
+    pub fn changes_in(self, vendor: &Vendor, key: &str) -> bool {
+        self.rewrite(vendor, key).is_some()
     }
 }
 
+mod user;
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::kernel::vendor_tests::compat_fixture;
-
-    /// The compatibility profile and `rest` in the two spellings of its internal prefix (lower, canonical).
-    fn upstream(rest: &str) -> (Vendor, String, String) {
-        let (compat, _) = compat_fixture();
-        let lower = format!("{}internal-{rest}", compat.header_prefix());
-        let canonical = format!("{}Internal-{rest}", compat.header_prefix_canonical());
-        (compat, lower, canonical)
-    }
-
-    #[test]
-    fn parse_accepts_the_two_spellings_and_short_names() {
-        let (compat, lower, canonical) = upstream("");
-        for value in ["x-s3lite-internal-", "X-S3LITE-INTERNAL-", " s3lite ", "x-s3lite-internal"] {
-            assert_eq!(MetaPrefix::parse(value), Ok(MetaPrefix::S3lite), "{value:?}");
-            assert_eq!(MetaPrefix::parse_for(&compat, value), Ok(MetaPrefix::S3lite), "{value:?}");
-        }
-        for value in [lower.as_str(), canonical.as_str(), "upstream", lower.trim_end_matches('-')] {
-            assert_eq!(MetaPrefix::parse_for(&compat, value), Ok(MetaPrefix::upstream_of(&compat)), "{value:?}");
-            assert!(MetaPrefix::parse(value).is_err(), "{value:?} needs the compatibility profile");
-        }
-        for bad in ["", "x-other-internal-", "internal", compat.header_prefix(), "x-s3lite-internal-x"] {
-            assert!(MetaPrefix::parse(bad).is_err(), "{bad:?}");
-            assert!(MetaPrefix::parse_for(&compat, bad).is_err(), "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn lookup_reads_the_setting_once() {
-        assert_eq!(MetaPrefix::from_lookup(|_| None), Ok(MetaPrefix::S3lite));
-        assert_eq!(MetaPrefix::from_lookup(|_| Some("  ".into())), Ok(MetaPrefix::S3lite));
-        let set = |k: &str| (k == ENV_INTERNAL_META_PREFIX).then(|| DEFAULT_META_PREFIX.to_string());
-        assert_eq!(MetaPrefix::from_lookup(set), Ok(MetaPrefix::S3lite));
-        assert!(MetaPrefix::from_lookup(|_| Some("nope".into())).is_err());
-    }
-
-    #[test]
-    fn the_upstream_prefix_is_the_one_of_the_vendor() {
-        let (compat, lower, canonical) = upstream("");
-        let prefix = MetaPrefix::upstream_of(&compat);
-        assert_eq!((prefix.lower(), prefix.canonical(), prefix.is_upstream()), (lower.as_str(), canonical.as_str(), true));
-        assert_eq!(MetaPrefix::upstream_of(&Vendor::default()), MetaPrefix::S3lite);
-        let own = MetaPrefix::S3lite;
-        assert_eq!((own.lower(), own.canonical(), own.is_upstream()), (DEFAULT_META_PREFIX, LOGICAL_CANONICAL, false));
-    }
-
-    #[test]
-    fn keys_are_translated_keeping_the_case_style() {
-        let (compat, lower, canonical) = upstream("crc");
-        let up = MetaPrefix::upstream_of(&compat);
-        assert_eq!(up.to_stored("x-s3lite-internal-crc"), lower);
-        assert_eq!(up.to_stored("X-S3lite-Internal-crc"), canonical);
-        assert_eq!(up.to_stored(&lower), lower);
-    }
-
-    #[test]
-    fn the_default_profile_reads_the_prefix_of_every_name_and_leaves_plain_keys() {
-        let own = MetaPrefix::S3lite;
-        let (_, lower, canonical) = upstream("actual-size");
-        assert_eq!(own.to_stored(&canonical), "X-S3lite-Internal-actual-size");
-        assert_eq!(own.to_stored(&lower), "x-s3lite-internal-actual-size");
-        assert_eq!(own.to_stored(&lower.to_ascii_uppercase()), "x-s3lite-internal-ACTUAL-SIZE");
-        assert_eq!(own.to_stored("x-amz-meta-foo"), "x-amz-meta-foo");
-        for odd in ["X-OTHER-Internal-a", "x-Other-Internal-a", "X-other-Internal-a", "X-Other-internal-a"] {
-            assert_eq!(to_logical(odd), "x-s3lite-internal-a", "{odd} is not canonical");
-        }
-        assert_eq!(to_logical("X-9ther-Internal-a"), "X-S3lite-Internal-a");
-    }
-
-    #[test]
-    fn a_compatibility_profile_understands_its_own_prefix_and_the_s3lite_one_only() {
-        let (compat, lower, canonical) = upstream("a");
-        assert_eq!(split_known(&compat, &lower), Some((false, "a")));
-        assert_eq!(split_known(&compat, &canonical), Some((true, "a")));
-        assert_eq!(split_known(&compat, "X-S3lite-Internal-a"), Some((true, "a")));
-        assert_eq!(split_known(&compat, "x-other-internal-a"), None);
-        assert_eq!(split_known(&Vendor::default(), "x-other-internal-a"), Some((false, "a")));
-    }
-
-    #[test]
-    fn untouched_keys_are_borrowed_not_copied() {
-        let own = MetaPrefix::S3lite;
-        let (_, lower, _) = upstream("a");
-        assert!(matches!(own.to_stored("x-amz-meta-foo"), Cow::Borrowed(_)));
-        assert!(matches!(own.to_stored("x-s3lite-internal-a"), Cow::Borrowed(_)));
-        assert_eq!(to_logical(&lower), "x-s3lite-internal-a");
-        assert!(own.changes(&lower));
-        assert!(!own.changes("x-s3lite-internal-a"));
-    }
-
-    #[test]
-    fn both_spellings_are_reserved() {
-        let (_, lower, canonical) = upstream("a");
-        for k in ["x-s3lite-internal-a", "X-S3lite-Internal-A", lower.as_str(), canonical.as_str(), &lower.to_ascii_uppercase()] {
-            assert!(has_internal_prefix(k), "{k}");
-            assert!(has_internal_prefix_longer(k), "{k}");
-        }
-        assert!(has_internal_prefix("x-s3lite-internal-"));
-        assert!(!has_internal_prefix_longer("x-s3lite-internal-"));
-        for plain in ["x-amz-meta-x-s3lite-internal-a", "x-s3lite-int", "x-s3lite-internal\u{e9}", "\u{e9}x-s3lite-internal-a", "\u{e9}", "x", "x-", "x--internal-a", "x-a b-internal-c", "y-s3lite-internal-a", "x-s3lite"] {
-            assert!(!has_internal_prefix(plain), "{plain}");
-        }
-    }
-
-    #[test]
-    fn logical_spellings_match_the_default() {
-        assert_eq!(LOGICAL_LOWER, MetaPrefix::S3lite.lower());
-        assert_eq!(LOGICAL_CANONICAL, MetaPrefix::S3lite.canonical());
-        assert_eq!(LOGICAL_CANONICAL.to_ascii_lowercase(), LOGICAL_LOWER);
-    }
-}
+mod tests;

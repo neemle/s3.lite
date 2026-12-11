@@ -2,7 +2,6 @@
 
 use crate::cmd::HostPorts;
 use s3lite_kernel::domain::kernel::metaprefix::has_internal_prefix;
-use s3lite_kernel::domain::kernel::vendor_ident::Ident;
 use crate::cmd::AppState;
 use std::collections::HashMap;
 use s3lite_types::cmd::ObjectInfo;
@@ -14,7 +13,7 @@ use crate::internal::http as xhttp;
 use s3lite_policy::domain::policy;
 
 /// `eventSource` of every notification event.
-pub static EVENT_SOURCE: Ident = Ident::name(":s3");
+pub const EVENT_SOURCE: &str = "s3lite:s3";
 
 #[derive(Debug, Clone, Default)]
 pub struct EventArgs {
@@ -74,9 +73,9 @@ impl EventArgs {
         let mut elements: HashMap<String, String> = HashMap::from([
             ("x-amz-request-id".to_string(), lookup(&self.resp_elements, "requestId")),
             ("x-amz-id-2".to_string(), lookup(&self.resp_elements, "nodeId")),
-            (xhttp::SRV_ORIGIN_ENDPOINT.get().to_string(), self.origin_endpoint(app.host_ports())), // s3.lite specific custom elements.
+            (xhttp::SRV_ORIGIN_ENDPOINT.to_string(), self.origin_endpoint(app.host_ports())), // s3.lite specific custom elements.
             // Add deployment as part of response elements.
-            (xhttp::SRV_DEPLOYMENT_ID.get().to_string(), host.node.deployment_id()),
+            (xhttp::SRV_DEPLOYMENT_ID.to_string(), host.node.deployment_id()),
         ]);
         let content_length = lookup(&self.resp_elements, "content-length");
         if !content_length.is_empty() {
@@ -128,7 +127,7 @@ pub fn lookup(values: &HashMap<String, String>, key: &str) -> String {
 pub fn send_event_to(app: &AppState, mut args: EventArgs) {
     let notify = &app.notify;
     // avoid generating a notification for REPLICA creation event.
-    if args.req_params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()) {
+    if args.req_params.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST) {
         return;
     }
 

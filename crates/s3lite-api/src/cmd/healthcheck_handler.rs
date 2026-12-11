@@ -24,7 +24,7 @@ fn failed(rest_request: &RestReq, error: APIError) -> Response {
 pub fn check_health(buckets: &BucketsState, iam: &IamState, infra: &InfraState) -> std::result::Result<Arc<dyn ObjectLayer>, Response> {
     let not_ready = |status: &str| {
         let mut resp = status_reply(503);
-        set_header(&mut resp, xhttp::SRV_SERVER_STATUS.get(), status);
+        set_header(&mut resp, xhttp::SRV_SERVER_STATUS, status);
         Err(resp)
     };
     let Some(obj_layer) = infra.object_layer() else {
@@ -56,10 +56,10 @@ fn cluster_answer(healthy: bool, maintenance: bool) -> Response {
 
 fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_defaults: bool, healing_drives: i32) {
     set_header(resp, quorum_header, &quorum.to_string());
-    set_header(resp, xhttp::SRV_STORAGE_CLASS_DEFAULTS.get(), &using_defaults.to_string());
+    set_header(resp, xhttp::SRV_STORAGE_CLASS_DEFAULTS, &using_defaults.to_string());
     // return how many drives are being healed if any
     if healing_drives > 0 {
-        set_header(resp, xhttp::SRV_HEALING_DRIVES.get(), &healing_drives.to_string());
+        set_header(resp, xhttp::SRV_HEALING_DRIVES, &healing_drives.to_string());
     }
 }
 
@@ -75,7 +75,7 @@ pub(crate) async fn cluster_check_handler(app: &AppState, rest_request: RestReq)
     let result = obj_layer.health(&ctx, options.clone()).await;
     ctx.cancel();
     let mut resp = cluster_answer(result.healthy, options.maintenance);
-    cluster_headers(&mut resp, xhttp::SRV_WRITE_QUORUM.get(), result.write_quorum as i32, result.using_defaults, result.healing_drives as i32);
+    cluster_headers(&mut resp, xhttp::SRV_WRITE_QUORUM, result.write_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.Cluster", resp)
 }
 
@@ -91,7 +91,7 @@ pub(crate) async fn cluster_read_check_handler(app: &AppState, rest_request: Res
     let result = obj_layer.health(&ctx, options.clone()).await;
     ctx.cancel();
     let mut resp = cluster_answer(result.healthy_read, options.maintenance);
-    cluster_headers(&mut resp, xhttp::SRV_READ_QUORUM.get(), result.read_quorum as i32, result.using_defaults, result.healing_drives as i32);
+    cluster_headers(&mut resp, xhttp::SRV_READ_QUORUM, result.read_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.ClusterRead", resp)
 }
 
@@ -103,7 +103,7 @@ fn busy(cfg: HostPorts<'_>, tele: &TeleState, rest_request: &RestReq) -> Option<
 /// A reply that says the server is not initialized yet (the probes still answer).
 fn flag_offline(infra: &InfraState, mut resp: Response) -> Response {
     if infra.object_layer().is_none() {
-        set_header(&mut resp, xhttp::SRV_SERVER_STATUS.get(), UNAVAILABLE);
+        set_header(&mut resp, xhttp::SRV_SERVER_STATUS, UNAVAILABLE);
     }
     resp
 }
@@ -136,7 +136,7 @@ async fn dependencies_ready(cfg: HostPorts<'_>, rest_request: &RestReq) -> std::
 // ReadinessCheckHandler checks whether s3.lite is up and ready to serve requests.
 // It also checks whether the KMS is available and whether etcd is reachable, if configured.
 pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let resp = if rest_request.header(xhttp::SRV_PEER_CALL.get()) != "" {
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
     } else if let Some(resp) = busy(app.host_ports(), &app.tele, &rest_request) {
         resp
@@ -149,6 +149,6 @@ pub(crate) async fn readiness_check_handler(app: &AppState, rest_request: RestRe
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
 pub(crate) async fn liveness_check_handler(app: &AppState, rest_request: RestReq) -> Response {
-    let resp = if rest_request.header(xhttp::SRV_PEER_CALL.get()) != "" { status_reply(200) } else { busy(app.host_ports(), &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
+    let resp = if rest_request.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(app.host_ports(), &app.tele, &rest_request).unwrap_or_else(|| status_reply(200)) };
     named("health.Liveness", flag_offline(&app.infra, resp))
 }

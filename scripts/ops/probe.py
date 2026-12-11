@@ -1,9 +1,10 @@
 """Black-box probe of a running s3.lite-compatible server (DOS-83 operational parity).
 usage: probe.py <base-url>   prints a normalised, diff-able report (no timestamps/ids)."""
-import re, sys, time, urllib3, requests
+import os, re, sys, time, urllib3, requests
 urllib3.disable_warnings()
 
 base = sys.argv[1]
+HEALTH = os.environ.get("HEALTH_PREFIX", "/s3lite") + "/health"
 SKIP = {"date", "accept-ranges"}  # volatile / irrelevant
 ID = re.compile(r"[0-9A-F]{16}")
 
@@ -12,7 +13,7 @@ def norm(k, v):
     k = k.lower()
     if k == "x-amz-request-id" or k == "x-amz-id-2":
         return "<id>" if v else "<empty>"
-    if k == "x-minio-deployment-id":
+    if k.endswith("-deployment-id"):
         return "<uuid>" if re.fullmatch(r"[0-9a-f-]{36}", v) else v
     if k == "etag" or k == "last-modified":
         return "<v>"
@@ -39,16 +40,15 @@ def show(method, url, **kw):
 
 for _ in range(120):
     try:
-        if requests.get(base + "/minio/health/ready", verify=False, timeout=2).status_code == 200:
+        if requests.get(base + HEALTH + "/ready", verify=False, timeout=2).status_code == 200:
             break
     except Exception:
         pass
     time.sleep(1)
 
-for p in ["/minio/health/live", "/minio/health/ready", "/minio/health/cluster", "/minio/health/cluster/read",
-          "/minio/health/cluster?maintenance=true", "/minio/health/nonexistent"]:
-    show("GET", base + p)
-    show("HEAD", base + p)
+for p in ["/live", "/ready", "/cluster", "/cluster/read", "/cluster?maintenance=true", "/nonexistent"]:
+    show("GET", base + HEALTH + p)
+    show("HEAD", base + HEALTH + p)
 show("GET", base + "/")                      # anonymous service-level request: AccessDenied + common headers
 show("GET", base + "/no-such-bucket/")       # anonymous bucket request
 show("OPTIONS", base + "/", headers={"Origin": "http://example.com", "Access-Control-Request-Method": "GET"})

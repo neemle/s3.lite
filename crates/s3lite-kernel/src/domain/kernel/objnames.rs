@@ -4,7 +4,6 @@
 //! must never change; the reserved bucket follows the vendor name of the deployment. They live in the kernel so that the vocabulary crates below the service layer (for example
 //! `s3lite-rpc-proto`) can use them without depending on the root crate's handler files.
 #![warn(unused_must_use)]
-use super::vendor_ident::Ident;
 
 /// SlashSeparator - slash separator.
 pub const SLASH_SEPARATOR: &str = "/";
@@ -13,10 +12,10 @@ pub const SLASH_SEPARATOR: &str = "/";
 pub const SLASH_SEPARATOR_CHAR: u8 = b'/';
 
 /// Reserved bucket name (internal routes live below it): the vendor name.
-pub static SYS_RESERVED_BUCKET: Ident = Ident::name("");
+pub const SYS_RESERVED_BUCKET: &str = "s3lite";
 
 /// Reserved bucket path: `SlashSeparator + sysReservedBucket`.
-pub static SYS_RESERVED_BUCKET_PATH: Ident = Ident::path("");
+pub const SYS_RESERVED_BUCKET_PATH: &str = "/s3lite";
 
 /// slashSeparator - lower-case spelling of [`SlashSeparator`] used by the directory-object helpers.
 pub const SLASH_PATH_SEPARATOR: &str = "/";
@@ -151,7 +150,7 @@ mod tests {
 
     #[test]
     fn reserved_path_is_slash_plus_bucket() {
-        assert_eq!(SYS_RESERVED_BUCKET_PATH.get(), format!("{}{}", SLASH_SEPARATOR, SYS_RESERVED_BUCKET));
+        assert_eq!(SYS_RESERVED_BUCKET_PATH, format!("{}{}", SLASH_SEPARATOR, SYS_RESERVED_BUCKET));
         assert_eq!(SLASH_SEPARATOR_CHAR, SLASH_SEPARATOR.as_bytes()[0]);
     }
 

@@ -25,8 +25,6 @@ pub(crate) use constants::{
 };
 #[cfg(feature = "amqp")]
 pub use amqp_target::AMQPTarget;
-#[cfg(all(test, feature = "amqp"))]
-pub(crate) use amqp_target::{BUCKET_HEADER, EVENT_HEADER};
 
 #[cfg(not(feature = "amqp"))]
 use amqp_uri_dial::{validate_amqp_url_without_client};

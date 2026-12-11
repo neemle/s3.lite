@@ -24,10 +24,6 @@ use crate::cmd::peer_rest_client::PeerRESTClient;
 #[path = "retry_tests.rs"]
 mod retry_tests;
 
- // encoding/gob
-
- // encoding/json
-
 // grid::Connection as the Requester / Streamer the grid handlers take (nil connection => None).
 pub fn as_requester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
     conn.as_ref().map(|connection| &**connection as &dyn grid::Requester)

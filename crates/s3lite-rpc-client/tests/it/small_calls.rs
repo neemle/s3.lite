@@ -96,10 +96,9 @@ async fn a_lock_client_without_a_connection_is_offline_and_its_calls_fail() {
 }
 
 #[test]
-fn the_default_host_keeps_the_meta_prefix_and_the_port_of_a_node_that_has_not_started() {
+fn the_default_host_keeps_the_port_of_a_node_that_has_not_started() {
     let host = DefaultRpcClientHost;
     assert_eq!(host.srv_port(), "9000");
-    assert_eq!(host.meta_prefix(), s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::default());
 }
 
 #[test]

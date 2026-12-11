@@ -1,4 +1,4 @@
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use http::StatusCode;
 use std::collections::HashMap;
 use super::{

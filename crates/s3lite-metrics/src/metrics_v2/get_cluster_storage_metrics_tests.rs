@@ -12,7 +12,7 @@ use crate::cmd::{
 };
 use std::collections::HashMap;
 fn description(kind: MetricTypeV2) -> MetricDescription {
-    MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "Drive errors", kind)
+    MetricDescription::new(NODE_METRIC_NAMESPACE.into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "Drive errors", kind)
 }
 
 fn labels(pairs: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
@@ -66,7 +66,7 @@ fn a_sample_that_breaks_the_naming_rules_is_left_out() {
     collect_metric(MetricV2::of(description(GAUGE_METRIC), 1.0), names, values, &mut out);
     let (names, values) = labels(&[("drive", "/d1"), ("drive", "/d2")]);
     collect_metric(MetricV2::of(description(GAUGE_METRIC), 1.0), names, values, &mut out);
-    let no_help = MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "", GAUGE_METRIC);
+    let no_help = MetricDescription::new(NODE_METRIC_NAMESPACE.into(), DRIVE_SUBSYSTEM, Cow::Borrowed("errors_total"), "", GAUGE_METRIC);
     collect_metric(MetricV2::of(no_help, 1.0), Vec::new(), Vec::new(), &mut out);
     assert!(out.is_empty());
 }

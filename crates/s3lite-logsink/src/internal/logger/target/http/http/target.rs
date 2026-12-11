@@ -116,13 +116,17 @@ impl crate::internal::logger::Target for Target {
     }
 }
 
-/// The name of a webhook target, also the directory of its queue: `{vendor}-http-` and the configured name.
-pub(crate) static NAME_PREFIX: Ident = Ident::name("-http-");
+/// What stands before the configured name in the name of a webhook target.
+pub(crate) const NAME_PREFIX: &str = "s3lite-http-";
+
+/// What stands before the configured name in the directory of a target's queue: the vendor name, because the directory holds
+/// stored entries that an earlier server of that name queued.
+pub(crate) static QUEUE_DIR_PREFIX: Ident = Ident::name("-http-");
 
 impl Target {
 // Name returns the name of the target
     pub fn name(&self) -> String {
-        NAME_PREFIX.get().to_string() + &self.config.name
+        NAME_PREFIX.to_string() + &self.config.name
     }
 
 // Type - returns type of the target

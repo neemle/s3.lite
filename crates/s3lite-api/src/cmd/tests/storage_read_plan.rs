@@ -3,7 +3,6 @@ use super::server::TestServer;
 use crate::cmd::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 fn refused_as(result: Result<Vec<u8>>, expected: &dyn std::fmt::Display) -> bool {
     matches!(result, Err(error) if error.to_string() == expected.to_string())
@@ -39,7 +38,7 @@ fn the_ceiling_is_the_number_of_the_environment_when_it_is_positive_and_the_larg
 async fn the_buffer_of_a_read_is_reserved_after_the_file_was_looked_at() {
     let server = TestServer::start("read-plan").await;
     let drive = server.app.infra.drives.snapshot().into_iter().flatten().next().expect("the node has a drive");
-    let storage = GuardedStorage { storage_api: drive, meta: MetaPrefix::default() };
+    let storage = GuardedStorage { storage_api: drive };
     let ctx = Ctx::background();
     storage.make_vol(&ctx, "planvol".to_string()).await.unwrap();
     storage.write_all(&ctx, "planvol".to_string(), "dir/file.txt".to_string(), b"0123456789".to_vec()).await.unwrap();

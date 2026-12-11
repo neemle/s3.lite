@@ -60,7 +60,7 @@ pub fn s3_tier_credentials(conf: &admin_types::TierS3) -> Result<credentials::Cr
         let mut session_name = conf.aws_role_session_name.clone();
         if session_name.is_empty() {
             // RoleSessionName has a limited set of characters (https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
-            session_name = TIER_CLIENT_PREFIX.get().to_string() + &must_get_uuid();
+            session_name = TIER_CLIENT_PREFIX.to_string() + &must_get_uuid();
         }
         let web_identity = credentials::IAM::web_identity(credentials::EKSIdentity {
             token_file: conf.aws_role_web_identity_token_file.clone(),

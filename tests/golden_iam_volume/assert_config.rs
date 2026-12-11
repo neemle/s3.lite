@@ -172,7 +172,7 @@ fn assert_warm_tier(mgr: &TierConfigMgr) {
     let tiers = mgr.tiers.read();
     let test_tiers = tiers.get("WARMTIER").expect("WARMTIER");
     assert_eq!(test_tiers.name, "WARMTIER");
-    assert_eq!(test_tiers.type_.string(), crate::golden_common::compat_vendor().name());
+    assert_eq!((test_tiers.type_, test_tiers.type_.string().as_str()), (s3lite_admin_types::SRV, "s3lite"), "stored as a number, named by the product");
     let srv = test_tiers.srv.as_ref().expect("s3.lite tier");
     assert_eq!(srv.bucket, "tierbkt");
     assert_eq!(srv.prefix, "tier/");

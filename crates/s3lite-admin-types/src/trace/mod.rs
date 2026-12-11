@@ -1,4 +1,4 @@
-//! madmin shim: (TraceType bitmask, TraceInfo and friends)
+//! Trace types of the management API (TraceType bitmask, TraceInfo and friends).
 
 #![warn(unused_must_use)]
 

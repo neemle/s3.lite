@@ -23,11 +23,11 @@ pub(super) fn new_upload_file_info(bucket: &str, object: &str, options: &ObjectO
 
 /// The encrypted checksum a replication request carries, removed from the metadata.
 pub(super) fn take_replicated_checksum(user_defined: &mut HashMap<String, String>) -> Option<Vec<u8>> {
-    let encoded = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER.get()).cloned().unwrap_or_default();
+    let encoded = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
     if encoded.is_empty() {
         return None;
     }
-    user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER.get());
+    user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
     StdEncoding.decode(&encoded).ok()
 }
 

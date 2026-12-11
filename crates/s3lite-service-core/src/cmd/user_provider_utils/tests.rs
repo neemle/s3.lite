@@ -124,7 +124,7 @@ async fn user_validation_checks_the_builtin_directory_and_refuses_an_unconfigure
     };
     app.iam.iam_sys.svc_set(Some(Arc::new(TestDirectory {
         initialized: true,
-        users_sys_type: SRV_USERS_SYS_TYPE.get().into(),
+        users_sys_type: SRV_USERS_SYS_TYPE.into(),
         users: HashMap::from([(
             reader.access_key.clone(),
             UserIdentity { credentials: reader, ..Default::default() },

@@ -62,7 +62,7 @@ pub fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         let mut metrics = expiry_metrics(&app.ilm);
         metrics.extend(transition_metrics(&app.ilm));
         for (reason, count) in app.ilm.ilm_incomplete.snapshot().iter() {
-            metrics.push(MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, Cow::Borrowed(EXPIRY_INCOMPLETE_TOTAL), "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue".to_string(), COUNTER_METRIC), *count as f64).labelled([("reason", reason.clone())]));
+            metrics.push(MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), ILM_SUBSYSTEM, Cow::Borrowed(EXPIRY_INCOMPLETE_TOTAL), "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue".to_string(), COUNTER_METRIC), *count as f64).labelled([("reason", reason.clone())]));
         }
         metrics
     });
@@ -76,12 +76,12 @@ pub fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     };
     mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SCANNER_SUBSYSTEM, "objects_scanned".into(), "Total number of unique objects scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SCANNER_SUBSYSTEM, "versions_scanned".into(), "Total number of object versions scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SCANNER_SUBSYSTEM, "directories_scanned".into(), "Total number of directories scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanFolder) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SCANNER_SUBSYSTEM, "bucket_scans_started".into(), "Total number of bucket scans started since server uptime".to_string(), COUNTER_METRIC), (app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) + app.scanner.scanner_metrics.active_drives() as u64) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), SCANNER_SUBSYSTEM, "bucket_scans_finished".into(), "Total number of bucket scans finished since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, "versions_scanned".into(), "Total number of object versions checked for ilm actions since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), SCANNER_SUBSYSTEM, "objects_scanned".into(), "Total number of unique objects scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), SCANNER_SUBSYSTEM, "versions_scanned".into(), "Total number of object versions scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), SCANNER_SUBSYSTEM, "directories_scanned".into(), "Total number of directories scanned since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanFolder) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), SCANNER_SUBSYSTEM, "bucket_scans_started".into(), "Total number of bucket scans started since server uptime".to_string(), COUNTER_METRIC), (app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) + app.scanner.scanner_metrics.active_drives() as u64) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), SCANNER_SUBSYSTEM, "bucket_scans_finished".into(), "Total number of bucket scans finished since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), ILM_SUBSYSTEM, "versions_scanned".into(), "Total number of object versions checked for ilm actions since server uptime".to_string(), COUNTER_METRIC), app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64),
         ];
         for i in 0..app.scanner.scanner_metrics.actions.len() {
             let action = lifecycle::Action(i as i32);
@@ -89,7 +89,7 @@ pub fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             if count == 0 {
                 continue;
             }
-            metrics.push(MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), ILM_SUBSYSTEM, Cow::Owned(format!("action_count_{}", to_snake(&action.to_string()))), "Total action outcome of lifecycle checks since server uptime".to_string(), COUNTER_METRIC), count as f64));
+            metrics.push(MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), ILM_SUBSYSTEM, Cow::Owned(format!("action_count_{}", to_snake(&action.to_string()))), "Total action outcome of lifecycle checks since server uptime".to_string(), COUNTER_METRIC), count as f64));
         }
         metrics
     });
@@ -112,16 +112,16 @@ pub fn get_iam_node_metrics(app: &'static AppState, options: MetricsGroupOpts) -
 
         let plugin_auth_n_metrics = app.iam.auth_n_plugin.read().clone().unwrap().metrics();
         let metrics: Vec<MetricV2> = vec![
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "last_sync_duration_millis".into(), "Last successful IAM data sync duration in milliseconds".to_string(), GAUGE_METRIC), iam_sys.last_refresh_duration_milliseconds() as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "since_last_sync_millis".into(), "Time (in milliseconds) since last successful IAM data sync".to_string(), GAUGE_METRIC), since_last_sync_ms as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "sync_successes".into(), "Number of successful IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_successes() as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "sync_failures".into(), "Number of failed IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_failures() as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_last_succ_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_reachable_secs),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_last_fail_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_unreachable_secs),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_total_requests_minute".into(), "When plugin authentication is configured, returns total requests count in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.total_requests as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_failed_requests_minute".into(), "When plugin authentication is configured, returns failed requests count in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.failed_requests as f64),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_succ_avg_rtt_ms_minute".into(), "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.avg_succ_rtt_ms),
-            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), IAM_SUBSYSTEM, "plugin_authn_service_succ_max_rtt_ms_minute".into(), "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.max_succ_rtt_ms),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "last_sync_duration_millis".into(), "Last successful IAM data sync duration in milliseconds".to_string(), GAUGE_METRIC), iam_sys.last_refresh_duration_milliseconds() as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "since_last_sync_millis".into(), "Time (in milliseconds) since last successful IAM data sync".to_string(), GAUGE_METRIC), since_last_sync_ms as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "sync_successes".into(), "Number of successful IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_successes() as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "sync_failures".into(), "Number of failed IAM data syncs since server uptime".to_string(), COUNTER_METRIC), iam_sys.total_refresh_failures() as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_last_succ_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_reachable_secs),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_last_fail_seconds".into(), "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.last_unreachable_secs),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_total_requests_minute".into(), "When plugin authentication is configured, returns total requests count in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.total_requests as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_failed_requests_minute".into(), "When plugin authentication is configured, returns failed requests count in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.failed_requests as f64),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_succ_avg_rtt_ms_minute".into(), "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.avg_succ_rtt_ms),
+            MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), IAM_SUBSYSTEM, "plugin_authn_service_succ_max_rtt_ms_minute".into(), "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute".to_string(), GAUGE_METRIC), plugin_auth_n_metrics.max_succ_rtt_ms),
         ];
 
         metrics
@@ -203,7 +203,7 @@ pub fn get_replication_node_metrics(app: &'static AppState, options: MetricsGrou
 
 /// The metrics of one replication target of the site replication.
 pub(super) fn site_target_metrics(stat: &admin_types::SRMetric) -> Vec<MetricV2> {
-    let namespace = std::borrow::Cow::Borrowed(CLUSTER_METRIC_NAMESPACE.get());
+    let namespace = std::borrow::Cow::Borrowed(CLUSTER_METRIC_NAMESPACE);
     let samples = [
         (get_rep_failed_bytes_last_minute_md(namespace.clone()), stat.failed.last_minute.bytes as f64),
         (get_rep_failed_operations_last_minute_md(namespace.clone()), stat.failed.last_minute.count),
@@ -223,7 +223,7 @@ pub(super) fn site_target_metrics(stat: &admin_types::SRMetric) -> Vec<MetricV2>
 
 /// The metrics of the replication proxied to other sites.
 pub(super) fn site_proxied_metrics(proxied: &admin_types::ReplProxyMetric) -> Vec<MetricV2> {
-    let namespace = std::borrow::Cow::Borrowed(CLUSTER_METRIC_NAMESPACE.get());
+    let namespace = std::borrow::Cow::Borrowed(CLUSTER_METRIC_NAMESPACE);
     let samples = [
         (get_cluster_repl_proxied_get_operations_md(namespace.clone()), proxied.get_total),
         (get_cluster_repl_proxied_head_operations_md(namespace.clone()), proxied.head_total),
@@ -258,8 +258,8 @@ pub fn get_replication_site_metrics(app: &'static AppState, options: MetricsGrou
 /// The metrics of the site replication of this site: what it received, what it sent to each peer and what it proxied.
 pub(super) fn site_summary_metrics(summary: &admin_types::SRMetricsSummary) -> Vec<MetricV2> {
     let mut metrics = vec![
-        MetricV2::of(get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE.get().into()), summary.replica_size as f64),
-        MetricV2::of(get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE.get().into()), summary.replica_count as f64),
+        MetricV2::of(get_rep_received_bytes_md(CLUSTER_METRIC_NAMESPACE.into()), summary.replica_size as f64),
+        MetricV2::of(get_rep_received_operations_md(CLUSTER_METRIC_NAMESPACE.into()), summary.replica_count as f64),
     ];
     for stat in summary.metrics.values() {
         metrics.extend(site_target_metrics(stat));

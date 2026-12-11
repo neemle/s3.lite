@@ -1,6 +1,5 @@
-// madmin collectors (GetSysConfig, GetSysServices, GetSysErrors, GetProcInfo, GetNetInfo, GetPartitions and the
-// cpufreq part of GetCPUs): the same sources as the reference (procfs, sysfs, ethtool ioctl, gopsutil), the same
-// JSON shape.
+// Collectors (system config, services, errors, processes, network, partitions and the cpufreq part of the CPUs): the
+// sources are procfs, sysfs and the ethtool ioctl; the JSON shape is fixed by the management API.
 use s3lite_time::Timestamp;
 use crate::info::{SysService, SysServices, TimeInfo};
 use crate::info::{CPUFreqStats, SysConfig};

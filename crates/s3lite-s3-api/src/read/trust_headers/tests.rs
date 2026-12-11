@@ -7,13 +7,13 @@ use s3lite_services::internal::bucket::replication;
 async fn a_false_replication_marker_does_not_make_a_read_trusted() {
     let (request, _) = crate::doubles_tests::request(
         "HeadObject", ("records", "archive"), http::Method::HEAD, "/records/archive",
-        crate::doubles_tests::headers(&[(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get(), "false")]),
+        crate::doubles_tests::headers(&[(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "false")]),
         (), crate::doubles_tests::ScriptedObjects::default(),
     );
     let mut context = Cx::of(&request);
 
     assert!(!trust_replication_of(&mut context, "records", "archive").await);
-    assert!(!context.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get()));
+    assert!(!context.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_REQUEST));
 }
 
 fn shown<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -108,26 +108,26 @@ fn deleted(replication_status: &str, purge_status: &str, version_id: &str) -> Ob
 fn a_purged_version_shows_its_purge_status() {
     let mut sent = HeaderMap::new();
     marker_headers(&mut sent, &deleted("", "COMPLETED", ""), false);
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS.get()), Some("COMPLETED"));
-    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()), "no delete marker, so no marker status");
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS), Some("COMPLETED"));
+    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), "no delete marker, so no marker status");
 }
 
 #[test]
 fn a_delete_marker_shows_its_replication_status_and_marker_flags() {
     let mut sent = HeaderMap::new();
     marker_headers(&mut sent, &deleted("COMPLETED", "", "v-9"), false);
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()), Some("COMPLETED"));
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), Some("COMPLETED"));
     assert_eq!(shown(&sent, xhttp::AMZ_VERSION_ID), Some("v-9"));
     assert_eq!(shown(&sent, xhttp::AMZ_DELETE_MARKER), Some("true"));
-    assert!(!sent.contains_key(xhttp::SRV_DELETE_REPLICATION_STATUS.get()), "the version was not purged");
+    assert!(!sent.contains_key(xhttp::SRV_DELETE_REPLICATION_STATUS), "the version was not purged");
 }
 
 #[test]
 fn a_head_of_a_purged_delete_marker_shows_only_the_purge_status() {
     let mut sent = HeaderMap::new();
     marker_headers(&mut sent, &deleted("COMPLETED", "FAILED", "v-9"), true);
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS.get()), Some("FAILED"));
-    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()), "HeadObject answers one replication status, and the purge status wins");
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS), Some("FAILED"));
+    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), "HeadObject answers one replication status, and the purge status wins");
 }
 
 #[test]
@@ -136,17 +136,17 @@ fn a_head_of_a_delete_marker_with_no_purge_shows_the_marker_replication_status()
 
     marker_headers(&mut headers, &deleted("PENDING", "", "v-9"), true);
 
-    assert_eq!(shown(&headers, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()), Some("PENDING"));
+    assert_eq!(shown(&headers, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), Some("PENDING"));
     assert_eq!(shown(&headers, xhttp::AMZ_DELETE_MARKER), Some("true"));
-    assert!(!headers.contains_key(xhttp::SRV_DELETE_REPLICATION_STATUS.get()));
+    assert!(!headers.contains_key(xhttp::SRV_DELETE_REPLICATION_STATUS));
 }
 
 #[test]
 fn a_get_of_a_purged_delete_marker_shows_both_statuses() {
     let mut sent = HeaderMap::new();
     marker_headers(&mut sent, &deleted("COMPLETED", "FAILED", ""), false);
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS.get()), Some("FAILED"));
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()), Some("COMPLETED"));
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS), Some("FAILED"));
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS), Some("COMPLETED"));
     assert!(!sent.contains_key(xhttp::AMZ_VERSION_ID), "an entry without a version id answers no version id");
 }
 
@@ -168,8 +168,8 @@ fn an_object_that_is_not_a_delete_marker_shows_no_marker_headers() {
     };
     let mut sent = HeaderMap::new();
     marker_headers(&mut sent, &stored, false);
-    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS.get()), Some("COMPLETED"), "a purged version of a live object still reports its purge status");
-    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS.get()) && !sent.contains_key(xhttp::AMZ_DELETE_MARKER), "the marker headers belong to a deleted version only");
+    assert_eq!(shown(&sent, xhttp::SRV_DELETE_REPLICATION_STATUS), Some("COMPLETED"), "a purged version of a live object still reports its purge status");
+    assert!(!sent.contains_key(xhttp::SRV_DELETE_MARKER_REPLICATION_STATUS) && !sent.contains_key(xhttp::AMZ_DELETE_MARKER), "the marker headers belong to a deleted version only");
 }
 
 fn request(pairs: &[(&str, &str)]) -> HeaderMap {

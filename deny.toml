@@ -18,6 +18,16 @@ ignore = [
     { id = "RUSTSEC-2026-0104", reason = "same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)" },
     { id = "RUSTSEC-2026-0049", reason = "same as RUSTSEC-2026-0099 (rumqttc pins rustls-webpki 0.102)" },
     { id = "RUSTSEC-2026-0253", reason = "lru 0.7.8 unsound LruCache::pop: pulled by reed-solomon-erasure 6.0.0 (the newest; its matrix cache only uses get/put, never pop); the Go-compatible shard matrix rules out the other Reed-Solomon crates" },
+    # TEMPORARY, owner decision 2026-12-10 (DOS-200): the fixes exist but are younger than the 2-week dependency-age rule. Remove
+    # each entry on its date with the update; DOS-292 tracks all of them.
+    { id = "RUSTSEC-2026-0620", reason = "REMOVE 2026-12-13 (DOS-292): curve25519-dalek AVX-512 scalar multiplication bug; 5.1.0 (2026-11-29) passes the age rule on 2026-12-13; the 4.1.3 copy has no 4.x fix and its dependents must move to 5.x; the AVX-512 backend is only built when the target enables avx512ifma and avx512vl at compile time (5.x) or on nightly (4.x), and this build does neither" },
+    { id = "RUSTSEC-2026-0662", reason = "REMOVE 2026-12-24 (DOS-292): p521 0.14.0 can leak a private key used with the digest/prehash signing APIs; 0.14.1 (2026-12-10) passes the age rule on 2026-12-24; the JWT library signs ES512 with sign_prehash when a caller signs with a P-521 key" },
+    { crate = "pin-project-lite@0.2.17", reason = "REMOVE 2026-12-16 (DOS-292): yanked; every release up to 0.2.18 is yanked and 0.2.19 (2026-12-02) passes the age rule on 2026-12-16" },
+    { crate = "ecdsa@0.17.0", reason = "REMOVE 2026-12-23 (DOS-292): yanked; 0.17.1 (2026-12-09) passes the age rule on 2026-12-23" },
+    { crate = "p521@0.14.0", reason = "REMOVE 2026-12-24 (DOS-292): yanked with RUSTSEC-2026-0662; 0.14.1 (2026-12-10) passes the age rule on 2026-12-24" },
+    # Unmaintained with no fixed release, owner decision 2026-12-10 (DOS-200); the migration is DOS-293.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (all versions), no maintained release exists; direct dependency of about 40 crates; migration DOS-293" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained (it wraps chrono), no maintained release exists; used by s3lite-kernel; migration DOS-293" },
 ]
 
 [licenses]

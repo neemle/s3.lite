@@ -24,7 +24,7 @@ fn app_named(name: &str) -> &'static AppState {
 }
 
 fn gauge(name: &'static str, value: f64) -> MetricV2 {
-    MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed(name), "A test gauge", GAUGE_METRIC), value)
+    MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), DRIVE_SUBSYSTEM, Cow::Borrowed(name), "A test gauge", GAUGE_METRIC), value)
 }
 
 fn group_of(app: &'static AppState, metrics: Vec<MetricV2>) -> Arc<MetricsGroupV2> {

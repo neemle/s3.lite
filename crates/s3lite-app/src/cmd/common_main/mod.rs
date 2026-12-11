@@ -26,7 +26,7 @@ pub(crate) use server_ctxt::{dns_refresh_interval, is_valid_env_name, new_config
 pub(crate) use env_handle::{init_sys_dirs, init_vendor_before_files, load_env_vars_from_files, server_handle_early_env_vars, server_handle_env_vars, warn_legacy_env_names};
 #[cfg(test)]
 pub(crate) use env_handle::{init_meta_prefix, init_sys_dirs_of, init_vendor, pars_env_entry, read_from_secret, srv_environ_from_file};
-pub(crate) use handle_root::{auto_generate_root_credentials, get_tls_config, handle_kms_config, load_root_credentials};
+pub(crate) use handle_root::{auto_generate_root_credentials, get_tls_config, handle_kms_config, load_root_credentials, refuse_retired_root_settings};
 #[cfg(test)]
 pub(crate) use handle_root::ensure_default_key;
 pub(crate) use env_kv::EnvKV;

@@ -77,12 +77,10 @@ pub fn install_heal(app: &AppState) {
     install_heal_state(&app.heal);
 }
 
-static HEAL_INSTALL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-
 /// The same over the heal context itself; the typed accessors call it when a service was not installed yet (the reference port
 /// created these at start), so a state that nobody wired still has them.
 pub fn install_heal_state(heal: &HealState) {
-    let _one_at_a_time = HEAL_INSTALL.lock();
+    let _one_at_a_time = heal.install_lock.lock();
     if heal.all_heal_state.is_none() {
         heal.all_heal_state.install_concrete(new_heal_state(GLOBAL_CONTEXT.clone(), true));
     }
@@ -99,3 +97,7 @@ pub fn install_heal_state(heal: &HealState) {
         heal.background_view.svc_set(Some(Arc::new(BackgroundHealProgress(heal.background_heal_state.concrete::<AllHealState>()))));
     }
 }
+
+#[cfg(test)]
+#[path = "heal_ports_tests.rs"]
+mod heal_ports_tests;

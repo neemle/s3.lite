@@ -11,8 +11,6 @@ impl BatchMetricsView for BatchJobMetrics {
     }
 }
 
-static BATCH_INSTALL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-
 /// The concrete batch services of a process state.
 pub trait BatchSlots {
     /// The job pool, once the background was started.
@@ -31,7 +29,7 @@ impl BatchSlots for BatchState {
         if let Some(metrics) = current(self) {
             return metrics;
         }
-        let _one_at_a_time = BATCH_INSTALL.lock();
+        let _one_at_a_time = self.install_lock.lock();
         current(self).unwrap_or_else(|| {
             let fresh = Arc::new(BatchJobMetrics::default());
             self.batch_jobs_metrics.svc_set(Some(fresh.clone()));
@@ -54,3 +52,7 @@ pub fn install_batch(batch: &BatchState) {
 #[cfg(test)]
 #[path = "batch_ports_tests.rs"]
 mod batch_ports_tests;
+
+#[cfg(test)]
+#[path = "batch_install_tests.rs"]
+mod batch_install_tests;

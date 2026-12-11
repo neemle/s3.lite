@@ -2,7 +2,6 @@
 # failed (check, clippy, arch, pytests, test --workspace, smoke with the eleven scenarios, audit, and the per-crate coverage
 # ratchet with NIGHTLY_COVERAGE=1). Logs of the stages are uploaded. The coverage stage runs one build per crate and takes
 # hours: use a runner (repository variable CI_RUNNER) that allows it; a GitHub-hosted job stops after 6 hours.
-# The interop and mixed smoke scenarios need a Go reference binary (SMOKE_GO) and are not part of it.
 name: nightly
 
 on:

@@ -31,8 +31,8 @@ impl StorageCalls {
     pub(super) fn of(server: &TestServer) -> StorageCalls {
         let drive = server.app.infra.drives.snapshot().into_iter().flatten().next().expect("the node has a drive");
         let endpoint = drive.endpoint();
-        let key = path_join(&[STORAGE_REST_PREFIX.get(), endpoint.path.as_str()]);
-        let storage = StorageRESTServer { endpoint, drives: server.app.infra.drives.clone(), meta: server.app.cells.rt.meta_prefix(), app: server.app };
+        let key = path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]);
+        let storage = StorageRESTServer { endpoint, drives: server.app.infra.drives.clone(), app: server.app };
         let router = storage_http_router(StorageHttp { servers: HashMap::from([(key.clone(), Arc::new(storage))]) });
         StorageCalls { router, prefix: format!("{key}/{STORAGE_REST_VERSION}"), token: server.internode_token(), disk_id: drive.get_disk_id().unwrap_or_default() }
     }

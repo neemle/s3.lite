@@ -27,7 +27,7 @@ use std::time::SystemTime;
 use std::io::Read;
 
 pub(super) struct ConfigObjects {
-    sys: SysDirs,
+    pub(super) sys: SysDirs,
     files: Mutex<BTreeMap<String, (ObjectInfo, Vec<u8>)>>,
     pub(super) read_failure: Option<StorageError>,
     pub(super) write_failure: Option<StorageError>,

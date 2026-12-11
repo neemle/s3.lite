@@ -9,8 +9,6 @@ use hmac::KeyInit as _;
 use anyhow::anyhow;
 use crate::prelude::Result;
 use super::envname;
-use crate::domain::kernel::vendor;
-use crate::domain::kernel::vendor_ident::Ident;
 use std::ffi::{OsStr, OsString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -22,8 +20,8 @@ static GLOBAL_ROOT_C_AS: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot
 const WEB_ENV_SCHEME: &str = "env";
 const WEB_ENV_SCHEME_SECURE: &str = "env+tls";
 
-/// The key id in the header of the token of a remote environment server: the vendor name.
-pub(crate) static JWT_KEY_ID: Ident = Ident::name("");
+/// The key id in the header of the token of a remote environment server.
+pub(crate) const JWT_KEY_ID: &str = "s3lite";
 
 /// SetEnvOn - turns on looking up environment for the Get/Lookup helpers.
 pub fn set_env_on() {
@@ -62,18 +60,6 @@ pub fn get_value(key: &str, default_value: &str) -> String {
 // strings.TrimSpace (unicode.IsSpace set).
 fn wire_trim_space(text: &str) -> &str {
     text.trim_matches(|character: char| matches!(character, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (character as u32 > 0xff && character.is_whitespace()))
-}
-
-/// [`get_value`] (without a default) for what is read to find the vendor name: `VENDOR_COMPAT` itself and the name of the config
-/// environment file. It never uses the process-global vendor profile, so the profile can still be installed afterwards; the
-/// spellings looked up are the ones of the default profile.
-pub fn get_value_before_vendor(key: &str) -> String {
-    let mut write_cached = envname::WRITE_PROCESS_VALUE;
-    let found = follow_remote(envname::resolve_before_vendor(key), &get_env_value_from_http, &|name| std::env::var_os(name), &mut write_cached);
-    match found {
-        Ok((value, _, _)) if !ENV_OFF.load(Ordering::SeqCst) => wire_trim_space(&value).to_owned(),
-        _ => String::new(),
-    }
 }
 
 /// GetInt returns an integer if found in the environment
@@ -131,7 +117,7 @@ fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
     let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or_default();
     // The lookup that finds the vendor name signs a token too: with the default name, without settling it.
-    let key_id = JWT_KEY_ID.build(&vendor::installed().cloned().unwrap_or_default());
+    let key_id = JWT_KEY_ID;
     let header = serde_json::json!({"alg": "HS512", "kid": key_id, "typ": "JWT"});
     let claims = serde_json::json!({"iss": username, "sub": env_key, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));

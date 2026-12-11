@@ -100,7 +100,7 @@ impl SpeedTestRun {
     pub async fn run_uploads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
         let put_options = s3c::PutObjectOptions {
             // Bypass S3 API freeze
-            user_metadata: HashMap::from([(GLOBAL_OBJECT_PERF_USER_METADATA.get().to_string(), "true".to_string())]),
+            user_metadata: HashMap::from([(GLOBAL_OBJECT_PERF_USER_METADATA.to_string(), "true".to_string())]),
             disable_content_sha256: !self.opts.enable_sha256,
             disable_multipart: !self.opts.enable_multipart,
             ..Default::default()
@@ -179,7 +179,7 @@ impl SpeedTestRun {
 
     pub async fn run_downloads(self: &Arc<Self>, ctx: &Ctx, client: &Arc<s3c::Client>) {
         let mut get_options = s3c::GetObjectOptions::default();
-        get_options.set(GLOBAL_OBJECT_PERF_USER_METADATA.get(), "true"); // Bypass S3 API freeze
+        get_options.set(GLOBAL_OBJECT_PERF_USER_METADATA, "true"); // Bypass S3 API freeze
         let core = Arc::new(s3c::Core { client: (**client).clone() });
         let workers: Vec<tokio::task::JoinHandle<()>> = (0..self.objects_per_worker.len())
             .map(|worker| {

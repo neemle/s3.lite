@@ -149,7 +149,7 @@ fn event_delivery_uses_the_actual_size_and_suppresses_replica_creations() {
         ..Default::default()
     };
     let mut replicated = event.clone();
-    replicated.req_params.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into());
+    replicated.req_params.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into());
 
     send_event_to(&app, replicated);
     send_event_to(&app, event);

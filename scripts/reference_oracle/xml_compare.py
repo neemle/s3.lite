@@ -1,5 +1,5 @@
 """Compare the raw probe outputs of xml_oracle.sh: go.json vs rust.json (same requests, fresh servers) and the cross-loads
-goonrust.json (Go reading Rust-written drives) vs rust.json, rustongo.json (Rust reading Go-written drives) vs go.json.
+goonrust.json (the reference reading our drives) vs rust.json, rustongo.json (ours reading its drives) vs go.json.
 Volatile values (timestamps, ids, versions) are masked; everything else must be byte-identical, including Content-Length."""
 import json
 import re
@@ -22,7 +22,7 @@ UMI = re.compile(r"<([^>/]+)>.*?</\1>", re.S)
 
 
 def sort_um(m):
-    # Go fills UserMetadata from a map: the order of its children is random, compare them as a set
+    # the reference fills UserMetadata from a map: the order of its children is random, compare them as a set
     return "<UserMetadata>" + "".join(sorted(x.group(0) for x in UMI.finditer(m.group(1)))) + "</UserMetadata>"
 
 
@@ -34,7 +34,7 @@ def mask(s):
 
 
 def framing_only(a, b):
-    """Go's gzhttp answers a compressed body with Content-Length, the Rust one chunked: same bytes for the client."""
+    """the reference answers a compressed body with Content-Length, the Rust one chunked: same bytes for the client."""
     drop = ("content-length", "transfer-encoding")
     return ({k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
             and a.get("content-encoding") == "gzip" == b.get("content-encoding"))

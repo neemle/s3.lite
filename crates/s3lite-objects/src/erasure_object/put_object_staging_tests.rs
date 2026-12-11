@@ -36,13 +36,13 @@ async fn the_replicated_ssec_checksum_moves_out_of_the_metadata_into_the_file_in
     let set = empty_set();
     let put = put_on(&set, ObjectOptions { versioned: true, ..Default::default() });
     let layout = DriveLayout { data_drives: 2, parity_drives: 2, write_quorum: 2 };
-    let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), STANDARD.encode(b"the replicated checksum"))]);
+    let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), STANDARD.encode(b"the replicated checksum"))]);
 
     let file_info = put.new_object_file_info(&layout, &mut user_defined);
 
     assert_eq!(file_info.checksum.as_deref(), Some(&b"the replicated checksum"[..]));
     assert!(!file_info.version_id.is_empty(), "a versioned bucket mints a version for the new object");
-    assert!(!user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()), "the checksum header never reaches the stored metadata");
+    assert!(!user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER), "the checksum header never reaches the stored metadata");
     assert_eq!(file_info.erasure.distribution.len(), 4);
 }
 
@@ -51,13 +51,13 @@ async fn a_replicated_ssec_checksum_that_is_not_base64_is_dropped() {
     let set = empty_set();
     let put = put_on(&set, ObjectOptions { version_id: "the-version".into(), ..Default::default() });
     let layout = DriveLayout { data_drives: 2, parity_drives: 2, write_quorum: 2 };
-    let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.get().to_string(), "not base64 at all !!".to_string())]);
+    let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), "not base64 at all !!".to_string())]);
 
     let file_info = put.new_object_file_info(&layout, &mut user_defined);
 
     assert!(file_info.checksum.is_none(), "an unreadable checksum is not stored as bytes");
     assert_eq!(file_info.version_id, "the-version");
-    assert!(!user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get()), "the header is dropped either way");
+    assert!(!user_defined.contains_key(REPLICATION_SSEC_CHECKSUM_HEADER), "the header is dropped either way");
 }
 
 #[tokio::test]

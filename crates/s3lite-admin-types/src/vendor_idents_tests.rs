@@ -1,27 +1,15 @@
-//! The vendor-derived identifiers of this crate: the original under the compatibility profile (from the fixture), the same name
-//! with the vendor name of the default profile under that one.
+//! The stored section of a remote tier follows the vendor name; the keys of the admin JSON are the product's own.
 #[path = "../../../tests/vendor_fixture/mod.rs"]
 mod vendor_fixture;
-use crate::info::{env_vars_key, health_env_vars_key, srv_section_key, srv_version_key};
-use crate::logger::LOG_KIND_SRV;
-use crate::tier::srv_section_key as tier_section_key;
-use crate::users::access_key_key;
+use crate::tier_msgp::STORED_SRV_SECTION;
 
 #[test]
-fn the_identifiers_follow_the_vendor_profile() {
-    vendor_fixture::assert_parity("admin-types", &[
-        ("ENV_VARS_KEY", &env_vars_key::KEY),
-        ("HEALTH_ENV_VARS_KEY", &health_env_vars_key::KEY),
-        ("HEALTH_SECTION_KEY", &srv_section_key::KEY),
-        ("HEALTH_VERSION_KEY", &srv_version_key::KEY),
-        ("TIER_SECTION_KEY", &tier_section_key::KEY),
-        ("ACCESS_KEY_KEY", &access_key_key::KEY),
-        ("LOG_KIND_SRV", &LOG_KIND_SRV),
-    ]);
+fn the_stored_names_follow_the_vendor_profile() {
+    vendor_fixture::assert_parity("admin-types", &[("STORED_SRV_SECTION", &STORED_SRV_SECTION)]);
 }
 
 #[test]
-fn a_health_report_and_a_tier_are_read_back_through_their_vendor_keys() {
+fn a_health_report_is_read_back_through_its_keys() {
     use crate::info::{HealthInfo, ServerInfo};
     let mut report = HealthInfo::default();
     report.srv.error = "partial".into();
@@ -39,7 +27,7 @@ fn a_health_report_and_a_tier_are_read_back_through_their_vendor_keys() {
 }
 
 #[test]
-fn a_remote_tier_of_the_same_product_is_named_by_the_vendor_name_and_by_its_brand_spelling() {
+fn a_remote_tier_of_the_same_product_is_named_by_the_product_name_and_by_its_brand_spelling() {
     use crate::tier::{TierType, SRV};
     for name in ["s3lite", "S3lite"] {
         assert_eq!(TierType::from_name(name), SRV, "{name}");

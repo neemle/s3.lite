@@ -35,9 +35,9 @@ r = admin("GET", "/api/v1/info")
 res("admin-info-json", r.status_code == 200 and "servers" in r.json(), r.text[:200])
 r = admin("GET", "/api/v1/info", creds=(AK, "wrong-secret-1234"))
 res("admin-wrong-secret-403", r.status_code == 403, r.status_code)
-for p in ["/minio/health/live", "/minio/health/ready", "/minio/health/cluster", "/minio/health/cluster/read"]:
+for p in ["/s3lite/health/live", "/s3lite/health/ready", "/s3lite/health/cluster", "/s3lite/health/cluster/read"]:
     res(f"health-{p.rsplit('/', 1)[-1]}", requests.get(EP + p, timeout=10).status_code == 200, p)
-for p in ["/minio/v2/metrics/cluster", "/minio/v2/metrics/node", "/minio/prometheus/metrics"]:
+for p in ["/s3lite/v2/metrics/cluster", "/s3lite/v2/metrics/node", "/s3lite/prometheus/metrics"]:
     r = requests.get(EP + p, timeout=10)
     res(f"metrics-unauth-{p.rsplit('/', 1)[-1]}", r.status_code in (200, 403), r.status_code)
 # typed IAM errors keep their HTTP status (a flattened copy turned them into 500) and answer {"error": "<message>"}

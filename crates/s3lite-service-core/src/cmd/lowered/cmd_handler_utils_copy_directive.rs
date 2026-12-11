@@ -10,11 +10,11 @@ pub use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 // mapping of internal headers to allowed replication headers
 pub static VALID_SSE_REPLICATION_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"), xhttp::SRV_REPLICATION_SSE_SEALED_KEY.get().to_string());
-    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"), xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.get().to_string());
-    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"), xhttp::SRV_REPLICATION_SSE_IV.get().to_string());
-    m.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART.get().to_string());
-    m.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.get().to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"), xhttp::SRV_REPLICATION_SSE_SEALED_KEY.to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"), xhttp::SRV_REPLICATION_SSE_SEAL_ALGORITHM.to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"), xhttp::SRV_REPLICATION_SSE_IV.to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), xhttp::SRV_REPLICATION_ENCRYPTED_MULTIPART.to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.to_string());
     // Add more supported headers here.
     m
 });

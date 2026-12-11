@@ -550,7 +550,7 @@ async fn an_object_speed_test_can_measure_reads_during_a_maintenance_freeze() {
 
     let (performance, _) = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        answer(&stack, request(Method::GET, uri, &[(GLOBAL_OBJECT_PERF_USER_METADATA.get(), "true")])),
+        answer(&stack, request(Method::GET, uri, &[(GLOBAL_OBJECT_PERF_USER_METADATA, "true")])),
     ).await.unwrap();
 
     assert_eq!(performance.status, normal.status);

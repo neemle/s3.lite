@@ -66,8 +66,8 @@ async fn object_reads_use_the_part_version_and_replication_headers_of_the_reques
     *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(Versions));
     let mut headers = ::http::HeaderMap::new();
     for (name, value) in [
-        (xhttp::SRV_SOURCE_DELETE_MARKER.get(), "true"),
-        (xhttp::SRV_CHECK_DM_REPLICATION_READY.get(), " true "),
+        (xhttp::SRV_SOURCE_DELETE_MARKER, "true"),
+        (xhttp::SRV_CHECK_DM_REPLICATION_READY, " true "),
         (xhttp::AMZ_TAG_DIRECTIVE, ACCESS_DIRECTIVE),
     ] {
         xhttp::hdr::set(&mut headers, name, value);
@@ -105,20 +105,20 @@ async fn object_reads_reject_out_of_range_part_numbers_and_invalid_peer_marker_f
     let reason = error.downcast_ref::<std::num::ParseIntError>().unwrap();
     assert_eq!(reason.kind(), &std::num::IntErrorKind::PosOverflow);
 
-    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_DELETE_MARKER.get(), "sometimes");
+    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_DELETE_MARKER, "sometimes");
     let head = get_head("/records/report", &headers);
     let trusted = with_replication_trust(&ctx, true, true);
     let error = get_opts(&app.buckets, &trusted, &head, "records", "report").await.err().unwrap();
     let invalid = error.downcast_ref::<InvalidArgument>().unwrap();
     assert_eq!((invalid.bucket.as_str(), invalid.object.as_str()), ("records", "report"));
-    assert!(invalid.to_string().contains(xhttp::SRV_SOURCE_DELETE_MARKER.get()));
+    assert!(invalid.to_string().contains(xhttp::SRV_SOURCE_DELETE_MARKER));
 }
 
 #[test]
 fn read_defaults_distinguish_a_proxy_flag_from_its_value_and_use_the_storage_encryption() {
     let mut headers = ::http::HeaderMap::new();
-    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_PROXY_REQUEST.get(), "false");
-    xhttp::hdr::set(&mut headers, GLOBAL_OBJECT_PERF_USER_METADATA.get(), "true");
+    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_PROXY_REQUEST, "false");
+    xhttp::hdr::set(&mut headers, GLOBAL_OBJECT_PERF_USER_METADATA, "true");
     xhttp::hdr::set(&mut headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, "AES256");
     let metadata = HashMap::from([("x-amz-meta-label".to_string(), "archive".to_string())]);
     let opts = get_default_opts(&headers, Some(metadata.clone())).unwrap();
@@ -127,7 +127,7 @@ fn read_defaults_distinguish_a_proxy_flag_from_its_value_and_use_the_storage_enc
     assert!(opts.server_side_encryption.is_some());
     assert_eq!(opts.user_defined, metadata);
 
-    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_PROXY_REQUEST.get(), "true");
+    xhttp::hdr::set(&mut headers, xhttp::SRV_SOURCE_PROXY_REQUEST, "true");
     let opts = get_default_opts(&headers, None).unwrap();
     assert!(opts.proxy_header_set && opts.proxy_request);
 }

@@ -1,6 +1,6 @@
 //! Items lowered out of `cmd/admin_handler_utils` so that the crates form a DAG (services split, phase A).
 
-use s3lite_kernel::domain::kernel::vendor_ident::error_code;
+use s3lite_kernel::domain::kernel::errcode::error_code;
 use crate::cmd::lowered::cmd_api_errors_err_parse_invalid_context_for_wildcard_i::ErrorCodeMapExt;
 use s3lite_ports::cmd::err_is_tier_perm_error;
 use s3lite_types::reloc::api_errors::APIError;

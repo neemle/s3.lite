@@ -156,7 +156,7 @@ async fn directory_entity_queries_resolve_canonical_group_membership_and_keep_le
 
 #[tokio::test]
 async fn ldap_entity_queries_require_the_directory_to_be_enabled() {
-    let iam = super::test_support::stored_iam_for(SRV_USERS_SYS_TYPE.get()).await;
+    let iam = super::test_support::stored_iam_for(SRV_USERS_SYS_TYPE).await;
     let ctx = Ctx::background();
     let directory: &dyn LdapDirectory = &iam;
     let error = directory.query_ldap_policy_entities(&ctx, admin_types::PolicyEntitiesQuery::default()).await.unwrap_err();

@@ -35,7 +35,7 @@ fn a_resource_with_an_average_and_a_maximum_becomes_three_gauges() {
         ]
     );
     assert!(metrics.iter().all(|metric| metric.variable_labels["drive"] == "d1" && metric.description.type_ == GAUGE_METRIC));
-    assert!(metrics.iter().all(|metric| metric.description.namespace == NODE_METRIC_NAMESPACE.get() && metric.description.subsystem == DRIVE_SUBSYSTEM));
+    assert!(metrics.iter().all(|metric| metric.description.namespace == NODE_METRIC_NAMESPACE && metric.description.subsystem == DRIVE_SUBSYSTEM));
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn a_resource_without_average_and_maximum_is_one_gauge_and_without_help_has_none
     let metrics = prepare_resource_metrics(&app.tele, &resource, DRIVE_SUBSYSTEM, false);
     assert_eq!(metrics.len(), 1);
     assert_eq!(metrics[0].description.help, "");
-    assert_eq!(get_resource_metric_description(MEM_SUBSYSTEM, TOTAL_METRIC, "Total".to_string()).namespace, NODE_METRIC_NAMESPACE.get());
+    assert_eq!(get_resource_metric_description(MEM_SUBSYSTEM, TOTAL_METRIC, "Total".to_string()).namespace, NODE_METRIC_NAMESPACE);
 }
 
 #[tokio::test(flavor = "multi_thread")]

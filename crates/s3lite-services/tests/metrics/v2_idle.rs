@@ -60,7 +60,7 @@ async fn the_cluster_endpoint_reports_the_software_and_the_process() {
     assert!(!exposition.of("s3lite_software_commit_info")[0].labels["commit"].is_empty());
     assert!(exposition.value("s3lite_node_file_descriptor_open_total", &[]) > 0.0);
     assert!(exposition.value("s3lite_node_file_descriptor_limit_total", &[]) > 0.0);
-    assert!(exposition.value("s3lite_node_go_routine_total", &[]) >= 1.0);
+    assert!(exposition.value("s3lite_node_task_total", &[]) >= 1.0);
     assert!(exposition.value("s3lite_node_process_starttime_seconds", &[]) > 1_000_000_000.0);
     assert!(exposition.value("s3lite_node_syscall_read_total", &[]) > 0.0);
 }

@@ -28,7 +28,7 @@ pub struct DRWMutex {
 impl DRWMutex {
 // Lock holds a write lock on dm.
     //
-    // If the lock is already in use, the calling go routine
+    // If the lock is already in use, the calling task
     // blocks until the mutex is available.
     pub async fn lock_exclusive(&self, id: &str, source: &str) {
         let request = LockRequest { id, source, is_read_lock: false };
@@ -38,7 +38,7 @@ impl DRWMutex {
 
 // GetLock tries to get a write lock on dm before the timeout elapses.
     //
-    // If the lock is already in use, the calling go routine
+    // If the lock is already in use, the calling task
     // blocks until either the mutex becomes available and return success or
     // more time has passed than the timeout value and return false.
     pub async fn get_lock(&self, ctx: CancellationToken, cancel: Option<Arc<dyn Fn() + Send + Sync>>, owner: LockOwner<'_>, opts: Options) -> bool {
@@ -48,7 +48,7 @@ impl DRWMutex {
 // RLock holds a read lock on dm.
     //
     // If one or more read locks are already in use, it will grant another lock.
-    // Otherwise the calling go routine blocks until the mutex is available.
+    // Otherwise the calling task blocks until the mutex is available.
     pub async fn r_lock(&self, id: &str, source: &str) {
         let request = LockRequest { id, source, is_read_lock: true };
         self.lock_blocking(CancellationToken::new(), None, request, Options { timeout: DRW_MUTEX_INFINITE, ..Default::default() })
@@ -58,7 +58,7 @@ impl DRWMutex {
 // GetRLock tries to get a read lock on dm before the timeout elapses.
     //
     // If one or more read locks are already in use, it will grant another lock.
-    // Otherwise the calling go routine blocks until either the mutex becomes
+    // Otherwise the calling task blocks until either the mutex becomes
     // available and return success or more time has passed than the timeout
     // value and return false.
     pub async fn get_r_lock(&self, ctx: CancellationToken, cancel: Option<Arc<dyn Fn() + Send + Sync>>, owner: LockOwner<'_>, opts: Options) -> bool {

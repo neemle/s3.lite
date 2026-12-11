@@ -32,7 +32,7 @@ pub struct Metrics {
     pub cpu: Option<CPUMetrics>,
     #[serde(rename = "rpc", default, skip_serializing_if = "Option::is_none")]
     pub rpc: Option<RPCMetrics>,
-    #[serde(rename = "go", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "runtime", default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<RuntimeMetrics>,
 }
 

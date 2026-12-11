@@ -14,5 +14,7 @@ s3lite_state::state_struct! {
         /// Captures all batch jobs metrics globally
         /// Was `static globalBatchJobsMetrics`.
         pub batch_jobs_metrics: LazyLock<Svc<dyn BatchMetricsView>> = LazyLock::new(|| Svc::with(std::sync::Arc::new(EmptyBatchMetrics)));
+        /// Held while the job metrics of this state are created, so that two first uses create them once.
+        pub install_lock: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     }
 }

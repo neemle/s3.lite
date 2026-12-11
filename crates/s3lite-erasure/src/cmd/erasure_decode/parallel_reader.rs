@@ -86,7 +86,7 @@ impl ParallelReader {
         cleared
     }
 
-// go func(i int) { ... }(readerIndex): the read of reader `i` as a future that owns its buffer. A reader that
+// The read of reader `i` as a future that owns its buffer. A reader that
     // fails is closed.
     fn start_read(&mut self, index: usize) -> ReadFuture {
         let reader = self.readers[index].clone();

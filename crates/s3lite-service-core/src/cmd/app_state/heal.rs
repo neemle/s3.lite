@@ -30,5 +30,7 @@ s3lite_state::state_struct! {
         /// routines that consume it. Production never sets it.
         /// Was `static mrfPartialOpHook`.
         pub mrf_partial_op_hook: arc_swap::ArcSwapOption<Box<dyn Fn(PartialOperation) + Send + Sync>> = arc_swap::ArcSwapOption::const_empty();
+        /// Held while the heal services of this state are installed, so that two first uses install them once.
+        pub install_lock: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     }
 }

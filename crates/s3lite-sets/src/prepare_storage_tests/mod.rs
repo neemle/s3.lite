@@ -8,6 +8,7 @@ pub(crate) mod dirs;
 mod node;
 pub(crate) mod engine_port_tests;
 pub(crate) mod memory_drive_tests;
+mod reserved_lookup_tests;
 
 
 thread_local! {

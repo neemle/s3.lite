@@ -57,7 +57,7 @@ pub(crate) async fn make_object_perf_bucket(app: &'static AppState, ctx: &Ctx, o
 
 pub(crate) async fn delete_object_perf_bucket(repl: &'static ReplState, object_api: &dyn ObjectLayer) {
     // The reference ignores the DeleteBucket result here.
-    let _ = object_api.delete_bucket(&Ctx::background(), GLOBAL_OBJECT_PERF_BUCKET.get(), DeleteBucketOptions {
+    let _ = object_api.delete_bucket(&Ctx::background(), GLOBAL_OBJECT_PERF_BUCKET, DeleteBucketOptions {
         force: true,
         sr_delete_op: get_sr_bucket_delete_op(repl.site_replication_sys.is_enabled()),
         ..Default::default()

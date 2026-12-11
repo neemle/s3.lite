@@ -4,7 +4,7 @@ use crate::prelude::{Error, Result};
 use chrono::{TimeZone, Utc};
 use rand::Rng as _;
 use std::io::Read;
-use crate::auth::credentials::constants::{ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN, ACCOUNT_ON, ALPHA_NUMERIC_TABLE, ALPHA_NUMERIC_TABLE_LEN, RESERVED_CHARS, SECRET_KEY_MAX_LEN, SECRET_KEY_MIN_LEN};
+use crate::auth::credentials::constants::{default_access_key, default_secret_key, ACCESS_KEY_MAX_LEN, ACCESS_KEY_MIN_LEN, ACCOUNT_ON, ALPHA_NUMERIC_TABLE, ALPHA_NUMERIC_TABLE_LEN, RESERVED_CHARS, SECRET_KEY_MAX_LEN, SECRET_KEY_MIN_LEN};
 use crate::auth::credentials::sorted_claims;
 use crate::auth::credentials::Credentials;
 use crate::auth::credentials::ExpAny;
@@ -32,14 +32,9 @@ pub fn is_secret_key_valid(secret_key: &str) -> bool {
 
 /// Default access credentials
 pub fn default_credentials() -> Credentials {
-    default_credentials_of(s3lite_kernel::domain::kernel::vendor::active())
-}
-
-/// Default access credentials of the given vendor profile.
-pub fn default_credentials_of(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor) -> Credentials {
     Credentials {
-        access_key: vendor.default_credential().to_string(),
-        secret_key: vendor.default_credential().to_string(),
+        access_key: default_access_key().to_string(),
+        secret_key: default_secret_key().to_string(),
         ..Default::default()
     }
 }

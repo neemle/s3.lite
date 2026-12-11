@@ -22,7 +22,7 @@ fn replicated_checksum_metadata_is_consumed_and_replaces_bytes_only_when_decoded
             upload
                 .options
                 .user_defined
-                .insert(REPLICATION_SSEC_CHECKSUM_HEADER.get().into(), encoded.into());
+                .insert(REPLICATION_SSEC_CHECKSUM_HEADER.into(), encoded.into());
         }
         upload.accept_replicated_checksum(&mut file);
         assert_eq!(file.checksum.as_deref(), Some(expected.as_slice()));
@@ -30,7 +30,7 @@ fn replicated_checksum_metadata_is_consumed_and_replaces_bytes_only_when_decoded
             !upload
                 .options
                 .user_defined
-                .contains_key(REPLICATION_SSEC_CHECKSUM_HEADER.get())
+                .contains_key(REPLICATION_SSEC_CHECKSUM_HEADER)
         );
     }
 }

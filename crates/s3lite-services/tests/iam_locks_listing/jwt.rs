@@ -23,7 +23,7 @@ fn bearer(token: &str) -> ReqHead {
     request_with(&[("authorization", format!("Bearer {token}"))])
 }
 
-/// A metrics token the way `mc admin prometheus generate` makes it: HS512 over the claims, signed with the secret key.
+/// A metrics token as an admin client makes it: HS512 over the claims, signed with the secret key.
 fn metrics_token(subject: &str, issuer: &str, secret_key: &str) -> String {
     let claims = serde_json::json!({"sub": subject, "iss": issuer, "exp": (Timestamp::now() + Duration::from_secs(3600)).unix()});
     jsonwebtoken::encode(&jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512), &claims, &jsonwebtoken::EncodingKey::from_secret(secret_key.as_bytes())).unwrap()
@@ -145,7 +145,7 @@ async fn a_metrics_token_of_a_service_account_is_checked_with_the_policy_of_its_
     assert!(authorized(&server, &request(&root_owned)).await);
 }
 
-/// Turns the access of the root user off, as `mc admin config set api root_access=off` does.
+/// Turns the access of the root user off (config `api root_access=off`).
 async fn disable_root_access(server: &TestServer) {
     let defaults = s3lite_services::internal::config::DEFAULT_KVS.read().clone();
     let mut config = s3lite_services::internal::config::new();

@@ -1,5 +1,5 @@
 #![warn(unused_must_use)]
-//! madmin v3 account info, server update status and bucket metadata import report types (part B).
+//! Account info, server update status and bucket metadata import report types (part B).
 use s3lite_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

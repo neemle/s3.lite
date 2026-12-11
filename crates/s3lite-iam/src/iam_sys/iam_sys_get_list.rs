@@ -189,7 +189,7 @@ impl IAMSys {
     pub async fn set_user_status(&self, ctx: &Ctx, access_key: &str, status: admin_types::AccountStatus) -> Result<Timestamp> {
         self.initialized_store()?;
 
-        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE.get() {
+        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 

@@ -196,10 +196,10 @@ async fn a_healthy_server_answers_ok_and_the_probe_asks_anonymously_for_the_path
 #[tokio::test]
 async fn an_unhealthy_server_reports_its_quorum_headers_and_the_maintenance_query_is_sent() {
     let headers = vec![
-        (xhttp::SRV_SERVER_STATUS.get(), "degraded"),
-        (xhttp::SRV_WRITE_QUORUM.get(), "3"),
-        (xhttp::SRV_READ_QUORUM.get(), "2"),
-        (xhttp::SRV_HEALING_DRIVES.get(), "1"),
+        (xhttp::SRV_SERVER_STATUS, "degraded"),
+        (xhttp::SRV_WRITE_QUORUM, "3"),
+        (xhttp::SRV_READ_QUORUM, "2"),
+        (xhttp::SRV_HEALING_DRIVES, "1"),
     ];
     let (address, server) = serve_once(412, headers).await;
     let outcome = probe_health(&address, "cluster", true, Duration::from_secs(5)).await;

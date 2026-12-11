@@ -68,7 +68,7 @@ async fn admit<T>(request: &S3Request<T>, bucket: &str, key: &str) -> S3Result<(
         return Err(context.deny(error));
     }
     authorize(&context, trusted).await?;
-    if context.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_CHECK.get()) {
+    if context.head.headers.contains_key(xhttp::SRV_SOURCE_REPLICATION_CHECK) {
         // requests to just validate replication settings and permissions are not allowed to delete data
         return Err(context.deny(ERR_REPLICATION_PERMISSION_CHECK_ERROR));
     }
@@ -104,7 +104,7 @@ async fn refuse_dns_failure(context: &Cx, bucket: &str) -> S3Result<()> {
 /// Checked before `delOpts` reads the bucket versioning: unavailable bucket metadata must fail the request before a
 /// force delete can reach the object layer.
 async fn refuse_force_delete_on_lock(context: &Cx, bucket: &str) -> S3Result<()> {
-    let wanted = context.head.value(xhttp::SRV_FORCE_DELETE.get());
+    let wanted = context.head.value(xhttp::SRV_FORCE_DELETE);
     if !s3lite_kernel::domain::kernel::parse::parse_bool(&wanted).unwrap_or(false) {
         return Ok(());
     }

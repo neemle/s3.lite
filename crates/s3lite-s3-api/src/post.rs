@@ -42,12 +42,12 @@ const HEADER_FIELDS: [&str; 11] = [
     "x-amz-checksum-algorithm",
 ];
 fn header_prefixes() -> [&'static str; 4] {
-    ["x-amz-meta-", xhttp::SRV_USER_META_PREFIX.get(), "x-amz-server-side-encryption", "x-amz-checksum-"]
+    ["x-amz-meta-", xhttp::SRV_USER_META_PREFIX, "x-amz-server-side-encryption", "x-amz-checksum-"]
 }
 
 /// The legacy fan-out form (several objects from one upload) is dropped.
 fn fanout_field() -> &'static str {
-    xhttp::SRV_FANOUT_LIST.get()
+    xhttp::SRV_FANOUT_LIST
 }
 
 pub(crate) async fn post_object(mut request: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {

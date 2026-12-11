@@ -73,7 +73,7 @@ pub(super) const UNREACHABLE_HOST: &str = "http://192.0.2.9:9000";
 
 fn options(app: &'static AppState, (local, remote): (&str, &str), route_path: &str) -> grid::ManagerOptions {
     let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
-    let dialer = if route_path == grid::ROUTE_LOCK_PATH.get() {
+    let dialer = if route_path == grid::ROUTE_LOCK_PATH {
         grid::connect_ws_with_route_path(Some(grid_context_dialer(app.host_ports())), auth_fn.clone(), grid_tls_config(app.host_ports()), route_path)
     } else {
         grid::connect_ws(Some(grid_context_dialer(app.host_ports())), auth_fn.clone(), grid_tls_config(app.host_ports()))
@@ -111,7 +111,7 @@ impl Rig {
         let serve = server.initialize(&GLOBAL_CONTEXT, |address, error| panic!("cannot listen on {address}: {error}")).await.expect("listener");
         tokio::spawn(serve());
 
-        let peer_managers: Vec<Arc<grid::Manager>> = [grid::ROUTE_PATH.get(), grid::ROUTE_LOCK_PATH.get()].iter().map(|route_path| grid::new_manager(ctx.clone(), options(app, (&peer_name, &grid_host), route_path)).expect("the grid of the peer")).collect();
+        let peer_managers: Vec<Arc<grid::Manager>> = [grid::ROUTE_PATH, grid::ROUTE_LOCK_PATH].iter().map(|route_path| grid::new_manager(ctx.clone(), options(app, (&peer_name, &grid_host), route_path)).expect("the grid of the peer")).collect();
         // A peer knows the streams it asks for, as every node registers the handlers of every call (the grid reads them on both sides).
         let _ = register_peer_rest_handlers(app, &peer_managers[0]);
         let _ = register_storage_rest_handlers(app, app.cells.rt.endpoints.read().clone(), &peer_managers[0]);

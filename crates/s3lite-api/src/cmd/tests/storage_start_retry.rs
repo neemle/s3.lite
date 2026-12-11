@@ -53,7 +53,7 @@ async fn a_drive_that_cannot_be_opened_joins_the_node_when_it_comes_up() {
     }
     assert_eq!(registered(), 4, "the drive that came up is served");
     let drive = app.infra.drives.snapshot().into_iter().flatten().next().expect("a drive");
-    let server = StorageRESTServer { endpoint: drive.endpoint(), drives: app.infra.drives.clone(), meta: app.cells.rt.meta_prefix(), app };
+    let server = StorageRESTServer { endpoint: drive.endpoint(), drives: app.infra.drives.clone(), app };
     assert!(server.storage_with_id("").is_some());
     assert!(server.storage_with_id("any-disk").is_none(), "a drive that was never formatted has no disk id to match");
     grid.cleanup();

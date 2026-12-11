@@ -33,7 +33,7 @@ fn counting_group(app: &'static AppState, options: MetricsGroupOpts, reads: &Arc
         let reads = reads.clone();
         async move {
             reads.fetch_add(1, Ordering::SeqCst);
-            vec![MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0)]
+            vec![MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0)]
         }
     });
     group
@@ -97,7 +97,7 @@ async fn a_group_whose_services_are_down_reports_nothing_and_reads_nothing() {
 
 #[test]
 fn a_copy_of_a_metric_is_independent_of_the_original() {
-    let mut original = MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.get().into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0).labelled([("drive", "/d1".to_string())]);
+    let mut original = MetricV2::of(MetricDescription::new(NODE_METRIC_NAMESPACE.into(), DRIVE_SUBSYSTEM, Cow::Borrowed("used"), "Used", GAUGE_METRIC), 7.0).labelled([("drive", "/d1".to_string())]);
     original.static_labels.insert("tier".to_string(), "hot".to_string());
     original.histogram_bucket_label = "le".to_string();
     original.histogram.insert("1".to_string(), 4);

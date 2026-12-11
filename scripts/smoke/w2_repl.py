@@ -116,8 +116,8 @@ def replay_marker_creation(cl, bkt, key, vid):
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
 
     def add(request, **kw):
-        for k, v in (("x-minio-source-replication-request", "true"), ("x-minio-source-deletemarker", "true"),
-                     ("x-minio-source-mtime", stamp), ("x-amz-bucket-replication-status", "REPLICA")):
+        for k, v in (("x-s3lite-source-replication-request", "true"), ("x-s3lite-source-deletemarker", "true"),
+                     ("x-s3lite-source-mtime", stamp), ("x-amz-bucket-replication-status", "REPLICA")):
             request.headers[k] = v
     cl.meta.events.register_first("before-sign.s3.DeleteObject", add)
     try:
@@ -196,7 +196,7 @@ def bucket_status():
     res("repl-list-remote-targets-rest", r.status_code == 200 and HOSTB in r.text, f"{r.status_code} {r.text[:200]}")
     # replication metrics endpoint answers
     import requests
-    m = requests.get(EP + "/minio/v2/metrics/cluster", timeout=20)
+    m = requests.get(EP + "/s3lite/v2/metrics/cluster", timeout=20)
     res("repl-metrics-present", m.status_code in (200, 403), m.status_code)
 
 

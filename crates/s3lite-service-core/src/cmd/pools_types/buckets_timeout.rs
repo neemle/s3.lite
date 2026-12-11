@@ -113,7 +113,7 @@ pub async fn is_server_resolvable(infra: &InfraState, endpoint: &Endpoint, timeo
     let server_url = url::URL {
         scheme: endpoint.scheme.clone(),
         host: endpoint.host.clone(),
-        path: path_join(&[HEALTH_CHECK_PATH_PREFIX.get(), HEALTH_CHECK_LIVENESS_PATH]),
+        path: path_join(&[HEALTH_CHECK_PATH_PREFIX, HEALTH_CHECK_LIVENESS_PATH]),
         ..Default::default()
     };
 
@@ -122,7 +122,7 @@ pub async fn is_server_resolvable(infra: &InfraState, endpoint: &Endpoint, timeo
     let ctx = GLOBAL_CONTEXT.with_timeout(timeout);
 
     // Indicate that the liveness check for a peer call
-    let req = http::Request::get(server_url.string()).header(xhttp::SRV_PEER_CALL.get(), "true").body(Bytes::new())?;
+    let req = http::Request::get(server_url.string()).header(xhttp::SRV_PEER_CALL, "true").body(Bytes::new())?;
 
     xhttp::round_trip_ctx(&*transport, &ctx, req).await?;
 

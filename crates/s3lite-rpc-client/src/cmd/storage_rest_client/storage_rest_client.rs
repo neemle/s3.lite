@@ -97,30 +97,28 @@ impl s3lite_ports::cmd::storage_interface::StorageAPI for StorageRESTClient {
         self.delete_vol(ctx, volume, force_delete).await
     }
     async fn delete_version(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, del: DeleteVersionOpts) -> Result<()> {
-        self.delete_version(ctx, path, file_info.for_wire(self.host.meta_prefix()), del).await
+        self.delete_version(ctx, path, file_info, del).await
     }
     async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, options: DeleteOptions) -> Vec<Option<anyhow::Error>> {
-        let wire = self.host.meta_prefix();
-        let versions = versions.into_iter().map(|version| version.for_wire(wire)).collect();
         self.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         self.delete_bulk(ctx, volume, paths).await
     }
     async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
-        self.write_metadata(ctx, origvolume, path, file_info.for_wire(self.host.meta_prefix())).await
+        self.write_metadata(ctx, origvolume, path, file_info).await
     }
     async fn update_metadata(&self, ctx: &Ctx, path: StoragePath, file_info: FileInfo, options: UpdateMetadataOpts) -> Result<()> {
-        self.update_metadata(ctx, path, file_info.for_wire(self.host.meta_prefix()), options).await
+        self.update_metadata(ctx, path, file_info, options).await
     }
     async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, options: ReadOptions) -> Result<FileInfo> {
-        self.read_version(ctx, loc, options).await.map(FileInfo::from_wire)
+        self.read_version(ctx, loc, options).await
     }
     async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
         self.read_xl(ctx, volume, path, read_data).await
     }
     async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, file_info: FileInfo, options: RenameOptions) -> Result<RenameDataResp> {
-        self.rename_data(ctx, mv, file_info.for_wire(self.host.meta_prefix()), options).await
+        self.rename_data(ctx, mv, file_info, options).await
     }
     async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
         self.list_dir(ctx, origvolume, directory, count).await

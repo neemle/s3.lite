@@ -207,7 +207,7 @@ async fn an_event_of_a_replica_creation_is_not_published_and_the_sensitive_metad
     *app.notify.event_notifier.write() = Some(notifier);
 
     let mut replica = put_args("photos", "key");
-    replica.req_params.insert(s3lite_services::internal::http::SRV_SOURCE_REPLICATION_REQUEST.get().to_string(), "true".to_string());
+    replica.req_params.insert(s3lite_services::internal::http::SRV_SOURCE_REPLICATION_REQUEST.to_string(), "true".to_string());
     send_event_to(app, replica);
     assert!(target.saved.lock().is_empty());
 

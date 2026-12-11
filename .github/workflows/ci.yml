@@ -5,7 +5,7 @@
 #
 # A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
 # required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
-# docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh. docs/ci.md says how to run each stage locally.
+# docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh.
 #
 # Repository variables: CI_RUNNER (runs-on label of the heavy jobs, default ubuntu-latest), PUBLISH ('true' enables the publish
 # stage), CI_TARGET_CACHE ('off' skips the actions/cache of the cargo target directories), FMT_ENFORCE ('true' makes rustfmt a gate).
@@ -222,8 +222,7 @@ jobs:
       - run: echo "stage build passed"
 
   # ------------------------------------------------------------------------------------------------- stage 4: smoke
-  # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3. The wave-2
-  # scenarios interop and mixed need a Go reference server binary (SMOKE_GO) and are not run here.
+  # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3.
   smoke:
     name: smoke / ${{ matrix.scenario }}
     needs: build

@@ -32,7 +32,7 @@ async fn s3_front(app: &'static AppState, scratch: Scratch, faults: Arc<Faults>,
     let path = request.uri().path().trim_matches('/').to_string();
     let query = request.uri().query().unwrap_or_default().to_string();
     let method = request.method().as_str().to_string();
-    let reserved = SYS_RESERVED_BUCKET.get();
+    let reserved = SYS_RESERVED_BUCKET;
     if path.contains('/') && !path.starts_with(&format!("{reserved}/")) && query.is_empty() {
         return scratch_object(&scratch, &method, &path, request).await;
     }

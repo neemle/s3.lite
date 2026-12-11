@@ -246,7 +246,7 @@ async fn the_state_of_the_object_is_reported() {
     outcome.unwrap();
     assert_eq!(header(&headers, "x-amz-version-id").as_deref(), Some("3f5d0c4a-0000-4000-8000-000000000001"));
     assert_eq!(header(&headers, "x-amz-replication-status").as_deref(), Some("COMPLETED"));
-    assert_eq!(header(&headers, xhttp::SRV_COMPRESSED.get()).as_deref(), Some("s2"));
+    assert_eq!(header(&headers, xhttp::SRV_COMPRESSED).as_deref(), Some("s2"));
 
     let mut object = basic_object(1);
     object.version_id = NULL_VERSION_ID.into();

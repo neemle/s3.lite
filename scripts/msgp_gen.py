@@ -2,7 +2,7 @@
 """msgp_gen - emits the Rust MarshalMsg/UnmarshalMsg codecs of the types that travel as msgpack (xl.meta, storage and
 peer REST, the grid, persisted metadata) from the checked-in model scripts/msgp_model.json.
 
-The model says, per generated file (`*_gen.rs`), which types get a codec and for each field its wire key, Go type, Rust
+The model says, per generated file (`*_gen.rs`), which types get a codec and for each field its wire key, source type, Rust
 field, Rust type, and the `omitempty` / `allownil` tags; the semantics are those of the tinylib/msgp generator (map mode
 and `msgp:tuple` array mode, signed versus unsigned integer markers, bin versus array of uint8, time ext 5, nil
 handling of `allownil`). Everything a field needs on the wire is one expression built from the combinators of
@@ -12,8 +12,8 @@ complexity 10, nesting 4, 5 arguments) and uses full-word names; no lint is sile
 USAGE (from the repository root; Python 3.9, standard library only)
     python scripts/msgp_gen.py --check          regenerate in memory, exit 1 when any `*_gen.rs` differs (CI, scripts/tests)
     python scripts/msgp_gen.py --write          rewrite the generated files
-    python scripts/msgp_gen.py --extract GO_SRC rebuild scripts/msgp_model.json from a checkout of the Go sources
-                                                 (go-src, not part of the repository) and the Rust types of the tree
+    python scripts/msgp_gen.py --extract SOURCES rebuild scripts/msgp_model.json from a checkout of the reference sources
+                                                 (not part of the repository) and the Rust types of the tree
     python scripts/msgp_gen.py --status OUT.md  per type state table (generated / hand written / verified)
 
 A generated file is: header, the generated codecs, then (optionally) the line `// ===== HAND-PORTED` and everything
@@ -66,7 +66,7 @@ FOREIGN_NEWTYPE = {
     'BitrotAlgorithm': ('uint', 'u32'),
 }
 
-# Go types whose Rust `marshal_msg` cannot fail (it returns the bytes, not a Result): the hand written usage cache codecs
+# Types whose `marshal_msg` cannot fail (it returns the bytes, not a Result): the hand written usage cache codecs
 # The types of the files below this path encode without any error path: `encode_msg` returns the bytes and `marshal_msg`
 # is the `Result` wrapper the callers use (see load_model); the encoders of other crates call `encode_msg` for them.
 CANNOT_FAIL_FILES = 'crates/s3lite-types/'
@@ -164,7 +164,7 @@ class Slot:
 # --------------------------------------------------------------------------- code generation
 
 class Gen:
-    """Expressions for one file of the model (`go_types`: named non-struct Go types, `rust_types`: kinds of Rust types)."""
+    """Expressions for one file of the model (`go_types`: named non-struct source types, `rust_types`: kinds of Rust types)."""
 
     def __init__(self, spec):
         self.go_types = spec.get('go_types', {})
@@ -182,12 +182,12 @@ class Gen:
         return text
 
     def rust_kind(self, go):
-        """The Rust type of a Go type name (the Rust name is a respelling of the Go one) or None."""
+        """The Rust type of a source type name (the Rust name is a respelling of the source one) or None."""
         key = norm(go.split('.')[-1])
         return next((info for name, info in sorted(self.rust_types.items()) if norm(name) == key), None)
 
     def underlying(self, go, rs):
-        """Named Go scalar whose Rust side is a plain alias: codec by the underlying primitive."""
+        """Named source scalar whose Rust side is a plain alias: codec by the underlying primitive."""
         named = self.go_types.get(go.split('.')[-1])
         if named is None or named['kind'] not in ('scalar', 'slice', 'map', 'other'):
             return None
@@ -453,7 +453,7 @@ class Gen:
         raise Manual('omitempty on %s' % field['go_type'])
 
     def opt_inner(self, field):
-        """Inner type when the Rust field is an Option although the Go field is not a pointer."""
+        """Inner type when the Rust field is an Option although the source field is not a pointer."""
         base, args = split_generic(self.strip_ty(field['rust_type']))
         if base == 'Option' and not field['go_type'].strip().startswith('*'):
             return args[0]
@@ -710,7 +710,7 @@ class StructEmitter:
 
 
 def emit_scalar(gen, spec):
-    """impl block of a Rust newtype of a Go scalar (or slice / map / array) type: the value is the field `.0`."""
+    """impl block of a Rust newtype of a source scalar (or slice / map / array) type: the value is the field `.0`."""
     rust, under = spec['rust'], spec['under']
     expr, fallible = gen.enc(under, spec['rust_inner'], Val.place('self.0'))
     cannot_fail = spec['go'] in CANNOT_FAIL_ENCODERS
@@ -726,7 +726,7 @@ def emit_scalar(gen, spec):
 
 
 def emit_alias(gen, spec):
-    """Free functions for a Go named type whose Rust side is a plain alias (an alias cannot carry methods)."""
+    """Free functions for a source named type whose Rust side is a plain alias (an alias cannot carry methods)."""
     rust, under = spec['rust'], spec['under']
     prefix = snake(rust)
     expr, fallible = gen.enc(under, spec['rust_inner'], Val.reference('value'))

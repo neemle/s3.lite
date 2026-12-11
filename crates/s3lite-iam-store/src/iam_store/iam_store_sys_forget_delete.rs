@@ -63,7 +63,7 @@ impl IAMStoreSys {
     // Drops what a deleted user left in the cache: group memberships, derived credentials and the policy mapping.
     pub(super) async fn forget_deleted_user(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType) {
         // 1. Start with updating user-group memberships
-        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE.get() {
+        if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
             self.remove_from_member_groups(ctx, cache, access_key).await;
         }
 

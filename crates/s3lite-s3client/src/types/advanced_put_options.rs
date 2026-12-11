@@ -22,13 +22,13 @@ impl AdvancedPutOptions {
         let flag = |flag: bool| if flag { "true".to_string() } else { String::new() };
         let candidates = [
             ("X-Amz-Replication-Status", self.replication_status.0.to_string()),
-            (vendor_names::SOURCE_MTIME.get(), time(&self.source_m_time)),
-            (vendor_names::SOURCE_ETAG.get(), self.source_e_tag.clone()),
-            (vendor_names::SOURCE_REPLICATION_REQUEST.get(), flag(self.replication_request)),
-            (vendor_names::SOURCE_REPLICATION_CHECK.get(), flag(self.replication_validity_check)),
-            (vendor_names::SOURCE_LEGAL_HOLD_TIMESTAMP.get(), time(&self.legalhold_timestamp)),
-            (vendor_names::SOURCE_RETENTION_TIMESTAMP.get(), time(&self.retention_timestamp)),
-            (vendor_names::SOURCE_TAGGING_TIMESTAMP.get(), time(&self.tagging_timestamp)),
+            (vendor_names::SOURCE_MTIME, time(&self.source_m_time)),
+            (vendor_names::SOURCE_ETAG, self.source_e_tag.clone()),
+            (vendor_names::SOURCE_REPLICATION_REQUEST, flag(self.replication_request)),
+            (vendor_names::SOURCE_REPLICATION_CHECK, flag(self.replication_validity_check)),
+            (vendor_names::SOURCE_LEGAL_HOLD_TIMESTAMP, time(&self.legalhold_timestamp)),
+            (vendor_names::SOURCE_RETENTION_TIMESTAMP, time(&self.retention_timestamp)),
+            (vendor_names::SOURCE_TAGGING_TIMESTAMP, time(&self.tagging_timestamp)),
         ];
         candidates.into_iter().filter(|(_, value)| !value.is_empty()).collect()
     }

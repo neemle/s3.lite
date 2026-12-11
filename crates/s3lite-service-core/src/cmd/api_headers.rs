@@ -163,20 +163,20 @@ impl ObjectHeaderWriter<'_> {
 
         if let Some(compression) = obj_info.user_defined.get(&format!("{}compression", RESERVED_METADATA_PREFIX)) {
             let algorithm = compression.rsplit('/').next().unwrap_or(compression);
-            xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED.get(), algorithm);
+            xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED, algorithm);
         }
     }
 }
 
 // The reply header a user-defined metadata entry becomes (name, value), none when the entry is not sent to the client.
-fn user_defined_header(key: &str, value: &str) -> Option<(String, String)> {
+pub(crate) fn user_defined_header(key: &str, value: &str) -> Option<(String, String)> {
     // Empty values for object lock and retention can be skipped.
     if value == "" && equals(key, &[xhttp::AMZ_OBJECT_LOCK_MODE, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE]) {
         return None;
     }
 
     // Do not need to send any internal metadata values to client.
-    if has_internal_prefix(key) {
+    if has_internal_prefix(key) || s3lite_types::reloc::legacy_reset_status::is_legacy_reset_status_key(s3lite_kernel::domain::kernel::vendor::active(), key) {
         return None;
     }
 

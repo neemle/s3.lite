@@ -1,11 +1,9 @@
 //! Names of environment variables: one place that knows the spellings.
 //!
-//! `S3LITE_*` is the primary spelling of every variable the process reads. The spellings of the products s3.lite stays
-//! compatible with are legacy aliases of the same variable: `{VENDOR}_X` (the prefix of the vendor name the deployment runs
-//! under, see [`crate::domain::kernel::vendor`]; it is the primary prefix itself in the default profile) and `SILO_X` are read
-//! as `S3LITE_X` (the underscore-led debug switches too: `_{VENDOR}_X` is `_S3LITE_X`). When several spellings are set the
-//! first non-blank one in the order `S3LITE_`, `{VENDOR}_`, `SILO_` wins; a blank value (empty or white space) counts as
-//! unset, as in `pkg::env`.
+//! `S3LITE_*` is the primary spelling of every variable the process reads, and `SILO_X` is a legacy alias of `S3LITE_X` (the
+//! underscore-led debug switches too: `_SILO_X` is `_S3LITE_X`). When both are set the first non-blank one in the order
+//! `S3LITE_`, `SILO_` wins; a blank value (empty or white space) counts as unset, as in `pkg::env`. The names do not depend on
+//! the vendor name of the deployment (see [`crate::domain::kernel::vendor`]), which only selects the names of stored data.
 //!
 //! Every reader goes through this module (`pkg::env::{Get, LookupEnv, List}` for the lookups of the config subsystems, the
 //! functions below for the code that cannot use `pkg::env`), so a new variable is spelled once, with the primary prefix, and
@@ -16,8 +14,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
-
-use crate::domain::kernel::vendor::{self, Vendor};
 
 /// What the tests say the environment holds. Changing the environment of a running process is a race with every reader of it
 /// in C code (the resolver, the TLS library), which crashes a test process that runs many tests in threads; a test sets a value
@@ -67,27 +63,10 @@ pub const PRIMARY_PREFIX: &str = "S3LITE_";
 /// The prefix of the older product, the last legacy spelling.
 const OLDER_PREFIX: &str = "SILO_";
 
-/// The legacy prefixes of `vendor`, consulted in this order after the primary one: its own spelling (none in the default
-/// profile, whose spelling is the primary one) and the older product's.
-fn legacy_prefixes_of(vendor: &Vendor) -> impl Iterator<Item = &str> {
-    let own = vendor.env_prefix();
-    (own != PRIMARY_PREFIX).then_some(own).into_iter().chain(std::iter::once(OLDER_PREFIX))
-}
-
-/// The legacy prefixes of the process-global vendor profile.
-fn legacy_prefixes() -> impl Iterator<Item = &'static str> {
-    legacy_prefixes_of(vendor::active())
-}
-
 /// The part of `name` after the prefix of one of the spellings, and the `_` that leads a debug switch (`""` or `"_"`).
 fn split(name: &str) -> Option<(&str, &str)> {
-    split_of(vendor::active(), name)
-}
-
-/// [`split`] for the spellings of `vendor`.
-fn split_of<'n>(vendor: &Vendor, name: &'n str) -> Option<(&'n str, &'n str)> {
     let (lead, body) = name.strip_prefix('_').map_or(("", name), |rest| ("_", rest));
-    std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes_of(vendor)).find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
+    [PRIMARY_PREFIX, OLDER_PREFIX].into_iter().find_map(|prefix| body.strip_prefix(prefix)).map(|rest| (lead, rest))
 }
 
 /// The primary spelling of `name` (the name itself when it is not a legacy spelling or not a name of the family).
@@ -101,18 +80,13 @@ pub fn canonical(name: &str) -> Cow<'_, str> {
 /// Whether `name` carries a legacy prefix.
 pub(crate) fn is_legacy(name: &str) -> bool {
     let body = name.strip_prefix('_').unwrap_or(name);
-    legacy_prefixes().any(|prefix| body.starts_with(prefix))
+    body.starts_with(OLDER_PREFIX)
 }
 
 /// Every spelling of the variable `name` belongs to, primary first. A name of no family has only itself.
 pub(crate) fn spellings(name: &str) -> Vec<String> {
-    spellings_of(vendor::active(), name)
-}
-
-/// [`spellings`] for the spellings of `vendor`.
-fn spellings_of(vendor: &Vendor, name: &str) -> Vec<String> {
-    match split_of(vendor, name) {
-        Some((lead, rest)) => std::iter::once(PRIMARY_PREFIX).chain(legacy_prefixes_of(vendor)).map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
+    match split(name) {
+        Some((lead, rest)) => [PRIMARY_PREFIX, OLDER_PREFIX].into_iter().map(|prefix| format!("{lead}{prefix}{rest}")).collect(),
         None => vec![name.to_string()],
     }
 }
@@ -125,12 +99,6 @@ fn is_blank(value: &OsString) -> bool {
 /// (blank). The returned name is the one to quote when the value is fetched from a remote server or cached.
 pub fn resolve(name: &str) -> Option<(String, OsString)> {
     first_set(spellings(name))
-}
-
-/// [`resolve`] for code that runs to find the vendor name: the spellings of the default profile, without using the
-/// process-global one.
-pub(crate) fn resolve_before_vendor(name: &str) -> Option<(String, OsString)> {
-    first_set(spellings_of(&Vendor::default(), name))
 }
 
 fn first_set(spellings: Vec<String>) -> Option<(String, OsString)> {
@@ -234,18 +202,31 @@ pub(crate) fn legacy_warning_text(usage: &LegacyUse) -> Option<String> {
     Some(message)
 }
 
+/// The variables a vendor's own server read its root credential from (`<VENDOR>_ROOT_USER` and so on), and the pointer to the
+/// environment file that may hold them (`<VENDOR>_CONFIG_ENV_FILE`). They are not read any more.
+const RETIRED_ROOT_SETTINGS: [&str; 9] = [
+    "ROOT_USER", "ROOT_PASSWORD", "ROOT_USER_FILE", "ROOT_PASSWORD_FILE", "ACCESS_KEY", "SECRET_KEY", "ACCESS_KEY_FILE", "SECRET_KEY_FILE",
+    "CONFIG_ENV_FILE",
+];
+
+/// The names (never the values) of the root credential variables of `vendor`'s own server that are set, and of its environment
+/// file pointer (the file itself is never opened). Nothing for the default profile: it has no other server whose variables could
+/// be meant.
+pub fn retired_root_settings(vendor: &crate::domain::kernel::vendor::Vendor) -> Vec<String> {
+    if vendor.is_default() {
+        return Vec::new();
+    }
+    let prefix = format!("{}_", vendor.name().to_ascii_uppercase());
+    RETIRED_ROOT_SETTINGS
+        .iter()
+        .map(|setting| format!("{prefix}{setting}"))
+        .filter(|name| read_os(name).is_some_and(|value| !is_blank(&value)))
+        .collect()
+}
+
 /// The deprecation notice for the legacy variables in use (the startup logs it once), `None` when there is none.
 pub fn legacy_warning(from_files: &[String]) -> Option<String> {
     legacy_warning_text(&legacy_use(from_files))
-}
-
-/// The name a variable carries on the wire to a peer (the bootstrap verification compares the environment of the nodes by
-/// name): the spelling of the vendor name the deployment runs under.
-pub fn wire_name(name: &str) -> String {
-    match split(name) {
-        Some((lead, rest)) => format!("{lead}{}{rest}", vendor::active().env_prefix()),
-        None => name.to_string(),
-    }
 }
 
 #[cfg(test)]

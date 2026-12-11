@@ -1,6 +1,6 @@
 use crate::cmd::*;
 use crate::prelude::*;
-use s3lite_kernel::domain::kernel::vendor::active;
+use s3lite_kernel::domain::kernel::errcode::strip_error_prefix;
 use crate::internal::http as xhttp;
 use crate::s3_client as s3c;
 use crate::pkg::net as xnet;
@@ -118,7 +118,7 @@ fn object_resp_err(code: &str, bucket: &str, object: &str, version_id: &str) -> 
     Some(match code {
         "InvalidPart" => Error::new(InvalidPart::default()),
         "NoSuchKey" | "NoSuchVersion" => not_found_resp_err(code, bucket, object, version_id),
-        code if active().strip_error_prefix(code) == Some("InvalidObjectName") => Error::new(ObjectNameInvalid::default()),
+        code if strip_error_prefix(code) == Some("InvalidObjectName") => Error::new(ObjectNameInvalid::default()),
         "AccessDenied" => Error::new(PrefixAccessDenied { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }),
         "XAmzContentSHA256Mismatch" => Error::new(hash::SHA256Mismatch::default()),
         "NoSuchUpload" => Error::new(InvalidUploadID::default()),

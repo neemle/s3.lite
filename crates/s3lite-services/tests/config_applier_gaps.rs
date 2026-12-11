@@ -27,7 +27,7 @@ fn apply<'a>(ctx: &'a Ctx, server_config: &'a config::Config) -> ApplyArgs<'a> {
 /// The server loads the stored configuration `lines` describe, as at boot.
 async fn reload_with(server: &TestServer, lines: &[&str]) -> anyhow::Result<()> {
     let objects = server.objects();
-    save_server_config_with(server.app.host_ports(), &Ctx::background(), &*objects, &parsed(lines)).await?;
+    save_server_config_with(&AuthCtx::of(&server.app), &Ctx::background(), &*objects, &parsed(lines)).await?;
     new_config_sys_with(server.app).initialize(&*objects).await
 }
 

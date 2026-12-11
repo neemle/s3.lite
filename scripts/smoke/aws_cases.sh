@@ -222,8 +222,8 @@ eq cfg-encryption-roundtrip "$(aws s3api get-bucket-encryption --bucket $C --que
 t cfg-del-encryption aws s3api delete-bucket-encryption --bucket $C
 t cfg-put-notification-empty aws s3api put-bucket-notification-configuration --bucket $C --notification-configuration '{}'
 t cfg-get-notification aws s3api get-bucket-notification-configuration --bucket $C
-eq cfg-notification-unknown-target "$(errcode aws s3api put-bucket-notification-configuration --bucket $C --notification-configuration '{"QueueConfigurations":[{"QueueArn":"arn:minio:sqs::1:webhook","Events":["s3:ObjectCreated:*"]}]}')" InvalidArgument
-REPL='{"Role":"arn:minio:replication::none:dest","Rules":[{"Status":"Enabled","Priority":1,"Filter":{"Prefix":""},"DeleteMarkerReplication":{"Status":"Disabled"},"Destination":{"Bucket":"arn:aws:s3:::dest"}}]}'
+eq cfg-notification-unknown-target "$(errcode aws s3api put-bucket-notification-configuration --bucket $C --notification-configuration '{"QueueConfigurations":[{"QueueArn":"arn:s3lite:sqs::1:webhook","Events":["s3:ObjectCreated:*"]}]}')" InvalidArgument
+REPL='{"Role":"arn:s3lite:replication::none:dest","Rules":[{"Status":"Enabled","Priority":1,"Filter":{"Prefix":""},"DeleteMarkerReplication":{"Status":"Disabled"},"Destination":{"Bucket":"arn:aws:s3:::dest"}}]}'
 eq cfg-replication-none "$(errcode aws s3api get-bucket-replication --bucket $C)" ReplicationConfigurationNotFoundError
 eq cfg-replication-needs-versioning "$(errcode aws s3api put-bucket-replication --bucket $C --replication-configuration "$REPL")" InvalidRequest
 

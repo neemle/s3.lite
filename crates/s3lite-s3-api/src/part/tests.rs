@@ -386,7 +386,7 @@ async fn a_trusted_sse_c_replica_part_preserves_the_sources_ciphertext() {
                 ("partNumber".into(), "4".into()),
                 ("uploadId".into(), "upload-1".into()),
             ],
-            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.get().into(), "true".into())],
+            headers: vec![(xhttp::SRV_SOURCE_REPLICATION_REQUEST.into(), "true".into())],
         },
         ciphertext.clone(),
     );

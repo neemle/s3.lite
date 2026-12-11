@@ -74,20 +74,12 @@ fn spellings_list_the_primary_name_first() {
 }
 
 #[test]
-fn the_legacy_prefixes_follow_the_vendor_profile() {
-    let default = Vendor::default();
-    assert_eq!(legacy_prefixes_of(&default).collect::<Vec<_>>(), ["SILO_"], "the default profile's own spelling is the primary one");
-    let other = Vendor::new("acme").unwrap();
-    assert_eq!(legacy_prefixes_of(&other).collect::<Vec<_>>(), ["ACME_", "SILO_"]);
-    assert_eq!(legacy_prefixes().collect::<Vec<_>>(), ["SILO_"], "this process runs the default profile");
-}
-
-#[test]
-fn the_wire_name_is_the_spelling_of_the_vendor_name() {
-    assert_eq!(wire_name("S3LITE_ROOT_USER"), "S3LITE_ROOT_USER");
-    assert_eq!(wire_name("SILO_ROOT_USER"), "S3LITE_ROOT_USER");
-    assert_eq!(wire_name("_SILO_ROOT_USER"), "_S3LITE_ROOT_USER");
-    assert_eq!(wire_name("PATH"), "PATH");
+fn the_variables_of_a_vendor_are_no_spelling_of_ours() {
+    let theirs = format!("{}ROOT_USER", crate::domain::kernel::vendor_tests::compat_expect("env_prefix"));
+    assert_eq!(canonical(&theirs), theirs);
+    assert!(!is_legacy(&theirs));
+    assert_eq!(spellings(&theirs), vec![theirs.clone()]);
+    assert!(!spellings("S3LITE_ROOT_USER").contains(&theirs));
 }
 
 #[test]
@@ -194,6 +186,25 @@ fn clearing_an_absent_process_variable_hides_each_of_its_overridden_spellings() 
     for name in &overrides.0 {
         assert_eq!(var_os(name), None);
     }
+}
+
+#[test]
+fn retired_root_settings_are_the_set_names_of_a_vendor_and_never_values() {
+    let (compat, _) = crate::domain::kernel::vendor_tests::compat_fixture();
+    let prefix = compat.name().to_ascii_uppercase();
+    let (user, secret_file, blank) = (format!("{prefix}_ROOT_USER"), format!("{prefix}_ROOT_PASSWORD_FILE"), format!("{prefix}_ACCESS_KEY"));
+    let pointer = format!("{prefix}_CONFIG_ENV_FILE");
+    override_var(&user, Some("fixture-user"));
+    override_var(&secret_file, Some("/fixture/secret"));
+    override_var(&blank, Some("  "));
+    override_var(&pointer, Some("/fixture/file"));
+
+    assert_eq!(retired_root_settings(&compat), vec![user.clone(), secret_file.clone(), pointer.clone()], "set and not blank, names only, the file pointer too");
+    assert!(retired_root_settings(&crate::domain::kernel::vendor::Vendor::default()).is_empty(), "the default profile has no other server");
+    for name in [&user, &secret_file, &blank, &pointer] {
+        drop_override(name);
+    }
+    assert!(retired_root_settings(&compat).is_empty());
 }
 
 #[test]

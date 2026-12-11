@@ -64,7 +64,7 @@ fn every_storage_constant_has_its_wire_value() {
 fn storage_version_and_prefixes_compose() {
     assert_eq!(STORAGE_REST_VERSION, "v63");
     assert_eq!(STORAGE_REST_VERSION_PREFIX, format!("/{STORAGE_REST_VERSION}"));
-    assert_eq!(STORAGE_REST_PREFIX.get(), "/s3lite/storage");
+    assert_eq!(STORAGE_REST_PREFIX, "/s3lite/storage");
 }
 
 #[test]

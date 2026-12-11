@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Phase 0 of the naming codemod: switch the three naming lints of [workspace.lints.rust] to LEVEL (default warn)
 and strip them from every file-level `#![allow(..)]`, so that rustc itself reports every definition that still has a
-Go-style name.  Usage: phase0_lints.py [warn|deny]   (run from the repository root)."""
+name of the original style.  Usage: phase0_lints.py [warn|deny]   (run from the repository root)."""
 import re, subprocess, sys
 
 LEVEL = sys.argv[1] if len(sys.argv) > 1 else 'warn'

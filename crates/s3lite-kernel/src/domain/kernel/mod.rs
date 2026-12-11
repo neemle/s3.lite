@@ -1,6 +1,7 @@
 //! s3.lite-kernel (Z0): small pure helpers, ids, pubsub, buffers. Moved from internal/* and pkg/*.
 #![warn(unused_must_use)]
 
+pub mod errcode;
 pub mod once;
 pub mod ids;
 pub mod parse;
@@ -9,8 +10,8 @@ pub mod global_context;
 pub mod objnames;
 pub mod vendor;
 pub mod vendor_ident;
-pub mod vendor_serde;
 pub mod sysdirs;
+mod sysdirs_reserved;
 pub mod metaprefix;
 pub mod miscutil;
 pub mod hostaddr;
@@ -47,8 +48,6 @@ pub mod dynamic_timeouts;
 pub(crate) mod vendor_tests;
 #[cfg(test)]
 mod vendor_ident_tests;
-#[cfg(test)]
-mod vendor_serde_tests;
 #[cfg(test)]
 mod small_helpers_tests;
 #[cfg(test)]

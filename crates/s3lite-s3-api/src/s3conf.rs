@@ -3,6 +3,7 @@
 //! s3s (`expected_region` stays unset): the old rules (`sigv4_verify::region_matches`, the lookups that sign with any region) are applied
 //! by the access hook, which knows the operation.
 use s3lite_kernel::domain::kernel::bucketname;
+#[cfg(test)]
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use s3lite_services::cmd::GLOBAL_MAX_OBJECT_SIZE;
 use s3s::config::{S3Config, S3ConfigProvider, StaticConfigProvider};
@@ -43,11 +44,19 @@ pub(crate) struct Domains {
 }
 
 impl Domains {
-    /// None when no domain is configured (or the list is not usable: the requests are then path-style only).
+    /// None when no domain is configured (or the list is not usable: the requests are then path-style only). The reserved name is
+    /// the native one.
+    #[cfg(test)]
     pub(crate) fn of(domains: &[String]) -> Option<Domains> {
+        Self::for_volume(domains, Some(SYS_RESERVED_BUCKET))
+    }
+
+    /// [`Domains::of`] on a volume that reserves the bucket name `reserved` (none: no name): `<reserved>.<domain>` is the server and
+    /// every other `<bucket>.<domain>`, `s3lite` included on the volume of another server, is a bucket.
+    pub(crate) fn for_volume(domains: &[String], reserved: Option<&str>) -> Option<Domains> {
         let path_style = crate::sure::sure(regex::RegexSet::new([".*"]));
         let inner = MultiDomain::new(domains).ok()?.with_path_style_hosts(path_style);
-        let reserved = domains.iter().map(|domain| format!("{SYS_RESERVED_BUCKET}.{domain}")).collect();
+        let reserved = reserved.map_or_else(Vec::new, |name| domains.iter().map(|domain| format!("{name}.{domain}")).collect());
         Some(Domains { inner, reserved })
     }
 }

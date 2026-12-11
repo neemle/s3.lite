@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::internal::s3select::xmldecode::Decoder;
 
-// Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
+// Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3)
 
 // ReaderArgs - represents elements inside <InputSerialization><Parquet/> in request XML: the element has no options,
 // whatever is inside of it is ignored and its presence names the format.

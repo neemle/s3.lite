@@ -113,7 +113,7 @@ pub(crate) fn read_secret_file(secrets_dir: &str, sp: &str) -> Result<String> {
 /// Loads the credentials from secret files and the config environment file into the process environment. Returns the keys of the
 /// config environment file (the caller reports the legacy spellings among them, see `warnLegacyEnvNames`).
 pub(crate) fn load_env_vars_from_files() -> BootResult<Vec<String>> {
-    // The variables below, and the entries of the config environment file, may be spelled with the vendor's prefix.
+    // The config environment file may set the vendor name, which is installed before anything derives a stored name from it.
     init_vendor_before_files()?;
     // Each secret file variable names the file that holds the value of the environment variable beside it.
     let secret_files = [
@@ -160,7 +160,7 @@ fn load_config_env_file(env_config_file: &str) -> BootResult<Vec<String>> {
     Ok(ekvs.iter().map(|entries| entries.key.clone()).collect())
 }
 
-/// Logs the deprecation notice for the legacy environment variable names (the prefixes of the upstream and the older product)
+/// Logs the deprecation notice for the legacy environment variable names (the prefix of the older product)
 /// once, after the environment files are loaded; `from_files` are the keys of the config environment file. Names only: the notice
 /// never carries a value.
 pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
@@ -173,7 +173,7 @@ pub(crate) fn warn_legacy_env_names(from_files: &[String]) {
 /// process environment sets, else the one the config environment file sets. Without either nothing is installed here (see
 /// `init_vendor`). Nothing on this path may use the process-global profile: that would settle it on the default one.
 pub(crate) fn init_vendor_before_files() -> BootResult<()> {
-    let mut name = env::get_value_before_vendor(vendor::ENV_VENDOR_COMPAT);
+    let mut name = env::get_value(vendor::ENV_VENDOR_COMPAT, "");
     if name.is_empty() {
         name = vendor_name_of_config_env_file();
     }
@@ -186,7 +186,7 @@ pub(crate) fn init_vendor_before_files() -> BootResult<()> {
 /// The vendor name the config environment file sets (its last entry wins, as when it is loaded); empty without one. A file
 /// that cannot be read is reported when it is loaded.
 fn vendor_name_of_config_env_file() -> String {
-    let file = env::get_value_before_vendor(config::ENV_CONFIG_ENV_FILE);
+    let file = env::get_value(config::ENV_CONFIG_ENV_FILE, "");
     if file.is_empty() {
         return String::new();
     }
@@ -200,10 +200,10 @@ fn install_vendor(lookup: impl Fn(&str) -> Option<String>) -> BootResult<&'stati
     vendor::install(vendor).map_err(|error| BootError::fatal("Unable to set the vendor name", anyhow!(error)))
 }
 
-/// Reads `VENDOR_COMPAT` once (the vendor name every vendor identifier is derived from; default `s3lite`), validates it and
+/// Reads `VENDOR_COMPAT` once (the vendor name the names of stored data are derived from; default `s3lite`), validates it and
 /// installs it as the process-global profile before anything uses it; an invalid value stops the server.
 pub(crate) fn init_vendor() -> BootResult<()> {
-    let active = install_vendor(|name| Some(env::get_value_before_vendor(name)))?;
+    let active = install_vendor(|name| Some(env::get_value(name, "")))?;
     logger::info(&format!("Vendor name: {} (set VENDOR_COMPAT to change it; all nodes of a cluster must use the same value)", active.name()), &[]);
     Ok(())
 }

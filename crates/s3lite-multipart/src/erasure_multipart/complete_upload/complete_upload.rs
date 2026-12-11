@@ -259,7 +259,7 @@ pub(super) fn object_info_getter(&self) -> ObjectInfoGetFn {
 
 /// Accepts the encrypted checksum from the incoming request.
     pub(super) fn accept_replicated_checksum(&mut self, file_info: &mut FileInfo) {
-        let Some(encoded) = self.options.user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER.get()) else {
+        let Some(encoded) = self.options.user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER) else {
             return;
         };
         if let Ok(decoded) = StdEncoding.decode(&encoded) {

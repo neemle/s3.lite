@@ -128,7 +128,7 @@ async fn init_wires_node_cluster_and_bucket_collectors_to_local_statistics() {
     );
 
     let cluster = app.tele.cluster_collector.read().clone().unwrap().samples().await;
-    assert!(find(&cluster, "s3lite_node_go_routine_total", &[]).value >= 1.0);
+    assert!(find(&cluster, "s3lite_node_task_total", &[]).value >= 1.0);
     assert!(find(&cluster, "s3lite_node_process_uptime_seconds", &[]).value >= 0.0);
     assert!(
         find(
