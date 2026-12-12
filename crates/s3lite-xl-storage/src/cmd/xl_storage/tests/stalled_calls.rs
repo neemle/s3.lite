@@ -4,6 +4,7 @@ use super::*;
 use crate::cmd::{OsMetrics, XlStorageDiskIDCheck, new_endpoint, new_xl_storage_disk_id_check};
 use crate::host::{OsCall, XlStorageHost};
 use s3lite_ports::cmd::storage_interface::StorageAPI;
+use s3lite_ports::ports::storage::DeleteVersionOpts;
 use std::time::Duration;
 use std::sync::mpsc;
 
@@ -104,6 +105,11 @@ async fn resume(drive: &Stalling, release: mpsc::Sender<()>) {
     assert_eq!(files(), 0, "the held call is over");
 }
 
+/// The options of an ordinary version delete.
+fn keep_nothing() -> DeleteVersionOpts {
+    DeleteVersionOpts { force_del_marker: false, opts: s3lite_types::cmd::DeleteOptions::default() }
+}
+
 fn meta_of(drive: &Stalling) -> Vec<u8> {
     std::fs::read(drive.dir.join("photos/obj/xl.meta")).unwrap()
 }
@@ -129,7 +135,7 @@ async fn a_version_delete_that_outlives_its_deadline_does_not_undo_a_newer_write
     write(&drive.storage, inline_upload("photos", "obj", VERSION_B, &vec![7u8; 8192])).await;
     let release = drive.stall.arm(OsCall::Fdatasync, ".s3lite.sys/tmp");
 
-    let timed_out = drive.checked.delete_version(&Ctx::background(), StoragePath::new("photos", "obj"), version, Default::default()).await;
+    let timed_out = drive.checked.delete_version(&Ctx::background(), StoragePath::new("photos", "obj"), version, keep_nothing()).await;
     write(&drive.storage, inline_upload("photos", "obj", NEWER, b"newer")).await;
     let newer = meta_of(&drive);
     resume(&drive, release).await;
@@ -143,7 +149,7 @@ async fn a_delete_whose_data_move_stalls_after_the_commit_is_done_within_the_dea
     let (drive, version) = stalling_drive("trash").await;
     let release = drive.stall.arm(OsCall::Rename, DATA_A);
 
-    let deleted = drive.checked.delete_version(&Ctx::background(), StoragePath::new("photos", "obj"), version, Default::default()).await;
+    let deleted = drive.checked.delete_version(&Ctx::background(), StoragePath::new("photos", "obj"), version, keep_nothing()).await;
     let committed = !drive.dir.join("photos/obj/xl.meta").exists();
     let _ = release.send(());
 
