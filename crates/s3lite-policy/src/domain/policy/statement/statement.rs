@@ -116,7 +116,7 @@ pub(super) fn is_kms(&self) -> bool {
         self.any_action(|action| kms_action_is_valid(action.0))
     }
 
-pub(super) fn is_table(&self) -> bool {
+pub fn is_table(&self) -> bool {
         self.any_action(|action| TableAction(action).is_valid())
     }
 
