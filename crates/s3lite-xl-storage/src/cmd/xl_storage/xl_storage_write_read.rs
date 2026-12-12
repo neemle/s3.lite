@@ -118,7 +118,7 @@ impl XlStorage {
             // xl.meta must still exist for other versions.
             let wbuf = marshal_xl_meta(xl_meta);
             // defer metaDataPoolPut(buf)
-            let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
+            let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: true, skip_parent: "" }).await;
             meta_data_pool_put(wbuf);
             return result;
         }

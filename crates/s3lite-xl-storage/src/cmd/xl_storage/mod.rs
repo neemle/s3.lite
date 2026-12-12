@@ -18,6 +18,7 @@ mod xl_storage_read;
 mod xl_storage_read_check;
 mod xl_storage_open;
 mod xl_storage_write;
+mod xl_storage_replace_meta;
 mod xl_storage_delete;
 mod xl_storage_rename_parse;
 mod xl_storage_commit_stage;
