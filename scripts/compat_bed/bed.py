@@ -23,7 +23,9 @@ import disk
 import known
 import observe
 import s3util
-from server import Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
+import sites
+import tier
+from server import KMS_KEY, Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
 
 OUT = "/out"
 LAYOUTS = {"single": (1, True), "erasure": (4, True), "nokms": (1, False)}
@@ -53,6 +55,12 @@ class Case:
             os.makedirs(d)
         self.report = {"case": self.name, "steps": {}}
         self.unexpected = []  # differences between what one server wrote and the other reads that known.py does not accept
+        self.failures, self.records = [], {}  # failed checks; the stored tier configuration at each turn that keeps it
+
+    def fail(self, what):
+        self.failures.append(what)
+        self.note("FAILED", self.failures)
+        print("  FAILED: %s" % what, flush=True)
 
     def note(self, key, value):
         self.report["steps"][key] = value
@@ -136,6 +144,9 @@ class Case:
             if admin:
                 data_admin.modify(op, admin, self.ctx, server.endpoint, turn)
         self.note("%s: operations refused by %s" % (label, kind.name), op.failed())
+        for name, result in op.failed().items():
+            if name.startswith("admin/tier"):
+                self.fail("%s: %s refused by %s: %s" % (label, name, kind.name, result))
         print("  [%s] %d operations, %d refused" % (label, len(op.results), len(op.failed())), flush=True)
 
     def run(self):
@@ -143,6 +154,9 @@ class Case:
         helper = Server(HELPER_KIND[0], [self.root + "/helper"], self.dir + "/helper.log", port=9100)
         helper.wait_ready()
         h = s3util.client(helper.endpoint)
+        helper_admin = self.admin(HELPER_KIND[0], helper)
+        if helper_admin:
+            tier.add_accounts(helper_admin)
         for b in ("tierdst", "repldst"):
             h.create_bucket(Bucket=b)
         h.put_bucket_versioning(Bucket="repldst", VersioningConfiguration={"Status": "Enabled"})
@@ -156,6 +170,7 @@ class Case:
         self.write(s, first, "1-write", None)
         o1 = self.look(s, first, "1-write")
         self.stop(s, "1-write")
+        self.keep_records("1-write", tier.FIRST_ACCOUNT)
         self.save("structure-fresh", disk.structure(self.drives[0]))
         disk.plant(self.drives)
         self.planted = True
@@ -206,16 +221,27 @@ class Case:
         self.write(s, second, "3-continue", "b")
         o3 = self.look(s, second, "3-continue")
         self.stop(s, "3-continue")
+        self.keep_records("3-continue", tier.ACCOUNTS["b"])
 
         s = self.start(first, "4-handback")
         self.look(s, first, "4-handback", o3, "3-continue")
         self.write(s, first, "4-handback", "a")
         o4 = self.look(s, first, "4-after-writes")
         self.stop(s, "4-handback")
+        self.keep_records("4-handback", tier.ACCOUNTS["a"])
 
         s = self.start(second, "5-again")
         self.look(s, second, "5-again", o4, "4-after-writes")
         self.stop(s, "5-again")
+
+    def keep_records(self, label, account):
+        """the tier configuration as the drives hold it: it has to name the account of the last add or edit"""
+        record, problems = tier.stored(self.drives, account, KMS_KEY if self.ctx.kms else None)
+        print("  [%s] stored tier configuration: %s" % (label, record), flush=True)
+        self.save("records-" + label, record)
+        self.records[label] = record
+        for problem in problems:
+            self.fail("%s: %s" % (label, problem))
 
 
 HELPER_KIND = []
@@ -232,6 +258,25 @@ def compare_structure(layout, kinds):
     print("%s: %d structural differences between the drives written by %s and by %s" % (layout, len(d), kinds[0].name, kinds[1].name))
 
 
+def site_cases(layout, kinds, orders):
+    """site replication over two sites, each server first; then the stored state of the two writers is compared"""
+    drive_count, kms = LAYOUTS[layout]
+    states, failed = {}, 0
+    for name in orders:
+        first, second = kinds[name], kinds["ours" if name == "original" else "original"]
+        print("=== %s, %s writes first, site replication" % (layout, first.name), flush=True)
+        directory, root = "%s/%s-%s-first" % (OUT, layout, name), "/drives/site-%s-%s" % (layout, name)
+        case = sites.SiteCase(directory, root, drive_count, kms, ADMIN_CLIENT)
+        try:
+            states[name] = case.run(first, second)
+        except Exception as e:  # noqa: BLE001
+            failed = 1
+            print("  ABORTED: %s" % traceback.format_exc(), flush=True)
+        failed = 1 if case.failures else failed
+        stop_leftovers()
+    return sites.compare_writers(layout, states) | failed
+
+
 def main():
     make_certs()
     ours = Kind("ours", os.environ["OURS_BIN"], ours_env(), os.environ.get("OURS_ADMIN", "rest"))
@@ -244,6 +289,7 @@ def main():
     kinds = {"original": original, "ours": ours}
     failed = 0
     for layout in os.environ.get("BED_LAYOUTS", "single erasure nokms").split():
+        written = {}
         for name in os.environ.get("BED_FIRST", "original ours").split():
             case = Case(layout, kinds[name], kinds["ours" if name == "original" else "original"])
             print("=== " + case.name, flush=True)
@@ -256,8 +302,12 @@ def main():
             if case.unexpected:
                 failed = 1
                 print("  FAILED: %d differences that known.py does not accept (first: %s)" % (len(case.unexpected), str(case.unexpected[0])[:300]), flush=True)
+            failed = 1 if case.failures else failed
+            written[name] = case.records
             stop_leftovers()
         compare_structure(layout, [original, ours])
+        failed |= tier.compare_writers(layout, written)
+        failed |= site_cases(layout, kinds, os.environ.get("BED_FIRST", "original ours").split())
     return failed
 
 

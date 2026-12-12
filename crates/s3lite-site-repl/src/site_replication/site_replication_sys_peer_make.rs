@@ -198,13 +198,22 @@ pub(super) async fn send_iam_item_to_peers(&self, state: &SrState, versioned: &I
         let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let iam_sys = &self.deps().iam_sys();
         // skip overwrite of local update if peer sent stale info
-        if !time_is_zero(&updated_at) && self.deps().iam.store().get_policy_doc(policy_name).is_ok_and(|existing| existing.update_date > updated_at) {
+        let stored = self.deps().iam.store().get_policy_doc(policy_name).ok();
+        if !time_is_zero(&updated_at) && stored.as_ref().is_some_and(|existing| existing.update_date > updated_at) {
             return Ok(());
         }
         let result: Result<()> = match new_policy {
             None => iam_sys.delete_policy(&ctx, policy_name, true).await,
+            Some(new_policy) if is_built_in_in_effect(policy_name, &new_policy, stored.as_ref().map(|doc| &doc.policy)) => Ok(()),
             Some(new_policy) => iam_sys.set_policy(&ctx, policy_name, new_policy).await.map(|_| ()),
         };
         result.or_else(|error| iam_replication_error(error).map_or(Ok(()), Err))
     }
+}
+
+/// Whether `policy` is the built-in policy of that name and already the one `in_effect` here. Such a policy is not written
+/// to the drives: every server has its own built in, and the ones here name resources (S3 Tables) that the original server
+/// rejects, which would keep it from loading any identity of a site it takes over.
+fn is_built_in_in_effect(policy_name: &str, policy: &policy::Policy, in_effect: Option<&policy::Policy>) -> bool {
+    in_effect == Some(policy) && policy::DEFAULT_POLICIES.iter().any(|canned| canned.name == policy_name && canned.definition == *policy)
 }
