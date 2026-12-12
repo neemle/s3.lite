@@ -362,19 +362,60 @@ jobs:
   # default "original ours"), for one drive layout per leg (single, erasure, nokms); the answers a client sees, the bytes on the
   # drives and the planted records are compared, and every difference scripts/compat_bed/known.py does not accept fails the leg
   # (the table of accepted differences itself is held by scripts/tests/test_compat_bed_known.py in static / arch ratchets).
-  # The server under test is the release binary of the build stage.
+  # The server under test is the release binary of the build stage. Runs on every run of this workflow.
   #
-  # THE ORIGINAL SERVER IS NOT FETCHED BY THIS WORKFLOW. Where it comes from is an OWNER DECISION under DOS-295 (it is third-party
-  # code): build from the upstream source at a pinned tag, a pinned image digest, or a pre-built artifact in this repository's own
-  # release. Until the owner names the source, the repository variable COMPAT_ORIGINAL_CACHE_KEY is unset and the legs run the bed
-  # with BED_SELF=1: this server on both sides. That proves that our image, the bed, both orders and the known-differences check
-  # work in CI; it proves NOTHING about compatibility, and every leg says so in its summary.
-  # Once the source is chosen: a job (or a workflow_dispatch workflow) puts the original server as `server` (and optionally the
-  # admin client `mc`, ADMIN_CLIENT of run.sh) into the directory compat-original and saves it with actions/cache under a key; that
-  # key goes into the repository variable COMPAT_ORIGINAL_CACHE_KEY and the legs below restore it, no other change is needed.
+  # The original server and its admin client are BUILT FROM THEIR UPSTREAM SOURCES (owner decision, DOS-295) by
+  # scripts/ci/build_original.sh, at the pins below, and kept with actions/cache under a key made of those pins: only the first
+  # run after a pin changes pays for the build. Nothing of them is committed here. If they cannot be built, the run fails.
+  #   server  the upstream commit the bed's recorded runs used (DOS-230, DOS-199); a commit of the upstream master branch after
+  #           its last release tag RELEASE.2025-10-15T17-29-55Z
+  #   mc      the upstream commit the client of those runs was versioned from
+  #   Go      the toolchain those binaries were built with
+  compat-original:
+    name: compat / original server
+    needs: unit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    env:
+      ORIGINAL_SERVER_REPO: https://github.com/minio/minio
+      ORIGINAL_SERVER_COMMIT: 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+      ORIGINAL_CLIENT_REPO: https://github.com/minio/mc
+      ORIGINAL_CLIENT_COMMIT: 77f82e18b5401a65958f1619df6ebb994634bd88
+      ORIGINAL_GO_VERSION: '1.27.4'
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache key of the pins
+        id: key
+        run: echo "key=compat-original-${RUNNER_OS}-${RUNNER_ARCH}-go${ORIGINAL_GO_VERSION}-server-${ORIGINAL_SERVER_COMMIT}-mc-${ORIGINAL_CLIENT_COMMIT}-${{ hashFiles('scripts/ci/build_original.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: The binaries of these pins, if already built
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ steps.key.outputs.key }}
+      - name: Go toolchain (pinned)
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.ORIGINAL_GO_VERSION }}
+          cache: false
+      - name: Build the original server and mc from upstream sources
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: scripts/ci/build_original.sh compat-original
+      - name: Keep the binaries
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ steps.key.outputs.key }}
+
   compat-bed:
     name: compat / ${{ matrix.layout }}
-    needs: build
+    needs: [build, compat-original]
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
     strategy:
@@ -391,41 +432,21 @@ jobs:
         with:
           name: s3lite-linux-x86_64
           path: dist
+      - name: The original server and mc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ needs.compat-original.outputs.cache-key }}
+          fail-on-cache-miss: true
       - name: Image of the bed (scripts/compat_bed/Dockerfile)
         run: |
           chmod +x dist/s3lite
           docker build -t compat-bed-py scripts/compat_bed
-      - name: The original server, from the cache the owner named
-        if: ${{ vars.COMPAT_ORIGINAL_CACHE_KEY != '' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: compat-original
-          key: ${{ vars.COMPAT_ORIGINAL_CACHE_KEY }}
-          fail-on-cache-miss: true
-      # TODO(owner decision, DOS-295): fetch or build the original server into compat-original/server here. Nothing is downloaded
-      # before the owner approves the source (see the comment above the job). This step never runs.
-      - name: Obtain the original server (waiting for the owner's decision)
-        if: ${{ false }}
-        run: echo "not implemented, see the TODO"
-      - name: Mode of the bed
-        id: mode
-        run: |
-          # The server under test no longer reads MINIO_ROOT_USER/PASSWORD (it stops at start and names S3LITE_ROOT_*), but the
-          # original does; the bed gives both, with its own credentials, the compatibility profile of the vendor fixture and S3LITE_CI_CD (the
-          # drives of the erasure layout share one file system: without it every drive is "not found" and the server never initializes).
-          echo "OURS_ENV=VENDOR_COMPAT=$(head -n1 tests/fixtures/vendor_compat.txt | tr -d '\r') S3LITE_ROOT_USER=bedroot S3LITE_ROOT_PASSWORD=bedrootsecret1 S3LITE_CI_CD=1" >> "$GITHUB_ENV"
-          if [ -x compat-original/server ]; then
-            echo "BED_MODE=compare" >> "$GITHUB_ENV"
-            echo "ORIGINAL_BIN=$PWD/compat-original/server" >> "$GITHUB_ENV"
-            if [ -x compat-original/mc ]; then echo "ADMIN_CLIENT=$PWD/compat-original/mc" >> "$GITHUB_ENV"; fi
-          else
-            echo "BED_MODE=self-check" >> "$GITHUB_ENV"
-            echo "BED_SELF=1" >> "$GITHUB_ENV"
-            echo "::warning title=compat bed in self-check mode::No original server is configured (repository variable COMPAT_ORIGINAL_CACHE_KEY, owner decision DOS-295): this server plays both sides, nothing is proven about compatibility."
-          fi
       - name: The bed, both orders, layout ${{ matrix.layout }}
         env:
           OURS_BIN: ${{ github.workspace }}/dist/s3lite
+          ORIGINAL_BIN: ${{ github.workspace }}/compat-original/server
+          ADMIN_CLIENT: ${{ github.workspace }}/compat-original/mc
           BED_LAYOUTS: ${{ matrix.layout }}
           BED_OUT: ${{ github.workspace }}/.check/compat_bed
         run: |
@@ -434,12 +455,9 @@ jobs:
           scripts/compat_bed/run.sh 2>&1 | tee .check/compat_bed.log
           code=${PIPESTATUS[0]}
           {
-            echo "### compat bed, layout ${{ matrix.layout }}, mode: $BED_MODE"
-            if [ "$BED_MODE" = self-check ]; then
-              echo "**Self-check only: no original server is configured, this server played both sides. Nothing is proven about compatibility (owner decision DOS-295).**"
-            fi
+            echo "### compat bed, layout ${{ matrix.layout }}"
             echo '```'
-            grep -E '^(===|SELF CHECK|[a-z]+: [0-9]+ structural)|FAILED|ABORTED|differences from' .check/compat_bed.log || true
+            grep -E '^(===|[a-z]+: [0-9]+ structural)|FAILED|ABORTED|differences from' .check/compat_bed.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
