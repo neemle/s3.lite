@@ -14,6 +14,7 @@ use std::{collections::HashMap, sync::Arc};
 mod children;
 mod failures;
 mod reconcile;
+mod reconcile_failures;
 
 fn removed_identity() -> UserIdentity {
     UserIdentity { version: 1, deleted: true, updated_at: Timestamp::now(), ..Default::default() }
