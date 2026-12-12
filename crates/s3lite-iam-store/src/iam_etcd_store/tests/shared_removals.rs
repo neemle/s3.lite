@@ -58,6 +58,9 @@ async fn a_removal_deletes_the_record_and_is_listed_from_aside() {
     let older = UserIdentity { updated_at: Timestamp::from_secs_nanos(1_700_000_000, 0), ..identity("doomed") };
     put(&backend, &path, &older);
     assert!(users(&store).await.is_empty());
+    let mut loaded = UserIdentity::default();
+    store.load_iam_config(&ctx, &mut loaded, &path).await.unwrap();
+    assert!(loaded.deleted, "the record is read as its removal");
 
     // the original creates the user again
     put(&backend, &path, &identity("doomed"));
