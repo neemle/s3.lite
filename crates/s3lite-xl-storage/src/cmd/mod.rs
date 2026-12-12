@@ -28,6 +28,8 @@ pub mod xl_storage_disk_id_check;
 pub(crate) mod xl_storage_noatime_supported;
 
 #[cfg(test)]
+mod is_dir_empty_linux_tests;
+#[cfg(test)]
 mod os_instrumented_tests;
 #[cfg(test)]
 mod os_reliable_tests;
