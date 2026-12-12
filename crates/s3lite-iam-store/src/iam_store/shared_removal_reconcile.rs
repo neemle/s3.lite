@@ -30,22 +30,30 @@ impl IAMStoreSys {
         if !self.removals_are_real() {
             return;
         }
-        let mut users = HashMap::new();
-        for removal in reported(ctx, self.kept_removals(ctx).await).unwrap_or_default() {
-            let Some(removal) = reported(ctx, removal) else { continue };
-            if removal.record_left {
-                reported(ctx, finish_iam_removal(&self.auth, ctx, self.iam_storage_api.as_ref(), &removal.path).await);
-            }
-            if let Some((name, user)) = reported(ctx, self.removed_user(ctx, &removal).await).flatten() {
-                users.insert(name, user);
-            }
-        }
+        let users = self.finish_left_records(ctx).await;
         if users.is_empty() {
             return;
         }
         let mut cache = self.lock().await;
         self.remove_old_children(ctx, &mut cache, &users).await;
         self.remove_old_memberships(ctx, &mut cache, &users).await;
+    }
+
+    // Deletes the records that their kept removals still find, and names the users those removals are about.
+    async fn finish_left_records(&self, ctx: &Ctx) -> HashMap<String, RemovedUser> {
+        let mut users = HashMap::new();
+        for removal in reported(ctx, self.kept_removals(ctx).await).unwrap_or_default() {
+            let Some(removal) = reported(ctx, removal) else { continue };
+            users.extend(self.finish_left_record(ctx, &removal).await);
+        }
+        users
+    }
+
+    async fn finish_left_record(&self, ctx: &Ctx, removal: &KeptRemoval) -> Option<(String, RemovedUser)> {
+        if removal.record_left {
+            reported(ctx, finish_iam_removal(&self.auth, ctx, self.iam_storage_api.as_ref(), &removal.path).await);
+        }
+        reported(ctx, self.removed_user(ctx, removal).await).flatten()
     }
 
     async fn kept_removals(&self, ctx: &Ctx) -> Result<Vec<Result<KeptRemoval>>> {
@@ -72,17 +80,26 @@ impl IAMStoreSys {
     async fn remove_old_children(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, users: &HashMap<String, RemovedUser>) {
         for (user_type, prefix) in [(SVC_USER, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX), (STS_USER, IAM_CONFIG_STS_PREFIX)] {
             for name in reported(ctx, self.stored_identity_names(ctx, prefix).await).unwrap_or_default() {
-                let Some(child) = reported(ctx, self.stored_child(ctx, &name, user_type).await) else { continue };
-                let Some(parent) = users.get(&child.credentials.parent_user) else { continue };
-                if child.deleted || child.updated_at.is_after(&parent.since)
-                    || iam_credential_survives_revocation(&child.credentials, parent.since.clone()) {
-                    continue;
-                }
-                let boundary = DeletionCleanup::new(ctx, &child.credentials.parent_user, parent.since.clone()).ctx;
                 let key = StoredIdentityKey::new(&name, user_type);
-                reported(ctx, self.remove_stored_child(&boundary, cache, key, &child).await);
+                reported(ctx, self.remove_if_old(ctx, cache, key, users).await);
             }
         }
+    }
+
+    async fn remove_if_old(
+        &self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, users: &HashMap<String, RemovedUser>,
+    ) -> Result<()> {
+        let StoredIdentityKey { access_key, user_type } = key;
+        let child = self.stored_child(ctx, access_key, user_type).await?;
+        let Some(parent) = users.get(&child.credentials.parent_user) else {
+            return Ok(());
+        };
+        if child.deleted || child.updated_at.is_after(&parent.since)
+            || iam_credential_survives_revocation(&child.credentials, parent.since.clone()) {
+            return Ok(());
+        }
+        let boundary = DeletionCleanup::new(ctx, &child.credentials.parent_user, parent.since.clone()).ctx;
+        self.remove_stored_child(&boundary, cache, StoredIdentityKey::new(access_key, user_type), &child).await
     }
 
     // The memberships of users that are still removed.
@@ -91,15 +108,18 @@ impl IAMStoreSys {
             return;
         }
         for name in reported(ctx, self.stored_identity_names(ctx, IAM_CONFIG_GROUPS_PREFIX).await).unwrap_or_default() {
-            if reported(ctx, self.refresh_group(ctx, cache, &name).await) != Some(true) {
-                continue;
-            }
-            let members = cache.iam_groups_map.get(&name).cloned().unwrap_or_default().members;
-            for member in members {
-                let Some(user) = users.get(&member).filter(|user| user.still_removed) else { continue };
-                let cleanup = DeletionCleanup::new(ctx, &member, user.since.clone());
-                reported(ctx, self.remove_from_stored_group(cache, &name, &cleanup).await);
-            }
+            self.remove_old_members(ctx, cache, &name, users).await;
+        }
+    }
+
+    async fn remove_old_members(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, group: &str, users: &HashMap<String, RemovedUser>) {
+        if reported(ctx, self.refresh_group(ctx, cache, group).await) != Some(true) {
+            return;
+        }
+        for member in cache.iam_groups_map.get(group).cloned().unwrap_or_default().members {
+            let Some(user) = users.get(&member).filter(|user| user.still_removed) else { continue };
+            let cleanup = DeletionCleanup::new(ctx, &member, user.since.clone());
+            reported(ctx, self.remove_from_stored_group(cache, group, &cleanup).await);
         }
     }
 }
