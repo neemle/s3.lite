@@ -72,7 +72,7 @@ impl IAMObjectStore {
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
         let mut data = marshal_iam_any(item)?;
-        if removals_are_real(&sys_dirs) {
+        if removals_are_real(self.api().sys_dirs()) {
             data = shared_policy_form(item, data)?;
         }
         let plain = data.clone();
