@@ -15,8 +15,8 @@ pub(crate) struct Node {
     pub(crate) parent: Option<Ctx>,
     /// Whether cancellation, deadline and cause are inherited from `parent` (false after `without_cancel`).
     pub(crate) inherit: bool,
-    pub(crate) reason: OnceLock<CtxError>,
-    pub(crate) cause: OnceLock<Arc<Error>>,
+    /// Why the context ended and the canceller's cause, recorded in one step: whoever sees the one sees the other.
+    pub(crate) outcome: OnceLock<(CtxError, Option<Arc<Error>>)>,
     pub(crate) deadline: Option<Instant>,
     pub(crate) slot: Option<Slot>,
 }
@@ -26,8 +26,7 @@ impl Node {
         Node {
             parent: None,
             inherit,
-            reason: OnceLock::new(),
-            cause: OnceLock::new(),
+            outcome: OnceLock::new(),
             deadline: None,
             slot: None,
         }

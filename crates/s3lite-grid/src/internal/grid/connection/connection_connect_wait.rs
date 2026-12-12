@@ -217,8 +217,7 @@ pub async fn connect(self: &Arc<Self>) {
     }
 
 pub(crate) fn disconnected(&self) {
-        self.outgoing.range(|_key, client| client.cancel_fn.cancel_with_cause(Some(err_disconnected())));
-        self.outgoing.clear();
+        self.outgoing.take_all().into_iter().for_each(|client| client.cancel_fn.cancel_with_cause(Some(err_disconnected())));
         self.in_stream.range(|_key, client| client.cancel());
         self.in_stream.clear();
     }
