@@ -19,6 +19,11 @@ pub fn done(&self) {
         self.add_entry(-1);
     }
 
+// Go's `defer wg.Done()`: the entry ends with the returned value, also when the future holding it is dropped.
+    pub(crate) fn done_on_drop(&self) -> DoneOnDrop<'_> {
+        DoneOnDrop(self)
+    }
+
 pub async fn wait(&self) {
         loop {
             let notified = self.notify.notified();
@@ -29,5 +34,13 @@ pub async fn wait(&self) {
             }
             notified.await;
         }
+    }
+}
+
+pub(crate) struct DoneOnDrop<'a>(&'a WaitGroup);
+
+impl Drop for DoneOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.done();
     }
 }

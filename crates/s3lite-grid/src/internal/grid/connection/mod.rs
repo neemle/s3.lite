@@ -57,6 +57,8 @@ pub(crate) use out_backlog::OutBacklog;
 
 
 #[cfg(test)]
+mod lost_connection_tests;
+#[cfg(test)]
 mod reconnect_lock_tests;
 #[cfg(test)]
 mod wire_failures_tests;
