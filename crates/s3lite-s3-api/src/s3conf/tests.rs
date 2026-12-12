@@ -52,6 +52,8 @@ fn on_the_volume_of_another_server_the_native_name_is_a_bucket_host() {
     let other = Domains::for_volume(&list, Some("acme")).unwrap();
     assert_eq!(bucket_of(&other, "s3lite.s3.example.com"), Some("s3lite".to_string()), "a bucket like any other on that volume");
     assert_eq!(bucket_of(&other, "acme.s3.example.com"), None, "the name that volume reserves is the server");
+    assert_eq!(bucket_of(&other, "acme.s3.example.com:9000"), None, "an explicit port keeps the server host");
+    assert_eq!(bucket_of(&other, "photos.s3.example.com:9000"), Some("photos".to_string()));
     let none = Domains::for_volume(&list, None).unwrap();
     assert_eq!(bucket_of(&none, "s3lite.s3.example.com"), Some("s3lite".to_string()));
 }

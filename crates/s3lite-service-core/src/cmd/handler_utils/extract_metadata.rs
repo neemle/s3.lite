@@ -247,7 +247,7 @@ pub fn get_resource_of(path: &str, host: &str, domains: &[String], reserved: Opt
     let xhost = xnet::parse_host(host)?;
 
     for domain in domains {
-        if reserved.is_some_and(|reserved| xhost.name == format!("{reserved}.{domain}")) {
+        if is_reserved_host(&xhost.name, domain, reserved) {
             continue;
         }
         let Some(bucket) = xhost.name.strip_suffix(&format!(".{domain}")) else {
@@ -256,6 +256,12 @@ pub fn get_resource_of(path: &str, host: &str, domains: &[String], reserved: Opt
         return Ok(SLASH_SEPARATOR.to_string() + &path_join(&[bucket, path]));
     }
     Ok(path.to_string())
+}
+
+/// Whether `host_name` (a host without its port) is `<reserved>.<domain>`, the server itself on a volume that reserves `reserved`.
+/// The one comparison of the virtual-host parser and of the resource of a request.
+pub fn is_reserved_host(host_name: &str, domain: &str, reserved: Option<&str>) -> bool {
+    reserved.is_some_and(|reserved| host_name == format!("{reserved}.{domain}"))
 }
 
 // proxyHttpRequest is the request the transport sends to the endpoint: the method, target, headers and body of the request

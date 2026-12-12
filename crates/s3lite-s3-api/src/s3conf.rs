@@ -5,7 +5,8 @@
 use s3lite_kernel::domain::kernel::bucketname;
 #[cfg(test)]
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
-use s3lite_services::cmd::GLOBAL_MAX_OBJECT_SIZE;
+use s3lite_kernel::domain::kernel::net as xnet;
+use s3lite_services::cmd::{is_reserved_host, GLOBAL_MAX_OBJECT_SIZE};
 use s3s::config::{S3Config, S3ConfigProvider, StaticConfigProvider};
 use s3s::host::{MultiDomain, S3Host, VirtualHost};
 use s3s::validation::NameValidation;
@@ -40,7 +41,8 @@ impl NameValidation for StrictNames {
 /// deployment has domains (`S3LITE_DOMAIN`).
 pub(crate) struct Domains {
     inner: MultiDomain,
-    reserved: Vec<String>,
+    domains: Vec<String>,
+    reserved: Option<String>,
 }
 
 impl Domains {
@@ -56,14 +58,15 @@ impl Domains {
     pub(crate) fn for_volume(domains: &[String], reserved: Option<&str>) -> Option<Domains> {
         let path_style = crate::sure::sure(regex::RegexSet::new([".*"]));
         let inner = MultiDomain::new(domains).ok()?.with_path_style_hosts(path_style);
-        let reserved = reserved.map_or_else(Vec::new, |name| domains.iter().map(|domain| format!("{name}.{domain}")).collect());
-        Some(Domains { inner, reserved })
+        Some(Domains { inner, domains: domains.to_vec(), reserved: reserved.map(str::to_string) })
     }
 }
 
 impl S3Host for Domains {
     fn parse_host_header<'a>(&'a self, host: &'a str) -> S3Result<VirtualHost<'a>> {
-        if self.reserved.iter().any(|reserved| reserved == host) {
+        // The same comparison as the resource of the request (a port does not matter).
+        let name = xnet::parse_host(host).map(|parsed| parsed.name).unwrap_or_default();
+        if self.domains.iter().any(|domain| is_reserved_host(&name, domain, self.reserved.as_deref())) {
             return Ok(VirtualHost::new(host));
         }
         self.inner.parse_host_header(host)

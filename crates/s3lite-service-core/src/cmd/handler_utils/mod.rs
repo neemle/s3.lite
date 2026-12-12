@@ -16,7 +16,7 @@ pub use extract_metadata::{
     extract_metadata, extract_metadata_from_mime, extract_metadata_from_req,
     extract_replication_metadata_from_mime, extract_req_params, extract_resp_elements,
     get_request_header_or_query_value, get_resource, get_resource_of, is_directive_copy, is_directive_replace,
-    is_directive_valid, is_valid_location, trim_aws_chunked_content_encoding,
+    is_directive_valid, is_reserved_host, is_valid_location, trim_aws_chunked_content_encoding,
 };
 pub use proxy_error::proxy_request;
 
