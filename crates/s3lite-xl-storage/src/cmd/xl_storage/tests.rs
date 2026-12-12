@@ -55,6 +55,7 @@ mod failing_reads;
 mod os_faults;
 mod crash_order;
 mod stalled_calls;
+mod replace_durability;
 mod refused_access;
 mod ranges;
 
