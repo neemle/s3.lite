@@ -142,18 +142,7 @@ impl Upload {
     }
 
     async fn put_copy(&self, content: &'static [u8]) -> Vec<u8> {
-        let input = UploadPartCopyInput::builder()
-            .bucket(BUCKET.into())
-            .key(OBJECT.into())
-            .upload_id("upload-1".into())
-            .part_number(4)
-            .copy_source(CopySource::Bucket {
-                bucket: BUCKET.into(),
-                key: "source".into(),
-                version_id: None,
-            })
-            .build()
-            .unwrap();
+        let input = copy_input();
         let mut head = self.headers();
         head.insert(
             xhttp::AMZ_COPY_SOURCE,
@@ -186,6 +175,21 @@ impl Upload {
         reader.read_to_end(&mut plain).unwrap();
         plain
     }
+}
+
+fn copy_input() -> UploadPartCopyInput {
+    UploadPartCopyInput::builder()
+        .bucket(BUCKET.into())
+        .key(OBJECT.into())
+        .upload_id("upload-1".into())
+        .part_number(4)
+        .copy_source(CopySource::Bucket {
+            bucket: BUCKET.into(),
+            key: "source".into(),
+            version_id: None,
+        })
+        .build()
+        .unwrap()
 }
 
 /// The random value of the first DARE 2.0 package (header bytes 4..16) without the final-package bit.
