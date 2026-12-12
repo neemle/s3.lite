@@ -8,7 +8,7 @@ use s3lite_types::cmd::{
     XL_STORAGE_FORMAT_FILE_V1, is_sys_err_is_dir,
     os_is_not_exist,
 };
-use s3lite_xl_storage::cmd::is_dir_empty;
+use s3lite_xl_storage::cmd::{holds_only_left_over_data, is_dir_empty};
 use crate::metacache_walk::walk_ctx::walk_ctx_err;
 use crate::metacache_walk::directory_listing::DirectoryListing;
 use crate::metacache_walk::walk_dir_state::WalkDirState;
@@ -65,10 +65,17 @@ pub(super) async fn send_legacy_or_queue(&mut self, directory_stack: &mut Vec<St
         // NOT an object, append to stack (with slash)
         // If dirObject, but no metadata (which is unexpected) we skip it.
         // TODO(compile): needs isDirEmpty on non-unix (see requests.txt)
-        if !is_dir_object && !is_dir_empty(&*self.storage.host, &path_join(&[&self.volume_dir, &meta.name]), self.legacy_fs) {
+        if !is_dir_object && self.is_prefix(&meta.name) {
             directory_stack.push(meta.name + SLASH_PATH_SEPARATOR);
         }
         Ok(())
+    }
+
+// Whether a directory without metadata is a prefix: it is not empty, and not only the data a stopped delete left.
+    fn is_prefix(&self, name: &str) -> bool {
+        let host = &*self.storage.host;
+        let path = path_join(&[&self.volume_dir, name]);
+        !is_dir_empty(host, &path, self.legacy_fs) && !holds_only_left_over_data(host, &path)
     }
 
 // Sends a directory entry, and scans the folder (in sort order where we are) when the walk is recursive; the

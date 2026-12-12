@@ -13,7 +13,8 @@ use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
-use crate::support::context_canceled;
+use crate::support::{context_canceled, internal_log_if};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
@@ -192,7 +193,8 @@ pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &
             result?;
         }
 
-        self.trash_removed_data_dirs(&volume_dir, path, &removed, last_version).await
+        self.trash_removed_data_dirs(&volume_dir, path, &removed, last_version).await;
+        Ok(())
     }
 
 // Removes the versions of fis from xlMeta with their inline data; the data directories they leave behind.
@@ -209,20 +211,22 @@ pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &
     }
 
 // Moves the data directories of removed versions to the trash. To be called only once the metadata on the drive no
-    // longer names them: a crash in between leaves unused data, never a version without its data. An object whose
-    // metadata is gone loses the directories that are left empty too.
-    pub(super) async fn trash_removed_data_dirs(
-        &self, volume_dir: &str, path: &str, data_dirs: &[String], object_removed: bool,
-    ) -> Result<()> {
+    // longer names them: a crash in between leaves unused data, never a version without its data. The versions are
+    // deleted by then, so a directory that cannot be moved is logged and left, not reported. An object whose metadata
+    // is gone loses the directories that are left empty too.
+    pub(super) async fn trash_removed_data_dirs(&self, volume_dir: &str, path: &str, data_dirs: &[String], object_removed: bool) {
         for data_dir in data_dirs {
-            self.trash_version_data_dir(&path_join(&[volume_dir, path, data_dir])).await?;
+            let dir = path_join(&[volume_dir, path, data_dir]);
+            if let Err(error) = self.trash_version_data_dir(&dir).await {
+                let left = anyhow::anyhow!("the data of a deleted version is left in {dir}: {error}");
+                internal_log_if(&GLOBAL_CONTEXT, Some(&left), &[]);
+            }
         }
         if object_removed && !data_dirs.is_empty() {
             // The trailing slash removes only an empty directory.
             let object_dir = path_join(&[volume_dir, path]) + SLASH_SEPARATOR;
             let _ = self.delete_file(volume_dir, &object_dir, false, false).await;
         }
-        Ok(())
     }
 
 // DeleteVersions deletes slice of versions, it can be same object

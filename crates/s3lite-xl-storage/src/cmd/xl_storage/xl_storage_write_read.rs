@@ -104,7 +104,8 @@ impl XlStorage {
 
         self.store_meta_after_delete_version(ctx, &request, &volume_dir, &xl_meta).await?;
         let removed: Vec<String> = Some(data_dir).filter(|directory| !directory.is_empty()).into_iter().collect();
-        self.trash_removed_data_dirs(&volume_dir, path, &removed, xl_meta.versions.is_empty()).await
+        self.trash_removed_data_dirs(&volume_dir, path, &removed, xl_meta.versions.is_empty()).await;
+        Ok(())
     }
 
 // Stores the xl.meta of DeleteVersion after the version was removed from it: it stays for the other versions, an
