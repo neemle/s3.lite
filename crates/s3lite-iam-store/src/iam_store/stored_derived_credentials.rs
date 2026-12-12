@@ -18,17 +18,21 @@ impl IAMStoreSys {
             return;
         }
         for (user_type, prefix) in [(SVC_USER, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX), (STS_USER, IAM_CONFIG_STS_PREFIX)] {
-            let listed = self.stored_identity_names(&cleanup.ctx, prefix).await;
-            let names = listed.unwrap_or_else(|error| {
-                cleanup.record(Err(error));
-                Vec::new()
-            });
             // one unreadable record may be anybody's child: it is reported, and the others are still removed
-            for name in names {
+            for name in self.names_to_clean(prefix, cleanup).await {
                 let deleted = self.delete_stored_child(cache, StoredIdentityKey::new(&name, user_type), cleanup).await;
                 cleanup.record(deleted);
             }
         }
+    }
+
+    // The stored names below `prefix`; a failed listing is one of the failures of the clean-up.
+    pub(super) async fn names_to_clean(&self, prefix: &str, cleanup: &mut DeletionCleanup<'_>) -> Vec<String> {
+        let listed = self.stored_identity_names(&cleanup.ctx, prefix).await;
+        listed.unwrap_or_else(|error| {
+            cleanup.record(Err(error));
+            Vec::new()
+        })
     }
 
     // Deletes the stored identity when it derives from the removed user and was not issued after the removal.

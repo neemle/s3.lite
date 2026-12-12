@@ -184,8 +184,9 @@ impl IAMStoreSys {
     // The cleanup after a committed deletion: derived credentials and the policy mapping of the user.
     pub(super) async fn clean_up_after_user_deletion(&self, cache: &mut IamWriteGuard<'_>, user_type: IAMUserType, cleanup: &mut DeletionCleanup<'_>) {
         if user_type == REG_USER {
-            self.remove_from_group_records(cache, cleanup).await;
+            // the credentials first: they are what could still be used
             self.delete_stored_derived_credentials(cache, cleanup).await;
+            self.remove_from_group_records(cache, cleanup).await;
             for table in [IdentityTable::UsersAndServiceAccounts, IdentityTable::StsAccounts] {
                 self.delete_derived_credentials(cache, table, cleanup).await;
             }

@@ -33,12 +33,7 @@ impl IAMStoreSys {
         if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
             return;
         }
-        let listed = self.stored_identity_names(&cleanup.ctx, IAM_CONFIG_GROUPS_PREFIX).await;
-        let names = listed.unwrap_or_else(|error| {
-            cleanup.record(Err(error));
-            Vec::new()
-        });
-        for name in names {
+        for name in self.names_to_clean(IAM_CONFIG_GROUPS_PREFIX, cleanup).await {
             let removed = self.remove_from_stored_group(cache, &name, cleanup).await;
             cleanup.record(removed);
         }
