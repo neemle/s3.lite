@@ -75,12 +75,20 @@ fn same_upload(held: &ObjectPartInfo, wanted: &ObjectPartInfo) -> bool {
     (held.number, &held.e_tag, held.size, held.mod_time) == (wanted.number, &wanted.e_tag, wanted.size, wanted.mod_time)
 }
 
-/// Whether a drive's report names the published upload of every part. A drive that does not, because it missed a retry, has
-/// no such part or could not read it, takes no part in the commit: its shard passes its own checksum, so published beside
-/// the others it would be decoded with them.
-pub(super) fn holds_all(report: &[Option<ObjectPartInfo>], published: &[ObjectPartInfo]) -> bool {
+/// Whether a drive may take part in the commit: for every part it holds the published upload, or it says it has no file of
+/// the part at all, which leaves nothing that could be decoded with the others. A drive that holds another upload, because it
+/// missed a retry, or whose report cannot be read must not: its shard passes its own checksum.
+pub(super) fn may_commit(report: &[Option<ObjectPartInfo>], published: &[ObjectPartInfo]) -> bool {
     report.len() == published.len()
-        && report.iter().zip(published).all(|(held, part)| held.as_ref().is_some_and(|held| same_upload(held, part)))
+        && (0..published.len()).all(|index| {
+            let absent = report[index].as_ref().is_some_and(|held| held.error == ObjectPartInfo::FILE_ABSENT);
+            absent || holds(report, index, &published[index])
+        })
+}
+
+/// Whether a drive's report names the published upload of the part at this index.
+pub(super) fn holds(report: &[Option<ObjectPartInfo>], index: usize, published: &ObjectPartInfo) -> bool {
+    report.get(index).and_then(Option::as_ref).is_some_and(|held| same_upload(held, published))
 }
 
 /// The lock that keeps the parts of an upload as they are while its completion runs: a part upload read-locks it to publish.

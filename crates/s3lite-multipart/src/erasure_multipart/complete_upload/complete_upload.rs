@@ -63,7 +63,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         let mut checksum = CompletionChecksum::start(self.upload.bucket, &stored.file_info, &self.options)?;
         let encryption = self.prepare_encryption(&stored.file_info, &checksum).await?;
         self.record_stored_parts(&mut stored.file_info, &stored_parts)?;
-        Self::keep_holders(&mut stored, &stored_parts, &reports);
+        let holders = Self::keep_committers(&mut stored, &stored_parts, &reports);
 
         // Order online disks and parts metadata in accordance with distribution order.
         let (online_disks, parts_metadata) = shuffle_disks_and_parts_metadata_by_index(&stored.online_disks, &stored.parts_metadata, &stored.file_info);
@@ -73,7 +73,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
-        self.require_write_quorum(&stored)?;
+        self.require_write_quorum(&stored, holders)?;
 
         self.accept_replicated_checksum(&mut stored.file_info);
         if let Some(object_checksum) = checksum.object_checksum(&self.options) {

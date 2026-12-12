@@ -6,22 +6,29 @@ use s3lite_time::Timestamp;
 use crate::erasure_multipart::complete_upload::stored_upload::StoredUpload;
 use crate::erasure_multipart::complete_upload::part_totals::PartTotals;
 use crate::erasure_multipart::complete_upload::complete_upload::CompleteUpload;
-use crate::erasure_multipart::parts_quorum::holds_all;
+use crate::erasure_multipart::parts_quorum::{holds, may_commit};
 
 impl<'a> CompleteUpload<'a> {
-/// Leaves out of the commit the drives that do not hold the chosen upload of every part; they are healed afterwards.
-    /// Nothing is removed from them here.
-    pub(super) fn keep_holders(stored: &mut StoredUpload, published: &[ObjectPartInfo], reports: &[Vec<Option<ObjectPartInfo>>]) {
+/// Leaves out of the commit the drives that hold another upload of a part or cannot tell; they are healed afterwards.
+    /// Nothing is removed from them here. Returns the fewest committing drives that hold any one part.
+    pub(super) fn keep_committers(stored: &mut StoredUpload, published: &[ObjectPartInfo], reports: &[Vec<Option<ObjectPartInfo>>]) -> usize {
         for (disk, report) in stored.online_disks.iter_mut().zip(reports) {
-            if !holds_all(report, published) {
+            if !may_commit(report, published) {
                 *disk = None;
             }
         }
+        let holders = |(index, part): (usize, &ObjectPartInfo)| {
+            let drives = stored.online_disks.iter().zip(reports);
+            drives.filter(|(disk, report)| disk.is_some() && holds(report, index, part)).count()
+        };
+        published.iter().enumerate().map(holders).min().unwrap_or(usize::MAX)
     }
 
-/// Refuses, before anything of the upload is removed, when too few drives hold every part to commit the object.
-    pub(super) fn require_write_quorum(&self, stored: &StoredUpload) -> Result<()> {
-        if (stored.online_disks.iter().flatten().count() as isize) < stored.write_quorum {
+/// Refuses, before anything of the upload is removed, when some part is held by fewer drives than the write quorum, or too
+    /// few drives may commit at all.
+    pub(super) fn require_write_quorum(&self, stored: &StoredUpload, holders: usize) -> Result<()> {
+        let committers = stored.online_disks.iter().flatten().count();
+        if (committers.min(holders) as isize) < stored.write_quorum {
             let UploadRef { bucket, object, .. } = self.upload;
             return Err(to_object_err(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
         }
