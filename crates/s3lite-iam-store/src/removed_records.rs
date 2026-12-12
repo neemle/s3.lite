@@ -5,6 +5,7 @@
 //! [`REMOVED_PREFIX`], where the original does not look. The product's own stores keep the tombstone at the record's place.
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
+use serde_json::{Map, Value};
 use s3lite_types::reloc::iam::{IAM_CONFIG_STS_PREFIX, GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity};
 use std::any::Any;
 
@@ -47,6 +48,31 @@ pub(crate) fn is_removal(item: &(dyn Any + Send + Sync)) -> bool {
         .unwrap_or(false)
 }
 
+/// The bytes to store for the record `item`, serialised as `data`, on a shared volume. A removal is kept beside the records and
+/// stays as it is. A live record is written as the original server writes it: without a revocation boundary or an expiry that
+/// was never set, without an empty session token, and without the claims its session token holds (a reader takes them from the
+/// token). What holds a value the original does not have stays; the original ignores it.
+pub(crate) fn shared_form(item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+    let identity = item.downcast_ref::<UserIdentity>();
+    let group = item.downcast_ref::<GroupInfo>();
+    if is_removal(item) || (identity.is_none() && group.is_none()) {
+        return Ok(data);
+    }
+    let mut record: Map<String, Value> = serde_json::from_slice(&data)?;
+    if identity.map(|record| &record.revoked_before).or_else(|| group.map(|record| &record.revoked_before)).is_some_and(Timestamp::is_zero) {
+        record.shift_remove("revokedBefore");
+    }
+    if let Some(identity) = identity {
+        if identity.expires_at.is_zero() {
+            record.shift_remove("expiresAt");
+        }
+        if let Some(Value::Object(credentials)) = record.get_mut("credentials") {
+            credentials.shift_remove(if identity.credentials.session_token.is_empty() { "sessionToken" } else { "claims" });
+        }
+    }
+    serde_json::to_vec(&record)
+}
+
 /// Whether the kept `removal` is the last word about the record stored as `live` (written at `written`): it is, unless the
 /// record is newer, as one the original server created again is. A record without a revision of its own is as old as its file.
 pub(crate) fn removal_stands(live: &[u8], written: &Timestamp, removal: &[u8]) -> bool {
@@ -61,3 +87,7 @@ pub(crate) fn removal_stands(live: &[u8], written: &Timestamp, removal: &[u8]) -
 #[cfg(test)]
 #[path = "removed_records_tests.rs"]
 mod removed_records_tests;
+
+#[cfg(test)]
+#[path = "shared_form_tests.rs"]
+mod shared_form_tests;

@@ -17,7 +17,8 @@ use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 use s3lite_etcd::cmd::ConfigError;
 use std::collections::HashMap;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::pathx;
+use s3lite_kernel::domain::kernel::{pathx, sysdirs::SysDirs, vendor::Vendor};
+use s3lite_msgp as msgp;
 use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::{cors, lifecycle, replication, versioning};
 use crate::internal::logger;
@@ -205,15 +206,24 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
         }
 
         // Initialize the header.
-        let mut header: Vec<u8> = Vec::with_capacity(self.msgsize() + 4);
-        header.extend_from_slice(&BUCKET_METADATA_FORMAT.to_le_bytes());
-        header.extend_from_slice(&BUCKET_METADATA_VERSION.to_le_bytes());
+        let mut data: Vec<u8> = Vec::with_capacity(self.msgsize() + 4);
+        data.extend_from_slice(&BUCKET_METADATA_FORMAT.to_le_bytes());
+        data.extend_from_slice(&BUCKET_METADATA_VERSION.to_le_bytes());
 
-        // Marshal the bucket metadata
-        let data = self.encode_msg(header);
+        // Marshal the bucket metadata; only a volume that is not the product's native one is read by another server too
+        if api.store_sys_dirs() != &SysDirs::for_vendor(&Vendor::default()) && self.never_had_cors() {
+            data.extend(without_cors_keys(&self.encode_msg(Vec::new()))?);
+        } else {
+            data = self.encode_msg(data);
+        }
 
         let config_file = pathx::join(&[BUCKET_META_PREFIX, &self.name, BUCKET_METADATA_FILE]);
         save_config(ctx, api, &config_file, &data).await
+    }
+
+// Whether no bucket CORS was ever stored or removed: there is no document and no time of one.
+    fn never_had_cors(&self) -> bool {
+        self.cors_config_xml.is_empty() && (self.cors_config_updated_at.is_zero() || self.cors_config_updated_at == self.created)
     }
 
 // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
@@ -230,4 +240,24 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
         self.bucket_targets_config_meta_json = encrypted_meta;
         self.save(host, ctx, object_api).await
     }
+}
+
+/// The encoded document `encoded` without the two keys of the bucket CORS, which the original server's document does not have.
+fn without_cors_keys(encoded: &[u8]) -> Result<Vec<u8>> {
+    const CORS_KEYS: [&str; 2] = ["CorsConfigXML", "CorsConfigUpdatedAt"];
+    let (count, mut rest) = msgp::read_map_header_bytes(encoded)?;
+    let mut pairs = Vec::with_capacity(encoded.len());
+    let mut kept = 0;
+    for _ in 0..count {
+        let pair = rest;
+        let (key, value) = msgp::read_string_bytes(pair)?;
+        rest = msgp::skip(value)?;
+        if !CORS_KEYS.contains(&key.as_str()) {
+            pairs.extend_from_slice(&pair[..pair.len() - rest.len()]);
+            kept += 1;
+        }
+    }
+    let mut out = msgp::append_map_header(Vec::new(), kept);
+    out.append(&mut pairs);
+    Ok(out)
 }

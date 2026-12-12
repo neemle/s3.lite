@@ -5,7 +5,7 @@ use std::any::Any;
 use crate::internal::{config, kms};
 use crate::domain::kernel::pathx;
 use crate::iam_object_store::iam_config::{absent_as, iam_config_name_unstorable, list_iam_config_items};
-use crate::removed_records::is_removal;
+use crate::removed_records::{is_removal, removals_are_real, shared_form};
 
 // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
 
@@ -71,6 +71,9 @@ impl IAMObjectStore {
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
         let mut data = marshal_iam_any(item)?;
+        if removals_are_real(&sys_dirs) {
+            data = shared_form(item, data)?;
+        }
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
