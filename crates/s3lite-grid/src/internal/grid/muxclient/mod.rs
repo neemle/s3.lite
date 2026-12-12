@@ -7,6 +7,7 @@ mod mux_client_resp;
 mod mux_client;
 mod mux_client_close_deliver;
 mod response;
+mod round_trip;
 mod connection_impls;
 mod stream_error;
 
@@ -21,6 +22,8 @@ pub use stream_error::StreamError;
 
 #[cfg(test)]
 mod reconnect_race_tests;
+#[cfg(test)]
+mod round_trip_outcome_tests;
 #[cfg(test)]
 mod stream_end_tests;
 #[cfg(test)]

@@ -46,6 +46,11 @@ pub fn delete(&self, k: &K) {
         }
     }
 
+// Removes and returns all values in one step: an entry added meanwhile is not among them and stays.
+    pub(crate) fn take_all(&self) -> Vec<V> {
+        self.entries.write().drain().map(|(_, value)| value).collect()
+    }
+
 pub fn clear(&self) {
         self.entries.write().clear();
     }

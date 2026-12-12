@@ -28,6 +28,8 @@ pub struct MuxClient {
     pub base_flags: Flags,
     pub ctx: Ctx,
     pub cancel_fn: Ctx,
+    // the context the caller gave: it ends by the caller's deadline or cancel only, never by the connection
+    pub(crate) caller: Ctx,
     pub parent: Arc<Connection>,
     pub(crate) resp_mu: parking_lot::Mutex<MuxClientResp>, // guards respWait + closed
     pub single_resp: AtomicBool,
@@ -43,20 +45,20 @@ impl MuxClient {
     pub async fn roundtrip(&self, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
         self.single_resp.store(true, Ordering::SeqCst);
         let mut message = self.request_msg(handler_id, request);
-        let mut ctx = self.ctx.clone();
+        let mut own = self.caller.clone();
 
         // Add deadline if none.
         let mut cancel: Option<Ctx> = None;
         if message.deadline_ms == 0 {
             let req_timeout = self.parent.single_request_timeout;
             message.deadline_ms = (req_timeout.as_millis()) as u32;
-            let c2 = ctx.with_timeout(req_timeout); let f = c2.clone();
-            ctx = c2;
+            let c2 = own.with_timeout(req_timeout); let f = c2.clone();
+            own = c2;
             cancel = Some(f);
         }
         let (ch_tx, mut ch_rx) = mpsc::channel::<Response>(1);
         let res = match self.register_and_send(ChanTx::new(ch_tx), message) {
-            Ok(()) => self.wait_for_response(&ctx, &mut ch_rx).await,
+            Ok(()) => self.wait_for_response(&own, &mut ch_rx).await,
             Err(error) => Err(error),
         };
         if let Some(f) = cancel {
@@ -92,26 +94,6 @@ impl MuxClient {
         state.resp_wait = Some(responses);
         self.send_locked(&mut state, msg);
         Ok(())
-    }
-
-// Waits for the response, or for the context.
-    pub(super) async fn wait_for_response(&self, ctx: &Ctx, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
-        // `biased`: a reply that is there counts, whatever happened to the connection after it arrived.
-        tokio::select! {
-            biased;
-            received = ch_rx.recv() => self.single_result(received),
-            _ = ctx.cancelled() => Err(ended_with(ctx)),
-        }
-    }
-
-pub(super) fn single_result(&self, response: Option<Response>) -> Result<Vec<u8>> {
-        let Some(response) = response else {
-            return Err(err_disconnected());
-        };
-        match response.err {
-            Some(error) => Err(error),
-            None => Ok(response.msg.unwrap_or_default()),
-        }
     }
 
 // sendLocked the message. msg.Seq and msg.MuxID will be set.
