@@ -7,6 +7,7 @@ use crate::{
 use std::sync::Arc;
 use crate::site_replication::SiteReplicationSys;
 use s3lite_sitepb::pb;
+use s3lite_types::reloc::iam::whole_built_in;
 
 impl SiteReplicationSys {
 /// Applies an IAM item replicated by a peer.
@@ -26,7 +27,7 @@ impl SiteReplicationSys {
 pub(super) async fn peer_policy_item(&self, item: &admin_types::SRIAMItem) -> Result<()> {
         let policy = match item.policy.trim_ascii() {
             b"" | b"null" => None,
-            raw => Some(parse_policy_snapshot_bytes(raw)?).filter(|p| !p.is_blank()),
+            raw => Some(whole_built_in(&item.name, parse_policy_snapshot_bytes(raw)?)).filter(|p| !p.is_blank()),
         };
         self.peer_add_policy_handler(&item.name, policy, item.updated_at).await
     }

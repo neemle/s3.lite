@@ -42,7 +42,7 @@ pub use user_identity::UserIdentity;
 pub use group_info::GroupInfo;
 pub use mapped_policy::MappedPolicy;
 pub use mapped_policy_map::MappedPolicyMap;
-pub use policy_doc::{PolicyDoc, shared_policy_form};
+pub use policy_doc::{PolicyDoc, shared_policy_form, whole_built_in};
 pub use iam_user_type::IAMUserType;
 pub use users_sys_type::UsersSysType;
 pub use iam_storage_watcher::IamStorageWatcher;

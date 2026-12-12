@@ -9,7 +9,7 @@ use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use crate::iam_etcd_store::user_ref::UserRef;
 use crate::iam_etcd_store::user_key_space::UserKeySpace;
 use crate::removed_records::{is_removal, removals_are_real};
-use s3lite_types::reloc::iam::shared_policy_form;
+use s3lite_types::reloc::iam::{shared_policy_form, whole_built_in};
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
@@ -66,7 +66,7 @@ impl IAMEtcdStore {
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
         let mut data = marshal_iam_any(item)?;
         if removals_are_real(&self.auth.host.node.sys_dirs()) {
-            data = shared_policy_form(item, data)?;
+            data = shared_policy_form(item_path, item, data)?;
         }
         let plain = data.clone();
         let gkms = self.auth.kms();
@@ -129,6 +129,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
@@ -145,6 +146,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(&policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy, policy_doc);
         Ok(())
     }

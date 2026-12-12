@@ -38,7 +38,8 @@ pub struct StrictIAMPolicyWire {
     pub id: policy::ID,
     #[serde(rename = "Version", default)]
     pub version: String,
-    #[serde(rename = "Statement", default)]
+    // `null` is a policy without statements, as the original server writes one.
+    #[serde(rename = "Statement", default, deserialize_with = "null_as_empty")]
     pub statements: Vec<StrictIAMStatementWire>,
 }
 
@@ -82,6 +83,14 @@ pub struct StrictBucketPolicyWire {
     pub version: String,
     #[serde(rename = "Statement", default)]
     pub statements: Vec<StrictBucketStatementWire>,
+}
+
+fn null_as_empty<'de, D, T>(deserializer: D) -> std::result::Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 // bytes.TrimSpace

@@ -5,7 +5,7 @@ use s3lite_kernel::domain::kernel::wire_json;
 use s3lite_policy::domain::policy;
 use serde::{Deserialize, Serialize};
 use std::any::Any;
-use crate::reloc::iam::path_policy::utc_now;
+use crate::reloc::iam::path_policy::{get_policy_doc_path, utc_now};
 
 // PolicyDoc represents an IAM policy with some metadata.
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -47,10 +47,27 @@ impl From<StoredPolicyDoc> for PolicyDoc {
     }
 }
 
-/// The bytes to store for the record `item`, serialised as `data`, on a volume the original server reads too. The original
-/// rejects S3 Tables resources, and loads no identity at all beside a policy it cannot read. A built-in definition that has
-/// such statements is written with `Policy` without them, and whole as `FullPolicy`, a member the original ignores.
-pub fn shared_policy_form(item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+/// The built-in definition `whole` as the original server can read it: without the statements on S3 Tables, whose
+/// resources it rejects.
+fn readable_form(whole: &policy::Policy) -> policy::Policy {
+    let mut readable = whole.clone();
+    readable.statements.retain(|statement| !statement.is_table());
+    readable
+}
+
+/// What `received`, sent or loaded as the policy `name`, stands for: the form of the built-in of that name that the
+/// original server can read is that built-in.
+pub fn whole_built_in(name: &str, received: policy::Policy) -> policy::Policy {
+    match policy::DEFAULT_POLICIES.iter().find(|canned| canned.name == name) {
+        Some(canned) if readable_form(&canned.definition) == received => canned.definition.clone(),
+        _ => received,
+    }
+}
+
+/// The bytes to store at `path` for the record `item`, serialised as `data`, on a volume the original server reads
+/// too. The original loads no identity at all beside a policy it cannot read. The built-in definition of the policy
+/// stored there is written with `Policy` in the form it can read, and whole as `FullPolicy`, a member it ignores.
+pub fn shared_policy_form(path: &str, item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
     #[derive(Serialize)]
     struct Shared<'a> {
         #[serde(flatten)]
@@ -59,12 +76,14 @@ pub fn shared_policy_form(item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serd
         full_policy: &'a policy::Policy,
     }
     let Some(doc) = item.downcast_ref::<PolicyDoc>() else { return Ok(data) };
-    let built_in = policy::DEFAULT_POLICIES.iter().any(|canned| canned.definition == doc.policy);
-    if !built_in || !doc.policy.statements.iter().any(policy::Statement::is_table) {
+    let built_in = policy::DEFAULT_POLICIES
+        .iter()
+        .any(|canned| get_policy_doc_path(&canned.name) == path && canned.definition == doc.policy);
+    let mut readable = doc.clone();
+    readable.policy = readable_form(&doc.policy);
+    if !built_in || readable.policy == doc.policy {
         return Ok(data);
     }
-    let mut readable = doc.clone();
-    readable.policy.statements.retain(|statement| !statement.is_table());
     wire_json::to_vec(&Shared { readable, full_policy: &doc.policy })
 }
 
