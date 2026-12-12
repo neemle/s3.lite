@@ -150,12 +150,9 @@ pub(crate) fn pong(&self, message: PongMsg) {
             return true;
         };
         grid_log_if(&self.ctx, anyhow!("INTERNAL ERROR: Response was blocked"));
-        // A stream that loses a response is cut short: it ends with the error that response carried, or with one that says
-        // why. A single call has its answer already.
-        if !self.single_resp.load(Ordering::SeqCst) {
-            state.cut_off = true;
-            self.cancel_fn.cancel_with_cause(Some(refused.err.unwrap_or_else(|| anyhow!("INTERNAL ERROR: Response was blocked"))));
-        }
+        // A stream that loses a response is cut short. The loop of the stream hands on what is queued and then this: the
+        // error the response carried, or one that says why. (A single call has its answer by then and reads no further.)
+        state.lost = Some(refused.err.unwrap_or_else(|| anyhow!("INTERNAL ERROR: Response was blocked")));
         self.close_locked(&mut state);
         false
     }

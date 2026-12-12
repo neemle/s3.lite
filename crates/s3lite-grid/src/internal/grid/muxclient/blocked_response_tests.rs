@@ -27,7 +27,11 @@ async fn full_stream() -> (Arc<Manager>, Arc<Connection>, Arc<MuxClient>, Stream
 }
 
 async fn failure_of(mut stream: Stream) -> String {
-    stream.results(|_| Ok(())).await.expect_err("a stream that was cut short does not end as success").to_string()
+    let mut seen = 0;
+    let result = stream.results(|_| { seen += 1; Ok(()) }).await;
+    let error = result.expect_err("a stream that was cut short does not end as success");
+    assert_eq!(seen, 3, "what had been queued is delivered before the reason");
+    error.to_string()
 }
 
 #[tokio::test]
@@ -66,4 +70,14 @@ async fn a_second_answer_to_a_single_call_leaves_the_first_one_alone() {
     assert!(client.is_closed());
     assert!(!client.ctx.is_cancelled(), "the call is not turned into a failure");
     assert_eq!(rx.recv().await.expect("the answer").msg, Some(vec![1]));
+}
+
+// The connection goes before the consumer has read what was queued: the reason is still the response that was lost.
+#[tokio::test]
+async fn a_lost_response_is_reported_when_the_connection_goes_too() {
+    let (_manager, connection, client, mut stream) = full_stream().await;
+    client.error(RemoteErr("the server gave up".to_string()));
+    connection.disconnected();
+    let error = stream.results(|_| Ok(())).await.expect_err("a stream that was cut short does not end as success");
+    assert!(["the server gave up", "remote disconnected"].contains(&error.to_string().as_str()), "{error}");
 }
