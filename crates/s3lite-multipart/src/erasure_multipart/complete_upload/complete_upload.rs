@@ -10,7 +10,7 @@ use crate::erasure_multipart::complete_upload::upload_encryption::UploadEncrypti
 use crate::erasure_multipart::complete_upload::completion_checksum::CompletionChecksum;
 use crate::erasure_multipart::parts_listing::PartsListing;
 use crate::erasure_multipart::read_part::read_parts_with_reports;
-use crate::erasure_multipart::complete_upload::stray_shards::StrayShards;
+use crate::erasure_multipart::parts_quorum::publish_lock_path;
 
 /// One completion of a multipart upload: checks the parts the client names against the stored ones, builds the metadata of the
 /// final object and renames the upload to its final location.
@@ -25,10 +25,20 @@ impl<'a> CompleteUpload<'a> {
 pub(super) async fn run(mut self) -> Result<ObjectInfo> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body.
         let held = self.hold_precondition_lock().await?;
-        let completed = self.complete().await;
+        let completed = self.complete_with_fixed_parts().await;
         if let Some((namespace_lock, lock_context)) = held {
             namespace_lock.unlock_exclusive(lock_context);
         }
+        completed
+    }
+
+/// Completes while no part of the upload can be published.
+    async fn complete_with_fixed_parts(&mut self) -> Result<ObjectInfo> {
+        let path = publish_lock_path(self.upload.object, self.upload.upload_id);
+        let publish_lock = self.set.new_ns_lock(self.upload.bucket, &path);
+        let lock_context = publish_lock.get_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await?;
+        let completed = self.complete().await;
+        publish_lock.unlock_exclusive(lock_context);
         completed
     }
 
@@ -53,7 +63,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         let mut checksum = CompletionChecksum::start(self.upload.bucket, &stored.file_info, &self.options)?;
         let encryption = self.prepare_encryption(&stored.file_info, &checksum).await?;
         self.record_stored_parts(&mut stored.file_info, &stored_parts)?;
-        let strays = StrayShards::find(&stored, &stored_parts, &reports);
+        Self::keep_holders(&mut stored, &stored_parts, &reports);
 
         // Order online disks and parts metadata in accordance with distribution order.
         let (online_disks, parts_metadata) = shuffle_disks_and_parts_metadata_by_index(&stored.online_disks, &stored.parts_metadata, &stored.file_info);
@@ -63,6 +73,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
+        self.require_write_quorum(&stored)?;
 
         self.accept_replicated_checksum(&mut stored.file_info);
         if let Some(object_checksum) = checksum.object_checksum(&self.options) {
@@ -73,7 +84,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
 
         let stale_parts = self.stored_part_numbers(&stored.file_info).await;
         let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &stored.file_info.data_dir, &stale_parts, &stored.file_info);
-        self.commit(stored, &stale_paths, &strays).await
+        self.commit(stored, &stale_paths).await
     }
 
 pub(super) fn stored_upload(&self, file_info: FileInfo, parts_metadata: Vec<FileInfo>) -> StoredUpload {

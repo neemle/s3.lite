@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use crate::*;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 /// Picks, for each part, what the drives agree on.
 pub struct PartsQuorum<'a> {
@@ -70,6 +71,20 @@ fn most_voted(votes: &HashMap<String, i32>) -> String {
 }
 
 /// Whether two drives report the same upload of a part. Each upload records its own modification time.
-pub(super) fn same_upload(held: &ObjectPartInfo, wanted: &ObjectPartInfo) -> bool {
+fn same_upload(held: &ObjectPartInfo, wanted: &ObjectPartInfo) -> bool {
     (held.number, &held.e_tag, held.size, held.mod_time) == (wanted.number, &wanted.e_tag, wanted.size, wanted.mod_time)
+}
+
+/// Whether a drive's report names the published upload of every part. A drive that does not, because it missed a retry, has
+/// no such part or could not read it, takes no part in the commit: its shard passes its own checksum, so published beside
+/// the others it would be decoded with them.
+pub(super) fn holds_all(report: &[Option<ObjectPartInfo>], published: &[ObjectPartInfo]) -> bool {
+    report.len() == published.len()
+        && report.iter().zip(published).all(|(held, part)| held.as_ref().is_some_and(|held| same_upload(held, part)))
+}
+
+/// The lock that keeps the parts of an upload as they are while its completion runs: a part upload read-locks it to publish.
+/// The upload ID lock does not do this everywhere, because the pools layer takes it in the first set of the first pool.
+pub(super) fn publish_lock_path(object: &str, upload_id: &str) -> String {
+    path_join(&[object, upload_id, "publish"])
 }
