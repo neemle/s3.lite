@@ -177,7 +177,65 @@ jobs:
           target: test
           target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
       - name: Unit tests of the workspace
-        run: scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast
+        run: |
+          mkdir -p .check
+          scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast 2>&1 | tee .check/unit.log
+      - name: Test output, for the comparison with the base branch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-log
+          path: .check/unit.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  # When the unit tests of a pull request fail: run the failing tests again on a clean checkout of the base branch and say, per
+  # test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.py). This job passes only when
+  # no failure is new; the unit stage stays red either way, so no gate is weakened by it.
+  main-compare:
+    name: unit / main-compare
+    needs: unit-rust
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.unit-rust.result == 'failure' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Clean checkout of the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          path: main-base
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-log
+          path: branch-log
+      - name: The failing tests of the branch, run again on the base branch
+        run: |
+          mkdir -p .check
+          python3 scripts/ci/main_compare.py failed branch-log/unit.log > .check/failed.tsv
+          cat .check/failed.tsv
+          mapfile -t names < <(cut -f2 .check/failed.tsv | sort -u)
+          if [ "${#names[@]}" -eq 0 ]; then echo "no failing test in the branch log"; : > .check/main.log; exit 0; fi
+          # the base checkout is its own tree (mounted as /work by its own scripts/dk.sh); its libtest output is the evidence
+          (cd main-base && scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast -- --exact "${names[@]}") 2>&1 | tee .check/main.log || true
+      - name: Same failure on main, or new on this branch
+        run: |
+          set +e
+          python3 scripts/ci/main_compare.py compare branch-log/unit.log .check/main.log | tee .check/compare.md
+          code=${PIPESTATUS[0]}
+          { echo '### unit / main-compare'; echo; cat .check/compare.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
