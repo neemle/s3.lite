@@ -3,7 +3,7 @@
 
 use super::memory_drive_tests::MemoryDrive;
 use super::upload_lifecycle_tests::{BUCKET, OBJECT, erasure_set, sized_upload_body};
-use super::*;
+use super::super::*;
 use std::sync::{Arc, Mutex};
 
 struct Bed {
