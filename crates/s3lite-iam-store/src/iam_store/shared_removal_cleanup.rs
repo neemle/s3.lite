@@ -3,7 +3,8 @@
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
 use crate::iam_store::group_member_removal::GroupMemberRemoval;
 use crate::removed_records::removals_are_real;
-use crate::{IAMStoreSys, IamWriteGuard, SRV_USERS_SYS_TYPE, with_iam_replication_time};
+use crate::internal::auth;
+use crate::{IAMStoreSys, IAMUserType, IamWriteGuard, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, with_iam_replication_time};
 use s3lite_ports::cmd::iam_cache::iam_replication_time;
 
 impl IAMStoreSys {
@@ -11,9 +12,19 @@ impl IAMStoreSys {
         removals_are_real(&self.auth.host.node.sys_dirs())
     }
 
+    // The key space of a derived credential whose record is deleted with its parent; none where the revocation boundary
+    // of the parent suffices: it does for STS tokens (no permanent tombstone per short-lived random access key), except
+    // on a shared store, as the original server knows no boundary.
+    pub(super) fn derived_record_type(&self, credentials: &auth::Credentials) -> Option<IAMUserType> {
+        if credentials.is_temp() {
+            return self.removals_are_real().then_some(STS_USER);
+        }
+        credentials.is_service_account().then_some(SVC_USER)
+    }
+
     // Takes the deleted user out of the records of its groups; a membership granted after the deletion stays.
     pub(super) async fn remove_from_group_records(&self, cache: &mut IamWriteGuard<'_>, cleanup: &mut DeletionCleanup<'_>) {
-        if self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
+        if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
             return;
         }
         let removed = [cleanup.access_key.to_string()];
