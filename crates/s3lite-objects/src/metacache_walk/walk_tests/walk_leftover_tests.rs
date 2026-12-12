@@ -47,3 +47,13 @@ async fn a_prefix_that_holds_objects_is_listed_beside_left_over_data() {
     assert_eq!(names(&drive, "", false).await, ["mixed/", "parts/", "users/"]);
     assert_eq!(names(&drive, "mixed/", false).await, ["mixed/child"]);
 }
+
+#[tokio::test]
+async fn an_empty_directory_left_of_a_deleted_object_is_not_listed_as_a_prefix() {
+    let (directory, drive) = LocalDirectory::drive();
+    std::fs::create_dir_all(directory.0.join(BUCKET).join("obj").join(DATA_DIR)).unwrap();
+    std::fs::create_dir_all(directory.0.join(BUCKET).join("deep/er/obj")).unwrap();
+
+    assert_eq!(names(&drive, "", false).await, Vec::<String>::new());
+    assert_eq!(names(&drive, "", true).await, Vec::<String>::new());
+}
