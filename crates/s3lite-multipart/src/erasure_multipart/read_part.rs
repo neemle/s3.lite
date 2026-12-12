@@ -87,9 +87,16 @@ pub fn part_info_of(part: &ObjectPartInfo) -> PartInfo {
 }
 
 pub async fn read_parts(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, part_meta_paths: &[String], part_numbers: &[i32], read_quorum: isize) -> Result<Vec<ObjectPartInfo>> {
+    let (parts, _) = read_parts_with_reports(disks, bucket, part_meta_paths, part_numbers, read_quorum).await?;
+    Ok(parts)
+}
+
+/// The parts in quorum, and what each drive reported about them, in the order of the drives.
+pub(super) async fn read_parts_with_reports(disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, part_meta_paths: &[String], part_numbers: &[i32], read_quorum: isize) -> Result<(Vec<ObjectPartInfo>, Vec<Vec<Option<ObjectPartInfo>>>)> {
     let reported = read_parts_from_disks(disks, bucket, part_meta_paths, read_quorum).await?;
     let quorum = PartsQuorum { reported, part_meta_paths, part_numbers, read_quorum };
-    Ok((0..part_meta_paths.len()).map(|index| quorum.part_in_quorum(index)).collect())
+    let parts = (0..part_meta_paths.len()).map(|index| quorum.part_in_quorum(index)).collect();
+    Ok((parts, quorum.reported))
 }
 
 /// What each drive reports about the parts; a drive that answered a different number of parts has an empty list.

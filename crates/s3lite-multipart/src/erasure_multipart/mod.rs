@@ -36,6 +36,8 @@ mod completion_flow_tests;
 mod upload_drive_policy_tests;
 #[cfg(test)]
 mod stale_upload_cleaner_tests;
+#[cfg(test)]
+mod stray_part_tests;
 
 pub use read_part::{
     extract_mod_time_from_upload_id_dir, multipart_upload_info, obj_part_to_part_err,

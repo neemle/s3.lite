@@ -15,8 +15,8 @@ impl PartsQuorum<'_> {
         let (votes, reports) = self.tally(index);
         let winner = Self::most_voted(&votes);
         // A representative report has the maximally occurring ETag.
-        if let Some(found) = reports.iter().find(|report| report.e_tag == winner)
-            && (votes.get(&winner).copied().unwrap_or(0) as isize) >= self.read_quorum
+        if let Some((found, held)) = Self::most_held(&reports, &winner)
+            && held >= self.read_quorum
         {
             return found.clone();
         }
@@ -45,6 +45,17 @@ impl PartsQuorum<'_> {
         (votes, reports)
     }
 
+/// Of the reports with this ETag, the upload that most drives hold, the newest of equals, and how many hold it. Uploads of
+    /// one part can share an ETag and still differ in the bytes they stored, so the ETag alone does not name one.
+    fn most_held<'r>(reports: &'r [ObjectPartInfo], e_tag: &str) -> Option<(&'r ObjectPartInfo, isize)> {
+        let held = |wanted: &ObjectPartInfo| reports.iter().filter(|report| same_upload(report, wanted)).count() as isize;
+        reports
+            .iter()
+            .filter(|report| report.e_tag == e_tag)
+            .map(|report| (report, held(report)))
+            .max_by_key(|(report, count)| (*count, report.mod_time))
+    }
+
 fn most_voted(votes: &HashMap<String, i32>) -> String {
         let mut max_votes: i32 = 0;
         let mut winner = String::new();
@@ -56,4 +67,9 @@ fn most_voted(votes: &HashMap<String, i32>) -> String {
         }
         winner
     }
+}
+
+/// Whether two drives report the same upload of a part. Each upload records its own modification time.
+pub(super) fn same_upload(held: &ObjectPartInfo, wanted: &ObjectPartInfo) -> bool {
+    (held.number, &held.e_tag, held.size, held.mod_time) == (wanted.number, &wanted.e_tag, wanted.size, wanted.mod_time)
 }
