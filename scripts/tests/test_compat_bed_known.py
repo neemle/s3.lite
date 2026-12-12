@@ -11,7 +11,7 @@ import known  # noqa: E402
 
 class KnownDifferencesTest(unittest.TestCase):
     def test_a_listed_difference_is_accepted_for_its_reader_and_its_look(self):
-        doomed = [("/admin/user/doomed-b", "not found", "disabled"), ("/admin/users/SVCDOOMEDA001", None, "<absent>")]
+        doomed = [("/admin/user/doomed-b", "not found", "disabled"), ("/admin/users/SVCDOOMEDA001", "<absent>", None)]
         self.assertEqual(known.unexpected("original", "4-handback", doomed), [])
         self.assertEqual(known.unexpected("original", "5-again", doomed), [])
         cors = [("/buckets/cfg/settings/cors/CORSRules", [1], "<absent>"), ("/buckets/cfg/settings/cors/error", "<absent>", "404")]
@@ -28,9 +28,29 @@ class KnownDifferencesTest(unittest.TestCase):
             self.assertEqual(len(known.unexpected("original", "4-handback", [(path, 1, 2)])), 1, path)
             self.assertEqual(len(known.unexpected("original", "2-takeover", [(path, 1, 2)])), 1 if "cors" not in path or "other" in path else 0, path)
 
+    def test_the_values_must_be_the_expected_ones(self):
+        cors = ("/buckets/cfg/settings/cors/error", "<absent>", "NoSuchCORSConfiguration/404")
+        self.assertEqual(known.unexpected("original", "2-takeover", [cors]), [], "the 404 of the original is the known case")
+        for after in ["500", "InternalError/500", "<absent>", None]:
+            bad = [("/buckets/cfg/settings/cors/error", "<absent>", after)]
+            self.assertEqual(known.unexpected("original", "2-takeover", bad), bad, "a server error is not the known case: %s" % after)
+        rules = ("/buckets/cfg/settings/cors/CORSRules", [{"AllowedMethods": ["GET"]}], "<absent>")
+        self.assertEqual(known.unexpected("original", "2-takeover", [rules]), [])
+        for bad in [("/buckets/cfg/settings/cors/CORSRules", "<absent>", "<absent>"), ("/buckets/cfg/settings/cors/CORSRules", [1], [2])]:
+            self.assertEqual(known.unexpected("original", "2-takeover", [bad]), [bad])
+
+    def test_a_tombstone_read_must_look_like_one(self):
+        svc = "error: Unable to get information of the specified service account: Access Denied. (Authentication failed)"
+        good = [("/admin/svc/SVCDOOMEDA001", "not found", svc), ("/admin/user/doomed-a", "not found", ["disabled", []]), ("/admin/users/doomed-a", "<absent>", None)]
+        self.assertEqual(known.unexpected("original", "5-again", good), [])
+        bad = [("/admin/svc/SVCDOOMEDA001", "not found", "error: internal error"), ("/admin/user/doomed-a", "not found", "internal error"),
+               ("/admin/user/doomed-a", "enabled", ["disabled", []]), ("/admin/users/doomed-a", "<absent>", "x")]
+        self.assertEqual(known.unexpected("original", "5-again", bad), bad)
+
     def test_every_entry_says_why(self):
         for entry in known.KNOWN:
             self.assertTrue(entry["why"] and entry["labels"] and entry["path"] and entry["reader"])
+            self.assertTrue(callable(entry["before"]) and callable(entry["after"]))
 
 
 if __name__ == "__main__":

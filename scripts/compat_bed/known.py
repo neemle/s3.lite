@@ -4,34 +4,88 @@ Each entry names who reads (`reader`: the kind of the server that looks), in whi
 regular expression over the whole path of the observation) and the reason. The reasons are recorded on the DOS-199 item of the board. Adding to it is a decision about compatibility, not about the bed."""
 import re
 
-DOOMED = r"/admin/(svc/SVCDOOMED[AB]001|user/doomed-[ab]|users/SVCDOOMED[AB]001|users/doomed-[ab])"
+ABSENT = "<absent>"
+NOT_FOUND = "not found"
 
+
+def is_(expected):
+    return lambda value: value == expected
+
+
+def anything_but_absent(value):
+    return value != ABSENT and value is not None
+
+
+def access_denied(value):
+    return isinstance(value, str) and value.startswith("error: ") and "Access Denied" in value
+
+
+def not_found_404(value):
+    return isinstance(value, str) and (value == "404" or value.endswith("/404"))
+
+
+def disabled(value):
+    return value == "disabled" or (isinstance(value, (list, tuple)) and list(value)[:1] == ["disabled"])
+
+
+# `before` and `after` say what the two looks hold at the path: the first is the one of the server that wrote, the second the one of
+# the reader. A path that differs in another way, a server error for instance, is not accepted.
 KNOWN = [
     {
         "reader": "original",
         "labels": ("4-handback", "5-again"),
-        "path": DOOMED,
-        "why": "DOS-273: a user or service account this server deleted is written as a deletion tombstone the way this server "
-               "writes it; the original keeps reading it as a disabled user (a service account answers 'access denied')",
+        "path": r"/admin/svc/SVCDOOMED[AB]001",
+        "before": is_(NOT_FOUND),
+        "after": access_denied,
+        "why": "DOS-273: a service account this server deleted is written as a deletion tombstone the way this server writes it; "
+               "the original answers 'access denied' for it",
+    },
+    {
+        "reader": "original",
+        "labels": ("4-handback", "5-again"),
+        "path": r"/admin/user/doomed-[ab]",
+        "before": is_(NOT_FOUND),
+        "after": disabled,
+        "why": "DOS-273: a user this server deleted is written as a deletion tombstone the way this server writes it; the "
+               "original keeps reading it as a disabled user",
+    },
+    {
+        "reader": "original",
+        "labels": ("4-handback", "5-again"),
+        "path": r"/admin/users/(SVCDOOMED[AB]001|doomed-[ab])",
+        "before": is_(ABSENT),
+        "after": is_(None),
+        "why": "DOS-273: the listing of the original shows the tombstone of a deleted user or service account",
     },
     {
         "reader": "original",
         "labels": ("2-takeover",),
-        "path": r"/buckets/cfg/settings/cors/(CORSRules|error)",
+        "path": r"/buckets/cfg/settings/cors/CORSRules",
+        "before": anything_but_absent,
+        "after": is_(ABSENT),
         "why": "the original has no bucket CORS document: the one this server wrote stays on the volume and the original "
                "does not read it",
+    },
+    {
+        "reader": "original",
+        "labels": ("2-takeover",),
+        "path": r"/buckets/cfg/settings/cors/error",
+        "before": is_(ABSENT),
+        "after": not_found_404,
+        "why": "the original answers that the bucket has no CORS configuration (404) for the document it does not read",
     },
 ]
 
 
-def is_known(reader, label, path):
-    """the entry that accepts a difference at `path` seen by the server of kind `reader` in the look `label`, or None"""
+def is_known(reader, label, path, before, after):
+    """the entry that accepts the difference at `path` (`before` in the look of the writer, `after` in the one of the reader) seen
+    by the server of kind `reader` in the look `label`, or None"""
     for entry in KNOWN:
-        if entry["reader"] == reader and label in entry["labels"] and re.fullmatch(entry["path"], path):
+        if entry["reader"] == reader and label in entry["labels"] and re.fullmatch(entry["path"], path) and entry["before"](before) and entry["after"](after):
             return entry
     return None
 
 
 def unexpected(reader, label, differences):
     """the (path, left, right) differences that no entry accepts"""
-    return [d for d in differences if is_known(reader, label, d[0]) is None]
+    return [d for d in differences if is_known(reader, label, *d) is None]
