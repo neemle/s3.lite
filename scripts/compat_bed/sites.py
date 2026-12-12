@@ -47,6 +47,7 @@ class RestSites:
 
     def replicate_expiry(self):
         answer = self.rest.call("PUT", "/site-replication/edit?enableILMExpiryReplication=true", {}).json()
+        print("DIAG expiry", answer, flush=True)
         if not answer.get("success"):
             raise RuntimeError("edit: %s" % answer)
 
@@ -72,7 +73,7 @@ class ClientSites:
         self.client.run(*update, "--bucket-bandwidth", str(limit))
 
     def replicate_expiry(self):
-        self.client.run("admin", "replicate", "update", "siteA", "--enable-ilm-expiry-replication")
+        print("DIAG expiry", self.client.run("admin", "replicate", "update", "siteA", "--enable-ilm-expiry-replication"), flush=True)
 
     def info(self, site):
         args = [self.client.binary, "--insecure", "--json", "admin", "replicate", "info", site]
@@ -146,6 +147,9 @@ class SiteCase:
         finally:
             for server in servers:
                 server.stop()
+                lines = open(server.logfile, encoding="utf-8", errors="replace").read().split("==== start")[-1].splitlines()
+                for line in [x for x in lines if x.strip()][:60]:
+                    print("DIAG log", label, server.port, line[:400], flush=True)
 
     def state(self, turn, edited=False):
         """the stored state of each site: printed, checked, and reduced to what both writers must produce"""
