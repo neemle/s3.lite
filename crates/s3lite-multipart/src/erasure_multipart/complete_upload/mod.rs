@@ -7,6 +7,7 @@ mod upload_encryption;
 mod completion_checksum;
 mod complete_upload;
 mod complete_upload_check_seal;
+mod stray_shards;
 
 pub use namespace_lock::NamespaceLock;
 pub use erasure_objects_erasure_multipart1::ErasureObjectsErasureMultipart1;

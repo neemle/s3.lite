@@ -6,6 +6,7 @@ use s3lite_time::Timestamp;
 use crate::erasure_multipart::complete_upload::stored_upload::StoredUpload;
 use crate::erasure_multipart::complete_upload::part_totals::PartTotals;
 use crate::erasure_multipart::complete_upload::complete_upload::CompleteUpload;
+use crate::erasure_multipart::complete_upload::stray_shards::StrayShards;
 
 impl<'a> CompleteUpload<'a> {
 /// Removes the internal headers and records the size, modification time, ETag and actual size of the final object.
@@ -77,7 +78,7 @@ impl<'a> CompleteUpload<'a> {
     }
 
 /// Renames the upload to its final location under the object lock.
-    pub(super) async fn commit(&self, stored: StoredUpload, stale_paths: &[String]) -> Result<ObjectInfo> {
+    pub(super) async fn commit(&self, stored: StoredUpload, stale_paths: &[String], strays: &[StrayShards]) -> Result<ObjectInfo> {
         let UploadRef { bucket, object, .. } = self.upload;
         // `defer lk.Unlock(lkctx)` is emulated by the explicit unlock after the body.
         let held = if self.options.no_lock {
@@ -88,7 +89,7 @@ impl<'a> CompleteUpload<'a> {
             Some((namespace_lock, lock_context))
         };
         let upload_id_path = stored.upload_id_path.clone();
-        let renamed = self.rename_into_place(stored, stale_paths).await;
+        let renamed = self.rename_into_place(stored, stale_paths, strays).await;
         if renamed.is_ok() {
             self.set.delete_all(self.set.sys().multipart(), &upload_id_path).await;
         }
@@ -98,9 +99,12 @@ impl<'a> CompleteUpload<'a> {
         renamed
     }
 
-pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_paths: &[String]) -> Result<ObjectInfo> {
+pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_paths: &[String], strays: &[StrayShards]) -> Result<ObjectInfo> {
         let UploadRef { bucket, object, upload_id } = self.upload;
         self.check_overwrite_allowed(&stored.file_info).await?;
+        for stray in strays {
+            stray.discard(self.set.sys().multipart(), &mut stored.online_disks).await;
+        }
         if let Err(err) = self.set.check_replica_content(&StagedReplica { bucket, object, stage_bucket: self.set.sys().multipart(), stage_object: &stored.upload_id_path, metadata: &stored.parts_metadata, disks: &stored.online_disks, options: &self.options }).await {
             return Err(to_object_err(err, &[bucket, object]));
         }
@@ -115,6 +119,9 @@ pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_pat
             return Err(to_object_err(err, &[bucket, object, upload_id]));
         }
         self.queue_partial_heal(&stored, &versions);
+        if !strays.is_empty() && !self.options.speedtest {
+            self.set.add_partial(bucket, object, &stored.file_info.version_id);
+        }
 
         // Object info is the same in all disks, so we can pick the first meta from online disk.
         if let Some(index) = stored.online_disks.iter().position(|disk| disk.as_ref().is_some_and(|disk| disk.is_online())) {
