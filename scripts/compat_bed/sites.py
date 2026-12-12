@@ -1,6 +1,7 @@
-"""Two sites in site replication: the first server sets it up, the second takes both over, reads and edits, the first takes
-both back. What a site answers about the replication has to stay the same across a takeover, and the stored state document
-(config/site-replication/state.json) is kept for the comparison of the two writers."""
+"""Two sites in site replication: the first server sets it up, the second takes both over, reads and edits, the first
+takes both back. What each site answers about the replication has to stay the same across a takeover, the state document
+each site stores (config/site-replication/state.json) has to list both sites under their deployment ids, and the two
+writers' documents are compared."""
 import json
 import os
 import shutil
@@ -8,11 +9,14 @@ import subprocess
 import time
 
 import admin as admin_api
+import disk
 import records
 from server import ROOT_PASSWORD, ROOT_USER, Server
 
 SITES = {"siteA": 9200, "siteB": 9300}  # the endpoints are stored in the state: every turn uses the same
 PEER_FIELDS = ("endpoint", "name", "deploymentID", "sync", "defaultbandwidth", "replicate-ilm-expiry")
+EDITED, LIMIT = "siteB", 2000000000  # the peer the second server edits, and the bandwidth limit it gives it
+STATES = ["%s %s" % (turn, site) for turn in ("1-add", "2-edit", "3-handback") for site in SITES]
 
 
 def endpoint(site):
@@ -26,7 +30,8 @@ class RestSites:
         self.rest = admin_api.Rest(endpoint("siteA"))
 
     def add(self):
-        sites = [{"name": s, "endpoints": endpoint(s), "accessKey": ROOT_USER, "secretKey": ROOT_PASSWORD} for s in SITES]
+        root = {"accessKey": ROOT_USER, "secretKey": ROOT_PASSWORD}
+        sites = [{"name": s, "endpoints": endpoint(s), **root} for s in SITES]
         answer = self.rest.call("PUT", "/site-replication", sites).json()
         if not answer.get("success"):
             raise RuntimeError("add: %s" % answer)
@@ -38,8 +43,8 @@ class RestSites:
         if not answer.get("success"):
             raise RuntimeError("edit: %s" % answer)
 
-    def info(self):
-        return self.rest.call("GET", "/site-replication").json()
+    def info(self, site):
+        return admin_api.Rest(endpoint(site)).call("GET", "/site-replication").json()
 
 
 class ClientSites:
@@ -56,10 +61,11 @@ class ClientSites:
     def edit(self, peer, sync, limit):
         mode = "sync" if sync == "enable" else "async"
         self.client.run("admin", "replicate", "update", "siteA", "--deployment-id", peer, "--mode", mode)
-        self.client.run("admin", "replicate", "update", "siteA", "--deployment-id", peer, "--bucket-bandwidth", str(limit))
+        update = ("admin", "replicate", "update", "siteA", "--deployment-id", peer)
+        self.client.run(*update, "--bucket-bandwidth", str(limit))
 
-    def info(self):
-        args = [self.client.binary, "--insecure", "--json", "admin", "replicate", "info", "siteA"]
+    def info(self, site):
+        args = [self.client.binary, "--insecure", "--json", "admin", "replicate", "info", site]
         out = subprocess.run(args, capture_output=True, text=True, timeout=60).stdout
         return json.JSONDecoder().raw_decode(out[out.index("{"):])[0]
 
@@ -70,6 +76,34 @@ def answer(info):
     return {"enabled": info.get("enabled"), "name": info.get("name"),
             "serviceAccountAccessKey": info.get("serviceAccountAccessKey"),
             "sites": [{k: p.get(k) for k in PEER_FIELDS} for p in peers]}
+
+
+def answers(api):
+    return {site: answer(api.info(site)) for site in SITES}
+
+
+def deployment_id(drive):
+    with open(os.path.join(drive, disk.SYS, "format.json"), "rb") as f:
+        return json.load(f)["id"]
+
+
+def stored_problems(data, ids, edited):
+    """what is wrong with one site's stored state; `ids` maps each site to its deployment id"""
+    peers = json.loads(data)["srState"]["peers"]
+    got = {key: (peer.get("deploymentID"), peer.get("name")) for key, peer in peers.items()}
+    want = {i: (i, site) for site, i in ids.items()}
+    problems = [] if got == want else ["peers (key: id, name) %s, expected %s" % (got, want)]
+    if edited:
+        peer = peers.get(ids[EDITED]) or {}
+        have = (peer.get("sync"), (peer.get("defaultbandwidth") or {}).get("bandwidthLimitPerBucket"))
+        if have != ("enable", LIMIT):
+            problems.append("the edit of %s is not stored: %s" % (EDITED, have))
+    return problems
+
+
+def compare_writers(layout, states):
+    """1 when a stored state of one writer is missing or differs from the other writer's"""
+    return records.compare_writers(layout, ["state " + s for s in STATES], states)
 
 
 class SiteCase:
@@ -101,12 +135,19 @@ class SiteCase:
             for server in servers:
                 server.stop()
 
-    def state(self, label):
-        """the stored state of the first site: printed, and reduced to what both writers must produce"""
-        record = records.read(self.drives["siteA"], records.SITE_STATE)
-        text = record["data"].decode("utf-8", "replace") if record and "data" in record else str(record)
-        print("  [site %s] stored state: %s" % (label, text), flush=True)
-        self.report["state " + label] = records.document(record)
+    def state(self, turn, edited=False):
+        """the stored state of each site: printed, checked, and reduced to what both writers must produce"""
+        ids = {site: deployment_id(drives[0]) for site, drives in self.drives.items()}
+        names = {i: "<id of %s>" % site for site, i in ids.items()}
+        for site in SITES:
+            label = "%s %s" % (turn, site)
+            record = records.read(self.drives[site], records.SITE_STATE)
+            readable = record is not None and "data" in record
+            text = record["data"].decode("utf-8", "replace") if readable else str(record)
+            print("  [site %s] stored state: %s" % (label, text), flush=True)
+            self.report["state " + label] = records.document(record, names)
+            problems = stored_problems(record["data"], ids, edited) if readable else ["no readable state: %s" % record]
+            self.expect("stored " + label, [], problems)
 
     def expect(self, label, want, got):
         self.report["answer " + label] = got
@@ -114,27 +155,33 @@ class SiteCase:
             self.failures.append([label, want, got])
             print("  [site %s] FAILED: expected %s, got %s" % (label, want, got), flush=True)
 
+    def same(self, label, want, got):
+        for site in SITES:
+            self.expect("%s, %s" % (label, site), want[site], got[site])
+
     def run(self, first, second):
         def set_up(api):
             api.add()
             time.sleep(5)
-            return answer(api.info())
+            return answers(api)
 
         written = self.turn(first, "1-add", set_up)
-        if not written["sites"]:
+        if not written["siteA"]["sites"]:
             raise RuntimeError("%s did not set up site replication: %s" % (first.name, written))
         self.state("1-add")
-        peer = written["sites"][1]["deploymentID"]
+        peer = written["siteA"]["sites"][1]["deploymentID"]  # sorted by name: siteB
 
         def change(api):
-            self.expect("2-takeover by " + second.name, written, answer(api.info()))
-            api.edit(peer, "enable", 2000000000)
+            self.same("2-takeover by " + second.name, written, answers(api))
+            api.edit(peer, "enable", LIMIT)
             time.sleep(3)
-            return answer(api.info())
+            return answers(api)
 
         edited = self.turn(second, "2-edit", change)
-        self.state("2-edit")
-        self.expect("2-edit applied", "enable", edited["sites"][1]["sync"])
-        self.turn(first, "3-handback", lambda api: self.expect("3-handback to " + first.name, edited, answer(api.info())))
+        self.state("2-edit", edited=True)
+        for site in SITES:
+            self.expect("2-edit applied, " + site, "enable", edited[site]["sites"][1]["sync"])
+        self.turn(first, "3-handback", lambda api: self.same("3-handback to " + first.name, edited, answers(api)))
+        self.state("3-handback", edited=True)
         json.dump(self.report, open(self.dir + "/site.json", "w"), indent=1, default=str)
         return self.report

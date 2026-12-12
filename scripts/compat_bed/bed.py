@@ -22,10 +22,10 @@ import data_modify
 import disk
 import known
 import observe
-import records
 import s3util
 import sites
-from server import Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
+import tier
+from server import KMS_KEY, Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
 
 OUT = "/out"
 LAYOUTS = {"single": (1, True), "erasure": (4, True), "nokms": (1, False)}
@@ -55,6 +55,12 @@ class Case:
             os.makedirs(d)
         self.report = {"case": self.name, "steps": {}}
         self.unexpected = []  # differences between what one server wrote and the other reads that known.py does not accept
+        self.failures, self.records = [], {}  # failed checks; the stored tier configuration at each turn that keeps it
+
+    def fail(self, what):
+        self.failures.append(what)
+        self.note("FAILED", self.failures)
+        print("  FAILED: %s" % what, flush=True)
 
     def note(self, key, value):
         self.report["steps"][key] = value
@@ -138,6 +144,9 @@ class Case:
             if admin:
                 data_admin.modify(op, admin, self.ctx, server.endpoint, turn)
         self.note("%s: operations refused by %s" % (label, kind.name), op.failed())
+        for name, result in op.failed().items():
+            if name.startswith("admin/tier"):
+                self.fail("%s: %s refused by %s: %s" % (label, name, kind.name, result))
         print("  [%s] %d operations, %d refused" % (label, len(op.results), len(op.failed())), flush=True)
 
     def run(self):
@@ -145,6 +154,9 @@ class Case:
         helper = Server(HELPER_KIND[0], [self.root + "/helper"], self.dir + "/helper.log", port=9100)
         helper.wait_ready()
         h = s3util.client(helper.endpoint)
+        helper_admin = self.admin(HELPER_KIND[0], helper)
+        if helper_admin:
+            tier.add_accounts(helper_admin)
         for b in ("tierdst", "repldst"):
             h.create_bucket(Bucket=b)
         h.put_bucket_versioning(Bucket="repldst", VersioningConfiguration={"Status": "Enabled"})
@@ -158,7 +170,7 @@ class Case:
         self.write(s, first, "1-write", None)
         o1 = self.look(s, first, "1-write")
         self.stop(s, "1-write")
-        self.keep_records("1-write")
+        self.keep_records("1-write", tier.FIRST_ACCOUNT)
         self.save("structure-fresh", disk.structure(self.drives[0]))
         disk.plant(self.drives)
         self.planted = True
@@ -209,23 +221,27 @@ class Case:
         self.write(s, second, "3-continue", "b")
         o3 = self.look(s, second, "3-continue")
         self.stop(s, "3-continue")
-        self.keep_records("3-continue")
+        self.keep_records("3-continue", tier.ACCOUNTS["b"])
 
         s = self.start(first, "4-handback")
         self.look(s, first, "4-handback", o3, "3-continue")
         self.write(s, first, "4-handback", "a")
         o4 = self.look(s, first, "4-after-writes")
         self.stop(s, "4-handback")
+        self.keep_records("4-handback", tier.ACCOUNTS["a"])
 
         s = self.start(second, "5-again")
         self.look(s, second, "5-again", o4, "4-after-writes")
         self.stop(s, "5-again")
 
-    def keep_records(self, label):
-        """the tier configuration as the drives hold it, for the comparison of the two writers"""
-        record = records.comparable(records.read(self.drives, records.TIER_CONFIG))
-        print("  [%s] stored %s: %s" % (label, records.TIER_CONFIG, record), flush=True)
-        self.save("records-" + label, {records.TIER_CONFIG: record})
+    def keep_records(self, label, account):
+        """the tier configuration as the drives hold it: it has to name the account of the last add or edit"""
+        record, problems = tier.stored(self.drives, account, KMS_KEY if self.ctx.kms else None)
+        print("  [%s] stored tier configuration: %s" % (label, record), flush=True)
+        self.save("records-" + label, record)
+        self.records[label] = record
+        for problem in problems:
+            self.fail("%s: %s" % (label, problem))
 
 
 HELPER_KIND = []
@@ -240,19 +256,6 @@ def compare_structure(layout, kinds):
     d = observe.diff(a, b)
     json.dump([list(x) for x in d], open("%s/%s-structure-diff.json" % (OUT, layout), "w"), indent=1, default=str)
     print("%s: %d structural differences between the drives written by %s and by %s" % (layout, len(d), kinds[0].name, kinds[1].name))
-
-
-def compare_records(layout, kinds):
-    """the same settings written by each server: the stored records must not tell which one wrote them; the differences"""
-    out = []
-    for label in ("1-write", "3-continue"):
-        paths = ["%s/%s-%s-first/records-%s.json" % (OUT, layout, k.name, label) for k in kinds]
-        if all(os.path.exists(p) for p in paths):
-            a, b = (json.load(open(p)) for p in paths)
-            out += [[label, *d] for d in observe.diff(a, b)]
-    for d in out:
-        print("%s: FAILED: stored record differs between the writers: %s" % (layout, d))
-    return out
 
 
 def site_cases(layout, kinds, orders):
@@ -271,11 +274,7 @@ def site_cases(layout, kinds, orders):
             print("  ABORTED: %s" % traceback.format_exc(), flush=True)
         failed = 1 if case.failures else failed
         stop_leftovers()
-    for label in ("state 1-add", "state 2-edit"):
-        if len(states) == 2 and states["original"][label] != states["ours"][label]:
-            failed = 1
-            print("%s: FAILED: %s differs: original %s, ours %s" % (layout, label, states["original"][label], states["ours"][label]))
-    return failed
+    return sites.compare_writers(layout, states) | failed
 
 
 def main():
@@ -290,6 +289,7 @@ def main():
     kinds = {"original": original, "ours": ours}
     failed = 0
     for layout in os.environ.get("BED_LAYOUTS", "single erasure nokms").split():
+        written = {}
         for name in os.environ.get("BED_FIRST", "original ours").split():
             case = Case(layout, kinds[name], kinds["ours" if name == "original" else "original"])
             print("=== " + case.name, flush=True)
@@ -302,11 +302,12 @@ def main():
             if case.unexpected:
                 failed = 1
                 print("  FAILED: %d differences that known.py does not accept (first: %s)" % (len(case.unexpected), str(case.unexpected[0])[:300]), flush=True)
+            failed = 1 if case.failures else failed
+            written[name] = case.records
             stop_leftovers()
         compare_structure(layout, [original, ours])
-        failed = 1 if compare_records(layout, [original, ours]) else failed
-        if ADMIN_CLIENT:
-            failed |= site_cases(layout, kinds, os.environ.get("BED_FIRST", "original ours").split())
+        failed |= tier.compare_writers(layout, written)
+        failed |= site_cases(layout, kinds, os.environ.get("BED_FIRST", "original ours").split())
     return failed
 
 
