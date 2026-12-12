@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -151,6 +152,25 @@ jobs:
             -v "$PWD/.check/reupload_out:/out" -v "$PWD/dist:/ours:ro" -v "$PWD/compat-original:/original:ro" \
             -e OURS_BIN=/ours/s3lite -e ORIGINAL_BIN=/original/server \
             compat-bed-py python -u /bed/reupload.py 2>&1 | tee .check/reupload.log
+      - name: The binary from before the completion fix (run 49012302124)
+        if: ${{ !cancelled() && matrix.layout == 'single' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: before
+          run-id: '49012302124'
+          github-token: ${{ github.token }}
+      - name: A drive misses the retry of a part
+        if: ${{ !cancelled() && matrix.layout == 'single' }}
+        run: |
+          chmod +x before/s3lite
+          mkdir -p .check/reupload_out
+          docker run --rm --name missed-bed --network none --ulimit nofile=65536:65536 \
+            -v "$PWD/scripts/compat_bed:/bed:ro" -v "$PWD/tests/fixtures/vendor_compat.txt:/profile.txt:ro" \
+            -v "$PWD/.check/reupload_out:/out" -v "$PWD/dist:/ours:ro" -v "$PWD/compat-original:/original:ro" \
+            -v "$PWD/before:/before:ro" \
+            -e OURS_BIN=/ours/s3lite -e ORIGINAL_BIN=/original/server -e BEFORE_BIN=/before/s3lite \
+            compat-bed-py python -u /bed/missed.py 2>&1 | tee .check/missed.log
       - name: Report of the bed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -160,6 +180,7 @@ jobs:
             .check/compat_bed
             .check/compat_bed.log
             .check/reupload.log
+            .check/missed.log
             .check/reupload_out
           include-hidden-files: true
           if-no-files-found: warn
