@@ -57,11 +57,10 @@ impl Connection {
         // The drainer stops with this adoption, also when it is dropped while waiting below.
         let stop_on_exit = stop_draining.drop_guard();
         // Close all active requests.
-        self.outgoing.range(|_key, client| client.cut_off());
+        self.outgoing.take_all().into_iter().for_each(|client| client.cut_off());
         self.in_stream.range(|_key, value| value.close());
 
         self.in_stream.clear();
-        self.outgoing.clear();
 
         // Wait for existing to exit
         self.handle_msg_wg.wait().await;

@@ -22,7 +22,7 @@ async fn a_round_trip_that_has_its_reply_is_not_cut_off() {
         client.register_and_send(ChanTx::new(tx), request).unwrap();
         client.response(client.recv_seq.load(Ordering::SeqCst), Response { msg: Some(vec![1]), err: None });
         client.cut_off();
-        let reply = client.wait_for_response(&client.ctx, &mut rx).await;
+        let reply = client.wait_for_response(&client.caller, &mut rx).await;
         assert_eq!(reply.expect("the reply that arrived"), vec![1]);
     }
 }

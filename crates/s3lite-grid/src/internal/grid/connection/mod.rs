@@ -60,6 +60,8 @@ pub(crate) use out_backlog::OutBacklog;
 #[cfg(test)]
 mod cut_stream_tests;
 #[cfg(test)]
+mod late_call_tests;
+#[cfg(test)]
 mod lost_connection_tests;
 #[cfg(test)]
 mod reconnect_lock_tests;

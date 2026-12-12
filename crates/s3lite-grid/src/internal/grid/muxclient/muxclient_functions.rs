@@ -20,7 +20,8 @@ pub(crate) async fn tick_opt(interval: &mut Option<tokio::time::Interval>) {
 }
 
 pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<MuxClient> {
-    let ctx = ctx.child();
+    let caller = ctx;
+    let ctx = caller.child();
     let cancel_fn = ctx.clone();
     let cpi = parent.conn_mu.lock().client_ping_interval;
     Arc::new(MuxClient {
@@ -31,6 +32,7 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
         base_flags: parent.base_flags,
         ctx,
         cancel_fn,
+        caller,
         resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false, cut_off: false, lost: None }),
         single_resp: AtomicBool::new(false),
         deadline: parking_lot::Mutex::new(Duration::ZERO),
