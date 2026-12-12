@@ -17,7 +17,6 @@ use std::io::{Cursor, Read};
 const BUCKET: &str = "records";
 const OBJECT: &str = "archive";
 const URI: &str = "/records/archive?partNumber=4&uploadId=upload-1";
-const CUSTOMER_KEY: [u8; 32] = [23; 32];
 /// Two different contents, then the second one again (a client retry).
 const CONTENTS: [&[u8]; 3] = [
     b"first content of part four",
@@ -31,11 +30,22 @@ enum Via {
     Copy,
 }
 
+/// A client key made for this run: 32 hex characters.
+fn fresh_key() -> [u8; 32] {
+    uuid::Uuid::new_v4()
+        .simple()
+        .to_string()
+        .into_bytes()
+        .try_into()
+        .unwrap()
+}
+
 struct Upload {
     info: MultipartInfo,
     key: crypto::ObjectKey,
     kms: Arc<kms::KMS>,
     customer: bool,
+    client_key: [u8; 32],
 }
 
 impl Upload {
@@ -44,10 +54,11 @@ impl Upload {
         let kms: Arc<kms::KMS> = Arc::from(kms::new_builtin("nonce-key", &[53; 32]).unwrap());
         *state.cells.cfg.kms.write() = Some(kms.clone());
         let mut info = MultipartInfo::default();
+        let client_key = fresh_key();
         let seal = SealRequest {
             kind: Some(kind),
             key_id: if customer { "" } else { "nonce-key" },
-            key: if customer { &CUSTOMER_KEY } else { &[] },
+            key: if customer { &client_key } else { &[] },
             bucket: BUCKET,
             object: OBJECT,
             crypto_ctx: Default::default(),
@@ -60,6 +71,7 @@ impl Upload {
             key,
             kms,
             customer,
+            client_key,
         }
     }
 
@@ -71,11 +83,11 @@ impl Upload {
             (xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, "AES256"),
             (
                 xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY,
-                &STANDARD.encode(CUSTOMER_KEY),
+                &STANDARD.encode(self.client_key),
             ),
             (
                 xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY_MD5,
-                &STANDARD.encode(Md5::digest(CUSTOMER_KEY)),
+                &STANDARD.encode(Md5::digest(self.client_key)),
             ),
         ])
     }
