@@ -1,8 +1,9 @@
 //! A connection that goes away while its loops, or the adoption of the next one, are in the middle of something: the loops
 //! end, and nothing they held or started is left behind.
 use super::grid_log::encode_frame;
-use super::{ConnHandle, Connection};
-use crate::internal::grid::*;
+use super::{ws, wsutil, ConnHandle, Connection};
+use crate::internal::grid::msg::{Message, OP_PING};
+use crate::internal::grid::{DebugArg, Manager, NetConn, DEBUG_BLOCK_INBOUND_MESSAGES};
 use crate::transport_tests::support::server_side;
 use futures::poll;
 use s3lite_ctx::Ctx;
