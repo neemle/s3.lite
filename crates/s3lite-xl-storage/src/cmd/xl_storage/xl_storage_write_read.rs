@@ -100,10 +100,12 @@ impl XlStorage {
         let data_dir = xl_meta.delete_version(request.fi.clone())?;
         if data_dir != "" {
             Self::drop_inline_data(&mut xl_meta, &request.fi, &data_dir);
-            self.trash_version_data_dir(&path_join(&[&volume_dir, path, &data_dir])).await?;
         }
 
-        self.store_meta_after_delete_version(ctx, &request, &volume_dir, &xl_meta).await
+        self.store_meta_after_delete_version(ctx, &request, &volume_dir, &xl_meta).await?;
+        let removed: Vec<String> = Some(data_dir).filter(|directory| !directory.is_empty()).into_iter().collect();
+        self.trash_removed_data_dirs(&volume_dir, path, &removed, xl_meta.versions.is_empty()).await;
+        Ok(())
     }
 
 // Stores the xl.meta of DeleteVersion after the version was removed from it: it stays for the other versions, an
@@ -113,10 +115,10 @@ impl XlStorage {
     ) -> Result<()> {
         let (volume, path) = (request.volume, request.path);
         if !xl_meta.versions.is_empty() {
-            // xl.meta must still exist for other versions, dataDir is purged.
+            // xl.meta must still exist for other versions.
             let wbuf = marshal_xl_meta(xl_meta);
             // defer metaDataPoolPut(buf)
-            let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: true, skip_parent: "" }).await;
+            let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
             meta_data_pool_put(wbuf);
             return result;
         }
@@ -233,7 +235,7 @@ impl XlStorage {
 
         let buffer = self.add_version_to_meta_buf(buffer, file_info)?;
 
-        let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buffer.clone()).await;
+        let result = self.replace_xl_meta(ctx, volume, path, &buffer).await;
         meta_data_pool_put(buffer);
         result
     }

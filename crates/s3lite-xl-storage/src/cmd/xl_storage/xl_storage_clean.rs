@@ -56,7 +56,7 @@ impl XlStorage {
         }
         // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
         let wbuf = marshal_xl_meta(&xl);
-        let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
+        let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
         meta_data_pool_put(wbuf);
         meta_data_pool_put(buffer);
         result

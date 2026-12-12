@@ -26,7 +26,8 @@ impl TrackedCall<'_> {
     }
 
 /// Runs `work` on a task of its own that is abandoned when the drive does not answer within its deadline, and ends
-    /// the call with the size `size_of` finds in the outcome.
+    /// the call with the size `size_of` finds in the outcome. The context of an abandoned call is cancelled, so that
+    /// work that resumes later can tell that nobody waits for it.
     pub(crate) async fn deadline<T, Fut>(
         self, size_of: impl FnOnce(&Result<T>) -> i64, work: impl FnOnce(Ctx) -> Fut + Send + 'static,
     ) -> Result<T>
@@ -34,8 +35,12 @@ impl TrackedCall<'_> {
         T: Send + 'static,
         Fut: Future<Output = Result<T>> + Send + 'static,
     {
-        let work_ctx = self.ctx.clone();
+        let work_ctx = self.ctx.child();
+        let abandoned = work_ctx.clone();
         let result = xioutil::with_deadline::<T, _, _>(self.ctx.to_token().clone(), self.timeout, move |_| work(work_ctx)).await;
+        if result.is_err() {
+            abandoned.cancel();
+        }
         let size = size_of(&result);
         self.finish(size, result)
     }
