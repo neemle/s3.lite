@@ -123,9 +123,41 @@ jobs:
         if: always()
         run: scripts/ci/reclaim.sh
 
+  # A pull_request run checks out the MERGE of the branch into its base (refs/pull/N/merge), so static-code compiles that merge.
+  # This job compiles the tip commit of the branch itself, as pushed: a branch that only builds after the merge (or only
+  # before it) shows up here. Pull requests only; on a push the checkout already is the tip.
+  static-tip:
+    name: static / branch tip check
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: The checkout is the tip commit of the branch
+        run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+      - uses: ./.github/actions/dev-env
+        with:
+          target: tip
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - name: cargo check of the branch tip, warnings denied
+        run: scripts/dk.sh env RUSTFLAGS="-D warnings" cargo check --workspace --all-targets --locked
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
   static:
     name: static
-    needs: [static-code, static-arch, static-audit]
+    needs: [static-code, static-arch, static-audit, static-tip]
+    # static-tip is skipped outside pull requests; any other job that is not green keeps the stage from passing
+    if: >-
+      ${{ !cancelled()
+      && needs.static-code.result == 'success'
+      && needs.static-arch.result == 'success'
+      && needs.static-audit.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.static-tip.result) }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "stage static passed"
