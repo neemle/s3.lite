@@ -4,6 +4,12 @@ use anyhow::anyhow;
 use std::hint::spin_loop;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+fn wait_for(go: &AtomicBool) {
+    while !go.load(Ordering::Acquire) {
+        spin_loop();
+    }
+}
+
 #[test]
 fn whoever_cancels_a_context_sees_the_cause_it_ended_with() {
     for round in 0..20_000 {
@@ -15,9 +21,7 @@ fn whoever_cancels_a_context_sees_the_cause_it_ended_with() {
         };
         std::thread::scope(|scope| {
             let other = scope.spawn(|| {
-                while !go.load(Ordering::Acquire) {
-                    spin_loop();
-                }
+                wait_for(&go);
                 cancel()
             });
             go.store(true, Ordering::Release);

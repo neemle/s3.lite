@@ -179,7 +179,9 @@ pub(super) fn new_stream(&self, responses: mpsc::Receiver<Response>) -> Stream {
         }
     }
 
-pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response>, err: Error) {
+// Takes the lock itself; the callers in the loop of a stream hold it already, so only tests come this way.
+    #[cfg(test)]
+    pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response>, err: Error) {
         let mut state = self.resp_mu.lock();
         if state.closed {
             return;
