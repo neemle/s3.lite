@@ -1,6 +1,6 @@
 //! What a check of a volume reads from an `xl.meta` is what the file holds: decoded from its bytes, not from what the loader
 //! made of it (it writes an old delete marker that carries a replication timestamp again, under the prefix the process stores).
-use crate::cmd::*;
+use crate::cmd::{XL_META_VERSION, XlMetaV2, XlMetaV2Version, new_file_info};
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
