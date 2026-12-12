@@ -4,7 +4,7 @@ use crate::sure::sure;
 use crate::chain::{index_fn, seal_index, ArcHashRead, Chain, CloseGuard, CloserRead, IndexFn};
 use crate::copy_part::Span;
 use crate::copy_src::SourceReader;
-use crate::part::{check_customer_key, object_key, part_nonce};
+use crate::part::{check_customer_key, object_key};
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{multipart_checksum_type, new_s2_compress_reader, prepare_multipart_checksum_reader, ObjectInfoEncRange};
@@ -54,7 +54,7 @@ impl Stage {
             return Ok(());
         }
         self.key = object_key(writer, ud).await?;
-        let stream = self.encryptor(ids);
+        let stream = self.encryptor(ids.1);
         let size = if self.compressed { -1 } else { ObjectInfo { size: self.length(), ..Default::default() }.encrypted_size() };
         let sealed = crate::chain::hash_reader(&writer.cx.ctx, stream, hash::Options { size, actual_size: self.length(), ..Default::default() });
         self.reader = Arc::new(sealed);
@@ -65,12 +65,9 @@ impl Stage {
         Ok(())
     }
 
-    fn encryptor(&self, (upload_id, part_id): (&str, i32)) -> Box<dyn hash::AnyReader> {
-        let config = sio::Config {
-            key: self.key.derive_part_key(part_id as u32).to_vec(),
-            nonce: Some(part_nonce(upload_id, part_id)),
-            ..Default::default()
-        };
+    /// As for an uploaded part, the nonce is left to the encryptor: it must be new for every copy into this part.
+    fn encryptor(&self, part_id: i32) -> Box<dyn hash::AnyReader> {
+        let config = sio::Config { key: self.key.derive_part_key(part_id as u32).to_vec(), ..Default::default() };
         let reader = sure(sio::encrypt_reader(ArcHashRead(self.reader.clone()), config));
         Chain::wrap(reader, self.reader.clone()).boxed()
     }
