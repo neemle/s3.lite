@@ -3,6 +3,8 @@ use super::*;
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 
+mod reconcile;
+
 fn shared_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
     let app = Box::leak(Box::new(AppState::new()));
     app.cells.rt.set_sys_dirs(SysDirs::for_vendor(&Vendor::new("acme").unwrap())).unwrap();
