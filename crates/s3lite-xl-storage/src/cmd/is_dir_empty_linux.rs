@@ -4,7 +4,8 @@ use crate::cmd::os_unix::list_entries;
 use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_types::cmd::LEGACY_DATA_DIR;
+use s3lite_types::cmd::{LEGACY_DATA_DIR, XL_STORAGE_FORMAT_FILE_V1};
+use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
 use std::collections::HashSet;
 use uuid::Uuid;
 use crate::host::XlStorageHost;
@@ -25,7 +26,7 @@ pub fn is_dir_empty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bo
 
 // Whether no key has anything in the tree of dirname: every file in it is a part of a data directory that no metadata
 // names, or it has no file at all. That is what is left when a delete stops between the removal of xl.meta and the
-// removal of the data. A key ends in a directory with xl.meta.
+// removal of the data. A key ends in a directory with xl.meta, or with xl.json on a drive never migrated.
 //
 // The search stops at the first other file. The directories it went through to get there are put in `seen`, and the
 // question for one of them is answered from it: a walk that asks on its way down reads each directory once.
@@ -49,6 +50,10 @@ fn leads_to_a_key(host: &dyn XlStorageHost, dirname: &str, entry: &str, seen: &m
     let Some(child) = entry.strip_suffix(SLASH_SEPARATOR) else {
         return !(is_data_dir_name(dirname) && is_data_file_name(entry));
     };
+    // Whatever has the name of metadata may be metadata that cannot be read: the name above it stays listed.
+    if child == XL_STORAGE_FORMAT_FILE || child == XL_STORAGE_FORMAT_FILE_V1 {
+        return true;
+    }
     let child = path_join(&[dirname, child]);
     let found = holds_a_key(host, &child, seen);
     if found {
