@@ -10,7 +10,7 @@ use s3lite_xl_storage::cmd::{OsMetrics, new_xl_storage, new_xl_storage_disk_id_c
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::io::Cursor;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const DRIVES: usize = 4;
 
@@ -127,6 +127,28 @@ impl Bed {
         self.set.complete_multipart_upload(upload, parts, ObjectOptions::default()).await.unwrap();
     }
 
+    async fn refused(&self, parts: &[CompletePart]) {
+        let upload = UploadRef::new(BUCKET, OBJECT, &self.upload_id);
+        let completed = self.set.complete_multipart_upload(upload, parts, ObjectOptions::default()).await;
+        let error = completed.expect_err("success was reported with a part below write quorum");
+        assert!(s3lite_errkit::find::<_, InsufficientWriteQuorum>(&error).is_some(), "{error:#}");
+        let (object, headers) = (ObjectRef::new(BUCKET, OBJECT), http::HeaderMap::new());
+        let read = self.set.get_object_n_info(object, None, &headers, ObjectOptions::default()).await;
+        assert!(read.is_err(), "the refused object is visible");
+    }
+
+    /// The directory of the open upload on a drive.
+    fn staged(&self, drive: usize) -> PathBuf {
+        let upload = self.set.get_upload_id_dir(BUCKET, OBJECT, &self.upload_id);
+        self.directories[drive].join(".s3lite.sys/multipart").join(upload)
+    }
+
+    /// Two parts: the first on every drive, the second missed by drive 0.
+    async fn two_parts(&mut self) -> [CompletePart; 2] {
+        let first = self.put_without(DRIVES, 1, vec![7u8; 5 << 20]).await;
+        [first, self.put_without(0, 2, b"the tail".to_vec()).await]
+    }
+
     async fn read(&self) -> Vec<u8> {
         let (object, headers) = (ObjectRef::new(BUCKET, OBJECT), http::HeaderMap::new());
         let mut reader =
@@ -153,9 +175,11 @@ async fn drives_that_were_away_for_different_parts_do_not_stop_the_completion() 
     let (head, tail) = (vec![7u8; 5 << 20], b"the tail".to_vec());
     let first = bed.put_without(0, 1, head.clone()).await;
     let second = bed.put_without(1, 2, tail.clone()).await;
+    let queued = queued_heals(&bed.set);
     bed.complete(&[first, second]).await;
     assert_eq!(bed.read().await, [head, tail].concat());
     assert_eq!((bed.holders(1), bed.holders(2)), (vec![1, 2, 3], vec![0, 2, 3]));
+    assert_eq!(*queued.lock().unwrap(), [OBJECT], "no heal for the drives that lack a part");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -163,12 +187,57 @@ async fn a_drive_that_kept_a_shard_but_lost_its_metadata_takes_no_part() {
     let mut bed = Bed::start("lost-meta").await;
     let body = b"one part only".to_vec();
     let part = bed.put_without(DRIVES, 1, body.clone()).await;
-    let upload = bed.set.get_upload_id_dir(BUCKET, OBJECT, &bed.upload_id);
-    let staged = bed.directories[0].join(".s3lite.sys/multipart").join(upload);
-    for entry in std::fs::read_dir(staged).unwrap().flatten() {
+    for entry in std::fs::read_dir(bed.staged(0)).unwrap().flatten() {
         let _ = std::fs::remove_file(entry.path().join("part.1.meta"));
     }
     bed.complete(&[part]).await;
     assert_eq!(bed.read().await, body);
     assert!(!bed.holders(1).contains(&0), "a shard nothing vouches for was published");
+}
+
+fn queued_heals(set: &ErasureObjects) -> Arc<Mutex<Vec<String>>> {
+    let queued = Arc::new(Mutex::new(Vec::new()));
+    let record = queued.clone();
+    let hook = Box::new(move |op: PartialOperation| record.lock().unwrap().push(op.object));
+    set.deps.heal.mrf_partial_op_hook.store(Some(Arc::new(hook)));
+    queued
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_holder_that_fails_to_rename_refuses_the_completion() {
+    let mut bed = Bed::start("rename").await;
+    let parts = bed.two_parts().await;
+    // A file where the object's parent directory belongs: drive 1 cannot rename into place.
+    std::fs::write(bed.directories[1].join(BUCKET).join("archive"), b"in the way").unwrap();
+    bed.refused(&parts).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_holder_left_out_of_the_commit_does_not_count_for_its_parts() {
+    let mut bed = Bed::start("left-out").await;
+    let parts = bed.two_parts().await;
+    // Drive 1 holds both parts but has lost its copy of the upload record.
+    let record = bed.staged(1).join("xl.meta");
+    let kept = std::fs::read(&record).unwrap();
+    std::fs::remove_file(&record).unwrap();
+    bed.refused(&parts).await;
+    std::fs::write(&record, kept).unwrap();
+    bed.complete(&parts).await;
+}
+
+/// What the first drive reports for a part it was never sent.
+async fn report_of_an_unsent_part(bed: &Bed) -> String {
+    let drive = (bed.set.get_disks)()[0].clone().unwrap();
+    let volume = bed.set.sys().multipart().to_string();
+    let paths = vec!["upload/data/part.1.meta".to_string()];
+    let mut reports = drive.read_parts(&Ctx::background(), volume, paths).await.unwrap();
+    reports.remove(0).unwrap().error
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_drive_without_the_multipart_volume_does_not_say_a_part_is_absent() {
+    let bed = Bed::start("volume").await;
+    assert_eq!(report_of_an_unsent_part(&bed).await, ObjectPartInfo::FILE_ABSENT);
+    std::fs::remove_dir_all(bed.directories[0].join(".s3lite.sys/multipart")).unwrap();
+    assert_ne!(report_of_an_unsent_part(&bed).await, ObjectPartInfo::FILE_ABSENT);
 }
