@@ -1,6 +1,8 @@
 //! The stored site replication state, byte for byte. The two documents are state files of the compatibility bed, as the
 //! original server wrote them when it set up two sites and when it then changed the second peer.
-use crate::SrStateData;
+use super::err_sr::get_sr_state_file_path;
+use super::world_tests::World;
+use crate::{GLOBAL_CONTEXT, SrStateData, read_config};
 
 const ADDED_BY_ORIGINAL: &str = concat!(
     r#"{"version":1,"srState":{"name":"siteA","#,
@@ -50,4 +52,16 @@ fn the_peers_are_written_in_the_order_of_their_ids_with_html_characters_escaped(
     assert!(written.contains(r#""name":"a\u003c\u0026\u003eb""#), "{written}");
     let at = ["a", "b", "c", "d", "e"].map(|id| written.find(&format!(r#""{id}":{{"#)).expect("the peer is written"));
     assert!(at.is_sorted(), "{written}");
+}
+
+#[tokio::test]
+async fn the_state_saved_to_the_drives_has_html_characters_escaped_and_the_peers_in_order() {
+    let world = World::new().await;
+    world.join(&[("a<&>b", "zulu", "https://zulu.example"), ("Dublin", "alpha", "https://dublin.example")]).await;
+    let read = read_config(&GLOBAL_CONTEXT, &world.layer, &get_sr_state_file_path()).await;
+    let stored = read.expect("the state is on the drives");
+    let stored = String::from_utf8(stored).expect("JSON is UTF-8");
+    assert!(stored.contains(r#""name":"a\u003c\u0026\u003eb""#), "{stored}");
+    let at = ["alpha", "local", "zulu"].map(|id| stored.find(&format!(r#""{id}":{{"#)).expect("the peer is written"));
+    assert!(at.is_sorted(), "{stored}");
 }
