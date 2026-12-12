@@ -22,8 +22,14 @@ use crate::internal::grid::connection::constants::{CONN_WRITE_TIMEOUT, READ_BUFF
 
 impl Connection {
 // handleMessages will handle incoming messages on conn.
-    // caller *must* hold reconnectMu.
-    pub(crate) async fn handle_messages(self: &Arc<Self>, ctx: Ctx, connection: &mut NetConn, closer: ConnHandle) {
+    // the caller hands over the guard of reconnectMu.
+    pub(crate) async fn handle_messages(
+        self: &Arc<Self>,
+        ctx: Ctx,
+        connection: &mut NetConn,
+        closer: ConnHandle,
+        reconnect: tokio::sync::MutexGuard<'_, ()>,
+    ) {
         self.update_state(STATE_CONNECTED);
         let ctx = ctx.child();
         let cancel = ctx.clone();
@@ -39,10 +45,8 @@ impl Connection {
         };
 
         self.handle_msg_wg.add_entry(2);
-        // c.reconnectMu.Unlock() (lock was taken by caller and forgotten)
-        unsafe {
-            self.reconnect_mu.force_unlock(parking_lot::lock_api::GuardSend::new());
-        }
+        // c.reconnectMu.Unlock() (lock was taken by the caller)
+        drop(reconnect);
 
         // Start reader and writer
         let (reader, wr) = tokio::io::split(connection);

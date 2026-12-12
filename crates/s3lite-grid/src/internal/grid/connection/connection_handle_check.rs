@@ -26,10 +26,10 @@ pub(crate) async fn handle_incoming(self: &Arc<Self>, ctx: Ctx, connection: &mut
         let error = self.send_msg(connection, msg, Some(&response)).await;
         error?;
         // Signal that we are reconnected, update state and handle messages.
-        self.adopt_remote(request.id).await;
+        let reconnect = self.adopt_remote(request.id).await;
 
         // Handle incoming messages until disconnect.
-        self.handle_messages(ctx, connection, closer).await;
+        self.handle_messages(ctx, connection, closer, reconnect).await;
         Ok(())
     }
 
