@@ -2,7 +2,7 @@
 use super::{audit_policy, object_store_sys};
 use super::fixture::MemoryObjects;
 use crate::{
-    AppState, AuthCtx, GroupInfo, IAMObjectStore, IAMUserType, MappedPolicy, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, UserIdentity,
+    AppState, AuthCtx, GroupInfo, IAMObjectStore, IAMUserType, LDAP_USERS_SYS_TYPE, MappedPolicy, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, UserIdentity,
     with_iam_replication_time,
     get_group_info_path, get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, new_iam_object_store,
 };
@@ -10,6 +10,12 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;
 use std::{collections::HashMap, sync::Arc};
+
+mod failures;
+
+fn removed_identity() -> UserIdentity {
+    UserIdentity { version: 1, deleted: true, updated_at: Timestamp::now(), ..Default::default() }
+}
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 
 fn shared_app() -> &'static AppState {
@@ -217,4 +223,33 @@ async fn an_unreadable_removal_is_not_taken_for_an_absent_one() {
     let mut loaded = UserIdentity::default();
     let error = store.load_iam_config(&Ctx::background(), &mut loaded, &path).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk));
+}
+
+#[tokio::test]
+async fn a_finished_removal_leaves_a_newer_record_alone() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let store = shared_store(&objects);
+    let path = get_user_identity_path("doomed", REG_USER);
+    save(&store, &removed_identity(), &path).await;
+    objects.insert(&path, serde_json::to_vec(&identity("doomed")).unwrap(), Timestamp::now());
+
+    store.finish_kept_removal(&Ctx::background(), &path).await.unwrap();
+    assert!(objects.record(&path).is_some());
+}
+
+#[tokio::test]
+async fn a_directory_user_and_a_plain_child_are_left_as_they_are() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let ctx = Ctx::background();
+    let directory = new_iam_object_store(Some(objects.clone()), LDAP_USERS_SYS_TYPE.to_owned(), AuthCtx::of(shared_app()));
+    let store = object_store_sys(directory);
+    let mut child = identity("plain-child");
+    child.credentials.parent_user = "doomed".into();
+    store.lock().await.iam_users_map.insert("plain-child".into(), child);
+    let group = get_group_info_path("readers");
+    let members = GroupInfo { version: 1, members: vec!["doomed".into()], ..Default::default() };
+    save(&shared_store(&objects), &members, &group).await;
+
+    store.delete_user(&ctx, "doomed", REG_USER).await.unwrap();
+    assert!(objects.record(&group).is_some(), "the directory owns the memberships");
 }

@@ -81,3 +81,94 @@ async fn a_repeated_removal_deletes_the_record_that_is_still_there() {
     store.finish_kept_removal(&ctx, &path).await.unwrap();
     assert!(stored(&backend, &path), "a newer record is not a removed one");
 }
+
+/// Bytes that are no record and cannot be decrypted.
+const UNREADABLE: &[u8] = &[0xff, 0xfe, 0x00, 0x01];
+
+type Failure = Mutex<Option<(Vec<u8>, std::io::ErrorKind)>>;
+
+fn fail(failure: &Failure, path: &str) {
+    *failure.lock().unwrap() = Some((format!("tenant/{path}").into_bytes(), std::io::ErrorKind::PermissionDenied));
+}
+
+fn put_bytes(backend: &MemoryKv, path: &str, bytes: &[u8]) {
+    backend.records.lock().unwrap().insert(format!("tenant/{path}").into_bytes(), bytes.to_vec());
+}
+
+fn removed_identity() -> UserIdentity {
+    UserIdentity { version: 1, deleted: true, updated_at: Timestamp::now(), ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_failed_step_of_a_removal_or_a_purge_is_reported() {
+    let (store, backend) = shared_etcd();
+    let ctx = Ctx::background();
+    let path = get_user_identity_path("doomed", REG_USER);
+    let removal = removed_identity();
+
+    fail(&backend.write_failure, &kept(&path));
+    assert!(store.save_iam_config(&ctx, &removal, &path, Vec::new()).await.is_err());
+    fail(&backend.delete_failure, &path);
+    assert!(store.save_iam_config(&ctx, &removal, &path, Vec::new()).await.is_err());
+
+    for failing in [path.clone(), kept(&path)] {
+        fail(&backend.delete_failure, &failing);
+        assert!(store.delete_iam_config(&ctx, &path).await.is_err(), "{failing}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_step_of_a_repeated_removal_is_reported() {
+    let (store, backend) = shared_etcd();
+    let ctx = Ctx::background();
+    let path = get_user_identity_path("doomed", REG_USER);
+    put(&backend, &path, &removed_identity());
+
+    fail(&backend.read_failure, &path);
+    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+    fail(&backend.write_failure, &kept(&path));
+    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+    fail(&backend.delete_failure, &path);
+    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+
+    let unreadable = get_user_identity_path("garbled", REG_USER);
+    put_bytes(&backend, &unreadable, UNREADABLE);
+    assert!(store.finish_kept_removal(&ctx, &unreadable).await.is_err());
+}
+
+#[tokio::test]
+async fn a_record_that_cannot_be_compared_with_its_removal_is_reported() {
+    let (store, backend) = shared_etcd();
+    let ctx = Ctx::background();
+    let path = get_user_identity_path("doomed", REG_USER);
+    let record = serde_json::to_vec(&identity("doomed")).unwrap();
+    let mut loaded = UserIdentity::default();
+    put_bytes(&backend, &path, &record);
+    put_bytes(&backend, &kept(&path), &record);
+
+    for failing in [path.clone(), kept(&path)] {
+        fail(&backend.read_failure, &failing);
+        assert!(store.load_iam_config(&ctx, &mut loaded, &path).await.is_err(), "{failing}");
+    }
+    fail(&backend.read_failure, "config/iam-removed/users/");
+    assert!(store.load_users(&ctx, REG_USER, &mut HashMap::new()).await.is_err());
+
+    for unreadable in [path.clone(), kept(&path)] {
+        put_bytes(&backend, &path, &record);
+        put_bytes(&backend, &kept(&path), &record);
+        put_bytes(&backend, &unreadable, UNREADABLE);
+        assert!(store.load_iam_config(&ctx, &mut loaded, &path).await.is_err(), "{unreadable}");
+        assert!(store.load_users(&ctx, REG_USER, &mut HashMap::new()).await.is_err(), "{unreadable}");
+    }
+}
+
+#[tokio::test]
+async fn a_group_created_again_is_listed_once_beside_its_removal() {
+    let (store, backend) = shared_etcd();
+    let group = get_group_info_path("readers");
+    put(&backend, &kept(&group), &GroupInfo { version: 1, deleted: true, ..Default::default() });
+    put(&backend, &group, &GroupInfo { version: 1, updated_at: Timestamp::now(), ..Default::default() });
+    let mut groups = HashMap::new();
+    store.load_groups(&Ctx::background(), &mut groups).await.unwrap();
+    assert_eq!(groups.len(), 1);
+}
