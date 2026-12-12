@@ -7,6 +7,7 @@ mod iam_etcd_store_watch;
 mod user_ref;
 mod user_key_space;
 mod iam_etcd_store_load_identities;
+mod removed;
 
 #[cfg(test)]
 mod tests;

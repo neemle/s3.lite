@@ -34,6 +34,10 @@ impl IamGroupMutation {
     }
 }
 
+/// Marks a change that is made to a group that exists only: its write is refused when the group is gone by then.
+#[derive(Clone, Copy)]
+pub(crate) struct IamGroupMustExist;
+
 // Merge the intended mutation with the record read under the distributed
 // revision lock, not the older cache used to prepare the request.
 pub fn merge_iam_group_mutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupInfo) {

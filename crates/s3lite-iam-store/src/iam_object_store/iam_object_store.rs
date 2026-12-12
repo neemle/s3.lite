@@ -5,6 +5,7 @@ use std::any::Any;
 use crate::internal::{config, kms};
 use crate::domain::kernel::pathx;
 use crate::iam_object_store::iam_config::{absent_as, iam_config_name_unstorable, list_iam_config_items};
+use crate::removed_records::is_removal;
 
 // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
 
@@ -77,7 +78,14 @@ impl IAMObjectStore {
                 (sys_dirs.meta().to_string(), pathx::join(&[sys_dirs.meta(), obj_path])),
             ])).await?;
         }
-        save_config(ctx, &self.api(), obj_path, &data).await?;
+        match self.kept_removal(obj_path).filter(|_| is_removal(item)) {
+            // the removal is remembered before the record goes: a stop in between leaves both, and the removal stands
+            Some(removed) => {
+                save_config(ctx, &self.api(), &removed, &data).await?;
+                delete_config(ctx, &self.api(), obj_path).await?;
+            }
+            None => save_config(ctx, &self.api(), obj_path, &data).await?,
+        }
         self.index.observe(obj_path, &plain);
         Ok(())
     }
@@ -88,7 +96,7 @@ impl IAMObjectStore {
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));
         }
-        let (data, metadata) = match read_config_with_metadata(ctx, &self.api(), obj_path, ObjectOptions::default()).await {
+        let (data, metadata) = match self.read_record(ctx, obj_path).await {
             Ok(read) => read,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
@@ -107,7 +115,13 @@ impl IAMObjectStore {
     }
 
     pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
-        delete_config(ctx, &self.api(), path).await?;
+        match self.kept_removal(path) {
+            Some(removed) => {
+                delete_config(ctx, &self.api(), path).await?;
+                delete_config(ctx, &self.api(), &removed).await?;
+            }
+            None => delete_config(ctx, &self.api(), path).await?,
+        }
         self.index.forget(path);
         Ok(())
     }

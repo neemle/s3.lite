@@ -41,6 +41,7 @@ mod revision_order_gaps;
 mod access_key_lookup_gaps;
 mod sts_listing_gaps;
 mod site_replicator_signing_key;
+mod shared_removals;
 
 pub(crate) fn local_objects() -> (IAMObjectStore, Arc<fixture::MemoryObjects>) {
     let app = Box::leak(Box::new(AppState::new()));

@@ -6,7 +6,8 @@
 //! is rewritten to the configured one before its header (whose signature covers the keys) is computed.
 #![warn(unused_must_use)]
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
-use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2Version};
+use crate::cmd::xl_storage_format_v2::sys_meta::{decode_versions, decode_xl_headers, is_indexed_meta_v2};
+use crate::cmd::xl_storage_format_v2::{XlMetaV2, XlMetaV2ShallowVersion, XlMetaV2Version};
 use crate::reloc::usage_cache::msgp;
 use std::collections::{HashMap, HashSet};
 use indexmap::IndexMap;
@@ -109,6 +110,29 @@ impl XlMetaV2 {
                 Ok((uuid::Uuid::from_bytes(shallow.header.version_id).to_string(), version))
             })
             .collect()
+    }
+
+    /// [`Self::stored_versions`] of the `xl.meta` in `buffer`, decoded from its bytes: the loader writes some old versions again
+    /// (a delete marker of format 1 that carries a replication timestamp, a part index of the releases of 2024) under the prefix
+    /// the process stores, so what a check of the volume reads after a load can differ from what the file holds. What is not an
+    /// indexed `xl.meta` (an `xl.json` of a legacy object) is converted as the loader does.
+    pub fn stored_versions_of(buffer: &[u8]) -> anyhow::Result<Vec<(String, XlMetaV2Version)>> {
+        let Some(metadata) = is_indexed_meta_v2(buffer)?.0 else {
+            let mut loaded = Self::default();
+            loaded.load_or_convert(buffer)?;
+            return loaded.stored_versions();
+        };
+        let (count, header_v, meta_v, versions) = decode_xl_headers(&metadata.0)?;
+        let mut stored = Vec::with_capacity(count);
+        decode_versions(versions, count, |_, header, meta| {
+            let mut shallow = XlMetaV2ShallowVersion::default();
+            shallow.header.unmarshal_v(header_v, header)?;
+            let mut version = XlMetaV2Version::default();
+            version.unmarshal_v_raw(meta_v, meta)?;
+            stored.push((uuid::Uuid::from_bytes(shallow.header.version_id).to_string(), version));
+            Ok(())
+        })?;
+        Ok(stored)
     }
 
     /// An empty `xl.meta` that stores internal metadata keys under `stored` (stamp `0`, unlimited versions).

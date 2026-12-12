@@ -6,6 +6,9 @@ use std::collections::HashMap;
 
 const SUFFIX: &str = "-replication-reset-status";
 
+/// The key the product's own spelling stores the mark under (what [`legacy_reset_status_key`] gives the default profile).
+const NATIVE_KEY: &str = "X-S3lite-Replication-Reset-Status";
+
 /// The key under which a server of `vendor` stores the mark, header-canonical.
 pub fn legacy_reset_status_key(vendor: &Vendor) -> String {
     format!("{}Replication-Reset-Status", vendor.header_prefix_canonical())
@@ -15,9 +18,11 @@ pub fn legacy_reset_status_key(vendor: &Vendor) -> String {
 /// original server), then the product's (its own volume, and the native volume a profile falls back to). A volume holds one
 /// of them; the lookup does not need to know which volume it is.
 pub fn legacy_reset_status<'a>(vendor: &Vendor, user_defined: &'a HashMap<String, String>) -> Option<&'a String> {
-    user_defined
-        .get(&legacy_reset_status_key(vendor))
-        .or_else(|| user_defined.get(&legacy_reset_status_key(&Vendor::default())))
+    // On the native profile the two spellings are one: a single lookup, of a key that is not built.
+    if vendor.is_default() {
+        return user_defined.get(NATIVE_KEY);
+    }
+    user_defined.get(&legacy_reset_status_key(vendor)).or_else(|| user_defined.get(NATIVE_KEY))
 }
 
 /// Whether `key` is the mark in either spelling, in any letter case (a client must never get it back as a header).
@@ -38,6 +43,11 @@ mod tests {
 
     fn compat() -> Vendor {
         Vendor::new("older").unwrap()
+    }
+
+    #[test]
+    fn the_native_key_is_the_one_of_the_default_profile() {
+        assert_eq!(NATIVE_KEY, legacy_reset_status_key(&Vendor::default()));
     }
 
     #[test]
