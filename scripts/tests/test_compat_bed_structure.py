@@ -35,6 +35,11 @@ class StructureDifferencesTest(unittest.TestCase):
         found = structure.diff({".minio.sys/new/xl.meta": {"a": 1}}, {})
         self.assertEqual(len(structure.unexplained(found)), 1)
 
+    def test_cors_keys_are_accepted_only_on_the_bucket_that_has_cors(self):
+        for bucket, accepted in [("cfg", True), ("plain", False)]:
+            path = "/.minio.sys/buckets/%s/.metadata.bin/xl.meta/record/msgpack/CorsConfigXML" % bucket
+            self.assertEqual(structure.unexplained([(path, "<absent>", "bytes")]) == [], accepted, bucket)
+
     def test_a_reordered_rest_fails(self):
         fits = structure.only(ours=["c"])
         self.assertTrue(fits(["a", "b"], ["a", "c", "b"]))

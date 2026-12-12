@@ -50,6 +50,12 @@ KNOWN = [
      "fits": only(ours=[_META + "multipart-v1-bucket", _META + "multipart-v1-object"]),
      "why": "the names of a pending upload, which a bucket-wide ListMultipartUploads needs; the original ignores the keys and "
             "they are gone from the completed object"},
+    {"path": _SYS + r"/buckets/cfg/\.metadata\.bin/xl\.meta/record/msgpack/CorsConfig(XML|UpdatedAt)",
+     "fits": ours_only,
+     "why": "the data set stores a bucket CORS configuration here, which the original server does not have"},
+    {"path": _SYS + r"/buckets/cfg/\.metadata\.bin/xl\.meta/record/key order",
+     "fits": only(ours=["corsconfigupdatedat", "corsconfigxml"]),
+     "why": "the same two keys"},
     {"path": "^/comp/ssec\\.txt" + _VERSION + "MetaSys",
      "fits": only(original=[_META + "actual-size", _META + "compression"]),
      "why": "SSE-C data is never compressed here: replication sends it as stored, without the compression keys"},
