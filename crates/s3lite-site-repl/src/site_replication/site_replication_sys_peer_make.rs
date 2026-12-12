@@ -203,18 +203,8 @@ pub(super) async fn send_iam_item_to_peers(&self, state: &SrState, versioned: &I
         }
         let result: Result<()> = match new_policy {
             None => iam_sys.delete_policy(&ctx, policy_name, true).await,
-            // A built-in definition is never written (every server has its own built in, and the ones here name S3 Tables
-            // resources, which keep the original server from loading any identity). It says that there is no override: with
-            // a time, older overrides are removed and that removal is kept, ordered like any other; without one it is the
-            // default nobody has changed, older than everything stored.
-            Some(new_policy) if is_built_in(policy_name, &new_policy) && time_is_zero(&updated_at) => Ok(()),
-            Some(new_policy) if is_built_in(policy_name, &new_policy) => iam_sys.delete_policy(&ctx, policy_name, true).await,
             Some(new_policy) => iam_sys.set_policy(&ctx, policy_name, new_policy).await.map(|_| ()),
         };
         result.or_else(|error| iam_replication_error(error).map_or(Ok(()), Err))
     }
-}
-
-fn is_built_in(policy_name: &str, policy: &policy::Policy) -> bool {
-    policy::DEFAULT_POLICIES.iter().any(|canned| canned.name == policy_name && canned.definition == *policy)
 }
