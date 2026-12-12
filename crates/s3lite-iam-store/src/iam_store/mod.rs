@@ -24,6 +24,7 @@ mod identity_table;
 mod deletion_cleanup;
 mod shared_removal_cleanup;
 mod stored_derived_credentials;
+mod shared_removal_reconcile;
 mod parent_user_info;
 mod name_predicate;
 mod name_decoder;

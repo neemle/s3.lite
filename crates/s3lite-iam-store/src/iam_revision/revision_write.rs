@@ -86,7 +86,7 @@ impl RevisionWrite<'_> {
     }
 
     // Where the store is shared with the original server, a removal that is already recorded may still have its record.
-    async fn finish_removal(&self) -> Result<()> {
+    pub(super) async fn finish_removal(&self) -> Result<()> {
         if let Some(object_store) = self.store.as_any().downcast_ref::<IAMObjectStore>() {
             return object_store.finish_kept_removal(&self.ctx, self.path).await;
         }

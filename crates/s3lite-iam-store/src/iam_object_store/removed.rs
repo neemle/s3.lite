@@ -5,22 +5,48 @@ use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::iam::IamRevision;
 use crate::iam_object_store::iam_object_store::IAMObjectStore;
-use crate::removed_records::{removal_stands, removals_are_real, removed_path};
+use crate::removed_records::{KeptRemoval, REMOVED_PREFIX, key_is_never_reused, record_path, removal_stands, removals_are_real, removed_path};
 
 impl IAMObjectStore {
     // The names of the identities stored below `prefix`.
     pub(crate) async fn identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
+        Ok(self.identity_paths(ctx, prefix).await?.iter().map(|item| pathx::dir(item)).collect())
+    }
+
+    // The paths of the records stored below `prefix`, relative to it.
+    async fn identity_paths(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
         let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), prefix);
-        let mut names = Vec::new();
+        let mut paths = Vec::new();
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
             }
-            names.push(pathx::dir(&item.item));
+            paths.push(item.item);
         }
-        Ok(names)
+        Ok(paths)
+    }
+
+    // Every removal kept on the volume, one outcome each: one that cannot be read does not hide the others.
+    pub(crate) async fn kept_removals(&self, ctx: &Ctx) -> Result<Vec<Result<KeptRemoval>>> {
+        let names = self.identity_paths(ctx, REMOVED_PREFIX).await?;
+        let mut removals = Vec::new();
+        for name in names {
+            removals.push(self.kept_removal_at(ctx, &format!("{REMOVED_PREFIX}{name}")).await);
+        }
+        Ok(removals)
+    }
+
+    async fn kept_removal_at(&self, ctx: &Ctx, removed: &str) -> Result<KeptRemoval> {
+        let path = record_path(removed);
+        let (data, _) = read_config_with_metadata(ctx, &self.api(), removed, ObjectOptions::default()).await?;
+        let plain = decrypt_data_with(&self.auth, ctx, &data, &path).await?;
+        let record_left = match read_config_with_metadata(ctx, &self.api(), &path, ObjectOptions::default()).await {
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => false,
+            live => live.map(|_| true)?,
+        };
+        Ok(KeptRemoval { removal: serde_json::from_slice(&plain).unwrap_or_default(), path, record_left })
     }
 
     // Where the removal of the record at `path` is kept: only on a volume shared with the original server.
@@ -53,6 +79,9 @@ impl IAMObjectStore {
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return live,
             removal => removal?,
         };
+        if key_is_never_reused(path) {
+            return Ok(removal);
+        }
         let live = match live {
             Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => return Ok(removal),
             live => live?,

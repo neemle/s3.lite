@@ -5,7 +5,7 @@
 //! [`REMOVED_PREFIX`], where the original does not look. The product's own stores keep the tombstone at the record's place.
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
-use s3lite_types::reloc::iam::{GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity};
+use s3lite_types::reloc::iam::{IAM_CONFIG_STS_PREFIX, GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity};
 use std::any::Any;
 
 const RECORDS_PREFIX: &str = "config/iam/";
@@ -24,6 +24,18 @@ pub(crate) fn removed_path(path: &str) -> Option<String> {
 /// The record path a kept removal is about.
 pub(crate) fn record_path(removed: &str) -> String {
     format!("{RECORDS_PREFIX}{}", removed.strip_prefix(REMOVED_PREFIX).unwrap_or(removed))
+}
+
+/// A removal kept on a shared volume: the record it is about, what it recorded, and whether the record is still there.
+pub(crate) struct KeptRemoval {
+    pub(crate) path: String,
+    pub(crate) removal: IamRevision,
+    pub(crate) record_left: bool,
+}
+
+/// Whether the key of the record at `path` is never used again (a token's is not): no record can outdate its removal.
+pub(crate) fn key_is_never_reused(path: &str) -> bool {
+    path.starts_with(IAM_CONFIG_STS_PREFIX)
 }
 
 /// Whether storing `item` removes its record.

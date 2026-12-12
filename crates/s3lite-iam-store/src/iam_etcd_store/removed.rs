@@ -8,7 +8,7 @@ use s3lite_etcd::cmd::{ConfigError, delete_key_etcd, read_key_etcd, save_key_etc
 use s3lite_types::reloc::iam::IamRevision;
 use s3lite_time::Timestamp;
 use crate::iam_etcd_store::iam_etcd_store::IAMEtcdStore;
-use crate::removed_records::{record_path, removal_stands, removals_are_real, removed_path};
+use crate::removed_records::{KeptRemoval, REMOVED_PREFIX, key_is_never_reused, record_path, removal_stands, removals_are_real, removed_path};
 
 impl IAMEtcdStore {
     // Where the removal of the record at `path` is kept: only in a store shared with the original server.
@@ -18,6 +18,9 @@ impl IAMEtcdStore {
 
     // Whether the stored removal is the last word about the stored record of `path` (both as they are stored).
     async fn removal_wins(&self, ctx: &Ctx, path: &str, live: &[u8], removal: &[u8]) -> Result<bool> {
+        if key_is_never_reused(path) {
+            return Ok(true);
+        }
         let live = decrypt_data_with(&self.auth, ctx, live, path).await?;
         let removal = decrypt_data_with(&self.auth, ctx, removal, path).await?;
         Ok(removal_stands(&live, &Timestamp::default(), &removal))
@@ -36,6 +39,25 @@ impl IAMEtcdStore {
             delete_key_etcd(ctx, &self.client, path).await?;
         }
         Ok(())
+    }
+
+    // Every removal kept in the store, one outcome each: one that cannot be read does not hide the others.
+    pub(crate) async fn kept_removals(&self, ctx: &Ctx) -> Result<Vec<Result<KeptRemoval>>> {
+        let entries = self.client.get_prefix(REMOVED_PREFIX, false).await?;
+        let mut removals = Vec::new();
+        for entry in entries {
+            removals.push(self.kept_removal_of(ctx, record_path(&entry.key), &entry.value).await);
+        }
+        Ok(removals)
+    }
+
+    async fn kept_removal_of(&self, ctx: &Ctx, path: String, data: &[u8]) -> Result<KeptRemoval> {
+        let plain = decrypt_data_with(&self.auth, ctx, data, &path).await?;
+        let record_left = match read_key_etcd(ctx, &self.client, &path).await {
+            Err(error) if s3lite_errkit::has(&error, &ConfigError::NotFound) => false,
+            live => live.map(|_| true)?,
+        };
+        Ok(KeptRemoval { removal: serde_json::from_slice(&plain).unwrap_or_default(), path, record_left })
     }
 
     // The names of the identities stored below `prefix`.

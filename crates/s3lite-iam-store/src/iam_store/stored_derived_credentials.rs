@@ -38,15 +38,20 @@ impl IAMStoreSys {
         if child.credentials.parent_user != cleanup.access_key || iam_credential_survives_revocation(&child.credentials, cleanup.boundary.clone()) {
             return Ok(());
         }
+        self.remove_stored_child(&cleanup.ctx, cache, StoredIdentityKey::new(name, user_type), &child).await
+    }
+
+    pub(super) async fn remove_stored_child(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, child: &UserIdentity) -> Result<()> {
+        let StoredIdentityKey { access_key: name, user_type } = key;
         let table = if user_type == STS_USER { IdentityTable::StsAccounts } else { IdentityTable::UsersAndServiceAccounts };
         table.of(cache).remove(name);
         self.forget_in_flight(name);
-        let (child_ctx, _) = iam_child_deletion_context(cleanup.ctx.clone(), &child);
+        let (child_ctx, _) = iam_child_deletion_context(ctx.clone(), child);
         self.delete_user_identity(&child_ctx, cache, name, user_type).await
     }
 
     // The names of the identities stored below `prefix`, the removed ones included.
-    async fn stored_identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
+    pub(super) async fn stored_identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
         let store = self.iam_storage_api.as_any();
         if let Some(etcd_store) = store.downcast_ref::<IAMEtcdStore>() {
             return etcd_store.identity_names(ctx, prefix).await;
@@ -55,7 +60,7 @@ impl IAMStoreSys {
     }
 
     // The stored record of a child with the claims of its token; the default (no parent) when it is gone meanwhile.
-    async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<UserIdentity> {
+    pub(super) async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<UserIdentity> {
         let mut child = UserIdentity::default();
         match self.iam_storage_api.load_iam_config(ctx, &mut child, &get_user_identity_path(name, user_type)).await {
             Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),

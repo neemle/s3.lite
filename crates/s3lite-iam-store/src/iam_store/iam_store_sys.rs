@@ -62,6 +62,7 @@ impl IAMStoreSys {
     pub async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
         let ctx = with_iam_expiration_cleanup(ctx);
         self.trace_first_load(first_time, "loading IAM data");
+        self.finish_kept_removals(&ctx).await;
 
         let mut new_cache = new_iam_cache();
         new_cache.revisions = Some(self.revision_index());
