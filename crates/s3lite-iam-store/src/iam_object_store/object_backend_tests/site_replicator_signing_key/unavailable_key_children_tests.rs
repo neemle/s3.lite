@@ -1,5 +1,6 @@
 //! The removal of a user while the key that the claims of its derived credentials are read with cannot be looked up.
-use super::{IamWithoutReplicatorKey, MemoryObjects, SiteGroupMember, SysDirs, Vendor};
+use super::{IamWithoutReplicatorKey, SiteGroupMember};
+use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use crate::internal::auth;
 use crate::{
@@ -7,6 +8,7 @@ use crate::{
     get_user_identity_path, new_iam_object_store, new_user_identity,
 };
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 use std::sync::Arc;
 
