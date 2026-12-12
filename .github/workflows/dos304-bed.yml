@@ -1,0 +1,170 @@
+# TEMPORARY (DOS-304): the compat bed against the original server. This branch is not for merging.
+name: dos304-bed
+
+on:
+  push:
+    branches: [tmp-dos304-bed]
+
+concurrency:
+  group: dos304-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # disk-lean builds, forwarded into the dev container by scripts/dk.sh
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  build-binary:
+    name: build / release binary
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: release
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - name: Release binary (built in the dev image, so bookworm glibc like the runtime image)
+        run: scripts/dk.sh cargo build --release --locked --bin s3lite
+      - name: Collect the binary
+        run: |
+          mkdir -p dist
+          install -m 0755 "$S3LITE_TARGET_VOL/release/s3lite" dist/s3lite
+          sha256sum dist/s3lite | tee dist/s3lite.sha256
+          dist/s3lite --help > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: |
+            dist/s3lite
+            dist/s3lite.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  compat-original:
+    name: compat / original server
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    env:
+      ORIGINAL_SERVER_REPO: https://github.com/minio/minio
+      ORIGINAL_SERVER_COMMIT: 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+      ORIGINAL_CLIENT_REPO: https://github.com/minio/mc
+      ORIGINAL_CLIENT_COMMIT: 77f82e18b5401a65958f1619df6ebb994634bd88
+      ORIGINAL_GO_VERSION: '1.27.4'
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache key of the pins
+        id: key
+        run: echo "key=compat-original-${RUNNER_OS}-${RUNNER_ARCH}-go${ORIGINAL_GO_VERSION}-server-${ORIGINAL_SERVER_COMMIT}-mc-${ORIGINAL_CLIENT_COMMIT}-${{ hashFiles('scripts/ci/build_original.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: The binaries of these pins, if already built
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ steps.key.outputs.key }}
+      - name: Go toolchain (pinned)
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.ORIGINAL_GO_VERSION }}
+          cache: false
+      - name: Build the original server and mc from upstream sources
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: scripts/ci/build_original.sh compat-original
+      - name: Keep the binaries
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ steps.key.outputs.key }}
+
+  compat-bed:
+    name: compat / ${{ matrix.layout }}
+    needs: [build-binary, compat-original]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [single, erasure, nokms]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: dist
+      - name: The original server and mc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ needs.compat-original.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - name: Image of the bed (scripts/compat_bed/Dockerfile)
+        run: |
+          chmod +x dist/s3lite
+          docker build -t compat-bed-py scripts/compat_bed
+      - name: The bed, both orders, layout ${{ matrix.layout }}
+        env:
+          OURS_BIN: ${{ github.workspace }}/dist/s3lite
+          ORIGINAL_BIN: ${{ github.workspace }}/compat-original/server
+          ADMIN_CLIENT: ${{ github.workspace }}/compat-original/mc
+          BED_LAYOUTS: ${{ matrix.layout }}
+          BED_OUT: ${{ github.workspace }}/.check/compat_bed
+        run: |
+          mkdir -p .check
+          set +e
+          scripts/compat_bed/run.sh 2>&1 | tee .check/compat_bed.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### compat bed, layout ${{ matrix.layout }}"
+            echo '```'
+            grep -E '^(===|[a-z]+: [0-9]+ structural)|FAILED|ABORTED|differences from' .check/compat_bed.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Re-uploaded encrypted parts, read by the other server
+        if: ${{ !cancelled() && matrix.layout == 'single' }}
+        run: |
+          mkdir -p .check/reupload_out
+          docker run --rm --name reupload-bed --network none --ulimit nofile=65536:65536 \
+            -v "$PWD/scripts/compat_bed:/bed:ro" -v "$PWD/tests/fixtures/vendor_compat.txt:/profile.txt:ro" \
+            -v "$PWD/.check/reupload_out:/out" -v "$PWD/dist:/ours:ro" -v "$PWD/compat-original:/original:ro" \
+            -e OURS_BIN=/ours/s3lite -e ORIGINAL_BIN=/original/server \
+            compat-bed-py python -u /bed/reupload.py 2>&1 | tee .check/reupload.log
+      - name: Report of the bed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-bed-${{ matrix.layout }}
+          path: |
+            .check/compat_bed
+            .check/compat_bed.log
+            .check/reupload.log
+            .check/reupload_out
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+

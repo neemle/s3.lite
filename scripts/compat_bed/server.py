@@ -75,6 +75,8 @@ class Server:
             base["MINIO_KMS_SECRET_KEY"] = KMS_KEY
             base["MINIO_COMPRESSION_ALLOW_ENCRYPTION"] = "on"
         base.update(env or {})
+        if kind.name == "ours":  # this server reads its own names only: it does not take the original's variables
+            base = {("S3LITE_" + k[6:] if k.startswith("MINIO_") else k): v for k, v in base.items()}
         base.update(kind.extra_env)
         os.makedirs(base["HOME"], exist_ok=True)
         os.makedirs(os.path.dirname(logfile), exist_ok=True)
