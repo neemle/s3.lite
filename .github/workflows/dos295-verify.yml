@@ -197,8 +197,9 @@ jobs:
         id: mode
         run: |
           # The server under test no longer reads MINIO_ROOT_USER/PASSWORD (it stops at start and names S3LITE_ROOT_*), but the
-          # original does; the bed gives both, with its own credentials, and the compatibility profile of the vendor fixture.
-          echo "OURS_ENV=VENDOR_COMPAT=$(head -n1 tests/fixtures/vendor_compat.txt | tr -d '\r') S3LITE_ROOT_USER=bedroot S3LITE_ROOT_PASSWORD=bedrootsecret1" >> "$GITHUB_ENV"
+          # original does; the bed gives both, with its own credentials, the compatibility profile of the vendor fixture and S3LITE_CI_CD (the
+          # drives of the erasure layout share one file system: without it every drive is "not found" and the server never initializes).
+          echo "OURS_ENV=VENDOR_COMPAT=$(head -n1 tests/fixtures/vendor_compat.txt | tr -d '\r') S3LITE_ROOT_USER=bedroot S3LITE_ROOT_PASSWORD=bedrootsecret1 S3LITE_CI_CD=1" >> "$GITHUB_ENV"
           if [ -x compat-original/server ]; then
             echo "BED_MODE=compare" >> "$GITHUB_ENV"
             echo "ORIGINAL_BIN=$PWD/compat-original/server" >> "$GITHUB_ENV"
