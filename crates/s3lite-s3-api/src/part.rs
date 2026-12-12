@@ -265,3 +265,6 @@ mod customer_key_tests;
 
 #[cfg(test)]
 mod size_tests;
+
+#[cfg(test)]
+mod nonce_tests;
