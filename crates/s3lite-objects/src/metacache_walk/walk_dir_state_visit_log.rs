@@ -72,10 +72,10 @@ pub(super) async fn send_legacy_or_queue(&mut self, directory_stack: &mut Vec<St
     }
 
 // Whether a directory without metadata is a prefix: it is not empty, and not only the data a stopped delete left.
-    fn is_prefix(&self, name: &str) -> bool {
+    fn is_prefix(&mut self, name: &str) -> bool {
         let host = &*self.storage.host;
         let path = path_join(&[&self.volume_dir, name]);
-        !is_dir_empty(host, &path, self.legacy_fs) && !holds_only_left_over_data(host, &path)
+        !is_dir_empty(host, &path, self.legacy_fs) && !holds_only_left_over_data(host, &path, &mut self.holds_keys)
     }
 
 // Sends a directory entry, and scans the folder (in sort order where we are) when the walk is recursive; the

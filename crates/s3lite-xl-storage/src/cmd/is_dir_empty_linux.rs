@@ -5,6 +5,7 @@ use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::cmd::LEGACY_DATA_DIR;
+use std::collections::HashSet;
 use uuid::Uuid;
 use crate::host::XlStorageHost;
 
@@ -22,25 +23,38 @@ pub fn is_dir_empty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bo
     stat.mode() & (libc::S_IFMT as u32) == (libc::S_IFDIR as u32) && stat.nlink() == 2
 }
 
-// Whether dirname holds nothing but data directories that no metadata names: what is left when a delete stops between the
-// removal of xl.meta and the removal of the data. No key makes such a tree, since every key ends in a directory with xl.meta.
-pub fn holds_only_left_over_data(host: &dyn XlStorageHost, dirname: &str) -> bool {
-    // The first name settles an ordinary prefix without reading all of it.
-    let Ok(first) = list_entries(host, dirname, Some(1)) else { return false };
-    let Some(first) = first.first() else { return false };
-    if !is_left_over_data(host, dirname, first) {
-        return false;
-    }
-    let Ok(entries) = list_entries(host, dirname, None) else { return false };
-    entries.iter().filter(|entry| *entry != first).all(|entry| is_left_over_data(host, dirname, entry))
+// Whether no key has anything in the tree of dirname: every file in it is a part of a data directory that no metadata
+// names, or it has no file at all. That is what is left when a delete stops between the removal of xl.meta and the
+// removal of the data. A key ends in a directory with xl.meta.
+//
+// The search stops at the first other file. The directories it went through to get there are put in `seen`, and the
+// question for one of them is answered from it: a walk that asks on its way down reads each directory once.
+pub fn holds_only_left_over_data(host: &dyn XlStorageHost, dirname: &str, seen: &mut HashSet<String>) -> bool {
+    !seen.remove(dirname) && !holds_a_key(host, dirname, seen)
 }
 
-// A directory of left over data, or a file of a data directory.
-fn is_left_over_data(host: &dyn XlStorageHost, dirname: &str, entry: &str) -> bool {
-    match entry.strip_suffix(SLASH_SEPARATOR) {
-        Some(child) => holds_only_left_over_data(host, &path_join(&[dirname, child])),
-        None => is_data_dir_name(dirname) && is_data_file_name(entry),
+// A directory that cannot be read counts as holding a key: it stays listed.
+fn holds_a_key(host: &dyn XlStorageHost, dirname: &str, seen: &mut HashSet<String>) -> bool {
+    // The first name settles an ordinary prefix without reading all of it.
+    let Ok(first) = list_entries(host, dirname, Some(1)) else { return true };
+    let Some(first) = first.first() else { return false };
+    if leads_to_a_key(host, dirname, first, seen) {
+        return true;
     }
+    let Ok(entries) = list_entries(host, dirname, None) else { return true };
+    entries.iter().filter(|entry| *entry != first).any(|entry| leads_to_a_key(host, dirname, entry, seen))
+}
+
+fn leads_to_a_key(host: &dyn XlStorageHost, dirname: &str, entry: &str, seen: &mut HashSet<String>) -> bool {
+    let Some(child) = entry.strip_suffix(SLASH_SEPARATOR) else {
+        return !(is_data_dir_name(dirname) && is_data_file_name(entry));
+    };
+    let child = path_join(&[dirname, child]);
+    let found = holds_a_key(host, &child, seen);
+    if found {
+        seen.insert(child);
+    }
+    found
 }
 
 fn is_data_dir_name(dirname: &str) -> bool {
