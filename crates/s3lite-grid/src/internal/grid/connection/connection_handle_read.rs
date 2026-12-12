@@ -72,6 +72,8 @@ impl Connection {
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
+        // Also when this future is dropped: the next adoption waits for it.
+        let _done = self.handle_msg_wg.done_on_drop();
         let result = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), connection, ctrl_w, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = result {
@@ -86,7 +88,6 @@ impl Connection {
             }
         }
         closer.close();
-        self.handle_msg_wg.done();
     }
 
 // readDataInto (closure in readStream)
@@ -136,13 +137,30 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
                 return;
             };
             message = read;
-            self.wait_unblocked().await;
 
-            self.incoming_bytes.iter().for_each(|f| f(message.len() as i64));
-            if !self.handle_received(&ctx, &message).await {
+            if !self.handle_inbound(&ctx, &closer, &message).await {
                 return;
             }
         }
+    }
+
+// Handles one received websocket message; false when the read loop has to stop. Handling waits too (the debug hold,
+    // room on the outbound queue for an answer) and must not outlive the connection; `biased` does whatever needs no
+    // waiting first.
+    pub(super) async fn handle_inbound(self: &Arc<Self>, ctx: &Ctx, closer: &ConnHandle, message: &[u8]) -> bool {
+        tokio::select! {
+            biased;
+            handled = self.handle_unheld(ctx, message) => handled,
+            _ = closer.close_ch.cancelled() => false,
+            _ = ctx.cancelled() => false,
+        }
+    }
+
+// Handles the message once the debug hook lets it through.
+    async fn handle_unheld(self: &Arc<Self>, ctx: &Ctx, message: &[u8]) -> bool {
+        self.wait_unblocked().await;
+        self.incoming_bytes.iter().for_each(|f| f(message.len() as i64));
+        self.handle_received(ctx, message).await
     }
 
 // Holds the reader back while the debug hook blocks incoming messages.
@@ -205,6 +223,7 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
+        let _done = self.handle_msg_wg.done_on_drop();
         let result = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = result {
@@ -221,7 +240,6 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
         }
 
         closer.close();
-        self.handle_msg_wg.done();
     }
 
 // Helper to write everything in buf.

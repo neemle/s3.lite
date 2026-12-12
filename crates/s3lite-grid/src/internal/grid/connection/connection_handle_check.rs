@@ -54,6 +54,8 @@ impl Connection {
         // We keep the queue, but start draining it, if it gets full.
         let stop_draining = CancellationToken::new();
         let drain = tokio::spawn(drain_out_queue(self.clone(), stop_draining.clone()));
+        // The drainer stops with this adoption, also when it is dropped while waiting below.
+        let stop_on_exit = stop_draining.drop_guard();
         // Close all active requests.
         self.outgoing.range(|_key, client| client.close());
         self.in_stream.range(|_key, value| value.close());
@@ -65,7 +67,7 @@ impl Connection {
         self.handle_msg_wg.wait().await;
 
         // defer: stop draining
-        stop_draining.cancel();
+        drop(stop_on_exit);
         let _ = drain.await;
     }
 
