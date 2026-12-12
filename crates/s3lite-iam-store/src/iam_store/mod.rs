@@ -22,6 +22,7 @@ mod iam_write_guard;
 mod group_member_removal;
 mod identity_table;
 mod deletion_cleanup;
+mod shared_removal_cleanup;
 mod parent_user_info;
 mod name_predicate;
 mod name_decoder;

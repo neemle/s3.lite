@@ -2,7 +2,8 @@
 use super::{audit_policy, object_store_sys};
 use super::fixture::MemoryObjects;
 use crate::{
-    AppState, AuthCtx, GroupInfo, IAMObjectStore, IAMUserType, MappedPolicy, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, SVC_USER, UserIdentity,
+    AppState, AuthCtx, GroupInfo, IAMObjectStore, IAMUserType, MappedPolicy, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, UserIdentity,
+    with_iam_replication_time,
     get_group_info_path, get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, new_iam_object_store,
 };
 use s3lite_ctx::Ctx;
@@ -30,6 +31,14 @@ fn identity(access_key: &str) -> UserIdentity {
     identity.credentials.access_key = access_key.into();
     identity.credentials.secret_key = "shared-volume-test-secret".into();
     identity
+}
+
+fn enabled_user() -> crate::admin_types::AddOrUpdateUserReq {
+    crate::admin_types::AddOrUpdateUserReq {
+        secret_key: "shared-volume-test-secret".into(),
+        status: crate::admin_types::ACCOUNT_ENABLED,
+        ..Default::default()
+    }
 }
 
 async fn save(store: &IAMObjectStore, item: &(dyn std::any::Any + Send + Sync), path: &str) {
@@ -116,8 +125,58 @@ async fn an_older_copy_that_returns_stays_removed_and_a_newer_record_is_live() {
     let restarted = shared_store(&objects);
     assert_eq!(users(&restarted, REG_USER).await.len(), 1);
     let revision = restarted.revision_index().get(&path);
-    assert!(!revision.deleted);
-    assert!(revision.revoked_before.is_equal(&removal.revoked_before), "what the removal revoked stays revoked");
+    assert!(!revision.deleted && revision.revoked_before.is_zero(), "the original server's new user starts afresh");
+}
+
+async fn members(objects: &MemoryObjects) -> Vec<String> {
+    let record = objects.record(&get_group_info_path("readers")).unwrap();
+    serde_json::from_slice::<GroupInfo>(&record).unwrap().members
+}
+
+#[tokio::test]
+async fn a_removed_user_leaves_its_groups_and_takes_its_tokens_along() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let store = object_store_sys(shared_store(&objects));
+    let ctx = Ctx::background();
+    for name in ["doomed", "kept"] {
+        store.add_user(&ctx, name, enabled_user()).await.unwrap();
+    }
+    store.add_users_to_group(&ctx, "readers", vec!["doomed".into(), "kept".into()]).await.unwrap();
+    let mut token = identity("doomed-token");
+    token.credentials.parent_user = "doomed".into();
+    token.credentials.session_token = "session".into();
+    token.credentials.expiration = Timestamp::now() + std::time::Duration::from_secs(3600);
+    let token_path = get_user_identity_path("doomed-token", STS_USER);
+    save(&shared_store(&objects), &token, &token_path).await;
+    store.lock().await.iam_sts_accounts_map.insert("doomed-token".into(), token);
+
+    store.delete_user(&ctx, "doomed", REG_USER).await.unwrap();
+
+    assert_eq!(members(&objects).await, ["kept"]);
+    assert_eq!(objects.record(&token_path), None);
+}
+
+#[tokio::test]
+async fn a_replicated_removal_keeps_only_a_membership_granted_after_it() {
+    for granted_later in [false, true] {
+        let objects = Arc::new(MemoryObjects::shared());
+        let store = object_store_sys(shared_store(&objects));
+        let ctx = Ctx::background();
+        for name in ["doomed", "kept"] {
+            store.add_user(&ctx, name, enabled_user()).await.unwrap();
+        }
+        store.add_users_to_group(&ctx, "readers", vec!["kept".into()]).await.unwrap();
+        if !granted_later {
+            store.add_users_to_group(&ctx, "readers", vec!["doomed".into()]).await.unwrap();
+        }
+        let removed_at = Timestamp::now();
+        let later = if granted_later { "doomed" } else { "kept" };
+        store.add_users_to_group(&ctx, "readers", vec![later.into()]).await.unwrap();
+
+        store.delete_user(&with_iam_replication_time(&ctx, removed_at), "doomed", REG_USER).await.unwrap();
+
+        assert_eq!(members(&objects).await.contains(&"doomed".to_string()), granted_later);
+    }
 }
 
 #[tokio::test]

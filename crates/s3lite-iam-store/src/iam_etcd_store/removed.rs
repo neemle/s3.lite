@@ -18,12 +18,7 @@ impl IAMEtcdStore {
     async fn removal_wins(&self, ctx: &Ctx, path: &str, live: &[u8], removal: &[u8]) -> Result<bool> {
         let live = decrypt_data_with(&self.auth, ctx, live, path).await?;
         let removal = decrypt_data_with(&self.auth, ctx, removal, path).await?;
-        let stands = removal_stands(&live, &Timestamp::default(), &removal);
-        if !stands {
-            // the record is newer, but the boundary of the removal still revokes what is older than it
-            self.index.observe(path, &removal);
-        }
-        Ok(stands)
+        Ok(removal_stands(&live, &Timestamp::default(), &removal))
     }
 
     // A removal that is already recorded is carried out again: the record may still be there, after a stop or a failed

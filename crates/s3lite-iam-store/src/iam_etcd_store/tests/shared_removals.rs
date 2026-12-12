@@ -62,7 +62,6 @@ async fn a_removal_deletes_the_record_and_is_listed_from_aside() {
     // the original creates the user again
     put(&backend, &path, &identity("doomed"));
     assert_eq!(users(&store).await.len(), 1);
-    assert!(store.revision_index().get(&path).revoked_before.is_equal(&removal.revoked_before));
 
     store.delete_iam_config(&ctx, &path).await.unwrap();
     assert!(!stored(&backend, &path) && !stored(&backend, &kept(&path)));

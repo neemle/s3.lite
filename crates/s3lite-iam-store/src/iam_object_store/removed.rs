@@ -42,11 +42,6 @@ impl IAMObjectStore {
         };
         let plain_live = decrypt_data_with(&self.auth, ctx, &live.0, path).await?;
         let plain_removal = decrypt_data_with(&self.auth, ctx, &removal.0, path).await?;
-        if removal_stands(&plain_live, &live.1.mod_time, &plain_removal) {
-            return Ok(removal);
-        }
-        // the record is newer, but the boundary of the removal still revokes what is older than it
-        self.index.observe(path, &plain_removal);
-        Ok(live)
+        Ok(if removal_stands(&plain_live, &live.1.mod_time, &plain_removal) { removal } else { live })
     }
 }

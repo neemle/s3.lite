@@ -184,6 +184,9 @@ impl IAMStoreSys {
     // The cleanup after a committed deletion: derived credentials and the policy mapping of the user.
     pub(super) async fn clean_up_after_user_deletion(&self, cache: &mut IamWriteGuard<'_>, user_type: IAMUserType, cleanup: &mut DeletionCleanup<'_>) {
         if user_type == REG_USER {
+            if self.removals_are_real() {
+                self.remove_from_group_records(cache, cleanup).await;
+            }
             for table in [IdentityTable::UsersAndServiceAccounts, IdentityTable::StsAccounts] {
                 self.delete_derived_credentials(cache, table, cleanup).await;
             }
@@ -209,10 +212,13 @@ impl IAMStoreSys {
             table.of(cache).remove(&key);
             self.forget_in_flight(&key);
             // The durable parent boundary suffices for STS. Avoid one
-            // permanent tombstone per short-lived random access key.
-            if child.credentials.is_service_account() && !child.credentials.is_temp() {
+            // permanent tombstone per short-lived random access key. The original server knows no boundary: where it
+            // reads the store too, the token record is removed as well.
+            let service_account = child.credentials.is_service_account() && !child.credentials.is_temp();
+            if service_account || (child.credentials.is_temp() && self.removals_are_real()) {
                 let (child_ctx, _) = iam_child_deletion_context(cleanup.ctx.clone(), &child);
-                let deleted = self.delete_user_identity(&child_ctx, cache, &key, SVC_USER).await;
+                let user_type = if service_account { SVC_USER } else { STS_USER };
+                let deleted = self.delete_user_identity(&child_ctx, cache, &key, user_type).await;
                 cleanup.record(deleted);
             }
         }
