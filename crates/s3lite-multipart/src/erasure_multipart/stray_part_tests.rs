@@ -171,6 +171,8 @@ async fn a_retry_cannot_replace_a_part_while_its_completion_runs() {
     completed.unwrap();
     let error = retried.expect_err("the retry replaced the part under its completion");
     assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    let left: Vec<String> = bed.drives.iter().flat_map(|drive| drive.files_under(bed.set.sys().tmp(), "")).collect();
+    assert!(left.is_empty(), "the refused retry left its temporary shards: {left:?}");
 }
 
 // Uploads of one part are told apart by their time, and the latest one wins a tie.
