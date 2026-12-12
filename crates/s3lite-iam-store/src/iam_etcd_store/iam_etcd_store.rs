@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use crate::iam_etcd_store::user_ref::UserRef;
 use crate::iam_etcd_store::user_key_space::UserKeySpace;
-use crate::removed_records::is_removal;
+use crate::removed_records::{is_removal, removals_are_real, shared_form};
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
@@ -64,6 +64,9 @@ impl IAMEtcdStore {
 
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
         let mut data = marshal_iam_any(item)?;
+        if removals_are_real(&self.auth.host.node.sys_dirs()) {
+            data = shared_form(item, data)?;
+        }
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {

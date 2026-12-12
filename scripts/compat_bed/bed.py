@@ -25,6 +25,7 @@ import observe
 import records
 import s3util
 import sites
+import structure
 from server import Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
 
 OUT = "/out"
@@ -235,11 +236,16 @@ def compare_structure(layout, kinds):
     """the same operations on empty drives: what each server put there"""
     paths = ["%s/%s-%s-first/structure-fresh.json" % (OUT, layout, k.name) for k in kinds]
     if not all(os.path.exists(p) for p in paths):
-        return
+        return []
     a, b = (json.load(open(p)) for p in paths)
-    d = observe.diff(a, b)
+    d = structure.diff(a, b)
     json.dump([list(x) for x in d], open("%s/%s-structure-diff.json" % (OUT, layout), "w"), indent=1, default=str)
-    print("%s: %d structural differences between the drives written by %s and by %s" % (layout, len(d), kinds[0].name, kinds[1].name))
+    out = structure.unexplained(d)
+    print("%s: %d structural differences between the drives written by %s and by %s, %d without a stated reason"
+          % (layout, len(d), kinds[0].name, kinds[1].name, len(out)))
+    for x in out:
+        print("%s: FAILED: unexplained structural difference: %s" % (layout, str(x)[:600]))
+    return out
 
 
 def compare_records(layout, kinds):
@@ -303,7 +309,7 @@ def main():
                 failed = 1
                 print("  FAILED: %d differences that known.py does not accept (first: %s)" % (len(case.unexpected), str(case.unexpected[0])[:300]), flush=True)
             stop_leftovers()
-        compare_structure(layout, [original, ours])
+        failed = 1 if compare_structure(layout, [original, ours]) else failed
         failed = 1 if compare_records(layout, [original, ours]) else failed
         if ADMIN_CLIENT:
             failed |= site_cases(layout, kinds, os.environ.get("BED_FIRST", "original ours").split())

@@ -178,6 +178,7 @@ class Rest:
         SigV4Auth(Credentials("bedroot", "bedrootsecret1"), "s3", "us-east-1").add_auth(req)
         r = requests.request(method, url, headers=dict(req.headers), data=body, timeout=90, verify=False)
         if r.status_code >= 300:
+            print("  %s %s: HTTP %d %s" % (method, path, r.status_code, r.text[:1500]), flush=True)
             raise RuntimeError("%s %s: HTTP %d %s" % (method, path, r.status_code, r.text[:200]))
         return r
 

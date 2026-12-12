@@ -9,6 +9,7 @@ const OWN_KEYS: [(&str, &str); 1] = [(config::IDENTITY_LDAP_SUB_SYS, "sts_truste
 
 /// The bytes to store for the serialised configuration `new`, given the plain bytes stored before (an error when those are no
 /// configuration: what they hold must not be overwritten unseen):
+/// - sub-systems and their targets are in sorted order, as the original writes them;
 /// - the settings of sub-systems this server does not have stay as they were;
 /// - a key of our own is written only when somebody gave it a value.
 pub(crate) fn stored_form(new: Vec<u8>, previous: &[u8]) -> Result<Vec<u8>> {
@@ -20,6 +21,7 @@ pub(crate) fn stored_form(new: Vec<u8>, previous: &[u8]) -> Result<Vec<u8>> {
     };
     let mut changed = keep_unknown_sub_systems(&mut config, previous);
     changed |= drop_empty_own_keys(&mut config);
+    changed |= sort_sub_systems(&mut config);
     if !changed {
         return Ok(new);
     }
@@ -34,6 +36,17 @@ fn keep_unknown_sub_systems(config: &mut Map<String, Value>, previous: Map<Strin
             config.insert(sub_sys, targets);
             changed = true;
         }
+    }
+    changed
+}
+
+/// Puts the sub-systems, and the targets of each, in sorted order; whether that changed any order.
+fn sort_sub_systems(config: &mut Map<String, Value>) -> bool {
+    let mut changed = !config.keys().is_sorted();
+    config.sort_keys();
+    for targets in config.values_mut().filter_map(Value::as_object_mut) {
+        changed |= !targets.keys().is_sorted();
+        targets.sort_keys();
     }
     changed
 }
@@ -56,3 +69,7 @@ fn drop_empty_own_keys(config: &mut Map<String, Value>) -> bool {
 #[cfg(test)]
 #[path = "stored_config_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stored_config_order_tests.rs"]
+mod order_tests;
