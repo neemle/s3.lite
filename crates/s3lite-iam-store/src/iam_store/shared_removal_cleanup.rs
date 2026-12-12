@@ -85,9 +85,7 @@ impl IAMStoreSys {
 
     // A group that is gone by now needs nothing; one that changed still has the user.
     async fn group_changed_meanwhile(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
-        if self.refresh_group(ctx, cache, name).await? {
-            return Err(anyhow!("group {name} changed while the deleted user was taken out of it, repeat the deletion"));
-        }
-        Ok(())
+        let changed = anyhow!("group {name} changed while the deleted user was taken out of it, repeat the deletion");
+        self.refresh_group(ctx, cache, name).await.and_then(|present| if present { Err(changed) } else { Ok(()) })
     }
 }
