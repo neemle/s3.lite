@@ -93,27 +93,37 @@ impl IAMStoreSys {
         if !self.refresh_group(&cleanup.ctx, cache, name).await? {
             return Ok(());
         }
-        let removed = [cleanup.access_key.to_string()];
-        let group = cache.iam_groups_map.get(name).cloned().unwrap_or_default();
-        let granted_since = group.member_grants.get(&removed[0]).is_some_and(|granted| granted.is_after(&cleanup.boundary));
-        if !group.members.contains(&removed[0]) || granted_since {
+        if !holds_membership_to_remove(cache, name, cleanup) {
             return Ok(());
         }
+        let removed = [cleanup.access_key.to_string()];
+        let group = cache.iam_groups_map.get(name).cloned().unwrap_or_default();
         let (at, _) = iam_replication_time(&cleanup.ctx);
         let ctx = if group.updated_at.is_after(&at) { with_iam_replication_time(&cleanup.ctx, group.updated_at) } else { cleanup.ctx.clone() };
         let ctx = ctx.with_value(IamGroupMustExist);
         match self.remove_members_from_group(&ctx, cache, GroupMemberRemoval::new(name, &removed, false)).await {
             // a change between the read and the write is no newer word about this membership: the removal is not done
             Err(error) if s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) => {
-                self.group_changed_meanwhile(&cleanup.ctx, cache, name).await
+                self.group_changed_meanwhile(cache, name, cleanup).await
             }
             outcome => outcome.map(drop),
         }
     }
 
-    // A group that is gone by now needs nothing; one that changed still has the user.
-    async fn group_changed_meanwhile(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
+    // A group that is gone by now, or that another node took the user out of, needs nothing; one that changed and still
+    // has the user does.
+    async fn group_changed_meanwhile(&self, cache: &mut IamWriteGuard<'_>, name: &str, cleanup: &DeletionCleanup<'_>) -> Result<()> {
         let changed = anyhow!("group {name} changed while the deleted user was taken out of it, repeat the deletion");
-        self.refresh_group(ctx, cache, name).await.and_then(|present| if present { Err(changed) } else { Ok(()) })
+        let reread = self.refresh_group(&cleanup.ctx, cache, name).await;
+        reread.and_then(|_| if holds_membership_to_remove(cache, name, cleanup) { Err(changed) } else { Ok(()) })
     }
+}
+
+// Whether the cached group has a membership of the deleted user that was not granted after the deletion.
+fn holds_membership_to_remove(cache: &IamWriteGuard<'_>, name: &str, cleanup: &DeletionCleanup<'_>) -> bool {
+    let user = cleanup.access_key;
+    cache.iam_groups_map.get(name).is_some_and(|group| {
+        let granted_since = group.member_grants.get(user).is_some_and(|granted| granted.is_after(&cleanup.boundary));
+        group.members.iter().any(|member| member == user) && !granted_since
+    })
 }
