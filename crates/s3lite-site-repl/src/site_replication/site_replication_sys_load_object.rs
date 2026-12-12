@@ -123,7 +123,7 @@ pub async fn save_to_disk(&self, state: SrState) -> Result<()> {
             version: SR_STATE_FORMAT_VERSION1,
             sr_state: state.clone(),
         };
-        let buffer = serde_json::to_vec(&sdata).unwrap_or_default();
+        let buffer = sdata.to_stored().unwrap_or_default();
 
         let obj_api = self.object_layer()?;
 
