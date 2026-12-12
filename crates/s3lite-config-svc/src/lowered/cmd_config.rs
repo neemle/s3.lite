@@ -27,7 +27,7 @@ pub async fn save_server_config_with<T: Serialize + ?Sized>(auth: &AuthCtx<'_>, 
 /// what it read stands for the stored configuration, so a volume shared with another server is not read a second time.
 pub async fn save_server_config_after_read<T: Serialize + ?Sized>(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T, read: Option<&[u8]>) -> Result<()> {
     // (the work is not generic: the types of the callers' configurations do not make an instance each)
-    save_serialised_config(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from), read, None).await
+    save_serialised_config(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from), read.map(|read| (read, None))).await
 }
 
 /// The stored configuration an edit read: the document (opened) and the ETag of the object it came from.
@@ -40,7 +40,7 @@ pub struct StoredConfig {
 /// replacement in between is a precondition failure, and what was stored by it stays). Nothing read (nothing stored yet, or the
 /// document was given) is not conditional.
 pub async fn save_server_config_if_unchanged<T: Serialize + ?Sized>(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T, read: Option<&StoredConfig>) -> Result<()> {
-    save_serialised_config(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from), read.map(|read| read.bytes.as_slice()), read.map(|read| read.etag.as_str())).await
+    save_serialised_config(auth, ctx, obj_api, serde_json::to_vec(cfg).map_err(anyhow::Error::from), read.map(|read| (read.bytes.as_slice(), Some(read.etag.as_str())))).await
 }
 
 /// The condition that the stored object still has the ETag `etag`: true when it has not (the check of a write that failed).
@@ -54,10 +54,10 @@ fn etag_changed(etag: &str) -> CheckPreconditionFn {
 
 /// Saves the configuration in its serialised form (or the reason it could not be serialised), sealed with the KMS when there is one.
 pub async fn save_server_config_data(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>) -> Result<()> {
-    save_serialised_config(auth, ctx, obj_api, serialised, None, None).await
+    save_serialised_config(auth, ctx, obj_api, serialised, None).await
 }
 
-async fn save_serialised_config(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>, read: Option<&[u8]>, etag: Option<&str>) -> Result<()> {
+async fn save_serialised_config(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, serialised: Result<Vec<u8>>, read: Option<(&[u8], Option<&str>)>) -> Result<()> {
     let mut data = serialised?;
 
     let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
@@ -65,7 +65,7 @@ async fn save_serialised_config(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn Obj
     // profile's whichever profile runs (a profile falls back to it when the drives hold only that)
     if obj_api.sys_dirs() != &SysDirs::for_vendor(&Vendor::default()) {
         data = match read {
-            Some(previous) => stored_form(data, previous)?,
+            Some((previous, _)) => stored_form(data, previous)?,
             None => keep_what_another_server_stored(auth, ctx, obj_api, &config_file, data).await?,
         };
     }
@@ -74,7 +74,7 @@ async fn save_serialised_config(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn Obj
             (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),
         ])).await?;
     }
-    let Some(etag) = etag else {
+    let Some(etag) = read.and_then(|(_, etag)| etag) else {
         return save_config(ctx, &obj_api, &config_file, &data).await;
     };
     let options = ObjectOptions { max_parity: true, check_precond_fn: Some(etag_changed(etag)), has_if_match: true, ..Default::default() };
