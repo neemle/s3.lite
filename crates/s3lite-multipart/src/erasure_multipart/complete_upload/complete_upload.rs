@@ -9,6 +9,8 @@ use crate::erasure_multipart::complete_upload::part_totals::PartTotals;
 use crate::erasure_multipart::complete_upload::upload_encryption::UploadEncryption;
 use crate::erasure_multipart::complete_upload::completion_checksum::CompletionChecksum;
 use crate::erasure_multipart::parts_listing::PartsListing;
+use crate::erasure_multipart::read_part::read_parts_with_reports;
+use crate::erasure_multipart::complete_upload::stray_shards::StrayShards;
 
 /// One completion of a multipart upload: checks the parts the client names against the stored ones, builds the metadata of the
 /// final object and renames the upload to its final location.
@@ -47,10 +49,11 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         self.reconcile_replica_lock(&mut file_info).await?;
         let mut stored = self.stored_upload(file_info, parts_metadata);
 
-        let stored_parts = self.read_stored_parts(&stored).await?;
+        let (stored_parts, reports) = self.read_stored_parts(&stored).await?;
         let mut checksum = CompletionChecksum::start(self.upload.bucket, &stored.file_info, &self.options)?;
         let encryption = self.prepare_encryption(&stored.file_info, &checksum).await?;
         self.record_stored_parts(&mut stored.file_info, &stored_parts)?;
+        let strays = StrayShards::find(&stored, &stored_parts, &reports);
 
         // Order online disks and parts metadata in accordance with distribution order.
         let (online_disks, parts_metadata) = shuffle_disks_and_parts_metadata_by_index(&stored.online_disks, &stored.parts_metadata, &stored.file_info);
@@ -70,7 +73,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
 
         let stale_parts = self.stored_part_numbers(&stored.file_info).await;
         let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &stored.file_info.data_dir, &stale_parts, &stored.file_info);
-        self.commit(stored, &stale_paths).await
+        self.commit(stored, &stale_paths, &strays).await
     }
 
 pub(super) fn stored_upload(&self, file_info: FileInfo, parts_metadata: Vec<FileInfo>) -> StoredUpload {
@@ -117,12 +120,12 @@ pub(super) fn object_info_getter(&self) -> ObjectInfoGetFn {
     }
 
 /// Reads the metadata of the parts the client names, from all drives.
-    pub(super) async fn read_stored_parts(&self, stored: &StoredUpload) -> Result<Vec<ObjectPartInfo>> {
+    pub(super) async fn read_stored_parts(&self, stored: &StoredUpload) -> Result<(Vec<ObjectPartInfo>, Vec<Vec<Option<ObjectPartInfo>>>)> {
         let part_dir = path_join(&[&stored.upload_id_path, &stored.file_info.data_dir]) + SLASH_SEPARATOR;
         let part_meta_paths: Vec<String> = self.parts.iter().map(|part| path_join(&[&part_dir, &format!("part.{}.meta", part.part_number)])).collect();
         let part_numbers: Vec<i32> = self.parts.iter().map(|part| part.part_number).collect();
         // One answer for each path, in the order of the paths.
-        read_parts(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await
+        read_parts_with_reports(&stored.online_disks, self.set.sys().multipart(), &part_meta_paths, &part_numbers, stored.read_quorum).await
     }
 
 /// The part numbers the drives hold for this upload, which is more than the request names when the client leaves a part out.
