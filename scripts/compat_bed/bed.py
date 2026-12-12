@@ -289,15 +289,6 @@ def main():
     kinds = {"original": original, "ours": ours}
     failed = 0
     for layout in os.environ.get("BED_LAYOUTS", "single erasure nokms").split():
-        for a, b in (("original", "original"), ("original", "ours"), ("ours", "original"), ("ours", "ours")):
-            print("=== DIAG %s then %s" % (a, b), flush=True)
-            case = sites.SiteCase("%s/diag-%s-%s" % (OUT, a, b), "/drives/diag-%s-%s" % (a, b), LAYOUTS[layout][0], LAYOUTS[layout][1], ADMIN_CLIENT)
-            try:
-                case.run(kinds[a], kinds[b])
-            except Exception:  # noqa: BLE001
-                print(traceback.format_exc(), flush=True)
-            stop_leftovers()
-        continue
         written = {}
         for name in os.environ.get("BED_FIRST", "original ours").split():
             case = Case(layout, kinds[name], kinds["ours" if name == "original" else "original"])
