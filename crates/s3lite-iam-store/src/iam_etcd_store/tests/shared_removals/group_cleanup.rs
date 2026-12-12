@@ -6,8 +6,8 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::{Arc, atomic::Ordering};
 
-// The clean-up of a removed user reads the group, then `meanwhile` happens to it before the write.
-async fn removed_while_the_clean_up_works(meanwhile: impl Fn(&MemoryKv, &str)) {
+// The clean-up of a removed user reads the group, then `meanwhile` happens to it before the write. The removal succeeds.
+async fn removed_while_the_clean_up_works(meanwhile: impl Fn(&MemoryKv, &str)) -> Arc<MemoryKv> {
     let (store, backend) = shared_etcd();
     let ctx = Ctx::background();
     let readers = get_group_info_path("readers");
@@ -28,22 +28,39 @@ async fn removed_while_the_clean_up_works(meanwhile: impl Fn(&MemoryKv, &str)) {
     });
 
     outcome.unwrap();
-    assert!(!stored(&backend, &readers), "a removed group has no record");
+    backend
+}
+
+fn assert_no_group(backend: &MemoryKv) {
+    assert!(!stored(backend, &get_group_info_path("readers")), "a removed group has no record");
 }
 
 #[tokio::test]
 async fn a_group_removed_while_the_clean_up_works_on_it_stays_removed() {
     // the removal of the group, by an event older than that of the user, arrives now
-    removed_while_the_clean_up_works(|backend, readers| {
+    let backend = removed_while_the_clean_up_works(|backend, readers| {
         let updated_at = Timestamp::from_secs_nanos(1_700_000_001, 0);
         put(backend, &kept(readers), &GroupInfo { version: 1, deleted: true, updated_at, ..Default::default() });
     })
     .await;
+    assert_no_group(&backend);
 }
 
 #[tokio::test]
 async fn a_group_purged_while_the_clean_up_works_on_it_is_not_written_back() {
-    removed_while_the_clean_up_works(|_, _| {}).await;
+    assert_no_group(&removed_while_the_clean_up_works(|_, _| {}).await);
+}
+
+#[tokio::test]
+async fn a_user_that_another_node_took_out_meanwhile_is_no_failure_of_the_removal() {
+    let backend = removed_while_the_clean_up_works(|backend, readers| {
+        let updated_at = Timestamp::from_secs_nanos(4_900_000_000, 0);
+        let members = vec!["kept".to_string()];
+        put(backend, readers, &GroupInfo { version: 1, members, updated_at, ..Default::default() });
+    })
+    .await;
+    assert!(stored(&backend, &get_group_info_path("readers")));
+    assert!(!stored(&backend, &get_user_identity_path("doomed", REG_USER)));
 }
 
 #[tokio::test]
