@@ -2,8 +2,8 @@
 //! them. The original server cannot load any identity beside a policy document that names S3 Tables resources, so on the
 //! volume it shares the stored document leaves those out, while this server keeps reading its whole definition.
 use super::world_tests::{World, reader_policy, world_with_peer};
-use crate::pkg::policy::{DEFAULT_POLICIES, Policy};
-use crate::{GLOBAL_CONTEXT, read_config};
+use crate::pkg::policy::{DEFAULT_POLICIES, Policy, Statement};
+use crate::{AuthCtx, GLOBAL_CONTEXT, IamReplicationItem, admin_types, apply_iam_replication_item, read_config, save_config};
 use s3lite_time::Timestamp;
 
 /// The stored `consoleAdmin`, `tablesAdmin` and so on, as the drives hold it.
@@ -38,4 +38,63 @@ async fn a_policy_of_an_administrator_is_stored_as_it_is() {
     let written = stored(&world, "readers").await;
     assert_eq!(written["Policy"], serde_json::to_value(reader_policy()).unwrap());
     assert!(written.get("FullPolicy").is_none(), "{written}");
+}
+
+/// The built-in policies the original cannot read whole, each with the form of it that it can.
+fn filtered_built_ins() -> Vec<(&'static str, Policy, Policy)> {
+    let filtered = DEFAULT_POLICIES.iter().filter(|canned| canned.definition.statements.iter().any(Statement::is_table));
+    filtered
+        .map(|canned| {
+            let mut readable = canned.definition.clone();
+            readable.statements.retain(|statement| !statement.is_table());
+            (canned.name.as_str(), readable, canned.definition.clone())
+        })
+        .collect()
+}
+
+/// The item a peer sends for the policy `policy` of that name.
+fn policy_item(name: &str, policy: &Policy) -> admin_types::SRIAMItem {
+    let policy = serde_json::to_vec(policy).unwrap();
+    admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.into(), name: name.into(), policy, ..Default::default() }
+}
+
+#[tokio::test]
+async fn an_override_equal_to_another_built_in_is_stored_as_it_is() {
+    let (world, _peer) = world_with_peer().await;
+    let other = DEFAULT_POLICIES.iter().find(|canned| canned.name == "tablesAdmin").unwrap().definition.clone();
+    world.site.peer_add_policy_handler("tablesReadOnly", Some(other.clone()), Timestamp::now()).await.unwrap();
+    let written = stored(&world, "tablesReadOnly").await;
+    assert_eq!(written["Policy"], serde_json::to_value(&other).unwrap());
+    assert!(written.get("FullPolicy").is_none(), "{written}");
+}
+
+#[tokio::test]
+async fn a_filtered_built_in_a_peer_sends_is_that_built_in() {
+    let (world, _peer) = world_with_peer().await;
+    for (name, readable, whole) in filtered_built_ins() {
+        world.site.peer_replicate_iam_item(policy_item(name, &readable)).await.unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(reloaded(&world, name).await, whole, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_filtered_built_in_in_a_revision_batch_is_that_built_in() {
+    let (world, _peer) = world_with_peer().await;
+    for (name, readable, whole) in filtered_built_ins() {
+        let item = IamReplicationItem { sriam_item: policy_item(name, &readable), ..Default::default() };
+        let applied = apply_iam_replication_item(&AuthCtx::of(world.app), &GLOBAL_CONTEXT, item).await;
+        applied.unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(reloaded(&world, name).await, whole, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_filtered_built_in_on_the_drives_is_that_built_in() {
+    let (world, _peer) = world_with_peer().await;
+    for (name, readable, whole) in filtered_built_ins() {
+        let record = serde_json::json!({"Version": 1, "Policy": readable, "CreateDate": "2026-01-02T03:04:05Z", "UpdateDate": "2026-01-02T03:04:05Z"});
+        let path = format!("config/iam/policies/{name}/policy.json");
+        save_config(&GLOBAL_CONTEXT, &world.layer, &path, &serde_json::to_vec(&record).unwrap()).await.unwrap();
+        assert_eq!(reloaded(&world, name).await, whole, "{name}");
+    }
 }
