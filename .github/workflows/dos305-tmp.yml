@@ -1,0 +1,35 @@
+name: dos305-tmp
+on:
+  push:
+    branches: [tmp/dos305-red]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: 'true'
+      - name: Listing cost before the check, with the first check and with the fixed one
+        run: |
+          cp tools/walk_measure_tests.rs "$RUNNER_TEMP/measure.rs"
+          head=$(git rev-parse HEAD)
+          dir=crates/s3lite-objects/src/metacache_walk
+          for rev in 37013b831 8eff2cdba "$head"; do
+            git checkout -qf --detach "$rev"
+            cp "$RUNNER_TEMP/measure.rs" "$dir/walk_tests/walk_measure_tests.rs"
+            echo 'mod walk_measure_tests;' >> "$dir/walk_tests.rs"
+            echo "REVISION $rev"
+            scripts/dk.sh cargo test -p s3lite-objects --lib --locked -- measure_listing_cost --nocapture --test-threads=1
+            rm "$dir/walk_tests/walk_measure_tests.rs"
+          done
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
