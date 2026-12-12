@@ -13,6 +13,7 @@ use std::{collections::HashMap, sync::Arc};
 
 mod children;
 mod failures;
+mod group_cleanup;
 mod reconcile;
 mod reconcile_failures;
 
