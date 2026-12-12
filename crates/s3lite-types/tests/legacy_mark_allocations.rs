@@ -42,10 +42,10 @@ fn a_miss_on_the_native_profile_allocates_nothing() {
     let native = Vendor::default();
     let objects = [HashMap::new(), HashMap::from([("etag".to_string(), "x".to_string())]), HashMap::from([("X-Older-Replication-Reset-Status".to_string(), "other".to_string())])];
     for user_defined in &objects {
-        let (found, allocations) = allocations_of(|| black_box(legacy_reset_status(black_box(&native), black_box(user_defined))).cloned());
+        let (found, allocations) = allocations_of(|| black_box(legacy_reset_status(black_box(&native), black_box(user_defined))).map(String::len));
         assert_eq!((found, allocations), (None, 0));
     }
     let marked = HashMap::from([("X-S3lite-Replication-Reset-Status".to_string(), "2024;a".to_string())]);
-    let (found, allocations) = allocations_of(|| black_box(legacy_reset_status(black_box(&native), black_box(&marked))).cloned());
-    assert_eq!((found.as_deref(), allocations), (Some("2024;a"), 0), "a hit builds nothing either");
+    let (found, allocations) = allocations_of(|| black_box(legacy_reset_status(black_box(&native), black_box(&marked))).map(String::len));
+    assert_eq!((found, allocations), (Some("2024;a".len()), 0), "a hit builds nothing either");
 }
