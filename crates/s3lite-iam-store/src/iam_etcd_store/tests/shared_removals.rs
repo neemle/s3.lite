@@ -175,3 +175,28 @@ async fn a_group_created_again_is_listed_once_beside_its_removal() {
     store.load_groups(&Ctx::background(), &mut groups).await.unwrap();
     assert_eq!(groups.len(), 1);
 }
+
+fn child(access_key: &str, parent: &str) -> UserIdentity {
+    let mut child = identity(access_key);
+    child.credentials.parent_user = parent.into();
+    child
+}
+
+#[tokio::test]
+async fn stored_children_are_removed_with_their_parent() {
+    let (store, backend) = shared_etcd();
+    let ctx = Ctx::background();
+    let account = get_user_identity_path("SVCCHILD001", SVC_USER);
+    let session = get_user_identity_path("child-token", STS_USER);
+    put(&backend, &get_user_identity_path("doomed", REG_USER), &identity("doomed"));
+    put(&backend, &account, &child("SVCCHILD001", "doomed"));
+    put(&backend, &session, &child("child-token", "doomed"));
+    let sys = IAMStoreSys { auth: store.auth, iam_storage_api: Arc::new(store), write_mu: Default::default(), group: None, policy: None };
+
+    fail(&backend.read_failure, "config/iam/service-accounts/");
+    assert!(sys.delete_user(&ctx, "doomed", REG_USER).await.is_err(), "the listing failed");
+    assert!(!stored(&backend, &session), "the other key space is still cleaned");
+
+    sys.delete_user(&ctx, "doomed", REG_USER).await.unwrap();
+    assert!(!stored(&backend, &account) && stored(&backend, &kept(&account)));
+}

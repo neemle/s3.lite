@@ -11,6 +11,7 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;
 use std::{collections::HashMap, sync::Arc};
 
+mod children;
 mod failures;
 
 fn removed_identity() -> UserIdentity {
