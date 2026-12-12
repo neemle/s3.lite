@@ -6,16 +6,45 @@ use crate::iam_group_revision::IamGroupMustExist;
 use crate::removed_records::removals_are_real;
 use crate::internal::auth;
 use crate::{
-    IAM_CONFIG_GROUPS_PREFIX, IAMStoreSys, IAMUserType, IamError, IamRevisionError, IamWriteGuard, SRV_USERS_SYS_TYPE, STS_USER,
-    SVC_USER, with_iam_replication_time,
+    IAM_CONFIG_GROUPS_PREFIX, IAMStoreSys, IAMUserType, IamCommittedCleanupError, IamError, IamRevisionError, IamWriteGuard, REG_USER, SRV_USERS_SYS_TYPE,
+    STS_USER, SVC_USER, iam_log_if, with_iam_replication_time,
 };
-use anyhow::{Result, anyhow};
+use anyhow::{Error, Result, anyhow};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::iam_cache::{IamMappingLoader, iam_replication_time};
+use s3lite_time::Timestamp;
+
+// What failed after the removal was committed. After a clean-up that was done first, the second pass only sweeps up what
+// another node added meanwhile: the user is gone and its removal cannot be asked for again, so that is logged.
+pub(super) fn report_committed_cleanup(ctx: &Ctx, failures: Vec<Option<Error>>, retained: bool, cleaned_first: bool) -> Result<()> {
+    let Some(error) = s3lite_errkit::ErrorSet::join(failures) else {
+        return Ok(());
+    };
+    let failure = Error::from(IamCommittedCleanupError { err: error, retained });
+    if !cleaned_first {
+        return Err(failure);
+    }
+    iam_log_if(ctx, Some(&failure), &[]);
+    Ok(())
+}
 
 impl IAMStoreSys {
     pub(super) fn removals_are_real(&self) -> bool {
         removals_are_real(&self.auth.host.node.sys_dirs())
+    }
+
+    // A local removal of a user on a shared store cleans up first, as the original server does: what fails leaves the
+    // user, and the removal can be asked for again (once the user is gone it cannot). True when that was done. A
+    // replicated removal records the revocation first, and its peer retries it.
+    pub(super) async fn clean_up_before_removal(
+        &self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType,
+    ) -> Result<bool> {
+        if !self.removals_are_real() || user_type != REG_USER || iam_replication_time(ctx).1 {
+            return Ok(false);
+        }
+        let mut cleanup = DeletionCleanup::new(ctx, access_key, Timestamp::now());
+        self.clean_up_after_user_deletion(cache, user_type, &mut cleanup).await;
+        s3lite_errkit::ErrorSet::join(cleanup.failures).map_or(Ok(true), Err)
     }
 
     // The key space of a derived credential whose record is deleted with its parent; none where the revocation boundary
@@ -33,8 +62,7 @@ impl IAMStoreSys {
     // A user that stays, because this deletion is older than its record, keeps its groups: the original server records no
     // time of a grant, so an old membership cannot be told from one that was given again.
     pub(super) async fn remove_from_group_records(&self, cache: &mut IamWriteGuard<'_>, cleanup: &mut DeletionCleanup<'_>) {
-        let stays = cache.iam_users_map.contains_key(cleanup.access_key);
-        if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE || stays {
+        if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE || cleanup.stays {
             return;
         }
         for name in self.names_to_clean(IAM_CONFIG_GROUPS_PREFIX, cleanup).await {
@@ -44,7 +72,7 @@ impl IAMStoreSys {
     }
 
     // Reads the group as it is stored into the cache; false when there is no such group.
-    pub(super) async fn refresh_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<bool> {
+    async fn refresh_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<bool> {
         match self.load_group(ctx, name, &mut cache.iam_groups_map).await {
             Ok(()) => {
                 let group = cache.iam_groups_map.get(name).cloned();
@@ -61,7 +89,7 @@ impl IAMStoreSys {
         }
     }
 
-    pub(super) async fn remove_from_stored_group(&self, cache: &mut IamWriteGuard<'_>, name: &str, cleanup: &DeletionCleanup<'_>) -> Result<()> {
+    async fn remove_from_stored_group(&self, cache: &mut IamWriteGuard<'_>, name: &str, cleanup: &DeletionCleanup<'_>) -> Result<()> {
         if !self.refresh_group(&cleanup.ctx, cache, name).await? {
             return Ok(());
         }

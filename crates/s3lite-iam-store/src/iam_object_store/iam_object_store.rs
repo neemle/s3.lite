@@ -79,10 +79,10 @@ impl IAMObjectStore {
             ])).await?;
         }
         match self.kept_removal(obj_path).filter(|_| is_removal(item)) {
-            // the removal is remembered before the record goes: a stop in between leaves both, and the removal stands
+            // the record goes before its removal is noted: nothing is hidden here while the original can still use it
             Some(removed) => {
-                save_config(ctx, &self.api(), &removed, &data).await?;
                 delete_config(ctx, &self.api(), obj_path).await?;
+                save_config(ctx, &self.api(), &removed, &data).await?;
             }
             None => save_config(ctx, &self.api(), obj_path, &data).await?,
         }

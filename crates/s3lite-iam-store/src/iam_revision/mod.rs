@@ -19,7 +19,6 @@ mod ordered;
 mod revision_write;
 mod revision_write_order_check;
 mod iam_expiration_cleanup_state;
-mod kept_removal_finish;
 
 pub use iam_user_revocation::IamUserRevocation;
 pub use iam_group_revocation::IamGroupRevocation;
@@ -38,7 +37,6 @@ pub use iam_expiration::{
     with_iam_expiration_cleanup,
 };
 pub use constants::IAM_PARENT_REVOCATION_CLAIM;
-pub use kept_removal_finish::finish_iam_removal;
 pub use iam_revision_target::IamRevisionTarget;
 pub use iam_revision_error::IamRevisionError;
 pub use iam_expiration_cleanup_state::IamExpirationCleanupState;

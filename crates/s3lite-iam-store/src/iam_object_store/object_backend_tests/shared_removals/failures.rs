@@ -41,6 +41,8 @@ async fn a_failed_step_of_a_repeated_removal_is_reported() {
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
     objects.fail_next_write(&kept(&path), StorageError::FaultyDisk);
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+    // the record went, its removal was not noted: the next one starts from a tombstone again
+    objects.insert(&path, serde_json::to_vec(&removed_identity()).unwrap(), Timestamp::now());
     objects.fail_next_delete(&path, StorageError::FaultyDisk);
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
 

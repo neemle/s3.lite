@@ -4,7 +4,6 @@ use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 
 mod group_cleanup;
-mod reconcile;
 
 fn shared_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
     let app = Box::leak(Box::new(AppState::new()));
@@ -145,6 +144,8 @@ async fn a_failed_step_of_a_repeated_removal_is_reported() {
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
     fail(&backend.write_failure, &kept(&path));
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+    // the record went, its removal was not noted: the next one starts from a tombstone again
+    put(&backend, &path, &removed_identity());
     fail(&backend.delete_failure, &path);
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
 

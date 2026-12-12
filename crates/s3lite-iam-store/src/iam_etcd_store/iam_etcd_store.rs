@@ -72,10 +72,10 @@ impl IAMEtcdStore {
             ])).await?;
         }
         match self.kept_removal(item_path).filter(|_| is_removal(item)) {
-            // the removal is remembered before the record goes: a stop in between leaves both, and the removal stands
+            // the record goes before its removal is noted: nothing is hidden here while the original can still use it
             Some(removed) => {
-                save_key_etcd(ctx, &self.client, &removed, &data, &opts).await?;
                 delete_key_etcd(ctx, &self.client, item_path).await?;
+                save_key_etcd(ctx, &self.client, &removed, &data, &opts).await?;
             }
             None => save_key_etcd(ctx, &self.client, item_path, &data, &opts).await?,
         }
