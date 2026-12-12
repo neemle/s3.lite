@@ -16,6 +16,7 @@ mod failures;
 mod group_cleanup;
 mod reconcile;
 mod reconcile_failures;
+mod removal_order;
 
 fn removed_identity() -> UserIdentity {
     UserIdentity { version: 1, deleted: true, updated_at: Timestamp::now(), ..Default::default() }

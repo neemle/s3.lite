@@ -74,6 +74,17 @@ async fn a_removal_deletes_the_record_and_is_listed_from_aside() {
 }
 
 #[tokio::test]
+async fn a_record_that_cannot_be_deleted_has_no_removal_noted() {
+    let (store, backend) = shared_etcd();
+    let path = get_user_identity_path("SVCDOOMED001", SVC_USER);
+    put(&backend, &path, &identity("SVCDOOMED001"));
+    fail(&backend.delete_failure, &path);
+    let removal = removed_identity();
+    assert!(store.save_iam_config(&Ctx::background(), &removal, &path, Vec::new()).await.is_err());
+    assert!(stored(&backend, &path) && !stored(&backend, &kept(&path)));
+}
+
+#[tokio::test]
 async fn a_repeated_removal_deletes_the_record_that_is_still_there() {
     let (store, backend) = shared_etcd();
     let ctx = Ctx::background();
