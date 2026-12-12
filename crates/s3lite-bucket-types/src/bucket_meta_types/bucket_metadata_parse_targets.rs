@@ -221,9 +221,10 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
         save_config(ctx, api, &config_file, &data).await
     }
 
-// Whether no bucket CORS was ever stored or removed: there is no document and no time of one.
+// Whether no bucket CORS was ever stored or removed: there is no document and no time of one. A removal is remembered by
+// its time alone, whatever that time is.
     fn never_had_cors(&self) -> bool {
-        self.cors_config_xml.is_empty() && (self.cors_config_updated_at.is_zero() || self.cors_config_updated_at == self.created)
+        self.cors_config_xml.is_empty() && self.cors_config_updated_at.is_zero()
     }
 
 // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.

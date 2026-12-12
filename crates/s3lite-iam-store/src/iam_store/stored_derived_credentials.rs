@@ -4,6 +4,7 @@
 use crate::iam_etcd_store::IAMEtcdStore;
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
 use crate::iam_store::identity_table::IdentityTable;
+use crate::internal::auth;
 use crate::{
     ConfigError, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_CONFIG_STS_PREFIX, IAMObjectStore, IAMStoreSys, IAMUserType, IamWriteGuard,
     STS_USER, SVC_USER, StoredIdentityKey, UserIdentity, extract_jwt_claims, get_user_identity_path, iam_child_deletion_context,
@@ -38,10 +39,11 @@ impl IAMStoreSys {
     // Deletes the stored identity when it derives from the removed user and was not issued after the removal.
     async fn delete_stored_child(&self, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, cleanup: &DeletionCleanup<'_>) -> Result<()> {
         let StoredIdentityKey { access_key: name, user_type } = key;
-        let child = self.stored_child(&cleanup.ctx, name, user_type).await?;
+        let (child, claims_known) = self.stored_child(&cleanup.ctx, name, user_type).await?;
         if child.credentials.parent_user != cleanup.access_key || iam_credential_survives_revocation(&child.credentials, cleanup.boundary.clone()) {
             return Ok(());
         }
+        claims_known?; // not deleted on what is not known: the removal reports it and a repeat judges it
         self.remove_stored_child(&cleanup.ctx, cache, StoredIdentityKey::new(name, user_type), &child).await
     }
 
@@ -63,18 +65,32 @@ impl IAMStoreSys {
         store.downcast_ref::<IAMObjectStore>().expect("IAM is stored in etcd or in the object layer").identity_names(ctx, prefix).await
     }
 
-    // The stored record of a child with the claims of its token; the default (no parent) when it is gone meanwhile.
-    pub(super) async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<UserIdentity> {
+    // The stored record of a child with the claims of its token, and whether the claims are known; the default (no parent)
+    // when it is gone meanwhile.
+    pub(super) async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<(UserIdentity, Result<()>)> {
         let mut child = UserIdentity::default();
         match self.iam_storage_api.load_iam_config(ctx, &mut child, &get_user_identity_path(name, user_type)).await {
             Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),
             _ => {}
         }
-        // a token that cannot be read proves no issuance after the removal
-        if !child.credentials.session_token.is_empty()
-            && let Ok(claims) = extract_jwt_claims(&self.auth, &child) {
-                child.credentials.claims = claims.map().into_iter().collect();
+        let mut claims_known = Ok(());
+        if !child.credentials.session_token.is_empty() {
+            match extract_jwt_claims(&self.auth, &child) {
+                Ok(claims) => child.credentials.claims = claims.map().into_iter().collect(),
+                // claims stored beside the token are those of the token
+                Err(error) if child.credentials.claims.is_empty() && may_be_read_later(&child.credentials) => {
+                    claims_known = Err(error.context(format!("the claims of `{name}` cannot be read")));
+                }
+                Err(_) => {}
             }
-        Ok(child)
+        }
+        Ok((child, claims_known))
     }
+}
+
+// Whether the token of the credential may still tell its claims: a signed token that has not expired, which a key that
+// is not at hand now may read. Anything else never will.
+fn may_be_read_later(credentials: &auth::Credentials) -> bool {
+    let parts: Vec<&str> = credentials.session_token.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|part| !part.is_empty()) && !credentials.is_expired()
 }

@@ -90,7 +90,7 @@ impl IAMStoreSys {
         &self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, users: &HashMap<String, RemovedUser>,
     ) -> Result<()> {
         let StoredIdentityKey { access_key, user_type } = key;
-        let child = self.stored_child(ctx, access_key, user_type).await?;
+        let (child, claims_known) = self.stored_child(ctx, access_key, user_type).await?;
         let Some(parent) = users.get(&child.credentials.parent_user) else {
             return Ok(());
         };
@@ -98,6 +98,7 @@ impl IAMStoreSys {
             || iam_credential_survives_revocation(&child.credentials, parent.since.clone()) {
             return Ok(());
         }
+        claims_known?;
         let boundary = DeletionCleanup::new(ctx, &child.credentials.parent_user, parent.since.clone()).ctx;
         self.remove_stored_child(&boundary, cache, StoredIdentityKey::new(access_key, user_type), &child).await
     }
