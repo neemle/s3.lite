@@ -16,6 +16,7 @@ mod connection_handle_check;
 mod connection_handle_read;
 mod connection_handle_write;
 mod connection_handle_delete;
+mod connection_lost;
 mod connection_debug;
 mod conn_runtime;
 mod conn_debug;
@@ -56,6 +57,8 @@ pub(crate) use ws_writer::WsWriter;
 pub(crate) use out_backlog::OutBacklog;
 
 
+#[cfg(test)]
+mod cut_stream_tests;
 #[cfg(test)]
 mod lost_connection_tests;
 #[cfg(test)]

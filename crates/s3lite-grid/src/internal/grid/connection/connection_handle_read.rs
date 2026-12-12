@@ -20,6 +20,8 @@ use crate::internal::grid::connection::wsutil;
 use crate::internal::grid::connection::Connection;
 use crate::internal::grid::connection::constants::{CONN_WRITE_TIMEOUT, READ_BUFFER_SIZE, STATE_CONNECTED, STATE_CONNECTION_ERROR, WRITE_BUFFER_SIZE};
 
+use crate::internal::grid::connection::connection_lost::LostOnDrop;
+
 impl Connection {
 // handleMessages will handle incoming messages on conn.
     // the caller hands over the guard of reconnectMu.
@@ -224,22 +226,13 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
     ) {
         use futures::FutureExt;
         let _done = self.handle_msg_wg.done_on_drop();
+        let _lost = LostOnDrop { connection: self, ctx: ctx.clone(), closer: closer.clone() };
         let result = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = result {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
-        ctx.cancel_with_cause(Some(err_disconnected()));
-        {
-            let _l = self.conn_change_l.lock();
-            if self.state.compare_exchange(STATE_CONNECTED, STATE_CONNECTION_ERROR, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                self.conn_change.notify_waiters();
-            }
-            self.disconnected();
-        }
-
-        closer.close();
     }
 
 // Helper to write everything in buf.
