@@ -22,6 +22,8 @@ pub use stream_error::StreamError;
 #[cfg(test)]
 mod blocked_response_tests;
 #[cfg(test)]
+mod reconnect_race_tests;
+#[cfg(test)]
 mod stream_end_tests;
 #[cfg(test)]
 mod queue_and_loop_end_tests;

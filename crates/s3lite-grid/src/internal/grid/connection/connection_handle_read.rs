@@ -20,7 +20,7 @@ use crate::internal::grid::connection::wsutil;
 use crate::internal::grid::connection::Connection;
 use crate::internal::grid::connection::constants::{CONN_WRITE_TIMEOUT, READ_BUFFER_SIZE, STATE_CONNECTED, STATE_CONNECTION_ERROR, WRITE_BUFFER_SIZE};
 
-use crate::internal::grid::connection::connection_lost::LostOnDrop;
+use crate::internal::grid::connection::connection_lost::{AbortOnDrop, LostOnDrop};
 
 impl Connection {
 // handleMessages will handle incoming messages on conn.
@@ -39,11 +39,13 @@ impl Connection {
 
         // This will ensure that is something asks to disconnect and we are blocked on reads/writes
         // the connection will be closed and readers/writers will unblock.
-        let mon = {
+        // The monitor belongs to these loops: it goes with them, also when this future is dropped. Left to itself it could
+        // miss that they are gone, once a new connection has the state back to connected.
+        let _monitor = {
             let c2 = self.clone();
             let cl2 = closer.clone();
             let cancel2 = cancel.clone();
-            tokio::spawn(async move { c2.monitor_state(cl2, cancel2).await })
+            AbortOnDrop(tokio::spawn(async move { c2.monitor_state(cl2, cancel2).await }))
         };
 
         self.handle_msg_wg.add_entry(2);
@@ -59,7 +61,6 @@ impl Connection {
             self.write_stream(ctx.clone(), wr.clone(), closer.clone())
         );
         cancel.cancel_with_cause(Some(err_disconnected()));
-        mon.abort();
     }
 
 // readStream handles the read side of the connection.

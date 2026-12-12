@@ -24,6 +24,8 @@ impl MuxClient {
         resp: Response,
         ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
+        // An error is the last thing a stream says.
+        let last = resp.err.is_some();
         let mut resp = Some(resp);
         // sendResp:
         loop {
@@ -33,7 +35,7 @@ impl MuxClient {
                         held.send(resp.take().unwrap());
                         self.unblock_server();
                     });
-                    return true;
+                    return !last;
                 }
                 _ = self.ctx.cancelled() => {
                     // Client canceled. Don't block.
@@ -70,8 +72,8 @@ pub(super) fn unblock_server(&self) {
         // Only check ping when not closed.
         let got = Duration::from_nanos((unix_nano_now() - self.last_pong.load(Ordering::SeqCst)).max(0) as u64);
         if got > self.client_ping_interval * 2 {
-            drop(state);
-            self.add_error_non_blocking_close(resp_handler, err_disconnected());
+            // under the same hold of the lock: the loop ends on this answer, so the reason has to be reported
+            self.fail_locked(&mut state, resp_handler, err_disconnected());
             return false;
         }
 
