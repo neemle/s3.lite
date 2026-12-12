@@ -192,6 +192,14 @@ pub(super) async fn send_iam_item_to_peers(&self, state: &SrState, versioned: &I
         conc_result
     }
 
+/// Whether `policy` is the built-in policy of that name and already the one in effect here. Such a policy is not written
+    /// to the drives: every server has its own built in, and the ones here name resources (S3 Tables) that the original
+    /// server rejects, which would keep it from loading any identity of a site it takes over.
+    fn is_built_in_in_effect(&self, policy_name: &str, policy: &policy::Policy) -> bool {
+        let built_in = policy::DEFAULT_POLICIES.iter().any(|canned| canned.name == policy_name && canned.definition == *policy);
+        built_in && self.deps().iam.store().get_policy_doc(policy_name).is_ok_and(|existing| existing.policy == *policy)
+    }
+
 /// PeerAddPolicyHandler - copies IAM policy to local. A nil policy argument,
     /// causes the named policy to be deleted.
     pub async fn peer_add_policy_handler(&self, policy_name: &str, new_policy: Option<policy::Policy>, updated_at: Timestamp) -> Result<()> {
@@ -203,6 +211,7 @@ pub(super) async fn send_iam_item_to_peers(&self, state: &SrState, versioned: &I
         }
         let result: Result<()> = match new_policy {
             None => iam_sys.delete_policy(&ctx, policy_name, true).await,
+            Some(new_policy) if self.is_built_in_in_effect(policy_name, &new_policy) => Ok(()),
             Some(new_policy) => iam_sys.set_policy(&ctx, policy_name, new_policy).await.map(|_| ()),
         };
         result.or_else(|error| iam_replication_error(error).map_or(Ok(()), Err))

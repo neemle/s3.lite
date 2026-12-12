@@ -114,6 +114,8 @@ mod site_replication_sys_peer_items;
 mod sr_state_data;
 #[cfg(test)]
 mod sr_state_data_tests;
+#[cfg(test)]
+mod built_in_policy_tests;
 mod peer_site_info;
 mod peer_join_plan;
 mod peer_replication_setup;
