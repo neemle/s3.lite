@@ -126,9 +126,9 @@ pub async fn connect(self: &Arc<Self>) {
             let Some((mut connection, closer, response)) = self.dial_and_handshake(dial_started).await else {
                 continue;
             };
-            self.adopt_remote(response.id).await;
+            let reconnect = self.adopt_remote(response.id).await;
             // Handle messages...
-            self.handle_messages(self.ctx.clone(), &mut connection, closer.clone()).await;
+            self.handle_messages(self.ctx.clone(), &mut connection, closer.clone(), reconnect).await;
             // Reconnect unless we are shutting down (debug only).
             if self.state() == STATE_SHUTDOWN {
                 closer.close();
@@ -183,16 +183,18 @@ pub async fn connect(self: &Arc<Self>) {
     }
 
 // Records the accepted remote; closes the requests of its previous incarnation.
-    // Prevents other connections from connecting while we process (reconnectMu is released by handleMessages).
-    pub(super) async fn adopt_remote(self: &Arc<Self>, id: [u8; 16]) {
+    // Prevents other connections from connecting while we process: handleMessages takes the returned guard of
+    // reconnectMu and releases it. Dropping the future or the guard releases it too.
+    pub(super) async fn adopt_remote(self: &Arc<Self>, id: [u8; 16]) -> tokio::sync::MutexGuard<'_, ()> {
         let now = SystemTime::now();
         *self.last_connect.lock() = Some(now);
-        std::mem::forget(self.reconnect_mu.lock());
+        let reconnect = self.reconnect_mu.lock().await;
         let remote_uuid = uuid::Uuid::from_bytes(id);
         if self.remote_id.lock().is_some() {
             self.reconnected().await;
         }
         *self.remote_id.lock() = Some(remote_uuid);
+        reconnect
     }
 
 // retry := func(err error) {...} from connect()
