@@ -100,6 +100,7 @@ def modify(op, admin, ctx, endpoint, t):
     sts(op, ctx, endpoint, "made-" + t, "made-" + t, "made-%s-secret" % t)
     actions = ["s3:GetObject"] if t == "a" else ["s3:GetObject", "s3:PutObject"]
     op("admin/policy/update", admin.policy_set, "bed-shared", doc(actions, "arn:aws:s3:::*"))
+    op("admin/tier-edit", admin.tier_edit, "BEDTIER", HELPER[1], HELPER[2])  # rewrites the stored tier configuration
     op("admin/quota", admin.quota_set, "quota", (600 if t == "b" else 700) * 1024 * 1024)
     op("admin/config/scanner", admin.config_set, "scanner", speed="slow" if t == "b" else "slowest", alert_excess_versions="88")
     time.sleep(2)

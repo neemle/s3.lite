@@ -22,7 +22,9 @@ import data_modify
 import disk
 import known
 import observe
+import records
 import s3util
+import sites
 from server import Kind, Server, make_certs, ours_env, scan_log, stop_leftovers
 
 OUT = "/out"
@@ -156,6 +158,7 @@ class Case:
         self.write(s, first, "1-write", None)
         o1 = self.look(s, first, "1-write")
         self.stop(s, "1-write")
+        self.keep_records("1-write")
         self.save("structure-fresh", disk.structure(self.drives[0]))
         disk.plant(self.drives)
         self.planted = True
@@ -206,6 +209,7 @@ class Case:
         self.write(s, second, "3-continue", "b")
         o3 = self.look(s, second, "3-continue")
         self.stop(s, "3-continue")
+        self.keep_records("3-continue")
 
         s = self.start(first, "4-handback")
         self.look(s, first, "4-handback", o3, "3-continue")
@@ -216,6 +220,12 @@ class Case:
         s = self.start(second, "5-again")
         self.look(s, second, "5-again", o4, "4-after-writes")
         self.stop(s, "5-again")
+
+    def keep_records(self, label):
+        """the tier configuration as the drives hold it, for the comparison of the two writers"""
+        record = records.comparable(records.read(self.drives, records.TIER_CONFIG))
+        print("  [%s] stored %s: %s" % (label, records.TIER_CONFIG, record), flush=True)
+        self.save("records-" + label, {records.TIER_CONFIG: record})
 
 
 HELPER_KIND = []
@@ -230,6 +240,42 @@ def compare_structure(layout, kinds):
     d = observe.diff(a, b)
     json.dump([list(x) for x in d], open("%s/%s-structure-diff.json" % (OUT, layout), "w"), indent=1, default=str)
     print("%s: %d structural differences between the drives written by %s and by %s" % (layout, len(d), kinds[0].name, kinds[1].name))
+
+
+def compare_records(layout, kinds):
+    """the same settings written by each server: the stored records must not tell which one wrote them; the differences"""
+    out = []
+    for label in ("1-write", "3-continue"):
+        paths = ["%s/%s-%s-first/records-%s.json" % (OUT, layout, k.name, label) for k in kinds]
+        if all(os.path.exists(p) for p in paths):
+            a, b = (json.load(open(p)) for p in paths)
+            out += [[label, *d] for d in observe.diff(a, b)]
+    for d in out:
+        print("%s: FAILED: stored record differs between the writers: %s" % (layout, d))
+    return out
+
+
+def site_cases(layout, kinds, orders):
+    """site replication over two sites, each server first; then the stored state of the two writers is compared"""
+    drive_count, kms = LAYOUTS[layout]
+    states, failed = {}, 0
+    for name in orders:
+        first, second = kinds[name], kinds["ours" if name == "original" else "original"]
+        print("=== %s, %s writes first, site replication" % (layout, first.name), flush=True)
+        directory, root = "%s/%s-%s-first" % (OUT, layout, name), "/drives/site-%s-%s" % (layout, name)
+        case = sites.SiteCase(directory, root, drive_count, kms, ADMIN_CLIENT)
+        try:
+            states[name] = case.run(first, second)
+        except Exception as e:  # noqa: BLE001
+            failed = 1
+            print("  ABORTED: %s" % traceback.format_exc(), flush=True)
+        failed = 1 if case.failures else failed
+        stop_leftovers()
+    for label in ("state 1-add", "state 2-edit"):
+        if len(states) == 2 and states["original"][label] != states["ours"][label]:
+            failed = 1
+            print("%s: FAILED: %s differs: original %s, ours %s" % (layout, label, states["original"][label], states["ours"][label]))
+    return failed
 
 
 def main():
@@ -258,6 +304,9 @@ def main():
                 print("  FAILED: %d differences that known.py does not accept (first: %s)" % (len(case.unexpected), str(case.unexpected[0])[:300]), flush=True)
             stop_leftovers()
         compare_structure(layout, [original, ours])
+        failed = 1 if compare_records(layout, [original, ours]) else failed
+        if ADMIN_CLIENT:
+            failed |= site_cases(layout, kinds, os.environ.get("BED_FIRST", "original ours").split())
     return failed
 
 
