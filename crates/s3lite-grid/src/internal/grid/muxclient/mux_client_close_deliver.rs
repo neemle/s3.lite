@@ -139,18 +139,23 @@ pub(crate) fn pong(&self, message: PongMsg) {
             return false;
         }
         let has_err = response.err.is_some();
-        let sent = match &state.resp_wait {
-            Some(sender) => sender.try_send(response),
-            None => Err(response),
+        let refused = match &state.resp_wait {
+            Some(sender) => sender.try_send(response).err(),
+            None => Some(response),
         };
-        if sent.is_ok() {
+        let Some(refused) = refused else {
             if has_err {
                 self.close_locked(&mut state);
             }
             return true;
+        };
+        grid_log_if(&self.ctx, anyhow!("INTERNAL ERROR: Response was blocked"));
+        // A stream that loses a response is cut short: it ends with the error that response carried, or with one that says
+        // why. A single call has its answer already.
+        if !self.single_resp.load(Ordering::SeqCst) {
+            state.cut_off = true;
+            self.cancel_fn.cancel_with_cause(Some(refused.err.unwrap_or_else(|| anyhow!("INTERNAL ERROR: Response was blocked"))));
         }
-        let error = anyhow!("INTERNAL ERROR: Response was blocked");
-        grid_log_if(&self.ctx, error);
         self.close_locked(&mut state);
         false
     }

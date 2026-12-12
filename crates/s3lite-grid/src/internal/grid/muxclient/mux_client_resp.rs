@@ -5,6 +5,6 @@ use crate::internal::grid::muxclient::Response;
 pub(crate) struct MuxClientResp {
     pub resp_wait: Option<ChanTx<Response>>,
     pub closed: bool,
-    // closed by a new connection of the remote while the call was unfinished
+    // closed by this side while the call was unfinished: the reason is the cause of the client's context
     pub cut_off: bool,
 }
