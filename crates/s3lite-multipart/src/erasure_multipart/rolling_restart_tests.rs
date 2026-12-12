@@ -3,6 +3,7 @@
 
 use super::super::*;
 use crate::domain::kernel::sysdirs::SysDirs;
+use crate::internal::hash;
 use s3lite_types::cmd::{Endpoint, new_endpoint};
 use s3lite_xl_storage::cmd::{OsMetrics, new_xl_storage, new_xl_storage_disk_id_check};
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
