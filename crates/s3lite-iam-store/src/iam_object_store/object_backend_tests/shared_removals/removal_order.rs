@@ -102,3 +102,19 @@ async fn a_sweep_that_fails_once_the_user_is_gone_does_not_fail_the_removal() {
 
     assert_eq!(objects.record(&user), None);
 }
+
+#[tokio::test]
+async fn a_tombstone_that_cannot_be_moved_aside_is_reported_and_moved_by_the_repeat() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let ctx = Ctx::background();
+    let path = get_user_identity_path("SVCDOOMED001", SVC_USER);
+    let tombstone = serde_json::to_vec(&removed_identity()).unwrap();
+    objects.insert(&path, tombstone, s3lite_time::Timestamp::now());
+
+    objects.fail_next_delete(&path, StorageError::FaultyDisk);
+    let store = object_store_sys(shared_store(&objects));
+    assert!(store.delete_user(&ctx, "SVCDOOMED001", SVC_USER).await.is_err());
+
+    store.delete_user(&ctx, "SVCDOOMED001", SVC_USER).await.unwrap();
+    assert!(objects.record(&path).is_none() && objects.record(&kept(&path)).is_some());
+}
