@@ -82,3 +82,12 @@ async fn a_shared_volume_document_keeps_the_time_cors_was_removed() {
     assert!(keys.iter().any(|key| key == "CorsConfigXML"));
     assert!(keys.iter().any(|key| key == "CorsConfigUpdatedAt"));
 }
+
+// A replicated removal may carry the time the bucket was created: without its time on the drive, a configuration of that
+// time that arrives late would be taken and would bring the removed rules back.
+#[tokio::test]
+async fn a_shared_volume_document_keeps_a_removal_stamped_with_the_creation_time() {
+    let keys = stored_keys(shared(), Some(Timestamp::from_secs_nanos(1_000, 0))).await;
+
+    assert!(keys.iter().any(|key| key == "CorsConfigUpdatedAt"));
+}
