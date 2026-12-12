@@ -73,7 +73,7 @@ impl RevisionWrite<'_> {
         self.check_sts_ordering(facts.deleted)?;
         if let Ordered::Finished = self.order_against_previous(record, &mut facts).await? {
             if facts.deleted {
-                self.store.finish_removal(&self.ctx, self.path).await?;
+                self.finish_removal().await?;
             }
             return Ok(());
         }
@@ -83,6 +83,17 @@ impl RevisionWrite<'_> {
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
         Ok(())
+    }
+
+    // Where the store is shared with the original server, a removal that is already recorded may still have its record.
+    async fn finish_removal(&self) -> Result<()> {
+        if let Some(object_store) = self.store.as_any().downcast_ref::<IAMObjectStore>() {
+            return object_store.finish_kept_removal(&self.ctx, self.path).await;
+        }
+        match self.store.as_any().downcast_ref::<IAMEtcdStore>() {
+            Some(etcd_store) => etcd_store.finish_kept_removal(&self.ctx, self.path).await,
+            None => Ok(()),
+        }
     }
 
     // Unwraps the operation the caller asked for into the record to store.

@@ -85,11 +85,6 @@ pub trait IAMStorageAPI: Send + Sync {
     async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()>;
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()>;
     fn revision_index(&self) -> Arc<IamRevisionIndex>;
-    // Carries out the removal of the record at `path` that is already recorded. A store whose removals are the stored
-    // tombstone itself has nothing left to do.
-    async fn finish_removal(&self, _ctx: &Ctx, _path: &str) -> Result<()> {
-        Ok(())
-    }
     // as_watcher stands in for `.(iamStorageWatcher)` type assertion (only the etcd store watches).
     fn as_watcher(self: Arc<Self>) -> Option<Arc<dyn IamConfigWatcher>> {
         None

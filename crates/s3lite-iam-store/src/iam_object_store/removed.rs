@@ -13,7 +13,7 @@ impl IAMObjectStore {
 
     // A removal that is already recorded is carried out again: the record may still be there, after a stop or a failed
     // deletion between the two steps.
-    pub(super) async fn finish_kept_removal(&self, ctx: &Ctx, path: &str) -> Result<()> {
+    pub(crate) async fn finish_kept_removal(&self, ctx: &Ctx, path: &str) -> Result<()> {
         let Some(removed) = self.kept_removal(path) else {
             return Ok(());
         };

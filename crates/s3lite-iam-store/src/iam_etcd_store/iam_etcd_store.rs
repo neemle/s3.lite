@@ -53,7 +53,6 @@ impl IAMStorageAPI for IAMEtcdStore {
     async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMEtcdStore::load_iam_config(self, ctx, item, path).await }
     async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMEtcdStore::delete_iam_config(self, ctx, path).await }
     fn revision_index(&self) -> Arc<IamRevisionIndex> { IAMEtcdStore::revision_index(self) }
-    async fn finish_removal(&self, ctx: &Ctx, path: &str) -> Result<()> { self.finish_kept_removal(ctx, path).await }
 }
 
 impl IAMEtcdStore {
