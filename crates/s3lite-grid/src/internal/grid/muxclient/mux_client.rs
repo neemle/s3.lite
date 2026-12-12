@@ -96,7 +96,9 @@ impl MuxClient {
 
 // Waits for the response, or for the context.
     pub(super) async fn wait_for_response(&self, ctx: &Ctx, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
+        // `biased`: a reply that is there counts, whatever happened to the connection after it arrived.
         tokio::select! {
+            biased;
             received = ch_rx.recv() => self.single_result(received),
             _ = ctx.cancelled() => Err(ended_with(ctx)),
         }
@@ -182,11 +184,16 @@ pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response
         if state.closed {
             return;
         }
+        self.fail_locked(&mut state, resp_handler, err);
+    }
+
+// Hands the error to the requester, tells the server to drop the mux and closes the client.
+    pub(super) fn fail_locked(&self, state: &mut MuxClientResp, resp_handler: &ChanTx<Response>, err: Error) {
         let arc = Arc::new(err);
         *self.resp_err.lock() = Some(arc.clone());
         deliver_error_and_close(resp_handler, Error::msg(arc.to_string()));
         let msg = Message { op: OP_DISCONNECT_SERVER_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
-        self.send_locked(&mut state, msg);
+        self.send_locked(state, msg);
         state.closed = true;
     }
 
@@ -248,11 +255,9 @@ pub(super) fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
             return;
         }
         let remote = is_remote_err(&error);
-        let (closed, cut_off) = {
-            let state = self.resp_mu.lock();
-            (state.closed, state.cut_off)
-        };
-        if closed && (cut_off || remote.is_some()) {
+        // One hold of the lock from here on: a new connection that closed the client in between would drop the report.
+        let mut state = self.resp_mu.lock();
+        if state.closed && (state.cut_off || remote.is_some()) {
             // The connection closed the client and cancelled the stream with the reason: the server ended the mux with this
             // error, or the call was cut off unfinished. When this loop sees the cancellation before a queued response, the
             // closed client would drop the error and the requester would see a stream that ended well. The server needs no
@@ -262,6 +267,8 @@ pub(super) fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
             deliver_error_and_close(resp_handler, told);
             return;
         }
-        self.add_error_non_blocking_close(resp_handler, error);
+        if !state.closed {
+            self.fail_locked(&mut state, resp_handler, error);
+        }
     }
 }

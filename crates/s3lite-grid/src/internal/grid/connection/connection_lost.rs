@@ -3,6 +3,15 @@ use super::{err_disconnected, ConnHandle, Connection};
 use s3lite_ctx::Ctx;
 use std::sync::atomic::Ordering;
 
+/// A task that is aborted when its owner is done with it or is dropped.
+pub(super) struct AbortOnDrop(pub tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// What ends with the write loop of a connection, also when the future running it is dropped.
 pub(super) struct LostOnDrop<'a> {
     pub connection: &'a Connection,

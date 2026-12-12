@@ -61,3 +61,19 @@ async fn loops_that_are_dropped_end_the_connection_and_its_calls() {
     tokio::time::sleep(Duration::from_millis(1)).await;
     assert_eq!(Arc::strong_count(&connection), holders, "the monitor task is gone");
 }
+
+// The connection that replaces the dropped loops is up before their monitor task has looked at the state.
+#[tokio::test(start_paused = true)]
+async fn the_monitor_of_dropped_loops_does_not_outlive_them_when_a_new_connection_is_up() {
+    let (_manager, connection) = server_side();
+    let (ours, _silent_peer) = tokio::io::duplex(1 << 16);
+    let mut wire: NetConn = Box::new(ours);
+    let holders = Arc::strong_count(&connection);
+    let mut loops = Box::pin(run_loops(&connection, &mut wire));
+    assert!(poll!(loops.as_mut()).is_pending(), "the loops run");
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    drop(loops);
+    connection.update_state(STATE_CONNECTED);
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    assert_eq!(Arc::strong_count(&connection), holders, "the monitor task is gone");
+}
