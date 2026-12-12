@@ -167,3 +167,58 @@ async fn a_delete_of_the_last_version_with_data_removes_the_object_and_its_empty
 
     assert!(!holds(&dir, "photos/a") && holds(&dir, "photos"), "nothing of the object is left, the volume stays");
 }
+
+/// Fails the move of the data directory of the version to the trash, after the metadata has stopped naming it.
+fn fail_data_move(plan: &crate::host_faults_tests::FaultPlan) {
+    plan.fail(OsCall::Rename, &format!("photos/obj/{DATA_A}"), libc::EIO);
+}
+
+#[tokio::test]
+async fn a_bulk_delete_is_done_once_the_metadata_is_gone_even_if_the_data_cannot_be_moved() {
+    let (storage, dir, plan) = planned_drive("crash-bulk-left").await;
+    let version = put_version_with_data(&storage, &dir, "obj").await;
+    fail_data_move(&plan);
+
+    let deleted = storage.delete_file_versions(&Ctx::background(), "photos", "obj", &[version]).await;
+
+    assert!(!holds(&dir, "photos/obj/xl.meta") && has_payload(&dir), "the state a crash at this point leaves");
+    deleted.unwrap();
+}
+
+#[tokio::test]
+async fn a_delete_is_done_once_the_metadata_is_gone_even_if_the_data_cannot_be_moved() {
+    let (storage, dir, plan) = planned_drive("crash-one-left").await;
+    let version = put_version_with_data(&storage, &dir, "obj").await;
+    fail_data_move(&plan);
+
+    let deleted = storage.delete_version(&Ctx::background(), delete_req("photos", "obj", version)).await;
+
+    assert!(!holds(&dir, "photos/obj/xl.meta") && has_payload(&dir), "the state a crash at this point leaves");
+    deleted.unwrap();
+}
+
+#[tokio::test]
+async fn a_version_delete_is_done_once_the_metadata_is_replaced_even_if_the_data_cannot_be_moved() {
+    let (storage, dir, plan) = planned_drive("crash-one-kept-left").await;
+    let version = two_versions(&storage, &dir).await;
+    let before = meta_bytes(&dir);
+    fail_data_move(&plan);
+
+    let deleted = storage.delete_version(&Ctx::background(), delete_req("photos", "obj", version)).await;
+
+    assert!(meta_bytes(&dir) != before && has_payload(&dir), "the version is out of the metadata, its data is left");
+    deleted.unwrap();
+}
+
+#[tokio::test]
+async fn the_forced_delete_that_a_bucket_delete_asks_of_the_drive_takes_left_over_data_with_it() {
+    let (storage, dir, plan) = planned_drive("crash-bucket-left").await;
+    let version = put_version_with_data(&storage, &dir, "obj").await;
+    fail_data_move(&plan);
+    let _ = storage.delete_version(&Ctx::background(), delete_req("photos", "obj", version)).await;
+    plan.heal();
+
+    storage.delete_vol(&Ctx::background(), "photos", true).await.unwrap();
+
+    assert!(!holds(&dir, "photos"));
+}
