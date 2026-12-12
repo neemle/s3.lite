@@ -32,9 +32,14 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  hang-diag:
+  unit-watchdog:
+    name: unit-watchdog / ${{ matrix.attempt }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,8 +47,5 @@ jobs:
       - uses: ./.github/actions/dev-env
         with:
           target: test
-          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
-      - name: The one test, built as in the workspace run
-        run: scripts/dk.sh bash .dos295_diag.sh --workspace a_storage_health_probe
-      - name: The crate, built as in the workspace run
-        run: scripts/dk.sh bash .dos295_diag.sh --workspace cmd::storage_rest_client
+          target-cache: "false"
+      - run: scripts/dk.sh bash .dos295_diag.sh
