@@ -168,9 +168,12 @@ async fn a_group_that_the_user_cannot_be_taken_out_of_is_reported() {
     assert!(system(&objects).delete_user(&ctx, "doomed", REG_USER).await.is_err(), "the group cannot be read");
 
     save(&writer, &group(&["doomed"]), &readers).await;
+    let others = get_group_info_path("others");
+    save(&writer, &group(&["kept"]), &others).await;
     objects.fail_next_write(&readers, StorageError::FaultyDisk);
     assert!(system(&objects).delete_user(&ctx, "doomed", REG_USER).await.is_err(), "the group cannot be written");
 
     system(&objects).delete_user(&ctx, "doomed", REG_USER).await.unwrap();
     assert!(members(&objects, &readers).is_empty());
+    assert_eq!(members(&objects, &others), ["kept"], "a group without the user is left alone");
 }

@@ -1,7 +1,7 @@
 //! What an interrupted removal left in a shared store is finished at the next load.
 use super::{UNREADABLE, fail, identity, kept, put, put_bytes, removed_identity, shared_etcd, stored};
 use crate::{
-    GroupInfo, IAMStoreSys, REG_USER, SVC_USER, UserIdentity, get_group_info_path, get_user_identity_path,
+    GroupInfo, IAMStoreSys, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path, get_user_identity_path,
 };
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
@@ -57,4 +57,20 @@ async fn a_removal_that_cannot_be_read_or_locked_waits_for_the_next_load() {
     put_bytes(&backend, &kept(&garbled), UNREADABLE);
     let _ = sys.load_iam_cache(&ctx, true).await;
     assert!(!stored(&backend, &user), "one unreadable removal does not stop the others");
+}
+
+#[tokio::test]
+async fn a_token_copy_goes_whatever_its_age_and_a_removal_without_a_record_changes_nothing() {
+    let (store, backend) = shared_etcd();
+    let token = get_user_identity_path("revoked-token", STS_USER);
+    let gone = get_user_identity_path("gone", REG_USER);
+    put(&backend, &kept(&token), &removed_identity());
+    put(&backend, &token, &identity("revoked-token"));
+    put(&backend, &kept(&gone), &removed_identity());
+    let sys = IAMStoreSys { auth: store.auth, iam_storage_api: Arc::new(store), write_mu: Default::default(), group: None, policy: None };
+
+    sys.load_iam_cache(&Ctx::background(), true).await.unwrap();
+
+    assert!(!stored(&backend, &token), "a token's key is never used again");
+    assert!(stored(&backend, &kept(&gone)) && !stored(&backend, &gone));
 }
