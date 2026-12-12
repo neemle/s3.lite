@@ -14,6 +14,7 @@ use s3lite_types::cmd::{
 use s3lite_xl_storage::cmd::{XlStorage, disk_health_check_ok, lstat};
 use s3lite_ctx::Ctx;
 use futures::future::BoxFuture;
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use tokio::sync::mpsc::Sender;
 use s3lite_types::reloc::erasure::WalkDirOptions;
@@ -38,6 +39,8 @@ pub struct WalkDirState<'a> {
     pub(super) legacy: bool,
     pub(super) legacy_fs: bool,
     pub(super) volume_dir: String,
+    /// Directories that a look below a prefix has already found to hold a key.
+    pub(super) holds_keys: HashSet<String>,
 }
 
 impl<'a> WalkDirState<'a> {
@@ -52,6 +55,7 @@ pub fn new(storage: &'a XlStorage, ctx: &'a Ctx, options: &'a WalkDirOptions, ou
             legacy: storage.r_lock().format_legacy,
             legacy_fs: legacy_fs_of(&storage.fs_type),
             volume_dir,
+            holds_keys: HashSet::new(),
         }
     }
 
