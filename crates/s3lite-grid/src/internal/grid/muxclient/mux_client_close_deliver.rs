@@ -165,6 +165,18 @@ pub fn close(&self) {
         self.close_locked(&mut state);
     }
 
+// A new connection of the remote replaces the one this call ran on: an unfinished call ends as when the connection is
+    // lost, never like one the server finished.
+    pub(crate) fn cut_off(&self) {
+        let mut state = self.resp_mu.lock();
+        if state.closed {
+            return;
+        }
+        state.cut_off = true;
+        self.cancel_fn.cancel_with_cause(Some(err_disconnected()));
+        self.close_locked(&mut state);
+    }
+
 pub(crate) fn close_locked(&self, state: &mut MuxClientResp) {
         if state.closed {
             return;

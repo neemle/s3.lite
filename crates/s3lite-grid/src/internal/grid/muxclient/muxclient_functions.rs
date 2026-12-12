@@ -31,7 +31,7 @@ pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<Mux
         base_flags: parent.base_flags,
         ctx,
         cancel_fn,
-        resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false }),
+        resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false, cut_off: false }),
         single_resp: AtomicBool::new(false),
         deadline: parking_lot::Mutex::new(Duration::ZERO),
         subroute: parking_lot::Mutex::new(None),

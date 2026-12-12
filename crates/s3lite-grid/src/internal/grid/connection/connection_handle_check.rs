@@ -57,12 +57,7 @@ impl Connection {
         // The drainer stops with this adoption, also when it is dropped while waiting below.
         let stop_on_exit = stop_draining.drop_guard();
         // Close all active requests.
-        self.outgoing.range(|_key, client| {
-            // The call is cut short, as when the connection is lost: its context ends with that cause before the client
-            // closes, or its stream would end like one the server finished.
-            client.cancel_fn.cancel_with_cause(Some(err_disconnected()));
-            client.close();
-        });
+        self.outgoing.range(|_key, client| client.cut_off());
         self.in_stream.range(|_key, value| value.close());
 
         self.in_stream.clear();
