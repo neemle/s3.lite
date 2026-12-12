@@ -1,4 +1,6 @@
 use crate::decrypt_data_with;
+use crate::domain::kernel::pathx;
+use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::KeyValue;
@@ -34,6 +36,12 @@ impl IAMEtcdStore {
             delete_key_etcd(ctx, &self.client, path).await?;
         }
         Ok(())
+    }
+
+    // The names of the identities stored below `prefix`.
+    pub(crate) async fn identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
+        let entries = self.records_below(ctx, prefix, true).await?;
+        Ok(entries.iter().map(|entry| extract_path_prefix_and_suffix(&entry.key, prefix, &pathx::base(&entry.key))).collect())
     }
 
     // The stored record: on a shared store the kept removal in its place, unless the record is newer than the removal.

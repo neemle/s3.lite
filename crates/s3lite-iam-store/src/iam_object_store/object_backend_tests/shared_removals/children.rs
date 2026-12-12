@@ -2,8 +2,10 @@
 use super::{identity, kept, save, shared_store};
 use super::super::object_store_sys;
 use super::super::fixture::MemoryObjects;
-use crate::{REG_USER, STS_USER, SVC_USER, UserIdentity, get_user_identity_path};
+use crate::internal::auth;
+use crate::{IAM_PARENT_REVOCATION_CLAIM, REG_USER, STS_USER, SVC_USER, UserIdentity, get_user_identity_path, new_user_identity};
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;
 use std::sync::Arc;
@@ -65,4 +67,27 @@ async fn a_child_that_could_not_be_removed_is_reported_and_removed_by_the_repeat
     writer.delete_iam_config(&ctx, &garbled).await.unwrap();
     store.delete_user(&ctx, "doomed", REG_USER).await.unwrap();
     assert_eq!(objects.record(&account), None);
+}
+
+#[tokio::test]
+async fn a_token_issued_after_the_removal_stays_and_a_record_gone_meanwhile_is_no_failure() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let writer = shared_store(&objects);
+    let mut claims = serde_json::Map::from_iter([
+        ("exp".into(), serde_json::json!(4_900_000_000_u64)),
+        (IAM_PARENT_REVOCATION_CLAIM.into(), serde_json::json!("2126-01-01T00:00:00Z")),
+    ]);
+    let secret = "shared-volume-test-secret";
+    let mut credentials = auth::create_new_credentials_with_metadata("later-token", secret, &mut claims, secret).unwrap();
+    credentials.parent_user = "doomed".into();
+    let later = get_user_identity_path("later-token", STS_USER);
+    save(&writer, &new_user_identity(credentials), &later).await;
+    save(&writer, &identity("doomed"), &get_user_identity_path("doomed", REG_USER)).await;
+    let mut ghost = s3lite_types::cmd::ObjectInfo::default();
+    ghost.name = "config/iam/service-accounts/ghost/identity.json".into();
+    objects.queue_walk_item(ItemOrErr { item: ghost, err: None });
+
+    object_store_sys(shared_store(&objects)).delete_user(&Ctx::background(), "doomed", REG_USER).await.unwrap();
+
+    assert!(objects.record(&later).is_some());
 }

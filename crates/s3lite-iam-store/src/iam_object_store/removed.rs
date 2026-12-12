@@ -1,3 +1,5 @@
+use crate::domain::kernel::pathx;
+use crate::iam_object_store::iam_config::list_iam_config_items;
 use crate::{ConfigError, ObjectInfo, ObjectOptions, decrypt_data_with, delete_config, read_config_with_metadata, save_config};
 use anyhow::Result;
 use s3lite_ctx::Ctx;
@@ -6,6 +8,21 @@ use crate::iam_object_store::iam_object_store::IAMObjectStore;
 use crate::removed_records::{removal_stands, removals_are_real, removed_path};
 
 impl IAMObjectStore {
+    // The names of the identities stored below `prefix`.
+    pub(crate) async fn identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
+        let ctx = ctx.child();
+        let _cancel = scopeguard::guard((), |_| ctx.cancel());
+        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), prefix);
+        let mut names = Vec::new();
+        while let Some(item) = items.recv().await {
+            if let Some(error) = item.err {
+                return Err(error);
+            }
+            names.push(pathx::dir(&item.item));
+        }
+        Ok(names)
+    }
+
     // Where the removal of the record at `path` is kept: only on a volume shared with the original server.
     pub(super) fn kept_removal(&self, path: &str) -> Option<String> {
         removed_path(path).filter(|_| removals_are_real(self.api().sys_dirs()))
