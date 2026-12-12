@@ -48,7 +48,8 @@ async fn a_group_removed_while_the_clean_up_works_on_it_stays_removed() {
 
 #[tokio::test]
 async fn a_group_purged_while_the_clean_up_works_on_it_is_not_written_back() {
-    assert_no_group(&removed_while_the_clean_up_works(|_, _| {}).await);
+    let backend = removed_while_the_clean_up_works(|_, _| {}).await;
+    assert_no_group(&backend);
 }
 
 #[tokio::test]
