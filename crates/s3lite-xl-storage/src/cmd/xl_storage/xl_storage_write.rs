@@ -18,6 +18,7 @@ use crate::support::{context_canceled, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_types::reloc::misc::must_get_uuid;
+use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
 use s3lite_sysio::fsops;
 use s3lite_sysio::fsops::oflag;
 use crate::cmd::xl_storage_disk_id_check::disk_health_writer;
@@ -178,6 +179,13 @@ pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, source
             let _ = remove_entries(&*self.host, &tmp_file_path);
         }
         err
+    }
+
+/// Stores the changed xl.meta of the object at `path`: the new one is flushed aside and renamed over the old one,
+    /// which stays whole on the drive until then.
+    pub(crate) async fn replace_xl_meta(&self, ctx: &Ctx, volume: &str, path: &str, data: &[u8]) -> Result<()> {
+        let meta_path = path_join(&[path, XL_STORAGE_FORMAT_FILE]);
+        self.write_all_meta(ctx, volume, &meta_path, WriteSpec { data, sync: true, skip_parent: "" }).await
     }
 
 // Create or truncate an existing file before writing
