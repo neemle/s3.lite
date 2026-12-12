@@ -5,7 +5,6 @@ use s3lite_etcd::{EtcdClient, KvBackend, RawEvent, RawWatch};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-
 mod store_workflows;
 mod revision_workflows;
 mod credential_workflows;
@@ -25,6 +24,7 @@ mod sts_mapping_failures;
 mod record_write_failures;
 mod revision_lock_failures;
 mod kms_refusal;
+mod shared_removals;
 
 type KeyValues = BTreeMap<Vec<u8>, Vec<u8>>;
 

@@ -30,7 +30,7 @@ impl IAMEtcdStore {
 
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of users
-        let entries = self.client.get_prefix(key_space.base_prefix, false).await?;
+        let entries = self.records_below(&ctx, key_space.base_prefix, false).await?;
 
         // Parse all users values to create the proper data model
         for user_entry in entries.iter() {
@@ -62,7 +62,7 @@ impl IAMEtcdStore {
         let bounded_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
 
-        let entries = self.client.get_prefix(IAM_CONFIG_GROUPS_PREFIX, true).await?;
+        let entries = self.records_below(ctx, IAM_CONFIG_GROUPS_PREFIX, true).await?;
 
         let groups = etcd_kvs_to_set(IAM_CONFIG_GROUPS_PREFIX, &entries);
 

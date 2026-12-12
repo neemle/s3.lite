@@ -72,6 +72,9 @@ impl RevisionWrite<'_> {
         let mut facts = self.read_facts(record).await?;
         self.check_sts_ordering(facts.deleted)?;
         if let Ordered::Finished = self.order_against_previous(record, &mut facts).await? {
+            if facts.deleted {
+                self.store.finish_removal(&self.ctx, self.path).await?;
+            }
             return Ok(());
         }
         self.complete_record(record, &mut facts).await?;

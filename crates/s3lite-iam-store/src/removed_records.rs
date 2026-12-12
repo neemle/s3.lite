@@ -1,0 +1,51 @@
+//! Removals on a store that is shared with the original server (compatibility profile). The original removes an identity, a
+//! group, a policy or a mapping by deleting its object; a tombstone at that place is a record to it, one it reads as a disabled
+//! user or cannot use. So there a removal deletes the record, and what the removal has to remember (its revision: an older
+//! create, a drive or a peer that missed it must not bring the record back) is kept beside the records, below
+//! [`REMOVED_PREFIX`], where the original does not look. The product's own stores keep the tombstone at the record's place.
+use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
+use s3lite_time::Timestamp;
+use s3lite_types::reloc::iam::{GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity};
+use std::any::Any;
+
+const RECORDS_PREFIX: &str = "config/iam/";
+pub(crate) const REMOVED_PREFIX: &str = "config/iam-removed/";
+
+/// Whether the store whose system volume is `sys_dirs` is one the original server reads too.
+pub(crate) fn removals_are_real(sys_dirs: &SysDirs) -> bool {
+    sys_dirs != &SysDirs::for_vendor(&Vendor::default())
+}
+
+/// Where the removal of the record (or of the records below the prefix) `path` is kept; none for what is no IAM record.
+pub(crate) fn removed_path(path: &str) -> Option<String> {
+    path.strip_prefix(RECORDS_PREFIX).map(|rest| format!("{REMOVED_PREFIX}{rest}"))
+}
+
+/// The record path a kept removal is about.
+pub(crate) fn record_path(removed: &str) -> String {
+    format!("{RECORDS_PREFIX}{}", removed.strip_prefix(REMOVED_PREFIX).unwrap_or(removed))
+}
+
+/// Whether storing `item` removes its record.
+pub(crate) fn is_removal(item: &(dyn Any + Send + Sync)) -> bool {
+    item.downcast_ref::<UserIdentity>().map(|record| record.deleted)
+        .or_else(|| item.downcast_ref::<GroupInfo>().map(|record| record.deleted))
+        .or_else(|| item.downcast_ref::<MappedPolicy>().map(|record| record.deleted))
+        .or_else(|| item.downcast_ref::<PolicyDoc>().map(|record| record.deleted))
+        .unwrap_or(false)
+}
+
+/// Whether the kept `removal` is the last word about the record stored as `live` (written at `written`): it is, unless the
+/// record is newer, as one the original server created again is. A record without a revision of its own is as old as its file.
+pub(crate) fn removal_stands(live: &[u8], written: &Timestamp, removal: &[u8]) -> bool {
+    let revision = |data: &[u8]| serde_json::from_slice::<IamRevision>(data).unwrap_or_default().timestamp();
+    let mut live_at = revision(live);
+    if live_at.is_zero() {
+        live_at = written.clone();
+    }
+    !live_at.is_after(&revision(removal))
+}
+
+#[cfg(test)]
+#[path = "removed_records_tests.rs"]
+mod removed_records_tests;

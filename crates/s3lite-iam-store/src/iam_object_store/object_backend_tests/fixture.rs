@@ -25,6 +25,7 @@ use std::io::{Cursor, Read};
 use std::sync::{Arc, Mutex, Once};
 use crate::{admin_types, s3_client::pkg::tags};
 
+mod shared;
 type ObjectRecords = BTreeMap<String, (ObjectInfo, Vec<u8>)>;
 
 pub(crate) struct MemoryObjects {
@@ -110,7 +111,6 @@ impl MemoryObjects {
 
 #[derive(Default)]
 struct LocalLock(Arc<tokio::sync::Mutex<()>>);
-
 #[async_trait]
 impl RWLocker for LocalLock {
     async fn get_lock(&self, ctx: &Ctx, _: &DynamicTimeout) -> Result<LockContext> {
