@@ -2,6 +2,7 @@
 // revocation boundaries, so what it must not find is removed from the records themselves.
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
 use crate::iam_store::group_member_removal::GroupMemberRemoval;
+use crate::iam_group_revision::IamGroupMustExist;
 use crate::removed_records::removals_are_real;
 use crate::internal::auth;
 use crate::{
@@ -29,8 +30,11 @@ impl IAMStoreSys {
 
     // Takes the deleted user out of the records of its groups; a membership granted after the deletion stays. The groups
     // are those stored now: this node may not have cached one, or have cached it before another node changed or removed it.
+    // A user that stays, because this deletion is older than its record, keeps its groups: the original server records no
+    // time of a grant, so an old membership cannot be told from one that was given again.
     pub(super) async fn remove_from_group_records(&self, cache: &mut IamWriteGuard<'_>, cleanup: &mut DeletionCleanup<'_>) {
-        if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE {
+        let stays = cache.iam_users_map.contains_key(cleanup.access_key);
+        if !self.removals_are_real() || self.get_users_sys_type() != SRV_USERS_SYS_TYPE || stays {
             return;
         }
         for name in self.names_to_clean(IAM_CONFIG_GROUPS_PREFIX, cleanup).await {
@@ -42,7 +46,12 @@ impl IAMStoreSys {
     // Reads the group as it is stored into the cache; false when there is no such group.
     pub(super) async fn refresh_group(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<bool> {
         match self.load_group(ctx, name, &mut cache.iam_groups_map).await {
-            Ok(()) => Ok(true),
+            Ok(()) => {
+                let group = cache.iam_groups_map.get(name).cloned();
+                cache.remove_group_from_memberships_map(name);
+                cache.update_group_memberships_map(name, group.as_ref());
+                Ok(true)
+            }
             Err(error) if s3lite_errkit::has(&error, &IamError::NoSuchGroup) => {
                 cache.remove_group_from_memberships_map(name);
                 cache.iam_groups_map.remove(name);
@@ -64,12 +73,21 @@ impl IAMStoreSys {
         }
         let (at, _) = iam_replication_time(&cleanup.ctx);
         let ctx = if group.updated_at.is_after(&at) { with_iam_replication_time(&cleanup.ctx, group.updated_at) } else { cleanup.ctx.clone() };
+        let ctx = ctx.with_value(IamGroupMustExist);
         match self.remove_members_from_group(&ctx, cache, GroupMemberRemoval::new(name, &removed, false)).await {
             // a change between the read and the write is no newer word about this membership: the removal is not done
             Err(error) if s3lite_errkit::has(&error, &IamRevisionError::StaleUpdate) => {
-                Err(anyhow!("group {name} changed while the deleted user was taken out of it, repeat the deletion"))
+                self.group_changed_meanwhile(&cleanup.ctx, cache, name).await
             }
             outcome => outcome.map(drop),
         }
+    }
+
+    // A group that is gone by now needs nothing; one that changed still has the user.
+    async fn group_changed_meanwhile(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
+        if self.refresh_group(ctx, cache, name).await? {
+            return Err(anyhow!("group {name} changed while the deleted user was taken out of it, repeat the deletion"));
+        }
+        Ok(())
     }
 }

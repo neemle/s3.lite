@@ -35,7 +35,10 @@ impl IAMEtcdStore {
         let data = self.read_record(ctx, path).await?;
         let plain = decrypt_data_with(&self.auth, ctx, &data, path).await?;
         if serde_json::from_slice::<IamRevision>(&plain).unwrap_or_default().deleted {
-            save_key_etcd(ctx, &self.client, &removed, &data, &[]).await?;
+            // one that is kept already is not written again: a rewrite would drop the lease it expires by
+            if read_key_etcd(ctx, &self.client, &removed).await.ok().as_ref() != Some(&data) {
+                save_key_etcd(ctx, &self.client, &removed, &data, &[]).await?;
+            }
             delete_key_etcd(ctx, &self.client, path).await?;
         }
         Ok(())
