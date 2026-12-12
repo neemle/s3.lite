@@ -195,6 +195,8 @@ async fn a_repeated_removal_deletes_the_record_that_a_failed_one_left() {
     objects.fail_next_delete(&path, StorageError::FaultyDisk);
     assert!(store.delete_user(&ctx, "SVCDOOMED001", SVC_USER).await.is_err());
     assert!(objects.record(&path).is_some());
+    objects.fail_next_delete(&path, StorageError::FaultyDisk);
+    assert!(store.delete_user(&ctx, "SVCDOOMED001", SVC_USER).await.is_err());
 
     store.delete_user(&ctx, "SVCDOOMED001", SVC_USER).await.unwrap();
     assert_eq!(objects.record(&path), None);
