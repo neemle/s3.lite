@@ -1,0 +1,254 @@
+# Cascading CI/CD of s3.lite (DOS-198): every stage runs only when the previous one passed.
+#
+#   static -> unit -> build -> smoke -> publish          (coverage hangs off unit, publish also waits for it)
+#                  \-> coverage (push to main) ---------/
+#
+# A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
+# required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
+# docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh.
+#
+# Repository variables: CI_RUNNER (runs-on label of the heavy jobs, default ubuntu-latest), PUBLISH ('true' enables the publish
+# stage), CI_TARGET_CACHE ('off' skips the actions/cache of the cargo target directories), FMT_ENFORCE ('true' makes rustfmt a gate).
+name: dos295-verify
+
+on:
+  pull_request:
+
+concurrency:
+  group: dos295-verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # disk-lean builds, forwarded into the dev container by scripts/dk.sh
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  # ------------------------------------------------------------------------------------------------ stage 1: static
+  unit-rust:
+    name: unit / cargo test --lib
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - name: Unit tests of the workspace
+        run: |
+          mkdir -p .check
+          scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast 2>&1 | tee .check/unit.log
+      - name: Test output, for the comparison with the base branch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-log
+          path: .check/unit.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  # When the unit tests of a pull request fail: run the failing tests again on a clean checkout of the base branch and say, per
+  # test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.py). This job passes only when
+  # no failure is new; the unit stage stays red either way, so no gate is weakened by it.
+  main-compare:
+    name: unit / main-compare
+    needs: unit-rust
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.unit-rust.result == 'failure' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Clean checkout of the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          path: main-base
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-log
+          path: branch-log
+      - name: The failing tests of the branch, run again on the base branch
+        run: |
+          mkdir -p .check
+          python3 scripts/ci/main_compare.py failed branch-log/unit.log > .check/failed.tsv
+          cat .check/failed.tsv
+          mapfile -t names < <(cut -f2 .check/failed.tsv | sort -u)
+          if [ "${#names[@]}" -eq 0 ]; then echo "no failing test in the branch log"; : > .check/main.log; exit 0; fi
+          # the base checkout is its own tree (mounted as /work by its own scripts/dk.sh); its libtest output is the evidence
+          (cd main-base && scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast -- --exact "${names[@]}") 2>&1 | tee .check/main.log || true
+      - name: Same failure on main, or new on this branch
+        run: |
+          set +e
+          python3 scripts/ci/main_compare.py compare branch-log/unit.log .check/main.log | tee .check/compare.md
+          code=${PIPESTATUS[0]}
+          { echo '### unit / main-compare'; echo; cat .check/compare.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  unit:
+    name: unit
+    needs: [unit-rust]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "stage unit passed"
+
+  # ------------------------------------------------------------------------------------------------- stage 3: build
+  build-binary:
+    name: build / release binary
+    needs: unit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: release
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - name: Release binary (built in the dev image, so bookworm glibc like the runtime image)
+        run: scripts/dk.sh cargo build --release --locked --bin s3lite
+      - name: Collect the binary
+        run: |
+          mkdir -p dist
+          install -m 0755 "$S3LITE_TARGET_VOL/release/s3lite" dist/s3lite
+          sha256sum dist/s3lite | tee dist/s3lite.sha256
+          dist/s3lite --help > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: |
+            dist/s3lite
+            dist/s3lite.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  build:
+    name: build
+    needs: [build-binary]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "stage build passed"
+
+  # ------------------------------------------------------------------------------------------------- stage 4: smoke
+  # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3.
+  compat-bed:
+    name: compat / ${{ matrix.layout }}
+    needs: build
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [single, erasure, nokms]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The accepted differences are listed, with a reason each
+        run: python3 -m unittest scripts/tests/test_compat_bed_known.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: dist
+      - name: Image of the bed (scripts/compat_bed/Dockerfile)
+        run: |
+          chmod +x dist/s3lite
+          docker build -t compat-bed-py scripts/compat_bed
+      - name: The original server, from the cache the owner named
+        if: ${{ vars.COMPAT_ORIGINAL_CACHE_KEY != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: ${{ vars.COMPAT_ORIGINAL_CACHE_KEY }}
+          fail-on-cache-miss: true
+      # TODO(owner decision, DOS-295): fetch or build the original server into compat-original/server here. Nothing is downloaded
+      # before the owner approves the source (see the comment above the job). This step never runs.
+      - name: Obtain the original server (waiting for the owner's decision)
+        if: ${{ false }}
+        run: echo "not implemented, see the TODO"
+      - name: Mode of the bed
+        id: mode
+        run: |
+          if [ -x compat-original/server ]; then
+            echo "BED_MODE=compare" >> "$GITHUB_ENV"
+            echo "ORIGINAL_BIN=$PWD/compat-original/server" >> "$GITHUB_ENV"
+            if [ -x compat-original/mc ]; then echo "ADMIN_CLIENT=$PWD/compat-original/mc" >> "$GITHUB_ENV"; fi
+          else
+            echo "BED_MODE=self-check" >> "$GITHUB_ENV"
+            echo "BED_SELF=1" >> "$GITHUB_ENV"
+            echo "::warning title=compat bed in self-check mode::No original server is configured (repository variable COMPAT_ORIGINAL_CACHE_KEY, owner decision DOS-295): this server plays both sides, nothing is proven about compatibility."
+          fi
+      - name: The bed, both orders, layout ${{ matrix.layout }}
+        env:
+          OURS_BIN: ${{ github.workspace }}/dist/s3lite
+          BED_LAYOUTS: ${{ matrix.layout }}
+          BED_OUT: ${{ github.workspace }}/.check/compat_bed
+        run: |
+          mkdir -p .check
+          set +e
+          scripts/compat_bed/run.sh 2>&1 | tee .check/compat_bed.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### compat bed, layout ${{ matrix.layout }}, mode: $BED_MODE"
+            if [ "$BED_MODE" = self-check ]; then
+              echo "**Self-check only: no original server is configured, this server played both sides. Nothing is proven about compatibility (owner decision DOS-295).**"
+            fi
+            echo '```'
+            grep -E '^(===|SELF CHECK|[a-z]+: [0-9]+ structural)|FAILED|ABORTED|differences from' .check/compat_bed.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Report of the bed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-bed-${{ matrix.layout }}
+          path: |
+            .check/compat_bed
+            .check/compat_bed.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  compat:
+    name: compat
+    needs: compat-bed
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "compat bed passed"
+
+  # ---------------------------------------------------------------------------------------------- stage 5: coverage
+  # Only on a push to main. The workspace leg is ONE instrumented `--lib` run of all crates; every crate is then held to its own
+  # arch/coverage baseline from that export (scripts/ci/cov_check.py; the exempt crate is listed, not judged). s3lite-testkit
+  # cannot be judged from the workspace run (feature unification), so its leg is its own `cov_run.sh pkg` run.

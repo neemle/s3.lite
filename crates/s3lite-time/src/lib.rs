@@ -19,3 +19,13 @@ pub mod timestamp;
 
 pub use timestamp::{Timestamp, ZERO_TIME_UNIX};
 pub use duration::{duration_string, parse_duration, parse_duration_nanos, parse_signed_duration, SignedDuration};
+
+#[cfg(test)]
+mod dos295_verify {
+    // TEMPORARY, DOS-295 verification of main-compare only; removed before the pull request leaves draft.
+    #[test]
+    fn dos295_marker_must_be_absent() {
+        let marker = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.dos295_fail");
+        assert!(!marker.exists(), "marker file present");
+    }
+}
