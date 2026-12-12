@@ -21,20 +21,23 @@ fn marker_of_format_one(vid: &str) -> Vec<u8> {
     file_info.metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}replication-timestamp"), "2024-01-01T00:00:00Z".to_string());
     let mut x = XlMetaV2::with_prefix(older());
     x.add_version(file_info).unwrap();
-    let mut buffer = x.append_to(Vec::new()).unwrap();
-    let start = match buffer[8] {
-        0xc4 => 10,
-        0xc5 => 11,
-        0xc6 => 13,
+    let buffer = x.append_to(Vec::new()).unwrap();
+    patched(buffer, |metadata| {
+        assert_eq!(metadata[1], XL_META_VERSION, "the version of the metadata");
+        metadata[1] = 1;
+    })
+}
+
+/// `buffer` with its metadata (the `bin` that follows the 8 bytes of the magic) changed by `change`, and the CRC of it as it
+/// has to be.
+fn patched(mut buffer: Vec<u8>, change: impl FnOnce(&mut [u8])) -> Vec<u8> {
+    let (start, len) = match buffer[8] {
+        0xc4 => (10, usize::from(buffer[9])),
+        0xc5 => (11, usize::from(u16::from_be_bytes([buffer[9], buffer[10]]))),
+        0xc6 => (13, u32::from_be_bytes([buffer[9], buffer[10], buffer[11], buffer[12]]) as usize),
         other => panic!("the metadata is not a bin: {other:#x}"),
     };
-    let len = match buffer[8] {
-        0xc4 => usize::from(buffer[9]),
-        0xc5 => usize::from(u16::from_be_bytes([buffer[9], buffer[10]])),
-        _ => u32::from_be_bytes([buffer[9], buffer[10], buffer[11], buffer[12]]) as usize,
-    };
-    assert_eq!(buffer[start + 1], XL_META_VERSION, "the version of the metadata");
-    buffer[start + 1] = 1;
+    change(&mut buffer[start..start + len]);
     let crc = xxhash_rust::xxh64::xxh64(&buffer[start..start + len], 0) as u32;
     assert_eq!(buffer[start + len], 0xce);
     buffer[start + len + 1..start + len + 5].copy_from_slice(&crc.to_be_bytes());
@@ -67,4 +70,20 @@ fn the_bytes_that_are_no_indexed_xl_meta_are_read_the_way_the_loader_does() {
     let mut damaged = marker_of_format_one(&uuid::Uuid::new_v4().to_string());
     damaged.truncate(damaged.len() - 12);
     assert!(XlMetaV2::stored_versions_of(&damaged).is_err());
+}
+
+#[test]
+fn what_the_headers_and_the_versions_do_not_say_is_an_error() {
+    let marker = marker_of_format_one(&uuid::Uuid::new_v4().to_string());
+    assert!(XlMetaV2::stored_versions_of(&patched(marker.clone(), |metadata| metadata[1] = 99)).is_err(), "a version of the metadata that is not known");
+    // metadata: [header version][metadata version][count][bin header][bin of the version header] ...
+    assert!(XlMetaV2::stored_versions_of(&patched(marker.clone(), |metadata| metadata[5] = 0xc1)).is_err(), "a header of a version that does not decode");
+    let header_len = usize::from(marker_header_len(&marker));
+    assert!(XlMetaV2::stored_versions_of(&patched(marker, |metadata| metadata[7 + header_len] = 0xc1)).is_err(), "a version that does not decode");
+}
+
+fn marker_header_len(buffer: &[u8]) -> u8 {
+    let mut len = 0;
+    patched(buffer.to_vec(), |metadata| len = metadata[4]);
+    len
 }
