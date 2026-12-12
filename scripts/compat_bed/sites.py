@@ -19,6 +19,8 @@ PEER_FIELDS = ("endpoint", "name", "deploymentID", "sync", "defaultbandwidth", "
 # itself (siteA only), and the replication of expiry rules, which every site of the setup stores.
 EDITED, LIMIT = "siteB", 2000000000
 STATES = ["%s %s" % (turn, site) for turn in ("1-add", "2-edit", "3-handback") for site in SITES]
+# what a server logs when it cannot read a stored policy; the original then loads no identity at all
+IAM_LOAD_ERRORS = ("unable to load the policy doc", "Unable to initialize IAM")
 
 
 def endpoint(site):
@@ -92,6 +94,11 @@ def answers(api):
     return {site: answer(api.info(site)) for site in SITES}
 
 
+def iam_load_errors(log):
+    with open(log, encoding="utf-8", errors="replace") as f:
+        return [line.strip()[:300] for line in f if any(error in line for error in IAM_LOAD_ERRORS)]
+
+
 def deployment_id(drive):
     with open(os.path.join(drive, disk.SYS, "format.json"), "rb") as f:
         return json.load(f)["id"]
@@ -137,15 +144,18 @@ class SiteCase:
     def turn(self, kind, label, act):
         """both sites run `kind`, `act` works on its admin API, both stop"""
         print("  [site %s] %s" % (label, kind.name), flush=True)
-        servers = []
+        servers, logs = [], {}
         try:
             for s in SITES:
-                log = "%s/site-%s-%s-%s.log" % (self.dir, label, s, kind.name)
+                log = logs[s] = "%s/site-%s-%s-%s.log" % (self.dir, label, s, kind.name)
                 servers.append(Server(kind, self.drives[s], log, port=SITES[s], kms=self.kms).wait_ready())
             return act(self.sites(kind))
         finally:
             for server in servers:
                 server.stop()
+            for s, log in logs.items():
+                if os.path.exists(log):
+                    self.expect("%s %s, policies loaded by %s" % (label, s, kind.name), [], iam_load_errors(log)[:3])
 
     def state(self, turn, edited=False):
         """the stored state of each site: printed, checked, and reduced to what both writers must produce"""
