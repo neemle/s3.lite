@@ -2,6 +2,7 @@
 //! got differs from what it reports about one it cannot vouch for.
 
 use super::super::*;
+use super::upload_lifecycle_tests::{BUCKET, OBJECT, enable_object_lock};
 use crate::domain::kernel::sysdirs::SysDirs;
 use crate::internal::hash;
 use s3lite_types::cmd::{Endpoint, new_endpoint};
@@ -12,8 +13,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const DRIVES: usize = 4;
-const BUCKET: &str = "bkt";
-const OBJECT: &str = "archive/scan.jpg";
 
 /// The drive host: CI mode, so the temporary directory may sit on the root disk.
 struct DriveHost(DefaultXlStorageHost);
@@ -99,6 +98,7 @@ impl Bed {
             directories.push(directory);
         }
         let set = erasure_set(disks, sys_dirs);
+        enable_object_lock(&set); // completion asks for the bucket's lock configuration
         let started = set.new_multipart_upload(BUCKET, OBJECT, ObjectOptions::default()).await.unwrap();
         Self { set, directories, upload_id: started.upload_id }
     }
