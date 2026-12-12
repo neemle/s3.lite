@@ -43,9 +43,13 @@ class KnownDifferencesTest(unittest.TestCase):
         svc = "error: Unable to get information of the specified service account: Access Denied. (Authentication failed)"
         good = [("/admin/svc/SVCDOOMEDA001", "not found", svc), ("/admin/user/doomed-a", "not found", ["disabled", []]), ("/admin/users/doomed-a", "<absent>", None)]
         self.assertEqual(known.unexpected("original", "5-again", good), [])
+        swapped = [(path, after, before) for path, before, after in good]
+        self.assertEqual(known.unexpected("original", "5-again", swapped), [], "the looks come in the other order when the original wrote first")
         bad = [("/admin/svc/SVCDOOMEDA001", "not found", "error: internal error"), ("/admin/user/doomed-a", "not found", "internal error"),
                ("/admin/user/doomed-a", "enabled", ["disabled", []]), ("/admin/users/doomed-a", "<absent>", "x")]
         self.assertEqual(known.unexpected("original", "5-again", bad), bad)
+        swapped_cors = [("/buckets/cfg/settings/cors/error", "NoSuchCORSConfiguration/404", "<absent>")]
+        self.assertEqual(known.unexpected("original", "2-takeover", swapped_cors), swapped_cors, "the CORS look is not symmetric")
 
     def test_every_entry_says_why(self):
         for entry in known.KNOWN:

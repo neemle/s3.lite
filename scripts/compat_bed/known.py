@@ -28,13 +28,15 @@ def disabled(value):
     return value == "disabled" or (isinstance(value, (list, tuple)) and list(value)[:1] == ["disabled"])
 
 
-# `before` and `after` say what the two looks hold at the path: the first is the one of the server that wrote, the second the one of
-# the reader. A path that differs in another way, a server error for instance, is not accepted.
+# `before` and `after` say what the two looks hold at the path (the first is the older look, the second the one that differs); a
+# difference whose values are not those is not accepted, a server error for instance. `either_way` entries are the ones where
+# the order of the looks depends on which server wrote first: the two values are the same two whichever side holds which.
 KNOWN = [
     {
         "reader": "original",
         "labels": ("4-handback", "5-again"),
         "path": r"/admin/svc/SVCDOOMED[AB]001",
+        "either_way": True,
         "before": is_(NOT_FOUND),
         "after": access_denied,
         "why": "DOS-273: a service account this server deleted is written as a deletion tombstone the way this server writes it; "
@@ -44,6 +46,7 @@ KNOWN = [
         "reader": "original",
         "labels": ("4-handback", "5-again"),
         "path": r"/admin/user/doomed-[ab]",
+        "either_way": True,
         "before": is_(NOT_FOUND),
         "after": disabled,
         "why": "DOS-273: a user this server deleted is written as a deletion tombstone the way this server writes it; the "
@@ -53,6 +56,7 @@ KNOWN = [
         "reader": "original",
         "labels": ("4-handback", "5-again"),
         "path": r"/admin/users/(SVCDOOMED[AB]001|doomed-[ab])",
+        "either_way": True,
         "before": is_(ABSENT),
         "after": is_(None),
         "why": "DOS-273: the listing of the original shows the tombstone of a deleted user or service account",
@@ -77,11 +81,17 @@ KNOWN = [
 ]
 
 
+def values_fit(entry, before, after):
+    if entry["before"](before) and entry["after"](after):
+        return True
+    return entry.get("either_way", False) and entry["before"](after) and entry["after"](before)
+
+
 def is_known(reader, label, path, before, after):
     """the entry that accepts the difference at `path` (`before` in the look of the writer, `after` in the one of the reader) seen
     by the server of kind `reader` in the look `label`, or None"""
     for entry in KNOWN:
-        if entry["reader"] == reader and label in entry["labels"] and re.fullmatch(entry["path"], path) and entry["before"](before) and entry["after"](after):
+        if entry["reader"] == reader and label in entry["labels"] and re.fullmatch(entry["path"], path) and values_fit(entry, before, after):
             return entry
     return None
 
