@@ -28,6 +28,8 @@ pub struct MuxClient {
     pub base_flags: Flags,
     pub ctx: Ctx,
     pub cancel_fn: Ctx,
+    // the context the caller gave: it ends by the caller's deadline or cancel only, never by the connection
+    pub(crate) caller: Ctx,
     pub parent: Arc<Connection>,
     pub(crate) resp_mu: parking_lot::Mutex<MuxClientResp>, // guards respWait + closed
     pub single_resp: AtomicBool,
@@ -43,20 +45,20 @@ impl MuxClient {
     pub async fn roundtrip(&self, handler_id: HandlerID, request: Vec<u8>) -> Result<Vec<u8>> {
         self.single_resp.store(true, Ordering::SeqCst);
         let mut message = self.request_msg(handler_id, request);
-        let mut ctx = self.ctx.clone();
+        let mut own = self.caller.clone();
 
         // Add deadline if none.
         let mut cancel: Option<Ctx> = None;
         if message.deadline_ms == 0 {
             let req_timeout = self.parent.single_request_timeout;
             message.deadline_ms = (req_timeout.as_millis()) as u32;
-            let c2 = ctx.with_timeout(req_timeout); let f = c2.clone();
-            ctx = c2;
+            let c2 = own.with_timeout(req_timeout); let f = c2.clone();
+            own = c2;
             cancel = Some(f);
         }
         let (ch_tx, mut ch_rx) = mpsc::channel::<Response>(1);
         let res = match self.register_and_send(ChanTx::new(ch_tx), message) {
-            Ok(()) => self.wait_for_response(&ctx, &mut ch_rx).await,
+            Ok(()) => self.wait_for_response(&own, &mut ch_rx).await,
             Err(error) => Err(error),
         };
         if let Some(f) = cancel {
@@ -92,24 +94,6 @@ impl MuxClient {
         state.resp_wait = Some(responses);
         self.send_locked(&mut state, msg);
         Ok(())
-    }
-
-// Waits for the response, or for the context.
-    pub(super) async fn wait_for_response(&self, ctx: &Ctx, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
-        tokio::select! {
-            received = ch_rx.recv() => self.single_result(received),
-            _ = ctx.cancelled() => Err(ended_with(ctx)),
-        }
-    }
-
-pub(super) fn single_result(&self, response: Option<Response>) -> Result<Vec<u8>> {
-        let Some(response) = response else {
-            return Err(err_disconnected());
-        };
-        match response.err {
-            Some(error) => Err(error),
-            None => Ok(response.msg.unwrap_or_default()),
-        }
     }
 
 // sendLocked the message. msg.Seq and msg.MuxID will be set.
@@ -177,16 +161,23 @@ pub(super) fn new_stream(&self, responses: mpsc::Receiver<Response>) -> Stream {
         }
     }
 
-pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response>, err: Error) {
+// Takes the lock itself; the callers in the loop of a stream hold it already, so only tests come this way.
+    #[cfg(test)]
+    pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response>, err: Error) {
         let mut state = self.resp_mu.lock();
         if state.closed {
             return;
         }
+        self.fail_locked(&mut state, resp_handler, err);
+    }
+
+// Hands the error to the requester, tells the server to drop the mux and closes the client.
+    pub(super) fn fail_locked(&self, state: &mut MuxClientResp, resp_handler: &ChanTx<Response>, err: Error) {
         let arc = Arc::new(err);
         *self.resp_err.lock() = Some(arc.clone());
         deliver_error_and_close(resp_handler, Error::msg(arc.to_string()));
         let msg = Message { op: OP_DISCONNECT_SERVER_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
-        self.send_locked(&mut state, msg);
+        self.send_locked(state, msg);
         state.closed = true;
     }
 
@@ -212,11 +203,7 @@ pub(super) async fn handle_one_way_stream_loop(&self, resp_handler: &ChanTx<Resp
                 }
                 resp = resp_server.recv() => {
                     let Some(resp) = resp else {
-                        // The stream was cancelled with the error of the server while its response was being handed over:
-                        // `deliver_response` left the response to this loop, whose other branch is the end of the responses.
-                        if self.ctx.is_cancelled() {
-                            self.on_stream_cancelled(resp_handler);
-                        }
+                        self.on_responses_ended(resp_handler);
                         return;
                     };
                     if !self.deliver_response(resp_handler, resp, &mut ping_timer).await {
@@ -242,20 +229,47 @@ pub(super) async fn handle_one_way_stream_loop(&self, resp_handler: &ChanTx<Resp
         Some(tokio::time::interval_at(tokio::time::Instant::now() + self.client_ping_interval, self.client_ping_interval))
     }
 
+// Every queued response has been handed on: tells the requester why the stream is over, unless it simply ended.
+    fn on_responses_ended(&self, resp_handler: &ChanTx<Response>) {
+        // The stream was cancelled with the error of the server while its response was being handed over:
+        // `deliver_response` left the response to the loop, whose other branch is the end of the responses.
+        if self.ctx.is_cancelled() {
+            self.on_stream_cancelled(resp_handler);
+            return;
+        }
+        let lost = self.resp_mu.lock().lost.take();
+        if let Some(lost) = lost {
+            self.deliver_reason(resp_handler, lost);
+        }
+    }
+
+// The stream is over for a reason its closed client can no longer queue: hand it to the requester directly.
+    fn deliver_reason(&self, resp_handler: &ChanTx<Response>, reason: Error) {
+        *self.resp_err.lock() = Some(Arc::new(Error::msg(reason.to_string())));
+        deliver_error_and_close(resp_handler, reason);
+    }
+
 pub(super) fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
         let error = ended_with(&self.ctx);
         if error.to_string() == StreamError::StreamEof.to_string() {
             return;
         }
         let remote = is_remote_err(&error);
-        if let Some(remote) = remote.filter(|_| self.resp_mu.lock().closed) {
-            // The server ended the mux with this error: the connection queued it for this loop, cancelled the stream with it
-            // and closed the client. When this loop sees the cancellation before the queued response, the closed client
-            // would drop the error and the requester would see a stream that ended well. The server needs no disconnect.
+        // One hold of the lock from here on: a new connection that closed the client in between would drop the report.
+        let mut state = self.resp_mu.lock();
+        let lost = state.lost.take();
+        if state.closed && (state.cut_off || lost.is_some() || remote.is_some()) {
+            // The client is closed and the stream cancelled: the server ended the mux with this error, the call was cut off
+            // unfinished, or a response was lost. When this loop sees the cancellation before a queued response, the closed
+            // client would drop the error and the requester would see a stream that ended well. The server needs no
+            // disconnect.
+            let told = remote.map(Error::from).or(lost).unwrap_or_else(|| Error::msg(error.to_string()));
             *self.resp_err.lock() = Some(Arc::new(error));
-            deliver_error_and_close(resp_handler, Error::from(remote));
+            deliver_error_and_close(resp_handler, told);
             return;
         }
-        self.add_error_non_blocking_close(resp_handler, error);
+        if !state.closed {
+            self.fail_locked(&mut state, resp_handler, error);
+        }
     }
 }
