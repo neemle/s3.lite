@@ -15,7 +15,9 @@ from server import ROOT_PASSWORD, ROOT_USER, Server
 
 SITES = {"siteA": 9200, "siteB": 9300}  # the endpoints are stored in the state: every turn uses the same
 PEER_FIELDS = ("endpoint", "name", "deploymentID", "sync", "defaultbandwidth", "replicate-ilm-expiry")
-EDITED, LIMIT = "siteB", 2000000000  # the peer the second server edits, and the bandwidth limit it gives it
+# The second server edits twice through siteA: sync mode and bandwidth limit of the peer siteB, which each site keeps for
+# itself (siteA only), and the replication of expiry rules, which every site of the setup stores.
+EDITED, LIMIT = "siteB", 2000000000
 STATES = ["%s %s" % (turn, site) for turn in ("1-add", "2-edit", "3-handback") for site in SITES]
 
 
@@ -43,6 +45,11 @@ class RestSites:
         if not answer.get("success"):
             raise RuntimeError("edit: %s" % answer)
 
+    def replicate_expiry(self):
+        answer = self.rest.call("PUT", "/site-replication/edit?enableILMExpiryReplication=true", {}).json()
+        if not answer.get("success"):
+            raise RuntimeError("edit: %s" % answer)
+
     def info(self, site):
         return admin_api.Rest(endpoint(site)).call("GET", "/site-replication").json()
 
@@ -63,6 +70,9 @@ class ClientSites:
         self.client.run("admin", "replicate", "update", "siteA", "--deployment-id", peer, "--mode", mode)
         update = ("admin", "replicate", "update", "siteA", "--deployment-id", peer)
         self.client.run(*update, "--bucket-bandwidth", str(limit))
+
+    def replicate_expiry(self):
+        self.client.run("admin", "replicate", "update", "siteA", "--enable-ilm-expiry-replication")
 
     def info(self, site):
         args = [self.client.binary, "--insecure", "--json", "admin", "replicate", "info", site]
@@ -87,13 +97,15 @@ def deployment_id(drive):
         return json.load(f)["id"]
 
 
-def stored_problems(data, ids, edited):
-    """what is wrong with one site's stored state; `ids` maps each site to its deployment id"""
+def stored_problems(data, ids, site, edited):
+    """what is wrong with the stored state of `site`; `ids` maps each site to its deployment id"""
     peers = json.loads(data)["srState"]["peers"]
     got = {key: (peer.get("deploymentID"), peer.get("name")) for key, peer in peers.items()}
-    want = {i: (i, site) for site, i in ids.items()}
+    want = {i: (i, name) for name, i in ids.items()}
     problems = [] if got == want else ["peers (key: id, name) %s, expected %s" % (got, want)]
-    if edited:
+    if edited and not all(peer.get("replicate-ilm-expiry") for peer in peers.values()):
+        problems.append("the replication of expiry rules is not stored")
+    if edited and site == "siteA":
         peer = peers.get(ids[EDITED]) or {}
         have = (peer.get("sync"), (peer.get("defaultbandwidth") or {}).get("bandwidthLimitPerBucket"))
         if have != ("enable", LIMIT):
@@ -146,7 +158,7 @@ class SiteCase:
             text = record["data"].decode("utf-8", "replace") if readable else str(record)
             print("  [site %s] stored state: %s" % (label, text), flush=True)
             self.report["state " + label] = records.document(record, names)
-            problems = stored_problems(record["data"], ids, edited) if readable else ["no readable state: %s" % record]
+            problems = stored_problems(record["data"], ids, site, edited) if readable else ["no readable state: %s" % record]
             self.expect("stored " + label, [], problems)
 
     def expect(self, label, want, got):
@@ -175,12 +187,16 @@ class SiteCase:
             self.same("2-takeover by " + second.name, written, answers(api))
             api.edit(peer, "enable", LIMIT)
             time.sleep(3)
+            api.replicate_expiry()
+            time.sleep(3)
             return answers(api)
 
         edited = self.turn(second, "2-edit", change)
         self.state("2-edit", edited=True)
+        self.expect("2-edit applied to the peer", "enable", edited["siteA"]["sites"][1]["sync"])
         for site in SITES:
-            self.expect("2-edit applied, " + site, "enable", edited[site]["sites"][1]["sync"])
+            flags = [p["replicate-ilm-expiry"] for p in edited[site]["sites"]]
+            self.expect("2-edit applied, " + site, [True, True], flags)
         self.turn(first, "3-handback", lambda api: self.same("3-handback to " + first.name, edited, answers(api)))
         self.state("3-handback", edited=True)
         json.dump(self.report, open(self.dir + "/site.json", "w"), indent=1, default=str)
