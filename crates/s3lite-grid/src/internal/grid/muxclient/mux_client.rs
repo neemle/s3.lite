@@ -203,11 +203,7 @@ pub(super) async fn handle_one_way_stream_loop(&self, resp_handler: &ChanTx<Resp
                 }
                 resp = resp_server.recv() => {
                     let Some(resp) = resp else {
-                        // The stream was cancelled with the error of the server while its response was being handed over:
-                        // `deliver_response` left the response to this loop, whose other branch is the end of the responses.
-                        if self.ctx.is_cancelled() {
-                            self.on_stream_cancelled(resp_handler);
-                        }
+                        self.on_responses_ended(resp_handler);
                         return;
                     };
                     if !self.deliver_response(resp_handler, resp, &mut ping_timer).await {
@@ -233,6 +229,26 @@ pub(super) async fn handle_one_way_stream_loop(&self, resp_handler: &ChanTx<Resp
         Some(tokio::time::interval_at(tokio::time::Instant::now() + self.client_ping_interval, self.client_ping_interval))
     }
 
+// Every queued response has been handed on: tells the requester why the stream is over, unless it simply ended.
+    fn on_responses_ended(&self, resp_handler: &ChanTx<Response>) {
+        // The stream was cancelled with the error of the server while its response was being handed over:
+        // `deliver_response` left the response to the loop, whose other branch is the end of the responses.
+        if self.ctx.is_cancelled() {
+            self.on_stream_cancelled(resp_handler);
+            return;
+        }
+        let lost = self.resp_mu.lock().lost.take();
+        if let Some(lost) = lost {
+            self.deliver_reason(resp_handler, lost);
+        }
+    }
+
+// The stream is over for a reason its closed client can no longer queue: hand it to the requester directly.
+    fn deliver_reason(&self, resp_handler: &ChanTx<Response>, reason: Error) {
+        *self.resp_err.lock() = Some(Arc::new(Error::msg(reason.to_string())));
+        deliver_error_and_close(resp_handler, reason);
+    }
+
 pub(super) fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
         let error = ended_with(&self.ctx);
         if error.to_string() == StreamError::StreamEof.to_string() {
@@ -241,12 +257,13 @@ pub(super) fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
         let remote = is_remote_err(&error);
         // One hold of the lock from here on: a new connection that closed the client in between would drop the report.
         let mut state = self.resp_mu.lock();
-        if state.closed && (state.cut_off || remote.is_some()) {
-            // The connection closed the client and cancelled the stream with the reason: the server ended the mux with this
-            // error, or the call was cut off unfinished. When this loop sees the cancellation before a queued response, the
-            // closed client would drop the error and the requester would see a stream that ended well. The server needs no
+        let lost = state.lost.take();
+        if state.closed && (state.cut_off || lost.is_some() || remote.is_some()) {
+            // The client is closed and the stream cancelled: the server ended the mux with this error, the call was cut off
+            // unfinished, or a response was lost. When this loop sees the cancellation before a queued response, the closed
+            // client would drop the error and the requester would see a stream that ended well. The server needs no
             // disconnect.
-            let told = remote.map(Error::from).unwrap_or_else(|| Error::msg(error.to_string()));
+            let told = remote.map(Error::from).or(lost).unwrap_or_else(|| Error::msg(error.to_string()));
             *self.resp_err.lock() = Some(Arc::new(error));
             deliver_error_and_close(resp_handler, told);
             return;

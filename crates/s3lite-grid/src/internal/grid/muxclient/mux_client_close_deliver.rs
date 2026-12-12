@@ -141,18 +141,20 @@ pub(crate) fn pong(&self, message: PongMsg) {
             return false;
         }
         let has_err = response.err.is_some();
-        let sent = match &state.resp_wait {
-            Some(sender) => sender.try_send(response),
-            None => Err(response),
+        let refused = match &state.resp_wait {
+            Some(sender) => sender.try_send(response).err(),
+            None => Some(response),
         };
-        if sent.is_ok() {
+        let Some(refused) = refused else {
             if has_err {
                 self.close_locked(&mut state);
             }
             return true;
-        }
-        let error = anyhow!("INTERNAL ERROR: Response was blocked");
-        grid_log_if(&self.ctx, error);
+        };
+        grid_log_if(&self.ctx, anyhow!("INTERNAL ERROR: Response was blocked"));
+        // A stream that loses a response is cut short. The loop of the stream hands on what is queued and then this: the
+        // error the response carried, or one that says why. (A single call has its answer by then and reads no further.)
+        state.lost = Some(refused.err.unwrap_or_else(|| anyhow!("INTERNAL ERROR: Response was blocked")));
         self.close_locked(&mut state);
         false
     }
