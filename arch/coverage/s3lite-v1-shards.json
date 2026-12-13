@@ -3,26 +3,26 @@
  "crate": "s3lite-v1-shards",
  "gate": 100,
  "lines": {
-  "covered": 307,
-  "total": 307,
+  "covered": 403,
+  "total": 403,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 74,
-  "total": 74,
+  "covered": 91,
+  "total": 91,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 384,
-  "total": 384,
+  "covered": 490,
+  "total": 490,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 38,
-  "total": 38,
+  "covered": 54,
+  "total": 54,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -34,9 +34,9 @@
    "branches": [10, 10]
   },
   "crates/s3lite-v1-shards/src/coder.rs": {
-   "lines": [68, 68],
-   "functions": [21, 21],
-   "regions": [89, 89],
+   "lines": [85, 85],
+   "functions": [25, 25],
+   "regions": [108, 108],
    "branches": [4, 4]
   },
   "crates/s3lite-v1-shards/src/format.rs": {
@@ -46,9 +46,9 @@
    "branches": [0, 0]
   },
   "crates/s3lite-v1-shards/src/geometry.rs": {
-   "lines": [60, 60],
-   "functions": [13, 13],
-   "regions": [70, 70],
+   "lines": [66, 66],
+   "functions": [15, 15],
+   "regions": [77, 77],
    "branches": [10, 10]
   },
   "crates/s3lite-v1-shards/src/matrix.rs": {
@@ -58,16 +58,22 @@
    "branches": [0, 0]
   },
   "crates/s3lite-v1-shards/src/placement.rs": {
-   "lines": [25, 25],
-   "functions": [7, 7],
-   "regions": [33, 33],
-   "branches": [2, 2]
+   "lines": [36, 36],
+   "functions": [11, 11],
+   "regions": [48, 48],
+   "branches": [4, 4]
   },
   "crates/s3lite-v1-shards/src/read.rs": {
-   "lines": [71, 71],
-   "functions": [13, 13],
-   "regions": [94, 94],
-   "branches": [12, 12]
+   "lines": [96, 96],
+   "functions": [15, 15],
+   "regions": [118, 118],
+   "branches": [18, 18]
+  },
+  "crates/s3lite-v1-shards/src/scan.rs": {
+   "lines": [37, 37],
+   "functions": [5, 5],
+   "regions": [41, 41],
+   "branches": [8, 8]
   }
  },
  "exempt": [],
@@ -75,5 +81,5 @@
  "unwrap_expect": 0,
  "tool": "cargo-llvm-cov 0.9.1 --branch -p crate --lib",
  "mode": "pkg-unit-lib",
- "measured": "2026-12-13"
+ "measured": "2026-12-14"
 }

@@ -90,18 +90,25 @@ fn a_set_holds_one_to_sixteen_drives() {
 
 #[test]
 fn the_distribution_key_is_the_joined_path_cleaned() {
-    let spellings = ["a//b", "a/./b", "a/x/../b", "a/b/", "/a/b", "../bucket/a/b"];
+    let spellings = ["a//b", "a/./b", "a/x/../b", "a/b/", "/a/b"];
     for drives in 1..=16 {
-        for name in &spellings[..5] {
+        for name in spellings {
             assert_eq!(
                 distribution("bucket", name, drives),
                 distribution("bucket", "a/b", drives),
                 "{name}"
             );
         }
+    }
+}
+
+/// Dots that lead out of the path have nothing to take back and stay.
+#[test]
+fn leading_double_dots_stay_in_the_distribution_key() {
+    for drives in 1..=16 {
         assert_eq!(
-            distribution("..", spellings[5], drives),
-            distribution("bucket", "a/b", drives)
+            distribution("b", "../../../x", drives),
+            distribution("..", "../x", drives)
         );
     }
 }

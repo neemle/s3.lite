@@ -62,9 +62,20 @@ impl Geometry {
     }
 
     pub fn file_length(&self, stored_length: u64) -> Result<u64, ShardError> {
-        let data = self.data_length(stored_length);
-        let chunks = data.div_ceil(self.shard_length(self.block_size));
-        let hashes = chunks.checked_mul(HASH_LENGTH as u64);
+        self.framed_prefix(stored_length, stored_length)
+    }
+
+    /// Bytes of a shard file from one block to the next.
+    pub fn stride(&self) -> u64 {
+        HASH_LENGTH as u64 + self.shard_length(self.block_size)
+    }
+
+    /// The shard file up to the end of the block after the one `end` falls in, or the whole file if that comes first.
+    pub fn framed_prefix(&self, stored_length: u64, end: u64) -> Result<u64, ShardError> {
+        let shard_size = self.shard_length(self.block_size);
+        let blocks = (end / self.block_size).saturating_add(1);
+        let data = blocks.saturating_mul(shard_size).min(self.data_length(stored_length));
+        let hashes = data.div_ceil(shard_size).checked_mul(HASH_LENGTH as u64);
         hashes.and_then(|hashes| data.checked_add(hashes)).ok_or(OUT_OF_RANGE)
     }
 
@@ -76,9 +87,8 @@ impl Geometry {
         if block >= self.block_count(stored_length) {
             return Ok(None);
         }
-        let stride = HASH_LENGTH as u64 + self.shard_length(self.block_size);
         let span = |offset| self.span_at(offset, stored_length - block * self.block_size);
-        block.checked_mul(stride).map(span).map(Some).ok_or(OUT_OF_RANGE)
+        block.checked_mul(self.stride()).map(span).map(Some).ok_or(OUT_OF_RANGE)
     }
 
     /// The span of the block that starts at `offset` of a shard file with `remaining` stored bytes from there on.

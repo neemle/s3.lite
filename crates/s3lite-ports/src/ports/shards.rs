@@ -30,7 +30,8 @@ pub trait ShardCoder: Send + Sync {
 
     fn encode_part(&self, part: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
 
-    /// One block from the chunks at hand. A shard reported as anything but sound is left out of the later blocks.
+    /// One block from the chunks at hand. A caller that reads block by block gives no chunk of a shard reported as
+    /// anything but sound before, nor of a drive shard shorter than `read_length`.
     fn decode_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError>;
 
     /// How long a shard file on a drive must be to take part in a read of the bytes `wanted` of a part.

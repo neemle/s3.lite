@@ -9,6 +9,7 @@ mod geometry;
 mod matrix;
 mod placement;
 mod read;
+mod scan;
 
 pub use format::V1Shards;
 

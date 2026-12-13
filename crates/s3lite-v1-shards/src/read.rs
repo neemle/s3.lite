@@ -1,38 +1,58 @@
-//! Reading: every shard is judged, and a block is served by any data shard count of the sound ones.
+//! Reading: a block is served by the first data shard count of sound shards, and a shard that fails stays out.
 
 use crate::bitrot;
 use crate::coder::Coder;
-use s3lite_stored_model::{DecodedShards, ShardError, ShardState};
+use s3lite_stored_model::{BlockSpan, DecodedShards, ShardError, ShardSource, ShardState};
+use std::ops::Range;
+
+/// The bytes of a shard; an absent one has none and is never asked for them.
+fn file_of<'bytes>(source: &ShardSource<'bytes>) -> &'bytes [u8] {
+    match *source {
+        ShardSource::Absent => &[],
+        ShardSource::Drive(file) | ShardSource::Memory(file) => file,
+    }
+}
+
+/// The chunk of a block in a shard file that holds it in full.
+pub fn chunk_in<'bytes>(file: &'bytes [u8], span: &BlockSpan) -> Option<&'bytes [u8]> {
+    let from = span.offset as usize;
+    file.get(from..from + span.chunk_length as usize)
+}
 
 impl Coder {
-    fn one_per_shard(&self, inputs: &[Option<&[u8]>]) -> Result<(), ShardError> {
-        if inputs.len() != self.geometry.total_shards() {
+    fn one_per_shard(&self, count: usize) -> Result<(), ShardError> {
+        if count != self.geometry.total_shards() {
             return Err(ShardError::Invalid("one input per shard is needed"));
         }
         Ok(())
     }
 
-    /// The bytes of a block from its chunks; a chunk that does not hold turns its sound shard into what is wrong.
-    fn block_data(
+    /// The bytes of a block. Shards are taken in their order until there are enough; only shards still sound are asked
+    /// for, and one whose chunk does not hold is marked with what is wrong.
+    fn block_data<'bytes>(
         &self,
         block_length: u64,
-        chunks: &[Option<&[u8]>],
         states: &mut [ShardState],
+        chunk_of: impl Fn(usize) -> Option<&'bytes [u8]>,
     ) -> Result<Vec<u8>, ShardError> {
         let length = self.geometry.shard_length(block_length) as usize;
-        let mut shards = vec![None; chunks.len()];
-        for ((chunk, state), shard) in chunks.iter().zip(states).zip(&mut shards) {
-            match chunk.map(|chunk| bitrot::open(chunk, length)) {
-                Some(Ok(sound)) => *shard = Some(sound.to_vec()),
-                Some(Err(fault)) if *state == ShardState::Sound => *state = fault,
-                Some(Err(_)) | None => {}
+        let needed = self.geometry.data_shards();
+        let mut shards = vec![None; states.len()];
+        let mut sound = 0;
+        for (i, (state, shard)) in states.iter_mut().zip(&mut shards).enumerate() {
+            if sound == needed || *state != ShardState::Sound {
+                continue;
             }
+            let chunk = chunk_of(i).ok_or(ShardState::Short);
+            match chunk.and_then(|chunk| bitrot::open(chunk, length)) {
+                Ok(open) => *shard = Some(open.to_vec()),
+                Err(fault) => *state = fault,
+            }
+            sound += usize::from(shard.is_some());
         }
         if length == 0 {
             return Ok(Vec::new());
         }
-        let sound = shards.iter().flatten().count();
-        let needed = self.geometry.data_shards();
         if sound < needed {
             return Err(ShardError::TooFewShards { sound, needed });
         }
@@ -44,10 +64,56 @@ impl Coder {
 
     pub(crate) fn read_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError> {
         self.within_block_size(block_length)?;
-        self.one_per_shard(chunks)?;
+        self.one_per_shard(chunks.len())?;
         let given = |chunk: &Option<&[u8]>| chunk.map_or(ShardState::Missing, |_| ShardState::Sound);
         let mut states: Vec<_> = chunks.iter().map(given).collect();
-        let data = self.block_data(block_length, chunks, &mut states);
+        let data = self.block_data(block_length, &mut states, |i| chunks[i]);
         data.map(|data| DecodedShards { data, states })
+    }
+
+    /// The shard file length a read of `wanted` asks of a drive: up to the block after the one its end falls in.
+    pub(crate) fn needed_length(&self, stored_length: u64, wanted: &Range<u64>) -> Result<u64, ShardError> {
+        if wanted.start > wanted.end || wanted.end > stored_length {
+            return Err(ShardError::Invalid("range outside the part"));
+        }
+        self.geometry.framed_prefix(stored_length, wanted.end)
+    }
+
+    /// What can be said of each shard before any block is read.
+    fn before_reading(shards: &[ShardSource<'_>], needed: u64) -> Vec<ShardState> {
+        let judged = |shard: &ShardSource<'_>| match shard {
+            ShardSource::Absent => ShardState::Missing,
+            ShardSource::Drive(file) if (file.len() as u64) < needed => ShardState::Short,
+            ShardSource::Drive(_) | ShardSource::Memory(_) => ShardState::Sound,
+        };
+        shards.iter().map(judged).collect()
+    }
+
+    /// Reads the blocks that `wanted` covers and stops at the first one the shards cannot serve.
+    pub(crate) fn read_range(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+    ) -> Result<DecodedShards, ShardError> {
+        self.one_per_shard(shards.len())?;
+        let needed = self.needed_length(stored_length, &wanted)?;
+        let mut states = Self::before_reading(shards, needed);
+        let files: Vec<_> = shards.iter().map(file_of).collect();
+        let mut data = Vec::new();
+        let mut at = wanted.start;
+        while at < wanted.end {
+            let block = at / self.geometry.block_size();
+            let start = block * self.geometry.block_size();
+            let span = self
+                .geometry
+                .span_at(block * self.geometry.stride(), stored_length - start);
+            let chunk_of = |i: usize| chunk_in(files[i], &span);
+            let bytes = self.block_data(span.block_length, &mut states, chunk_of)?;
+            let end = span.block_length.min(wanted.end - start);
+            data.extend_from_slice(&bytes[(at - start) as usize..end as usize]);
+            at = start + end;
+        }
+        Ok(DecodedShards { data, states })
     }
 }

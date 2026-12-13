@@ -7,8 +7,6 @@ use s3lite_ports::ports::shards::ShardCoder;
 use s3lite_stored_model::{BlockSpan, DecodedShards, ScanDepth, ShardError, ShardGeometry, ShardSource, ShardState};
 use std::ops::Range;
 
-const PENDING: ShardError = ShardError::Invalid("not implemented");
-
 pub struct Coder {
     pub(crate) geometry: Geometry,
     pub(crate) matrix: Matrix,
@@ -91,28 +89,28 @@ impl ShardCoder for Coder {
         self.read_block(block_length, chunks)
     }
 
-    fn read_length(&self, _stored_length: u64, _wanted: Range<u64>) -> Result<u64, ShardError> {
-        Err(PENDING)
+    fn read_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError> {
+        self.needed_length(stored_length, &wanted)
     }
 
     fn decode_range(
         &self,
-        _stored_length: u64,
-        _wanted: Range<u64>,
-        _shards: &[ShardSource<'_>],
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
     ) -> Result<DecodedShards, ShardError> {
-        Err(PENDING)
+        self.read_range(stored_length, wanted, shards)
     }
 
-    fn decode_part(&self, _stored_length: u64, _shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError> {
-        Err(PENDING)
+    fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError> {
+        self.read_range(stored_length, 0..stored_length, shards)
     }
 
-    fn scan(&self, _stored_length: u64, _depth: ScanDepth, _shard: ShardSource<'_>) -> Result<ShardState, ShardError> {
-        Err(PENDING)
+    fn scan(&self, stored_length: u64, depth: ScanDepth, shard: ShardSource<'_>) -> Result<ShardState, ShardError> {
+        self.scanned(stored_length, depth, shard)
     }
 
-    fn check_size(&self, _stored_length: u64, _file_length: u64) -> ShardState {
-        ShardState::Missing
+    fn check_size(&self, stored_length: u64, file_length: u64) -> ShardState {
+        self.by_size(stored_length, file_length)
     }
 }
