@@ -292,10 +292,15 @@ fn a_headed_document_that_cannot_be_read_is_refused() {
 
 #[test]
 fn a_value_nested_too_deep_is_an_error() {
-    let nested = |depth: usize| [vec![0x91; depth], vec![0xc0]].concat();
-    assert!(unpack(&nested(32)).is_ok());
-    assert!(unpack(&nested(1_000)).is_err());
-    assert!(unpack(&nested(1_000_000)).is_err());
+    // a stack of its own that holds a thousand levels: a reader without a limit fails the assertion, and does not abort
+    // the other tests with it
+    let roomy = std::thread::Builder::new().stack_size(256 << 20).spawn(|| {
+        let nested = |depth: usize| [vec![0x91; depth], vec![0xc0]].concat();
+        assert!(unpack(&nested(32)).is_ok());
+        assert!(unpack(&nested(1_000)).is_err());
+        assert!(unpack(&nested(1_000_000)).is_err());
+    });
+    roomy.expect("a thread").join().expect("the reader stops at its limit");
 }
 
 #[test]
