@@ -3,7 +3,7 @@ use super::*;
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 
-mod reconcile;
+mod group_cleanup;
 
 fn shared_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
     let app = Box::leak(Box::new(AppState::new()));
@@ -73,6 +73,17 @@ async fn a_removal_deletes_the_record_and_is_listed_from_aside() {
 }
 
 #[tokio::test]
+async fn a_record_that_cannot_be_deleted_has_no_removal_noted() {
+    let (store, backend) = shared_etcd();
+    let path = get_user_identity_path("SVCDOOMED001", SVC_USER);
+    put(&backend, &path, &identity("SVCDOOMED001"));
+    fail(&backend.delete_failure, &path);
+    let removal = removed_identity();
+    assert!(store.save_iam_config(&Ctx::background(), &removal, &path, Vec::new()).await.is_err());
+    assert!(stored(&backend, &path) && !stored(&backend, &kept(&path)));
+}
+
+#[tokio::test]
 async fn a_repeated_removal_deletes_the_record_that_is_still_there() {
     let (store, backend) = shared_etcd();
     let ctx = Ctx::background();
@@ -133,6 +144,8 @@ async fn a_failed_step_of_a_repeated_removal_is_reported() {
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
     fail(&backend.write_failure, &kept(&path));
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
+    // the record went, its removal was not noted: the next one starts from a tombstone again
+    put(&backend, &path, &removed_identity());
     fail(&backend.delete_failure, &path);
     assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
 
