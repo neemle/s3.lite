@@ -3,7 +3,6 @@ use crate::prelude::*;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_sitepb::pb;
-use s3lite_types::reloc::iam::whole_built_in;
 use s3lite_ports::cmd::iam_cache::IamRecordBoundary;
 use crate::iam_replication_protocol::iam_revision_status::IamRevisionStatus;
 use crate::iam_replication_protocol::iam_revision_batch_error::IamRevisionBatchError;
@@ -96,7 +95,7 @@ async fn apply_policy(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<(
     if item.policy.is_empty() {
         return site.peer_add_policy_handler(&item.name, None, item.updated_at.clone()).await;
     }
-    let policy = Some(whole_built_in(&item.name, parse_policy_snapshot_bytes(&item.policy)?)).filter(|whole| !whole.is_blank());
+    let policy = Some(parse_named_policy(&item.name, &item.policy)?).filter(|whole| !whole.is_blank());
     site.peer_add_policy_handler(&item.name, policy, item.updated_at.clone()).await
 }
 
