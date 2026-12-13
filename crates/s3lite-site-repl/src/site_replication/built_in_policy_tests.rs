@@ -1,6 +1,9 @@
 //! A site replication add sends every policy of the first site to its peers, the built-in ones included, and a peer writes
 //! them. The original server cannot load any identity beside a policy document that names S3 Tables resources, so on the
 //! volume it shares the stored document leaves those out, while this server keeps reading its whole definition.
+use super::SrStatusInfo;
+use super::site_cell_tables::SiteCellTables;
+use super::site_status_assembler::SiteStatusAssembler;
 use super::world_tests::{World, reader_policy, world_with_peer};
 use crate::pkg::policy::{DEFAULT_POLICIES, Policy, Statement};
 use crate::{AuthCtx, GLOBAL_CONTEXT, IamReplicationItem, admin_types, apply_iam_replication_item, read_config, save_config};
@@ -96,5 +99,34 @@ async fn a_filtered_built_in_on_the_drives_is_that_built_in() {
         let path = format!("config/iam/policies/{name}/policy.json");
         save_config(&GLOBAL_CONTEXT, &world.layer, &path, &serde_json::to_vec(&record).unwrap()).await.unwrap();
         assert_eq!(reloaded(&world, name).await, whole, "{name}");
+    }
+}
+
+/// The report of the site `id` that holds these policies.
+fn report(id: &str, policies: &[(&str, &Policy)]) -> admin_types::SRInfo {
+    let mut report = admin_types::SRInfo { deployment_id: id.to_string(), name: id.to_string(), enabled: true, ..Default::default() };
+    for (name, policy) in policies {
+        let document = serde_json::to_vec(policy).unwrap();
+        report.policies.insert(name.to_string(), admin_types::SRIAMPolicy { policy: document, updated_at: Timestamp::now() });
+    }
+    report
+}
+
+#[test]
+fn a_peer_that_holds_the_filtered_built_ins_is_in_sync() {
+    let built_ins = filtered_built_ins();
+    let whole: Vec<(&str, &Policy)> = built_ins.iter().map(|(name, _, whole)| (*name, whole)).collect();
+    let readable: Vec<(&str, &Policy)> = built_ins.iter().map(|(name, readable, _)| (*name, readable)).collect();
+    let reports = vec![report("here", &whole), report("there", &readable)];
+    let options = admin_types::SRStatusOptions { policies: true, ..Default::default() };
+    let tables = SiteCellTables::collect(&reports);
+    let deployment_index = [("here".to_string(), 0), ("there".to_string(), 1)].into_iter().collect();
+    let mut assembler = SiteStatusAssembler { options: &options, reports, deployment_index, info: SrStatusInfo::default() };
+    assembler.assemble(&tables);
+    for (name, _) in whole {
+        for (site, stats) in &assembler.info.policy_stats[name] {
+            assert!(!stats.sr_policy_stats_summary.policy_mismatch, "{name} at {site}");
+        }
+        assert_eq!(assembler.info.policy_stats[name].len(), 2, "{name}");
     }
 }
