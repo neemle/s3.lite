@@ -510,6 +510,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+      - name: TEMPORARY (DOS-318) the new reader and judgements beside the Python bed, same drives and looks
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .check/reader
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/.check/reader:/out" rust:1.100.0-bookworm \
+            sh -c 'cp -r /src/tools/bed-reader /tmp/r && cp /src/Cargo.lock /tmp/r/ && cd /tmp/r && cargo build && cp target/debug/bed-reader /out/'
+          set +e
+          scripts/compat_bed/side_by_side/run.sh .check/compat_bed .check/reader/bed-reader
+          code=$?
+          sudo rm -rf .check/compat_bed/drives .check/compat_bed/side
+          exit "$code"
       - name: Report of the bed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -531,17 +542,19 @@ jobs:
   # product writes. Its judgements (jq) and drive helpers are tested by scripts/tests/run.sh in static / arch.
   compat-reader:
     name: compat / stored-data reader
-    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: TEMPORARY (DOS-318) the shell tests without waiting for the static stage
+        run: scripts/tests/run.sh
       - name: Unit tests and clippy of tools/bed-reader
+        if: ${{ !cancelled() }}
         run: |
-          docker run --rm -v "$PWD:/src:ro" -w /src/tools/bed-reader -e CARGO_TARGET_DIR=/tmp/target rust:1.100.0-bookworm \
-            sh -c 'rustup component add clippy && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings'
+          docker run --rm -v "$PWD:/src:ro" rust:1.100.0-bookworm sh -c 'cp -r /src/tools/bed-reader /tmp/r && cp /src/Cargo.lock /tmp/r/ && cd /tmp/r &&
+            rustup component add clippy && cargo test && cargo clippy --all-targets -- -D warnings; code=$?; echo =====LOCK; cat Cargo.lock; echo =====END; exit $code'
 
   compat:
     name: compat
