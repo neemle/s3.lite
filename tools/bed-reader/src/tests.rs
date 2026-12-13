@@ -332,3 +332,14 @@ fn two_sealing_entries_of_one_name_are_refused() {
     let refused = dare::unseal(&record, "config/r", "k:AA==").expect_err("two entries");
     assert!(refused.contains("two sealing entries"), "{refused}");
 }
+
+#[test]
+fn one_shard_of_several_need_not_read_as_a_whole_record() {
+    // the first of two data shards of a headed document: the header, then a map that is cut off
+    let shard = b"\x01\x00\x01\x00\x82\xa1a\x01";
+    let part = xl_of(number(3), object(1, 16, 2, &[]), hashed(shard));
+    let described_part = described("part", &part);
+    assert_eq!(described_part["record"], json!({"opaque": "len>0", "first byte": "-"}), "{described_part}");
+    let whole = xl_of(number(3), object(1, 8, 1, &[]), hashed(shard));
+    assert!(described("whole", &whole)["unreadable"].is_string(), "the whole record on one drive is cut off");
+}
