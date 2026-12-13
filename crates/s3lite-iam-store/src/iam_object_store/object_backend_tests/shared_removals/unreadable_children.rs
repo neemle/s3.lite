@@ -63,8 +63,9 @@ async fn an_administrators_removal_takes_the_children_that_the_records_name() {
 
     object_store_sys(shared_store(&objects)).delete_user(&Ctx::background(), "doomed", REG_USER).await.unwrap();
 
-    for gone in [&token, &account, &mapping, &get_user_identity_path("doomed", REG_USER)] {
-        assert_eq!(objects.record(gone), None, "{gone}");
+    let user = get_user_identity_path("doomed", REG_USER);
+    for (gone, what) in [(&token, "token"), (&account, "service account"), (&mapping, "mapping"), (&user, "user")] {
+        assert_eq!(objects.record(gone), None, "{what}");
     }
     assert_eq!(members(&objects), ["kept"]);
     assert!(objects.record(&other).is_some(), "a child of another user is not asked about");
@@ -104,8 +105,9 @@ async fn a_removal_that_cannot_read_the_policy_mapping_changes_nothing() {
 
     assert!(object_store_sys(shared_store(&objects)).delete_user(&ctx, "doomed", REG_USER).await.is_err());
 
-    for kept in [&token, &account, &mapping, &get_user_identity_path("doomed", REG_USER)] {
-        assert!(objects.record(kept).is_some(), "{kept}");
+    let user = get_user_identity_path("doomed", REG_USER);
+    for (kept, what) in [(&token, "token"), (&account, "service account"), (&mapping, "mapping"), (&user, "user")] {
+        assert!(objects.record(kept).is_some(), "{what}");
     }
     assert_eq!(members(&objects), ["doomed", "kept"]);
 }

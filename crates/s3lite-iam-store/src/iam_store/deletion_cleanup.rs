@@ -5,6 +5,7 @@ use s3lite_ports::cmd::iam_cache::iam_replication_time;
 use s3lite_time::Timestamp;
 
 /// Marks the context of the purge of the users an external directory no longer has: a removal no administrator asked for.
+#[derive(Clone, Copy)]
 pub(super) struct ExternalUserPurge;
 
 /// What deleting one user leaves to clean up: the replication context carrying the revocation boundary of the user,
