@@ -167,3 +167,60 @@ fn the_versions_of_a_bucket_that_is_not_there_answer_no_such_bucket() {
     assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
     assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the versions of a bucket that is not there were never asked for");
 }
+
+use crate::reply::XmlDocument;
+use s3s::xml::{Serialize, Serializer};
+
+/// The document a client receives: the one the operation wrote itself, else the one s3s writes from the typed output; and
+/// whether the operation wrote one.
+fn wire_document(script: ScriptedObjects) -> (String, bool) {
+    let (request, _) = request("ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]), input(None, None, None, None), script);
+    let response = s3lite_rt::block_on(Adapter.list_object_versions(request)).expect("a version listing is a valid request");
+    let written = response.extensions.get::<XmlDocument>().map(|XmlDocument(document)| document.clone());
+    let own = written.is_some();
+    let document = written.unwrap_or_else(|| {
+        let mut document = Vec::new();
+        let mut serializer = Serializer::new(&mut document);
+        serializer.decl().and_then(|()| Serialize::serialize(&response.output, &mut serializer)).expect("written to memory");
+        document
+    });
+    (String::from_utf8(document).expect("the document is UTF-8"), own)
+}
+
+/// What each element of the name holds.
+fn entries<'a>(document: &'a str, name: &str) -> Vec<&'a str> {
+    let (open, close) = (format!("<{name}>"), format!("</{name}>"));
+    document.split(&open).skip(1).filter_map(|rest| rest.split(&close).next()).collect()
+}
+
+#[test]
+fn every_delete_marker_entry_carries_an_empty_entity_tag_element() {
+    let mut script = scripted();
+    // a key that spells the markup of an entry is character data, not an entry
+    let odd = "z<DeleteMarker></LastModified>".to_string();
+    script.versions.objects.push(ObjectInfo { name: odd, version_id: "v-4".to_string(), delete_marker: true, ..Default::default() });
+
+    let (document, _) = wire_document(script);
+
+    let markers = entries(&document, "DeleteMarker");
+    assert_eq!(markers.len(), 2, "{document}");
+    for marker in markers {
+        assert_eq!(marker.matches("<ETag></ETag>").count(), 1, "{marker}");
+        assert!(marker.contains("</LastModified><ETag></ETag>"), "{marker}");
+    }
+    let versions = entries(&document, "Version");
+    assert_eq!(versions.len(), 2, "{document}");
+    assert!(versions[0].contains("<ETag>\"5b3c2a8\"</ETag>"), "{document}");
+    assert_eq!(document.matches("<ETag></ETag>").count(), 2, "only the delete markers hold an empty one: {document}");
+}
+
+#[test]
+fn a_page_with_no_delete_marker_is_written_by_s3s() {
+    let mut script = scripted();
+    script.versions.objects.retain(|object| !object.delete_marker);
+
+    let (document, own) = wire_document(script);
+
+    assert!(!own, "there is nothing to add to the document");
+    assert!(!document.contains("<ETag></ETag>"), "{document}");
+}
