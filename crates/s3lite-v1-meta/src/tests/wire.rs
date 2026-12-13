@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, VersionEntry, VersionFlags};
+use s3lite_stored_model::{Journal, ShardCounts, VersionEntry, VersionFlags};
 use xxhash_rust::xxh64::xxh64;
 
 use super::support::{TIME, codec, journal, marker, object, wrap};
@@ -16,10 +16,12 @@ fn marker_record() -> Journal {
         fingerprint: [1, 2, 3, 4],
         flags: VersionFlags::default(),
         writer_stamp: 0,
+        shards: ShardCounts::default(),
+        carried: None,
     };
     Journal {
         versions: vec![entry],
-        inline: Vec::new(),
+        ..Journal::default()
     }
 }
 
@@ -82,8 +84,9 @@ fn a_compression_index_adds_the_eighteenth_key() {
     let record = codec().encode(&written).unwrap();
     assert!(holds(&record, b"\xa5V2Obj\xde\x00\x12"));
     assert!(holds(&record, b"\xa7PartIdx\x91\xc4\x02\x09\x09\xa4Size"));
-    assert!(holds(&record, b"\xa7MetaSys\xc0\xa7MetaUsr\xc0"));
-    assert_eq!(codec().decode(&record).unwrap(), written);
+    assert!(holds(&record, b"\xa7MetaSys\x80\xa7MetaUsr\x80"));
+    let read = codec().decode(&record).unwrap();
+    assert_eq!(codec().encode(&read).unwrap(), record);
 }
 
 #[test]

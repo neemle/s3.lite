@@ -4,7 +4,7 @@ pub(crate) mod object;
 mod values;
 
 use s3lite_msgp as msgp;
-use s3lite_stored_model::{LegacyVersion, MetadataError, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{LegacyObject, LegacyVersion, MetadataError, Version, VersionEntry, VersionId};
 
 use crate::wire::fields::Fields;
 
@@ -20,15 +20,13 @@ pub(crate) fn kind_of(version: &Version) -> u8 {
         Version::Object(_) => OBJECT,
         Version::DeleteMarker(_) => DELETE_MARKER,
         Version::Legacy(_) => LEGACY,
+        Version::Unreadable(_) => LEGACY,
     }
 }
 
 fn legacy(record: &[u8], id: &[u8; 16], modified_ns: i64) -> Version {
-    Version::Legacy(LegacyVersion {
-        id: VersionId(*id),
-        modified_ns,
-        body: record.to_vec(),
-    })
+    let (id, object, body) = (VersionId(*id), LegacyObject::default(), record.to_vec());
+    Version::Legacy(Box::new(LegacyVersion { id, modified_ns, object, body }))
 }
 
 pub(crate) fn decode(record: &[u8], id: &[u8; 16], modified_ns: i64) -> Result<(Version, u64), MetadataError> {
@@ -50,6 +48,7 @@ pub(crate) fn encode(entry: &VersionEntry) -> Vec<u8> {
         Version::Object(value) => object::append(msgp::append_string(out, "V2Obj"), value),
         Version::DeleteMarker(value) => append_marker(msgp::append_string(out, "DelObj"), value),
         Version::Legacy(value) => return value.body.clone(),
+        Version::Unreadable(value) => return value.body.clone(),
     };
     msgp::append_uint64(msgp::append_string(out, "v"), entry.writer_stamp)
 }

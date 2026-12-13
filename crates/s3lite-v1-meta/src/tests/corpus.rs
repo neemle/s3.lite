@@ -17,6 +17,7 @@ fn round_trip(text: &str) -> Journal {
         );
         assert_eq!(resealed.flags, entry.flags, "flags of {:?}", entry.version.id());
         assert_eq!(resealed.version, entry.version);
+        assert_eq!(resealed.shards, entry.shards);
     }
     journal
 }
@@ -65,3 +66,9 @@ fn compatibility_vectors_of_both_naming_sets() {
         assert_eq!(journal.versions.len(), 1);
     }
 }
+
+stored!(marker_only, "../../tests/fixtures/marker_only.hex", 1);
+stored!(inline_null_version, "../../tests/fixtures/inline_null_version.hex", 1);
+stored!(inline_single, "../../tests/fixtures/inline_single.hex", 1);
+stored!(three_versions, "../../tests/fixtures/three_versions.hex", 3);
+stored!(after_a_removal, "../../tests/fixtures/after_a_removal.hex", 1);

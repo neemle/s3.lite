@@ -1,4 +1,4 @@
-use crate::version::{DataDirId, Fingerprint, Version, VersionId};
+use crate::version::{DataDirectory, Fingerprint, Version, VersionId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct VersionFlags {
@@ -7,12 +7,20 @@ pub struct VersionFlags {
     pub inline_data: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ShardCounts {
+    pub parity: u8,
+    pub data: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionEntry {
     pub version: Version,
     pub fingerprint: Fingerprint,
     pub flags: VersionFlags,
+    pub shards: ShardCounts,
     pub writer_stamp: u64,
+    pub carried: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,16 +33,17 @@ pub struct InlineData {
 pub struct Journal {
     pub versions: Vec<VersionEntry>,
     pub inline: Vec<InlineData>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Removal {
-    pub entry: VersionEntry,
-    pub unreferenced_data_dir: Option<DataDirId>,
+    pub inline_tail: Vec<u8>,
 }
 
 impl Journal {
     pub fn find(&self, id: VersionId) -> Option<&VersionEntry> {
         self.versions.iter().find(|entry| entry.version.id() == id)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removal {
+    pub entry: VersionEntry,
+    pub unreferenced_data_dir: Option<DataDirectory>,
 }

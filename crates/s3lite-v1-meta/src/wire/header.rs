@@ -1,5 +1,5 @@
 use s3lite_msgp as msgp;
-use s3lite_stored_model::{MetadataError, Version, VersionEntry, VersionFlags};
+use s3lite_stored_model::{MetadataError, ShardCounts, Version, VersionEntry, VersionFlags};
 
 use super::cursor::Cursor;
 use crate::body;
@@ -15,13 +15,16 @@ pub(super) struct Header {
     pub(super) fingerprint: [u8; 4],
     pub(super) kind: u8,
     pub(super) flags: VersionFlags,
-    pub(super) shards: (u8, u8),
+    pub(super) shards: ShardCounts,
 }
 
-fn shards_of(version: &Version) -> (u8, u8) {
+fn shards_of(version: &Version) -> ShardCounts {
     match version {
-        Version::Object(object) => (object.erasure.parity_shards, object.erasure.data_shards),
-        Version::DeleteMarker(_) | Version::Legacy(_) => (0, 0),
+        Version::Object(object) => ShardCounts {
+            parity: object.erasure.parity_shards,
+            data: object.erasure.data_shards,
+        },
+        Version::DeleteMarker(_) | Version::Legacy(_) | Version::Unreadable(_) => ShardCounts::default(),
     }
 }
 
@@ -57,7 +60,10 @@ impl Header {
             fingerprint: cursor.fixed()?,
             kind: cursor.byte()?,
             flags: flags_of(cursor.byte()?)?,
-            shards: (cursor.byte()?, cursor.byte()?),
+            shards: ShardCounts {
+                parity: cursor.byte()?,
+                data: cursor.byte()?,
+            },
         };
         cursor.finish()?;
         Ok(header)
@@ -78,7 +84,7 @@ impl Header {
 
 pub(super) fn encode(entry: &VersionEntry) -> Vec<u8> {
     let version = &entry.version;
-    let (parity, data) = shards_of(version);
+    let ShardCounts { parity, data } = entry.shards;
     let out = msgp::append_array_header(Vec::new(), FIELDS);
     let out = msgp::append_bytes(out, &version.id().0);
     let out = msgp::append_int64(out, version.modified_ns());

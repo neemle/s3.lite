@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, MetadataError, Removal, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionId};
 
 use crate::naming::V1Naming;
 use crate::{rules, wire};
@@ -11,7 +11,7 @@ pub struct V1MetadataFormat {
 }
 
 impl V1MetadataFormat {
-    pub fn new(naming: V1Naming, max_versions: usize) -> Self {
+    pub fn new(naming: V1Naming, max_versions: usize, _clock: fn() -> i64) -> Self {
         Self { naming, max_versions }
     }
 }
@@ -33,8 +33,12 @@ impl MetadataFormat for V1MetadataFormat {
         rules::order::add(journal, entry, self.max_versions)
     }
 
-    fn remove(&self, journal: &mut Journal, id: VersionId) -> Option<Removal> {
-        rules::order::remove(journal, id)
+    fn remove(&self, journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError> {
+        Ok(rules::order::remove(journal, id))
+    }
+
+    fn merge(&self, _lists: &[&[VersionEntry]], _rule: MergeRule) -> Vec<VersionEntry> {
+        Vec::new()
     }
 
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]> {

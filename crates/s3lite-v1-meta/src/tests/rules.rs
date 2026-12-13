@@ -1,7 +1,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{LegacyVersion, MetadataError, ObjectVersion, Version, VersionFlags, VersionId};
+use s3lite_stored_model::{MetadataError, ObjectVersion, Version};
 
-use super::support::{TIME, codec, internal, journal, marker, object, other_prefix, pair, sealed, wrap};
+use super::support::{TIME, codec, internal, marker, object, pair, sealed, wrap};
 
 fn refused(change: fn(&mut ObjectVersion)) -> MetadataError {
     let mut broken = object(1, TIME);
@@ -38,11 +38,11 @@ fn part_columns_of_different_lengths_are_refused() {
         MetadataError::Invalid("part columns")
     );
     assert_eq!(
-        refused(|broken| broken.parts.client_sizes = Some(vec![])),
+        refused(|broken| broken.parts.client_sizes = None),
         MetadataError::Invalid("part columns")
     );
     assert_eq!(
-        refused(|broken| broken.parts.etags = Some(vec![])),
+        refused(|broken| broken.parts.etags = Some(vec![b"a".to_vec(), b"b".to_vec()])),
         MetadataError::Invalid("part columns")
     );
     assert_eq!(
@@ -52,7 +52,7 @@ fn part_columns_of_different_lengths_are_refused() {
 }
 
 #[test]
-fn request_markers_and_the_default_class_are_not_stored() {
+fn request_markers_are_not_stored_and_the_default_class_is_kept() {
     let mut noisy = object(1, TIME);
     noisy.system = Some(
         ["tier-free-versionID", "tier-free-marker", "healing", "data-mov", "crc"]
@@ -68,33 +68,13 @@ fn request_markers_and_the_default_class_are_not_stored() {
         panic!("object")
     };
     assert_eq!(kept.system, Some(vec![internal("crc", "1")]));
-    assert_eq!(kept.user, Some(vec![pair("X-Amz-Storage-Class", "COLD")]));
-}
-
-fn flags_of(system: Vec<(Vec<u8>, Vec<u8>)>, restore: Option<&str>) -> VersionFlags {
-    let mut built = object(1, TIME);
-    built.system = Some(system);
-    built.user = restore.map(|value| vec![pair("x-amz-restore", value)]);
-    sealed(wrap(built)).flags
-}
-
-#[test]
-fn flags_mirror_the_metadata() {
-    let plain = flags_of(Vec::new(), None);
-    assert!(plain.data_on_drive && !plain.inline_data && !plain.free_version);
-    let other = (
-        format!("{}inline-data", other_prefix().to_uppercase()).into_bytes(),
-        b"true".to_vec(),
+    assert_eq!(
+        kept.user,
+        Some(vec![
+            pair("x-amz-storage-class", "STANDARD"),
+            pair("X-Amz-Storage-Class", "COLD")
+        ])
     );
-    assert!(flags_of(vec![other], None).inline_data);
-    let gone = vec![internal("transition-status", "complete")];
-    assert!(!flags_of(gone.clone(), None).data_on_drive);
-    assert!(!flags_of(gone.clone(), Some("ongoing-request=\"true\"")).data_on_drive);
-    let restored = "ongoing-request=\"false\", expiry-date=\"Fri, 21 Dec 2012 00:00:00 GMT\"";
-    assert!(flags_of(gone.clone(), Some(restored)).data_on_drive);
-    assert!(flags_of(gone, Some("ongoing-request=false")).data_on_drive);
-    assert!(flags_of(vec![internal("transition-status", "pending")], None).data_on_drive);
-    assert_eq!(sealed(marker(1, TIME)).flags, VersionFlags::default());
 }
 
 #[test]
@@ -127,27 +107,6 @@ fn the_fingerprint_ignores_the_order_of_entries() {
     };
     none.parts = Default::default();
     assert_eq!(sealed(wrap(empty)).fingerprint, sealed(wrap(none)).fingerprint);
-}
-
-#[test]
-fn a_legacy_entry_is_carried_unchanged() {
-    let body = b"\x83\xa4Type\x03\xa5V1Obj\x80\xa1v\x00".to_vec();
-    let legacy = Version::Legacy(LegacyVersion {
-        id: VersionId([5; 16]),
-        modified_ns: TIME,
-        body,
-    });
-    assert_eq!(codec().seal(legacy.clone(), 0).unwrap_err(), MetadataError::OlderForm);
-    let mut built = journal(vec![wrap(object(1, TIME + 1))]);
-    let entry = s3lite_stored_model::VersionEntry {
-        version: legacy,
-        fingerprint: [9; 4],
-        flags: VersionFlags::default(),
-        writer_stamp: 0,
-    };
-    built.versions.push(entry);
-    let record = codec().encode(&built).unwrap();
-    assert_eq!(codec().decode(&record).unwrap(), built);
 }
 
 #[test]

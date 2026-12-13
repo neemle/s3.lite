@@ -7218,9 +7218,11 @@ name = "s3lite-v1-meta"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "chrono",
  "s3lite-msgp",
  "s3lite-ports",
  "s3lite-stored-model",
+ "s3lite-time",
  "xxhash-rust",
 ]
 

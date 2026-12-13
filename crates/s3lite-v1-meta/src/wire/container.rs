@@ -62,12 +62,8 @@ fn version_entry(cursor: &mut Cursor<'_>) -> Result<VersionEntry, MetadataError>
     let header = Header::decode(cursor.binary()?)?;
     let (version, writer_stamp) = body::decode(cursor.binary()?, &header.id, header.modified_ns)?;
     header.matches(&version)?;
-    Ok(VersionEntry {
-        version,
-        fingerprint: header.fingerprint,
-        flags: header.flags,
-        writer_stamp,
-    })
+    let (fingerprint, flags, shards) = (header.fingerprint, header.flags, header.shards);
+    Ok(VersionEntry { version, fingerprint, flags, shards, writer_stamp, carried: None })
 }
 
 fn versions(block: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
@@ -90,6 +86,7 @@ pub(crate) fn decode(record: &[u8]) -> Result<Journal, MetadataError> {
     Ok(Journal {
         versions: versions(block)?,
         inline: inline::decode(tail)?,
+        inline_tail: Vec::new(),
     })
 }
 

@@ -1,21 +1,11 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{DeleteMarker, Journal, LegacyVersion, Version, VersionEntry, VersionFlags, VersionId};
+use s3lite_stored_model::{DeleteMarker, Journal, Version, VersionEntry, VersionFlags, VersionId};
 
-use super::support::{TIME, codec, container, internal, journal, object, wrap};
+use super::support::{TIME, codec, container, from_hex, internal, journal, object, wrap};
 
 fn legacy() -> VersionEntry {
-    let body = b"\x83\xa4Type\x03\xa5V1Obj\x80\xa1v\x00".to_vec();
-    let version = LegacyVersion {
-        id: VersionId([9; 16]),
-        modified_ns: TIME,
-        body,
-    };
-    VersionEntry {
-        version: Version::Legacy(version),
-        fingerprint: [1, 2, 3, 4],
-        flags: VersionFlags::default(),
-        writer_stamp: 0,
-    }
+    let record = from_hex(include_str!("../../tests/fixtures/legacy_entry.hex"));
+    codec().decode(&record).unwrap().versions.remove(0)
 }
 
 fn every_shape() -> Journal {

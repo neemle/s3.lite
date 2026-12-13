@@ -1,4 +1,6 @@
-use s3lite_stored_model::{DeleteMarker, Entries, MetadataError, ObjectVersion, Version, VersionEntry, VersionFlags};
+use s3lite_stored_model::{
+    DeleteMarker, Entries, MetadataError, ObjectVersion, ShardCounts, Version, VersionEntry, VersionFlags,
+};
 
 use super::{fingerprint, validity};
 use crate::naming::V1Naming;
@@ -69,12 +71,14 @@ pub(crate) fn seal(naming: &V1Naming, version: Version, writer_stamp: u64) -> Re
         Version::Object(object) => sealed_object(naming, object)?,
         Version::DeleteMarker(marker) => sealed_marker(marker)?,
         Version::Legacy(_) => return Err(MetadataError::OlderForm),
+        Version::Unreadable(unreadable) => return Err(unreadable.reason),
     };
     let flags = flags(naming, &version);
-    Ok(VersionEntry {
-        version,
-        fingerprint,
-        flags,
-        writer_stamp,
-    })
+    let shards = match &version {
+        Version::Object(object) => {
+            ShardCounts { parity: object.erasure.parity_shards, data: object.erasure.data_shards }
+        }
+        _ => ShardCounts::default(),
+    };
+    Ok(VersionEntry { version, fingerprint, flags, shards, writer_stamp, carried: None })
 }

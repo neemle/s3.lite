@@ -1,6 +1,7 @@
 use crate::{
-    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DeleteMarker, Erasure, Journal, LegacyVersion, MetadataError,
-    ObjectVersion, Parts, Version, VersionEntry, VersionFlags, VersionId,
+    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DataDirectory, DeleteMarker, Erasure, Journal, LegacyObject,
+    LegacyVersion, MetadataError, ObjectVersion, Parts, ShardCounts, UnreadableVersion, Version, VersionEntry,
+    VersionFlags, VersionId, VersionKind,
 };
 
 #[test]
@@ -16,40 +17,6 @@ fn every_refusal_says_what_it_refuses() {
     for (error, text) in said {
         assert_eq!(error.to_string(), text);
     }
-}
-
-#[test]
-fn a_legacy_version_has_no_system_entries_and_no_data_directory() {
-    let legacy = Version::Legacy(LegacyVersion {
-        id: VersionId([1; 16]),
-        modified_ns: 5,
-        body: Vec::new(),
-    });
-    assert_eq!((legacy.id(), legacy.modified_ns()), (VersionId([1; 16]), 5));
-    assert!(legacy.system().is_empty());
-    assert_eq!(legacy.data_dir(), None);
-}
-
-#[test]
-fn a_journal_finds_a_version_by_its_id() {
-    let version = Version::DeleteMarker(DeleteMarker {
-        id: VersionId([2; 16]),
-        modified_ns: 5,
-        system: None,
-    });
-    let flags = VersionFlags::default();
-    let entry = VersionEntry {
-        version,
-        fingerprint: [0; 4],
-        flags,
-        writer_stamp: 0,
-    };
-    let journal = Journal {
-        versions: vec![entry.clone()],
-        inline: Vec::new(),
-    };
-    assert_eq!(journal.find(VersionId([2; 16])), Some(&entry));
-    assert_eq!(journal.find(VersionId([3; 16])), None);
 }
 
 fn object() -> ObjectVersion {
@@ -73,19 +40,72 @@ fn object() -> ObjectVersion {
     }
 }
 
+fn legacy() -> Version {
+    let version = LegacyVersion {
+        id: VersionId([1; 16]),
+        modified_ns: 5,
+        object: LegacyObject {
+            data_dir: b"legacy".to_vec(),
+            ..LegacyObject::default()
+        },
+        body: Vec::new(),
+    };
+    Version::Legacy(Box::new(version))
+}
+
+fn unreadable() -> Version {
+    Version::Unreadable(UnreadableVersion {
+        id: VersionId([3; 16]),
+        modified_ns: 8,
+        kind: VersionKind::DeleteMarker,
+        reason: MetadataError::Corrupt("value"),
+        body: Vec::new(),
+    })
+}
+
 #[test]
 fn every_kind_of_version_answers_for_itself() {
     let object = Version::Object(Box::new(object()));
     assert_eq!((object.id(), object.modified_ns()), (VersionId([4; 16]), 6));
-    assert_eq!(object.system().len(), 1);
-    assert_eq!(object.data_dir(), Some(DataDirId([5; 16])));
-    let system = Some(vec![(b"key".to_vec(), Vec::new())]);
-    let marker = Version::DeleteMarker(DeleteMarker {
-        id: VersionId([2; 16]),
-        modified_ns: 7,
-        system,
-    });
+    assert_eq!((object.kind(), object.system().len()), (VersionKind::Object, 1));
+    assert_eq!(object.data_dir(), Some(DataDirectory::Id(DataDirId([5; 16]))));
+    let marker = Version::DeleteMarker(DeleteMarker::new(VersionId([2; 16]), 7));
     assert_eq!((marker.id(), marker.modified_ns()), (VersionId([2; 16]), 7));
-    assert_eq!(marker.system().len(), 1);
+    assert_eq!((marker.kind(), marker.system().len()), (VersionKind::DeleteMarker, 0));
     assert_eq!(marker.data_dir(), None);
+}
+
+#[test]
+fn legacy_and_unreadable_versions_answer_for_themselves() {
+    let legacy = legacy();
+    assert_eq!((legacy.id(), legacy.modified_ns()), (VersionId([1; 16]), 5));
+    assert_eq!((legacy.kind(), legacy.system().len()), (VersionKind::Legacy, 0));
+    assert_eq!(legacy.data_dir(), Some(DataDirectory::Named(b"legacy".to_vec())));
+    let unreadable = unreadable();
+    assert_eq!((unreadable.id(), unreadable.modified_ns()), (VersionId([3; 16]), 8));
+    assert_eq!(
+        (unreadable.kind(), unreadable.system().len()),
+        (VersionKind::DeleteMarker, 0)
+    );
+    assert_eq!(unreadable.data_dir(), None);
+}
+
+#[test]
+fn a_journal_finds_a_version_by_its_id() {
+    let version = Version::DeleteMarker(DeleteMarker::new(VersionId([2; 16]), 5));
+    let entry = VersionEntry {
+        version,
+        fingerprint: [0; 4],
+        flags: VersionFlags::default(),
+        shards: ShardCounts::default(),
+        writer_stamp: 0,
+        carried: None,
+    };
+    let journal = Journal {
+        versions: vec![entry.clone()],
+        inline: Vec::new(),
+        inline_tail: Vec::new(),
+    };
+    assert_eq!(journal.find(VersionId([2; 16])), Some(&entry));
+    assert_eq!(journal.find(VersionId([3; 16])), None);
 }

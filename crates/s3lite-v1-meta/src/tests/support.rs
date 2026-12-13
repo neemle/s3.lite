@@ -1,7 +1,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{
-    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DeleteMarker, Entries, Erasure, Journal, ObjectVersion, Parts,
-    Version, VersionEntry, VersionId,
+    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DeleteMarker, Entries, Erasure, Journal, MetadataError,
+    ObjectVersion, Parts, Version, VersionEntry, VersionId,
 };
 
 use crate::{V1MetadataFormat, V1Naming};
@@ -9,8 +9,14 @@ use crate::{V1MetadataFormat, V1Naming};
 pub const PREFIX: &str = "x-s3lite-internal-";
 pub const TIME: i64 = 1_700_000_000_000_000_000;
 
+pub const NOW: i64 = 1_800_000_000_000_000_000;
+
+pub fn now() -> i64 {
+    NOW
+}
+
 pub fn codec() -> V1MetadataFormat {
-    V1MetadataFormat::new(V1Naming::new(PREFIX, vec![other_prefix()]), 1000)
+    V1MetadataFormat::new(V1Naming::new(PREFIX, vec![other_prefix()]), 1000, now)
 }
 
 pub fn other_prefix() -> String {
@@ -80,7 +86,7 @@ pub fn sealed(version: Version) -> VersionEntry {
 pub fn journal(versions: Vec<Version>) -> Journal {
     Journal {
         versions: versions.into_iter().map(sealed).collect(),
-        inline: Vec::new(),
+        ..Journal::default()
     }
 }
 
@@ -94,4 +100,46 @@ pub fn container(block: &[u8], trailer: &[u8]) -> Vec<u8> {
     let length = (block.len() as u32).to_be_bytes();
     let crc = (xxhash_rust::xxh64::xxh64(block, 0) as u32).to_be_bytes();
     [&b"XL2 \x01\x00\x03\x00\xc6"[..], &length, block, &[0xce], &crc, trailer].concat()
+}
+
+pub fn reason(record: &[u8]) -> MetadataError {
+    match codec().decode(record) {
+        Err(error) => error,
+        Ok(journal) => journal
+            .versions
+            .iter()
+            .find_map(|entry| unreadable(&entry.version))
+            .unwrap(),
+    }
+}
+
+pub fn unreadable(version: &Version) -> Option<MetadataError> {
+    match version {
+        Version::Unreadable(found) => Some(found.reason),
+        _ => None,
+    }
+}
+
+pub type Pieces = Vec<(Vec<u8>, Vec<u8>)>;
+
+pub fn pieces(record: &[u8]) -> Pieces {
+    let (length, rest) = (u32::from_be_bytes(record[9..13].try_into().unwrap()), &record[13..]);
+    let block = &rest[..length as usize];
+    let (count, mut rest) = s3lite_msgp::read_int64_bytes(&block[2..]).unwrap();
+    let mut found = Vec::new();
+    for _ in 0..count {
+        let (header, after_header) = s3lite_msgp::read_bytes_zc(rest).unwrap();
+        let (body, after) = s3lite_msgp::read_bytes_zc(after_header).unwrap();
+        found.push((header.to_vec(), body.to_vec()));
+        rest = after;
+    }
+    found
+}
+
+pub fn file(header_version: u8, metadata_version: u8, entries: &Pieces) -> Vec<u8> {
+    let head = vec![header_version, metadata_version, entries.len() as u8];
+    let block = entries.iter().fold(head, |block, (header, body)| {
+        s3lite_msgp::append_bytes(s3lite_msgp::append_bytes(block, header), body)
+    });
+    container(&block, &[])
 }

@@ -1,4 +1,4 @@
-use s3lite_stored_model::{DataDirId, InlineData, Journal, VersionId};
+use s3lite_stored_model::{DataDirectory, InlineData, Journal, VersionId};
 
 fn uuid_text(bytes: &[u8; 16]) -> Vec<u8> {
     let mut text = Vec::with_capacity(36);
@@ -19,8 +19,11 @@ pub(super) fn id_key(id: VersionId) -> Vec<u8> {
     }
 }
 
-pub(super) fn data_dir_key(data_dir: DataDirId) -> Vec<u8> {
-    uuid_text(&data_dir.0)
+pub(super) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
+    match data_dir {
+        DataDirectory::Id(data_dir) => uuid_text(&data_dir.0),
+        DataDirectory::Named(name) => name.clone(),
+    }
 }
 
 pub(super) fn forget(journal: &mut Journal, key: &[u8]) {
@@ -38,7 +41,7 @@ fn find<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u
 pub(crate) fn shard(journal: &Journal, id: VersionId) -> Option<&[u8]> {
     find(journal, &id_key(id)).or_else(|| {
         let data_dir = journal.find(id)?.version.data_dir()?;
-        find(journal, &data_dir_key(data_dir))
+        find(journal, &data_dir_key(&data_dir))
     })
 }
 

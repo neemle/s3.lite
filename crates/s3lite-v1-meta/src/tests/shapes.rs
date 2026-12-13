@@ -1,8 +1,8 @@
 use s3lite_msgp as msgp;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{DeleteMarker, MetadataError, Version, VersionId};
+use s3lite_stored_model::{DeleteMarker, Version, VersionId};
 
-use super::support::{TIME, codec, container, internal, journal, object, wrap};
+use super::support::{Pieces, TIME, codec, file, internal, journal, object, pieces, unreadable, wrap};
 
 type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
 
@@ -35,29 +35,31 @@ struct Stored {
     body: Pairs,
 }
 
-fn stored(version: Version) -> Stored {
-    let record = codec().encode(&journal(vec![version])).unwrap();
-    let block = &record[13..record.len() - 5];
-    let (header, rest) = msgp::read_bytes_zc(&block[3..]).unwrap();
-    let (body, _) = msgp::read_bytes_zc(rest).unwrap();
-    Stored {
-        header: header.to_vec(),
-        body: pairs(body),
+impl Stored {
+    fn of(version: Version) -> Self {
+        let record = codec().encode(&journal(vec![version])).unwrap();
+        let (header, body) = pieces(&record).remove(0);
+        Self {
+            header,
+            body: pairs(&body),
+        }
+    }
+
+    fn file(&self, body: &Pairs) -> Vec<u8> {
+        let entries: Pieces = vec![(self.header.clone(), map_of(body))];
+        file(3, 3, &entries)
+    }
+
+    fn inner(&self, part: usize, inner: &Pairs) -> Vec<u8> {
+        let mut body = self.body.clone();
+        body[part].1 = map_of(inner);
+        self.file(&body)
     }
 }
 
-impl Stored {
-    fn read_with(&self, part: usize, inner: &Pairs) -> Result<(), MetadataError> {
-        let mut body = self.body.clone();
-        body[part].1 = map_of(inner);
-        self.read(&body)
-    }
-
-    fn read(&self, body: &Pairs) -> Result<(), MetadataError> {
-        let head = msgp::append_bytes(vec![3, 3, 1], &self.header);
-        let block = msgp::append_bytes(head, &map_of(body));
-        codec().decode(&container(&block, &[])).map(|_| ())
-    }
+fn readable(record: &[u8]) -> bool {
+    let read = codec().decode(record).unwrap();
+    unreadable(&read.versions[0].version).is_none()
 }
 
 fn shapes() -> [Stored; 2] {
@@ -70,65 +72,91 @@ fn shapes() -> [Stored; 2] {
         modified_ns: TIME,
         system,
     };
-    [stored(wrap(compressed)), stored(Version::DeleteMarker(removed))]
+    [Stored::of(wrap(compressed)), Stored::of(Version::DeleteMarker(removed))]
 }
 
 #[test]
-fn every_value_of_another_type_is_refused() {
+fn every_value_of_another_type_is_unreadable() {
     for shape in shapes() {
         let inner = pairs(&shape.body[1].1);
         for at in 0..inner.len() {
             let mut broken = inner.clone();
             broken[at].1 = vec![0xc3];
-            assert!(shape.read_with(1, &broken).is_err(), "{:?}", broken[at].0);
+            assert!(!readable(&shape.inner(1, &broken)), "{:?}", broken[at].0);
         }
         for at in 0..shape.body.len() {
             let mut broken = shape.body.clone();
             broken[at].1 = vec![0xc3];
-            assert!(shape.read(&broken).is_err(), "{:?}", broken[at].0);
+            assert!(!readable(&shape.file(&broken)), "{:?}", broken[at].0);
         }
     }
 }
 
 #[test]
-fn every_absent_key_of_an_object_is_refused() {
-    let [shape, _] = shapes();
+fn nil_is_accepted_only_where_the_format_allows_it() {
+    let [shape, marker] = shapes();
     let inner = pairs(&shape.body[1].1);
+    let nil_allowed = [&b"PartETags"[..], b"PartASizes", b"MetaSys", b"MetaUsr"];
     for at in 0..inner.len() {
         let mut broken = inner.clone();
-        let (key, _) = broken.remove(at);
-        let read = shape.read_with(1, &broken);
-        if key.ends_with(b"PartIdx") {
-            assert_eq!(read, Ok(()));
-        } else {
-            assert_eq!(read, Err(MetadataError::Corrupt("missing key")), "{key:?}");
-        }
+        let name = broken[at].0[1..].to_vec();
+        broken[at].1 = vec![0xc0];
+        let tolerated = nil_allowed.contains(&&name[..]) && name != b"PartASizes";
+        assert_eq!(readable(&shape.inner(1, &broken)), tolerated, "{name:?}");
     }
+    let mut broken = pairs(&marker.body[1].1);
+    broken[2].1 = vec![0xc0];
+    assert!(!readable(&marker.inner(1, &broken)));
 }
 
 #[test]
-fn a_body_without_a_key_is_refused() {
+fn unknown_keys_are_skipped_and_kept_while_the_entry_is_unchanged() {
     for shape in shapes() {
-        for at in 0..shape.body.len() {
-            let mut broken = shape.body.clone();
-            let (key, _) = broken.remove(at);
-            assert_eq!(
-                shape.read(&broken),
-                Err(MetadataError::Corrupt("missing key")),
-                "{key:?}"
-            );
-        }
+        let mut inner = pairs(&shape.body[1].1);
+        inner.push((b"\xa1x".to_vec(), vec![0x92, 0xc0, 0x80]));
+        let mut body = shape.body.clone();
+        body[1].1 = map_of(&inner);
+        body.push((b"\xa3new".to_vec(), vec![0xc0]));
+        let record = shape.file(&body);
+        assert!(readable(&record));
+        let read = codec().decode(&record).unwrap();
+        assert_eq!(codec().encode(&read).unwrap(), record);
+        let mut changed = read;
+        let again = codec().seal(changed.versions[0].version.clone(), 7).unwrap();
+        codec().add(&mut changed, again).unwrap();
+        assert_eq!(pieces(&codec().encode(&changed).unwrap())[0].1, map_of(&shape.body));
     }
 }
 
 #[test]
-fn an_entry_of_another_type_is_refused() {
+fn an_absent_stamp_reads_as_zero() {
+    for shape in shapes() {
+        let body = shape.body[..2].to_vec();
+        let read = codec().decode(&shape.file(&body)).unwrap();
+        assert_eq!(read.versions[0].writer_stamp, 0);
+        assert_eq!(codec().encode(&read).unwrap(), shape.file(&body));
+    }
+}
+
+#[test]
+fn an_absent_marker_map_stays_absent() {
+    let [_, marker] = shapes();
+    let inner = pairs(&marker.body[1].1)[..2].to_vec();
+    let record = marker.inner(1, &inner);
+    let read = codec().decode(&record).unwrap();
+    let again = codec().seal(read.versions[0].version.clone(), 7).unwrap();
+    assert!(matches!(&again.version, Version::DeleteMarker(found) if found.system.is_none()));
+    assert_eq!(codec().encode(&read).unwrap(), record);
+}
+
+#[test]
+fn an_entry_of_another_type_is_unreadable() {
     let [shape, _] = shapes();
     let inner = pairs(&shape.body[1].1);
     let at = inner.iter().position(|(key, _)| key.ends_with(b"MetaSys")).unwrap();
     for broken_entry in [&b"\x81\xc3\xc4\x00"[..], b"\x81\xa1k\xc3"] {
         let mut broken = inner.clone();
         broken[at].1 = broken_entry.to_vec();
-        assert!(shape.read_with(1, &broken).is_err(), "{broken_entry:?}");
+        assert!(!readable(&shape.inner(1, &broken)), "{broken_entry:?}");
     }
 }

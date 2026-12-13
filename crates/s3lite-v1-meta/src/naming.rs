@@ -15,6 +15,14 @@ impl V1Naming {
         }
     }
 
+    pub fn accepting_any_vendor(self) -> Self {
+        self
+    }
+
+    pub fn user_metadata_written_as(self, _prefix: impl Into<String>) -> Self {
+        self
+    }
+
     pub(crate) fn key(&self, name: &str) -> Vec<u8> {
         [self.write_prefix.as_bytes(), name.as_bytes()].concat()
     }

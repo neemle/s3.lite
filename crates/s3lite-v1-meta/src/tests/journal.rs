@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{DataDirId, Journal, MetadataError, Version, VersionId};
+use s3lite_stored_model::{DataDirId, DataDirectory, Journal, MetadataError, Version, VersionId};
 
 use super::support::{TIME, codec, internal, journal, marker, object, sealed, wrap};
 use crate::{V1MetadataFormat, V1Naming};
@@ -27,7 +27,11 @@ fn a_version_with_a_known_id_replaces_it() {
 
 #[test]
 fn the_limit_rejects_additions_but_not_replacements() {
-    let limited = V1MetadataFormat::new(V1Naming::new(super::support::PREFIX, Vec::new()), 1);
+    let limited = V1MetadataFormat::new(
+        V1Naming::new(super::support::PREFIX, Vec::new()),
+        1,
+        super::support::now,
+    );
     let mut built = journal(vec![wrap(object(1, TIME))]);
     let refused = limited.add(&mut built, sealed(wrap(object(2, TIME))));
     assert_eq!(refused, Err(MetadataError::TooManyVersions));
@@ -39,9 +43,12 @@ fn the_limit_rejects_additions_but_not_replacements() {
 fn removal_frees_a_data_directory_that_nothing_else_uses() {
     let mut built = journal(vec![wrap(object(1, TIME))]);
     codec().set_inline_shard(&mut built, VersionId([1; 16]), b"x".to_vec());
-    assert!(codec().remove(&mut built, VersionId([9; 16])).is_none());
-    let removed = codec().remove(&mut built, VersionId([1; 16])).unwrap();
-    assert_eq!(removed.unreferenced_data_dir, Some(DataDirId([101; 16])));
+    assert_eq!(codec().remove(&mut built, VersionId([9; 16])), Ok(None));
+    let removed = codec().remove(&mut built, VersionId([1; 16])).unwrap().unwrap();
+    assert_eq!(
+        removed.unreferenced_data_dir,
+        Some(DataDirectory::Id(DataDirId([101; 16])))
+    );
     assert!(built.versions.is_empty() && built.inline.is_empty());
 }
 
@@ -50,9 +57,9 @@ fn a_shared_data_directory_stays() {
     let mut copy = object(2, TIME + 1);
     copy.data_dir = DataDirId([101; 16]);
     let mut built = journal(vec![wrap(copy), wrap(object(1, TIME)), marker(3, TIME - 1)]);
-    let removed = codec().remove(&mut built, VersionId([1; 16])).unwrap();
+    let removed = codec().remove(&mut built, VersionId([1; 16])).unwrap().unwrap();
     assert_eq!(removed.unreferenced_data_dir, None);
-    let removed = codec().remove(&mut built, VersionId([3; 16])).unwrap();
+    let removed = codec().remove(&mut built, VersionId([3; 16])).unwrap().unwrap();
     assert_eq!(removed.unreferenced_data_dir, None);
 }
 

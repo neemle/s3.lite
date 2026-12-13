@@ -1,9 +1,16 @@
 mod container;
+mod conversions;
 mod corpus;
 mod damage;
 mod decoding;
+mod flags;
 mod inline;
 mod journal;
+mod legacy;
+mod merge;
+mod older;
+mod renaming;
+mod replacement;
 mod rules;
 mod shapes;
 mod support;

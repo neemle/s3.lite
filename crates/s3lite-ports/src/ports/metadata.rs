@@ -1,4 +1,4 @@
-use s3lite_stored_model::{Journal, MetadataError, Removal, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionId};
 
 pub trait MetadataFormat: Send + Sync {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError>;
@@ -9,7 +9,9 @@ pub trait MetadataFormat: Send + Sync {
 
     fn add(&self, journal: &mut Journal, entry: VersionEntry) -> Result<(), MetadataError>;
 
-    fn remove(&self, journal: &mut Journal, id: VersionId) -> Option<Removal>;
+    fn remove(&self, journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError>;
+
+    fn merge(&self, lists: &[&[VersionEntry]], rule: MergeRule) -> Vec<VersionEntry>;
 
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]>;
 
