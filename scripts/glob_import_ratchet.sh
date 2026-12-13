@@ -96,7 +96,7 @@ jq -es 'length == 1 and (.[0] | type) == "object" and all(.[0][]; type == "objec
 
 # q <program>: a jq program over the counts, $base at hand, raw output
 q() { jq -r --argjson base "$base" "$@" "$work/now" | tr -d '\r'; }
-total=$(q '"{'private': \([.[].private] | add // 0), 'reexport': \([.[].reexport] | add // 0)}"')
+total=$(q --arg quote "'" '"{\($quote)private\($quote): \([.[].private] | add // 0), \($quote)reexport\($quote): \([.[].reexport] | add // 0)}"')
 
 case $cmd in
   report)
