@@ -33,6 +33,10 @@ done
 [ -r "$input" ] || { echo "cannot read $input" >&2; exit 2; }
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# a cargo run that finished ends its messages with `build-finished`; an empty or cut off report counts nothing and would pass
+jq -Rne '[reduce inputs as $line (""; if ($line | test("\\S")) then $line else . end) | fromjson? | objects] | first
+  | .reason == "build-finished" and .success == true' <"$input" >/dev/null ||
+  { echo "$input is not the complete report of a successful cargo run (no final build-finished message)" >&2; exit 2; }
 if [ -f "$BASELINE" ]; then cp "$BASELINE" "$work/base.json"; else echo '{}' >"$work/base.json"; fi
 jq -Rn --argjson base "$(cat "$work/base.json")" -f "$HERE/clippy_ratchet.jq" <"$input" >"$work/result.json"
 # q <program>: a jq program over the result, raw output

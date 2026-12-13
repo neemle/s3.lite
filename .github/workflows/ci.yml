@@ -259,9 +259,10 @@ jobs:
       - name: Same failure on main, or new on this branch
         run: |
           set +e
-          scripts/ci/main_compare.sh compare branch-log/unit.log .check/main.log | tee .check/compare.md
-          code=${PIPESTATUS[0]}
-          { echo '### unit / main-compare'; echo; cat .check/compare.md; } >> "$GITHUB_STEP_SUMMARY"
+          # no pipe: a table that cannot be written fails the step, as the comparison itself does
+          scripts/ci/main_compare.sh compare branch-log/unit.log .check/main.log > .check/compare.md
+          code=$?
+          { echo '### unit / main-compare'; echo; cat .check/compare.md; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: Hand the checkout back to the runner user
         if: always()

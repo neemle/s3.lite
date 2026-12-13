@@ -2,6 +2,7 @@
 # streams in the order they were written. A `Running unittests <src> (<path>/<binary>-<hash>)` line opens the tests of one
 # binary, `test <name> ... FAILED` and the names under `failures:` are its failures, `---- <name> stdout ----` opens what one
 # failure wrote, `test result:` closes the binary.
+# A failure is pre-existing only when the base log reaches the list of failed targets cargo prints last, too.
 # -v mode=failed  <branch.log>              print "<binary>\t<test>" of every failing test, sorted
 # -v mode=compare <branch.log> <main.log>   print the table; exit 1 unless every failure is pre-existing
 
@@ -91,14 +92,15 @@ function read_line(run, line,    name, b, parts, test, state, number) {
 
 # ------------------------------------------------------------------------------------------- what the log says as a whole
 # the parts of a failure's output that differ from run to run of the same failure (hex numbers are NOT among them: a changed
-# value is another failure)
+# value is another failure; a pointer address that moved makes a failure new, which is the safe direction)
 function steady(line,    out, rest, at, after) {
   if (line ~ /^thread '/ && match(line, /' \([0-9]+\) /)) line = substr(line, 1, RSTART) " " substr(line, RSTART + RLENGTH)
   out = ""; rest = line
   while (match(rest, /\.tmp[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]/)) {
     at = RSTART
     after = substr(rest, at + 10, 1)
-    if (after ~ /[A-Za-z0-9_]/) { out = out substr(rest, 1, at); rest = substr(rest, at + 1); continue }
+    # a byte beyond ASCII may belong to a longer name: the name is then kept as written
+    if (after ~ /[A-Za-z0-9_]/ || after > "\177") { out = out substr(rest, 1, at); rest = substr(rest, at + 1); continue }
     out = out substr(rest, 1, at - 1) ".tmp?"; rest = substr(rest, at + 10)
   }
   line = out rest
@@ -174,13 +176,15 @@ END {
     sorted[i + 1] = key; n++
   }
   if (mode == "failed") { for (i = 1; i <= n; i++) print sorted[i]; exit 0 }
+  # a base log cut anywhere before the end of its run proves nothing
+  complete = closing[2] > 0 && closing_listed[2] == closing[2]
   new = 0
   if (n) print "| test | binary | on main | verdict |\n|---|---|---|---|"
   for (i = 1; i <= n; i++) {
     key = sorted[i]; split(key, part, "\t")
     state = (2, key) in result ? result[2, key] : "not run on main"
-    same = state == "FAILED" && written[2, key] != "" && written[2, key] == written[1, key] && (2, key) in closed
-    if (state == "FAILED" && !same) state = "FAILED, not with the same output"
+    same = state == "FAILED" && written[2, key] != "" && written[2, key] == written[1, key] && (2, key) in closed && complete
+    if (state == "FAILED" && !same) state = complete ? "FAILED, not with the same output" : "FAILED, in a run that is cut off"
     if (!same) new++
     print "| `" part[2] "` | " part[1] " | " state " | " (same ? "same failure on main (pre-existing)" : "new on this branch") " |"
   }
