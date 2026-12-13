@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 cat "$FAKE/headers" >"$headers"
-cat "$FAKE/body" >"$body"
+cat "$FAKE/body" >"$body" 2>/dev/null
 cat "$FAKE/status"
 EOF
 chmod +x "$TMP/bin/aws" "$TMP/bin/curl"
