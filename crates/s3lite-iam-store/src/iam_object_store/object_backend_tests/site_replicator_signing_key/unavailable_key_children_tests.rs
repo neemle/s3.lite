@@ -5,7 +5,7 @@ use super::super::object_store_sys;
 use crate::internal::auth;
 use crate::{
     AppState, AuthCtx, IAM_PARENT_REVOCATION_CLAIM, IAMObjectStore, REG_USER, SRV_USERS_SYS_TYPE, SVC_USER, UserIdentity,
-    get_user_identity_path, new_iam_object_store, new_user_identity,
+    get_user_identity_path, new_iam_object_store, new_user_identity, with_iam_replication_time,
 };
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
@@ -27,7 +27,7 @@ fn shared_store(objects: &Arc<MemoryObjects>, replicated: bool) -> IAMObjectStor
 }
 
 #[tokio::test]
-async fn a_service_account_stays_while_the_signing_key_cannot_be_looked_up() {
+async fn only_an_administrators_removal_takes_an_account_while_the_signing_key_cannot_be_looked_up() {
     let objects = Arc::new(MemoryObjects::shared());
     let ctx = Ctx::background();
     let writer = shared_store(&objects, false);
@@ -43,10 +43,13 @@ async fn a_service_account_stays_while_the_signing_key_cannot_be_looked_up() {
     let account = get_user_identity_path("SVCLATER0001", SVC_USER);
     writer.save_iam_config(&ctx, &new_user_identity(credentials), &account, Vec::new()).await.unwrap();
 
-    let removed = object_store_sys(shared_store(&objects, true)).delete_user(&ctx, "doomed", REG_USER).await;
-
-    assert!(objects.record(&account).is_some(), "a failed lookup proves nothing about the account");
+    let replicated = with_iam_replication_time(&ctx, Timestamp::now());
+    let removed = object_store_sys(shared_store(&objects, true)).delete_user(&replicated, "doomed", REG_USER).await;
     assert!(removed.is_err(), "the removal is not complete");
-    object_store_sys(shared_store(&objects, false)).delete_user(&ctx, "doomed", REG_USER).await.unwrap();
-    assert!(objects.record(&account).is_some(), "read with its key, the token proves the later issuance");
+    assert!(objects.record(&account).is_some(), "a failed lookup proves nothing about the account");
+
+    user.updated_at = Timestamp::now(); // the user is created again
+    writer.save_iam_config(&ctx, &user, &get_user_identity_path("doomed", REG_USER), Vec::new()).await.unwrap();
+    object_store_sys(shared_store(&objects, true)).delete_user(&ctx, "doomed", REG_USER).await.unwrap();
+    assert_eq!(objects.record(&account), None, "the record names its parent");
 }
