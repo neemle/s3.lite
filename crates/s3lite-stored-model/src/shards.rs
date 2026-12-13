@@ -29,10 +29,28 @@ pub struct BlockSpan {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShardState {
+    /// No fault was found; a read does not look at a shard it has no need of.
     Sound,
     Missing,
     Short,
     Damaged,
+}
+
+/// Where a shard comes from, which decides how a short one is treated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShardSource<'bytes> {
+    Absent,
+    /// The shard file as a drive holds it.
+    Drive(&'bytes [u8]),
+    /// The shard file held in memory with its record: inline, or returned together with the record.
+    Memory(&'bytes [u8]),
+}
+
+/// How thorough a heal scan is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanDepth {
+    Normal,
+    Deep,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

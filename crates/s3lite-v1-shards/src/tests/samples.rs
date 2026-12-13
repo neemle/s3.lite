@@ -1,11 +1,11 @@
 //! Shard files written by a server of the current format, byte for byte.
 
 use super::archives::{Volume, fixture};
-use super::support::{BLOCK, HASH, all_sound, coder, present, without};
+use super::support::{BLOCK, HASH, all_sound, coder, in_memory, on_drives, without};
 use crate::V1Shards;
 use md5::{Digest, Md5};
 use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
-use s3lite_stored_model::ShardError;
+use s3lite_stored_model::{ScanDepth, ShardError, ShardSource, ShardState};
 
 fn md5_hex(bytes: &[u8]) -> String {
     Md5::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
@@ -28,8 +28,11 @@ fn by_shard(bucket: &str, name: &str, drives: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
 
 /// Decodes the stored files, writes them again and rebuilds them with `lost` gone.
 fn reproduces(coder: &dyn ShardCoder, stored: u64, files: &[Vec<u8>], lost: u32) -> Vec<u8> {
-    let healthy = coder.decode_part(stored, &present(files)).expect("reads");
+    let healthy = coder.decode_part(stored, &on_drives(files)).expect("reads");
     assert!(all_sound(&healthy.states));
+    for shard in on_drives(files) {
+        assert_eq!(coder.scan(stored, ScanDepth::Deep, shard), Ok(ShardState::Sound));
+    }
     assert_eq!(coder.encode_part(&healthy.data).as_deref(), Ok(files));
     let degraded = coder.decode_part(stored, &without(files, lost)).expect("rebuilds");
     assert_eq!(degraded.data, healthy.data);
@@ -86,6 +89,8 @@ fn inline_shards_of_a_small_object() {
     let files = by_shard("data1", "public/hello.txt", (1..=4).map(drive).collect());
     let part = reproduces(coder(2, 2, BLOCK).as_ref(), 12, &files, 0b0011);
     assert_eq!(md5_hex(&part), "92ca037b319195f6c8f3821ab0aa25b8");
+    let held = coder(2, 2, BLOCK).decode_part(12, &in_memory(&files)).expect("reads");
+    assert_eq!(held.data, part);
 }
 
 #[test]
@@ -104,9 +109,9 @@ fn five_shards_of_seven_data_verify_and_do_not_suffice() {
     let object = "bucket/2/77ff6859-03aa-466e-8018-c477288f1092/part.1";
     let drive = |number| volume.file(&format!("multisitea/data/disterasure/xl{number}/{object}"));
     let order = V1Shards.distribution("bucket", b"2", 12).expect("a set");
-    let mut files = vec![None; 12];
+    let mut files = vec![ShardSource::Absent; 12];
     for number in 1..=5 {
-        files[usize::from(order[number - 1]) - 1] = Some(drive(number));
+        files[usize::from(order[number - 1]) - 1] = ShardSource::Drive(drive(number));
     }
     let refused = coder(7, 5, BLOCK).decode_part(5 * BLOCK as u64, &files);
     assert_eq!(refused, Err(ShardError::TooFewShards { sound: 5, needed: 7 }));

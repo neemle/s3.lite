@@ -1,4 +1,7 @@
-use s3lite_stored_model::{BlockSpan, DecodedShards, SetPlacement, ShardError, ShardGeometry};
+use s3lite_stored_model::{
+    BlockSpan, DecodedShards, ScanDepth, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+};
+use std::ops::Range;
 
 /// How the stored bytes of a part are spread over the drives of a set.
 pub trait ShardFormat: Send + Sync {
@@ -27,7 +30,28 @@ pub trait ShardCoder: Send + Sync {
 
     fn encode_part(&self, part: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
 
+    /// One block from the chunks at hand. A shard reported as anything but sound is left out of the later blocks.
     fn decode_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError>;
 
-    fn decode_part(&self, stored_length: u64, files: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError>;
+    /// How long a shard file on a drive must be to take part in a read of the bytes `wanted` of a part.
+    fn read_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError>;
+
+    /// The bytes `wanted` of a part. A shard that fails is dropped for the rest of the read; a drive shard shorter than
+    /// `read_length` is not used at all, a shard in memory serves the blocks it holds in full.
+    fn decode_range(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+    ) -> Result<DecodedShards, ShardError>;
+
+    /// The whole part, as `decode_range` reads it.
+    fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError>;
+
+    /// What a heal scan makes of one shard: a shard in memory is verified in full by every scan, a drive shard by a
+    /// deep scan; a normal scan of a drive shard checks its size only.
+    fn scan(&self, stored_length: u64, depth: ScanDepth, shard: ShardSource<'_>) -> Result<ShardState, ShardError>;
+
+    /// The normal scan of a drive shard from its length alone.
+    fn check_size(&self, stored_length: u64, file_length: u64) -> ShardState;
 }

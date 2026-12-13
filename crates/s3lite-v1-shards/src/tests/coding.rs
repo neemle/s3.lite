@@ -1,6 +1,6 @@
-use super::support::{BLOCK, all_sound, coder, pattern, present, without};
+use super::support::{BLOCK, all_sound, coder, on_drives, pattern, without};
 use s3lite_ports::ports::shards::ShardCoder;
-use s3lite_stored_model::{ShardError, ShardState};
+use s3lite_stored_model::{ShardError, ShardSource, ShardState};
 
 /// Every way of losing shards: as many as the parity rebuild, one more does not.
 fn survives_losses(coder: &dyn ShardCoder, part: &[u8], parity: u32, data: usize) {
@@ -88,7 +88,7 @@ fn an_empty_part_has_empty_shard_files() {
     let coder = coder(2, 2, BLOCK);
     let files = coder.encode_part(&[]).expect("encodes");
     assert_eq!(files, vec![Vec::<u8>::new(); 4]);
-    let decoded = coder.decode_part(0, &present(&files)).expect("nothing to read");
+    let decoded = coder.decode_part(0, &on_drives(&files)).expect("nothing to read");
     assert!(decoded.data.is_empty() && all_sound(&decoded.states));
 }
 
@@ -105,5 +105,5 @@ fn one_shard_input_is_needed_per_shard() {
     let coder = coder(2, 1, 16);
     let refused = ShardError::Invalid("one input per shard is needed");
     assert_eq!(coder.decode_block(4, &[None, None]), Err(refused));
-    assert_eq!(coder.decode_part(4, &[None, None, None, None]), Err(refused));
+    assert_eq!(coder.decode_part(4, &[ShardSource::Absent; 4]), Err(refused));
 }

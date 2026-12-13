@@ -87,3 +87,21 @@ fn a_set_holds_one_to_sixteen_drives() {
         assert_eq!(refused, Err(ShardError::Invalid("a set holds 1 to 16 drives")));
     }
 }
+
+#[test]
+fn the_distribution_key_is_the_joined_path_cleaned() {
+    let spellings = ["a//b", "a/./b", "a/x/../b", "a/b/", "/a/b", "../bucket/a/b"];
+    for drives in 1..=16 {
+        for name in &spellings[..5] {
+            assert_eq!(
+                distribution("bucket", name, drives),
+                distribution("bucket", "a/b", drives),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            distribution("..", spellings[5], drives),
+            distribution("bucket", "a/b", drives)
+        );
+    }
+}

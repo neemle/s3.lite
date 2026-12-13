@@ -13,7 +13,9 @@ pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, Legacy
 pub use merge::MergeRule;
 pub use object::{ChecksumAlgorithm, CodingAlgorithm, Erasure, ObjectVersion};
 pub use parts::Parts;
-pub use shards::{BlockSpan, DecodedShards, SetHash, SetPlacement, ShardError, ShardGeometry, ShardState};
+pub use shards::{
+    BlockSpan, DecodedShards, ScanDepth, SetHash, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+};
 pub use version::{
     DataDirId, DataDirectory, DeleteMarker, Entries, Fingerprint, LegacyVersion, UnreadableVersion, Version, VersionId,
     VersionKind,

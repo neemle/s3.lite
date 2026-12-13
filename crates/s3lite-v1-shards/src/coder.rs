@@ -4,7 +4,10 @@ use crate::bitrot;
 use crate::geometry::Geometry;
 use crate::matrix::Matrix;
 use s3lite_ports::ports::shards::ShardCoder;
-use s3lite_stored_model::{BlockSpan, DecodedShards, ShardError, ShardGeometry};
+use s3lite_stored_model::{BlockSpan, DecodedShards, ScanDepth, ShardError, ShardGeometry, ShardSource, ShardState};
+use std::ops::Range;
+
+const PENDING: ShardError = ShardError::Invalid("not implemented");
 
 pub struct Coder {
     pub(crate) geometry: Geometry,
@@ -88,7 +91,28 @@ impl ShardCoder for Coder {
         self.read_block(block_length, chunks)
     }
 
-    fn decode_part(&self, stored_length: u64, files: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError> {
-        self.read_part(stored_length, files)
+    fn read_length(&self, _stored_length: u64, _wanted: Range<u64>) -> Result<u64, ShardError> {
+        Err(PENDING)
+    }
+
+    fn decode_range(
+        &self,
+        _stored_length: u64,
+        _wanted: Range<u64>,
+        _shards: &[ShardSource<'_>],
+    ) -> Result<DecodedShards, ShardError> {
+        Err(PENDING)
+    }
+
+    fn decode_part(&self, _stored_length: u64, _shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError> {
+        Err(PENDING)
+    }
+
+    fn scan(&self, _stored_length: u64, _depth: ScanDepth, _shard: ShardSource<'_>) -> Result<ShardState, ShardError> {
+        Err(PENDING)
+    }
+
+    fn check_size(&self, _stored_length: u64, _file_length: u64) -> ShardState {
+        ShardState::Missing
     }
 }

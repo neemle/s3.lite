@@ -1,6 +1,6 @@
 //! The test vectors written in node 1B of the specification.
 
-use super::support::{BLOCK, HASH, coder, without};
+use super::support::{BLOCK, HASH, chunks_without, coder};
 use crate::bitrot;
 use xxhash_rust::xxh64::Xxh64;
 
@@ -27,7 +27,7 @@ fn rebuilt_digest(data_shards: u8, parity_shards: u8) -> String {
     let coder = coder(data_shards, parity_shards, BLOCK);
     let block: Vec<u8> = (0..=255).collect();
     let chunks = coder.encode_block(&block).expect("encodes");
-    let decoded = coder.decode_block(256, &without(&chunks, 1)).expect("rebuilds");
+    let decoded = coder.decode_block(256, &chunks_without(&chunks, 1)).expect("rebuilds");
     let rebuilt = coder.encode_block(&decoded.data).expect("encodes again");
     let mut digest = Xxh64::new(0);
     for (i, chunk) in rebuilt.iter().enumerate() {
