@@ -6,29 +6,25 @@ use s3lite_time::Timestamp;
 use crate::erasure_multipart::complete_upload::stored_upload::StoredUpload;
 use crate::erasure_multipart::complete_upload::part_totals::PartTotals;
 use crate::erasure_multipart::complete_upload::complete_upload::CompleteUpload;
-use crate::erasure_multipart::parts_quorum::{holds, may_commit};
+use crate::erasure_multipart::parts_quorum::may_commit;
+use crate::erasure_multipart::complete_upload::part_holders::PartHolders;
 
 impl<'a> CompleteUpload<'a> {
 /// Leaves out of the commit the drives that hold another upload of a part or cannot tell; they are healed afterwards.
-    /// Nothing is removed from them here. Returns the fewest committing drives that hold any one part.
-    pub(super) fn keep_committers(stored: &mut StoredUpload, published: &[ObjectPartInfo], reports: &[Vec<Option<ObjectPartInfo>>]) -> usize {
+    /// Nothing is removed from them here. Returns which drives hold each part.
+    pub(super) fn keep_committers(stored: &mut StoredUpload, published: &[ObjectPartInfo], reports: &[Vec<Option<ObjectPartInfo>>]) -> PartHolders {
+        let holders = PartHolders::of(&stored.online_disks, published, reports);
         for (disk, report) in stored.online_disks.iter_mut().zip(reports) {
             if !may_commit(report, published) {
                 *disk = None;
             }
         }
-        let holders = |(index, part): (usize, &ObjectPartInfo)| {
-            let drives = stored.online_disks.iter().zip(reports);
-            drives.filter(|(disk, report)| disk.is_some() && holds(report, index, part)).count()
-        };
-        published.iter().enumerate().map(holders).min().unwrap_or(usize::MAX)
+        holders
     }
 
-/// Refuses, before anything of the upload is removed, when some part is held by fewer drives than the write quorum, or too
-    /// few drives may commit at all.
-    pub(super) fn require_write_quorum(&self, stored: &StoredUpload, holders: usize) -> Result<()> {
-        let committers = stored.online_disks.iter().flatten().count();
-        if (committers.min(holders) as isize) < stored.write_quorum {
+    /// Refuses, before anything of the upload is removed, when fewer drives than the write quorum would commit some part.
+    pub(super) fn require_write_quorum(&self, stored: &StoredUpload, holders: &PartHolders) -> Result<()> {
+        if !holders.kept_by(&stored.online_disks, stored.write_quorum) {
             let UploadRef { bucket, object, .. } = self.upload;
             return Err(to_object_err(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
         }
@@ -104,7 +100,7 @@ impl<'a> CompleteUpload<'a> {
     }
 
 /// Renames the upload to its final location under the object lock.
-    pub(super) async fn commit(&self, stored: StoredUpload, stale_paths: &[String]) -> Result<ObjectInfo> {
+    pub(super) async fn commit(&self, stored: StoredUpload, holders: &PartHolders, stale_paths: &[String]) -> Result<ObjectInfo> {
         let UploadRef { bucket, object, .. } = self.upload;
         // `defer lk.Unlock(lkctx)` is emulated by the explicit unlock after the body.
         let held = if self.options.no_lock {
@@ -115,7 +111,7 @@ impl<'a> CompleteUpload<'a> {
             Some((namespace_lock, lock_context))
         };
         let upload_id_path = stored.upload_id_path.clone();
-        let renamed = self.rename_into_place(stored, stale_paths).await;
+        let renamed = self.rename_into_place(stored, holders, stale_paths).await;
         if renamed.is_ok() {
             self.set.delete_all(self.set.sys().multipart(), &upload_id_path).await;
         }
@@ -125,7 +121,7 @@ impl<'a> CompleteUpload<'a> {
         renamed
     }
 
-pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_paths: &[String]) -> Result<ObjectInfo> {
+pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, holders: &PartHolders, stale_paths: &[String]) -> Result<ObjectInfo> {
         let UploadRef { bucket, object, upload_id } = self.upload;
         self.check_overwrite_allowed(&stored.file_info).await?;
         if let Err(err) = self.set.check_replica_content(&StagedReplica { bucket, object, stage_bucket: self.set.sys().multipart(), stage_object: &stored.upload_id_path, metadata: &stored.parts_metadata, disks: &stored.online_disks, options: &self.options }).await {
@@ -133,8 +129,9 @@ pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_pat
         }
         self.set.cleanup_multipart_path(stale_paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().
 
-        // Rename the multipart object to final location.
-        let renamed = rename_data(&stored.online_disks, &RenameMove { src: StoragePath::new(self.set.sys().multipart(), &stored.upload_id_path), dst: StoragePath::new(bucket, object) }, &stored.parts_metadata, stored.write_quorum).await;
+        // Rename the multipart object to final location. Every part must reach the write quorum on the drives that renamed.
+        let quorum = stored.write_quorum;
+        let renamed = rename_data_if(&stored.online_disks, &RenameMove { src: StoragePath::new(self.set.sys().multipart(), &stored.upload_id_path), dst: StoragePath::new(bucket, object) }, &stored.parts_metadata, quorum, |drives| holders.kept_by(drives, quorum)).await;
         let (online_disks, versions, old_data_dir) = renamed.map_err(|err| to_object_err(err, &[bucket, object, upload_id]))?;
         stored.online_disks = online_disks;
 
@@ -142,6 +139,7 @@ pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_pat
             return Err(to_object_err(err, &[bucket, object, upload_id]));
         }
         self.queue_partial_heal(&stored, &versions);
+        self.queue_lacked_part_heal(&stored, holders);
 
         // Object info is the same in all disks, so we can pick the first meta from online disk.
         if let Some(index) = stored.online_disks.iter().position(|disk| disk.as_ref().is_some_and(|disk| disk.is_online())) {
@@ -174,6 +172,13 @@ pub(super) async fn rename_into_place(&self, mut stored: StoredUpload, stale_pat
         } else if stored.online_disks.iter().any(|disk| !disk.as_ref().is_some_and(|disk| disk.is_online())) {
             // Check if there is any offline disk and add it to the MRF list
             self.set.add_partial(bucket, object, &stored.file_info.version_id);
+        }
+    }
+
+/// Queues a heal of the object when a drive that committed lacks a part.
+    fn queue_lacked_part_heal(&self, stored: &StoredUpload, holders: &PartHolders) {
+        if !self.options.speedtest && holders.lacked_by(&stored.online_disks) {
+            self.set.add_partial(self.upload.bucket, self.upload.object, &stored.file_info.version_id);
         }
     }
 

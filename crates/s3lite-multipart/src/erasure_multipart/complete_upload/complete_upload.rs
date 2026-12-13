@@ -73,7 +73,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
         let (final_parts, totals) = self.validate_parts(&stored_parts, &mut checksum, &encryption)?;
         stored.file_info.parts = final_parts;
         checksum.verify_wanted(&self.options, self.parts.len())?;
-        self.require_write_quorum(&stored, holders)?;
+        self.require_write_quorum(&stored, &holders)?;
 
         self.accept_replicated_checksum(&mut stored.file_info);
         if let Some(object_checksum) = checksum.object_checksum(&self.options) {
@@ -84,7 +84,7 @@ pub(super) async fn complete(&mut self) -> Result<ObjectInfo> {
 
         let stale_parts = self.stored_part_numbers(&stored.file_info).await;
         let stale_paths = Self::part_paths_to_clean(&stored.upload_id_path, &stored.file_info.data_dir, &stale_parts, &stored.file_info);
-        self.commit(stored, &stale_paths).await
+        self.commit(stored, &holders, &stale_paths).await
     }
 
 pub(super) fn stored_upload(&self, file_info: FileInfo, parts_metadata: Vec<FileInfo>) -> StoredUpload {

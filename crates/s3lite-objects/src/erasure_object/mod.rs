@@ -85,7 +85,7 @@ pub use info_version::{
     holds_inline_data, join_errs, listing_read_quorum_error, missing_version_error,
     pick_latest_quorum_files_info, read_all_raw_file_info, read_all_xl, should_check_for_dangling,
 };
-pub use delete_version::rename_data;
+pub use delete_version::{rename_data, rename_data_if};
 pub use hash_reader_src::HashReaderSrc;
 pub use read_window::ReadWindow;
 pub use object_snapshot::ObjectSnapshot;

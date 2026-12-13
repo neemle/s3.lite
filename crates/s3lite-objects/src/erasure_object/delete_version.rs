@@ -14,6 +14,11 @@ mod delete_version_tests;
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
 pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
+    rename_data_if(disks, rename, metadata, write_quorum, |_| true).await
+}
+
+/// As `rename_data`, but the commit is also undone, with a write quorum error, when `accept` refuses the drives that renamed.
+pub async fn rename_data_if(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &RenameMove, metadata: &Vec<FileInfo>, write_quorum: isize, accept: impl FnOnce(&[Option<Arc<dyn StorageAPI>>]) -> bool + Send) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
     let write_quorum = write_quorum as i64;
     let free_version_id = must_get_uuid();
     let metadata: Vec<FileInfo> = metadata.iter().cloned().map(|mut file_info| {
@@ -33,13 +38,14 @@ pub async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, rename: &Rena
     }
     // We can safely allow RenameData errors up to len(er.getDisks()) - writeQuorum
     // otherwise return failure.
-    if let Some(error) = error {
+    let renamed = eval_disks(disks, &renames.errs);
+    if let Some(error) = error.or_else(|| (!accept(&renamed)).then(|| anyhow::Error::new(ErasureError::WriteQuorum))) {
         renames.undo(disks, &rename.dst, &metadata).await;
         return Err(error);
     }
     let versions = renames.common_versions(write_quorum);
     let data_dir = reduce_common_data_dir(&renames.data_dirs, write_quorum);
-    Ok((eval_disks(disks, &renames.errs), versions, data_dir))
+    Ok((renamed, versions, data_dir))
 }
 
 // Fills all the necessary metadata of the `xl.meta` of each disk, and sets an additional header as the data is inlined.
