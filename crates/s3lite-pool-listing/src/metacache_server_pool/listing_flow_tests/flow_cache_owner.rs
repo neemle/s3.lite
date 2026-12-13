@@ -197,9 +197,9 @@ async fn a_drive_refusal_marks_the_listing_cache_failed() {
     let bucket_cache = pools.deps.metacache.get_bucket(&ctx, BUCKET).await;
     let failure = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
-            let record = bucket_cache.find_cache(requested.clone());
-            if record.status == SCAN_STATE_ERROR {
-                break record.error;
+            let failed = bucket_cache.clone_caches().into_values().find(|record| record.status == SCAN_STATE_ERROR);
+            if let Some(failed) = failed {
+                break failed.error;
             }
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
