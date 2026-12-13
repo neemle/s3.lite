@@ -543,6 +543,70 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src/tools/bed-reader -e CARGO_TARGET_DIR=/tmp/target rust:1.100.0-bookworm \
             sh -c 'rustup component add clippy && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings'
 
+  # TEMPORARY (DOS-318): what the official AWS CLI image holds and how its CLI answers; removed with the next commit
+  compat-probe:
+    name: TEMPORARY probe of the AWS CLI image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ORIGINAL_SERVER_COMMIT: 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+      ORIGINAL_CLIENT_COMMIT: 77f82e18b5401a65958f1619df6ebb994634bd88
+      ORIGINAL_GO_VERSION: '1.27.4'
+      ORIGINAL_GOAMD64: v1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: compat-original-${{ runner.os }}-${{ runner.arch }}-go${{ env.ORIGINAL_GO_VERSION }}-linux-amd64-${{ env.ORIGINAL_GOAMD64 }}-server-${{ env.ORIGINAL_SERVER_COMMIT }}-mc-${{ env.ORIGINAL_CLIENT_COMMIT }}-${{ hashFiles('scripts/ci/build_original.sh') }}
+          fail-on-cache-miss: true
+      - name: Probe
+        run: |
+          docker pull -q amazon/aws-cli:latest
+          docker image inspect --format '{{index .RepoDigests 0}}' amazon/aws-cli:latest
+          docker run --rm amazon/aws-cli:latest --version
+          docker run --rm --entrypoint sh amazon/aws-cli:latest -c 'head -3 /etc/os-release; for t in bash jq curl openssl sha256sum cmp diff awk sed xargs find timeout cut tr od head base64 iconv; do printf "%s=%s " $t "$(command -v $t || echo -)"; done; echo'
+          curl --version | head -1
+          W=$PWD/.probe; mkdir -p $W/certs $W/drive $W/w
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=bed \
+            -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" -addext "basicConstraints=critical,CA:FALSE" \
+            -keyout $W/certs/private.key -out $W/certs/public.crt 2>/dev/null
+          MINIO_ROOT_USER=bedroot MINIO_ROOT_PASSWORD=bedrootsecret1 MINIO_CI_CD=1 \
+            MINIO_KMS_SECRET_KEY=bed-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+            compat-original/server server $W/drive --address 127.0.0.1:9000 --certs-dir $W/certs > $W/server.log 2>&1 &
+          docker run -d --name cli --network host -v $W/w:$W/w -w $W/w -e AWS_ACCESS_KEY_ID=bedroot \
+            -e AWS_SECRET_ACCESS_KEY=bedrootsecret1 -e AWS_DEFAULT_REGION=us-east-1 -e AWS_MAX_ATTEMPTS=1 \
+            -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+            --entrypoint sleep amazon/aws-cli:latest infinity >/dev/null
+          sleep 8
+          t() { echo "=== $*"; docker exec cli aws --endpoint-url https://127.0.0.1:9000 --no-verify-ssl "$@" >$W/out 2>$W/err; echo "exit $?"; head -c 1500 $W/out; echo "--- err"; grep -v InsecureRequestWarning $W/err | head -c 1200; }
+          t s3api list-buckets
+          t s3api create-bucket --bucket probe
+          echo hello > $W/w/body
+          t s3api put-object --bucket probe --key 'uni/ünï/файл sp+%25&=' --body body --metadata color=blue,n=1 --expires 2031-01-02T03:04:05Z --checksum-algorithm CRC64NVME
+          t s3api head-object --bucket probe --key 'uni/ünï/файл sp+%25&=' --checksum-mode ENABLED
+          t s3api get-object --bucket probe --key 'uni/ünï/файл sp+%25&=' --range bytes=1-3 got
+          t s3api head-object --bucket probe --key absent
+          t s3api get-object --bucket probe --key absent got
+          t s3api get-bucket-cors --bucket probe
+          t s3api get-bucket-location --bucket probe
+          t --cli-error-format json s3api get-object --bucket probe --key absent got
+          t s3api list-object-versions --bucket probe --max-keys 7 --no-paginate
+          t s3api list-objects-v2 --bucket probe
+          t sts assume-role --role-arn arn:aws:iam::0:role/unused --role-session-name bed
+          t s3api put-object --bucket probe --key ssec --body body --sse-customer-algorithm AES256 --sse-customer-key 0123456789abcdef0123456789abcdef
+          t s3api head-object --bucket probe --key ssec --sse-customer-algorithm AES256 --sse-customer-key 0123456789abcdef0123456789abcdef
+          echo "=== debug lines of a failure"
+          docker exec cli aws --endpoint-url https://127.0.0.1:9000 --no-verify-ssl --debug s3api head-object --bucket probe --key absent 2>&1 | grep -E 'connectionpool|HTTP/1' | head -8
+          echo "=== 20 calls"
+          time (for i in $(seq 20); do docker exec cli aws --endpoint-url https://127.0.0.1:9000 --no-verify-ssl s3api head-bucket --bucket probe >/dev/null 2>&1; done)
+          echo "=== 80 calls, 8 at a time"
+          time (seq 80 | xargs -P 8 -I{} docker exec cli aws --endpoint-url https://127.0.0.1:9000 --no-verify-ssl s3api head-bucket --bucket probe >/dev/null 2>&1)
+          nproc
+          docker rm -f cli >/dev/null; kill %1
+
   compat:
     name: compat
     needs: [compat-original, compat-bed, compat-reader]
