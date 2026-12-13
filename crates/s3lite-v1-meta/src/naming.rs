@@ -7,6 +7,7 @@ pub struct V1Naming {
     read_prefixes: Vec<String>,
     any_vendor: bool,
     meta_prefix: String,
+    decoded_prefix: String,
 }
 
 fn capitalised(prefix: &str) -> String {
@@ -44,6 +45,7 @@ impl V1Naming {
     pub fn new(write_prefix: impl Into<String>, other_read_prefixes: Vec<String>) -> Self {
         let write_prefix = write_prefix.into();
         let meta_prefix = write_prefix.replace(INTERNAL, META);
+        let decoded_prefix = write_prefix.clone();
         let mut read_prefixes = other_read_prefixes;
         read_prefixes.push(write_prefix.clone());
         Self {
@@ -51,6 +53,7 @@ impl V1Naming {
             read_prefixes,
             any_vendor: false,
             meta_prefix,
+            decoded_prefix,
         }
     }
 
@@ -68,7 +71,9 @@ impl V1Naming {
         }
     }
 
-    pub fn read_as(self, _prefix: impl Into<String>) -> Self {
+    pub fn read_as(mut self, prefix: impl Into<String>) -> Self {
+        self.decoded_prefix = prefix.into();
+        self.read_prefixes.push(self.decoded_prefix.clone());
         self
     }
 
@@ -110,13 +115,21 @@ impl V1Naming {
         entries.iter().find(|(key, _)| self.is(key, name))
     }
 
-    pub(crate) fn write_spelling(&self, key: &[u8]) -> Option<Vec<u8>> {
+    fn spelled(&self, key: &[u8], internal: &str, meta: &str) -> Option<Vec<u8>> {
         if let Some(length) = self.internal_length(key) {
             let head = String::from_utf8_lossy(&key[..length]);
             let capital = head == capitalised(&head.to_ascii_lowercase());
-            return respelled(key, length, &self.write_prefix, capital);
+            return respelled(key, length, internal, capital);
         }
         let length = self.meta_length(key)?;
-        respelled(key, length, &self.meta_prefix, key.starts_with(b"X-"))
+        respelled(key, length, meta, key.starts_with(b"X-"))
+    }
+
+    pub(crate) fn write_spelling(&self, key: &[u8]) -> Option<Vec<u8>> {
+        self.spelled(key, &self.write_prefix, &self.meta_prefix)
+    }
+
+    pub(crate) fn read_spelling(&self, key: &[u8]) -> Option<Vec<u8>> {
+        self.spelled(key, &self.decoded_prefix, &self.decoded_prefix.replace(INTERNAL, META))
     }
 }

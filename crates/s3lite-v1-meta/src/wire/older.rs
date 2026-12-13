@@ -8,18 +8,11 @@ use crate::rules::seal::Sealer;
 use crate::rules::upgrade;
 
 const KEYS: [&str; 1] = ["Versions"];
-const METADATA_VERSION: u64 = 1;
 
 fn converted(sealer: &Sealer<'_>, record: &[u8]) -> Result<VersionEntry, MetadataError> {
     let (mut version, stamp) = body::decode(record)?;
-    if upgrade::apply(sealer.naming, &mut version, stamp, METADATA_VERSION) {
-        return sealer.seal(version, stamp);
-    }
-    let carried = entry::carried(&version, stamp, record);
-    Ok(VersionEntry {
-        carried,
-        ..sealer.stamped(version, stamp)
-    })
+    upgrade::times(sealer.naming, &mut version);
+    Ok(entry::presented(sealer.naming, sealer.stamped(version, stamp), record))
 }
 
 pub(super) fn versions(sealer: &Sealer<'_>, map: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {

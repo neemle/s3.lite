@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::collections::hash_map::Entry::{Occupied, Vacant};
+
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{Entries, MetadataError};
 
@@ -27,8 +30,18 @@ pub(super) fn entries<'record>(
     value: impl Fn(&mut Cursor<'record>) -> Result<&'record [u8], MetadataError>,
 ) -> Result<Entries, MetadataError> {
     let count = cursor.map()?;
-    let entry = |_| Ok((cursor.text()?.to_vec(), value(cursor)?.to_vec()));
-    (0..count).map(entry).collect()
+    let mut places: HashMap<&[u8], usize> = HashMap::new();
+    (0..count).try_fold(Entries::new(), |mut found, _| {
+        let (key, value) = (cursor.text()?, value(cursor)?.to_vec());
+        match places.entry(key) {
+            Occupied(place) => found[*place.get()].1 = value,
+            Vacant(place) => {
+                place.insert(found.len());
+                found.push((key.to_vec(), value));
+            }
+        }
+        Ok(found)
+    })
 }
 
 pub(super) fn nullable_entries<'record>(

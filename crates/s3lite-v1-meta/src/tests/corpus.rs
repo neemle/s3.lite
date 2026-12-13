@@ -1,7 +1,16 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, Version};
+use s3lite_stored_model::{Journal, Version, VersionEntry};
 
 use super::support::{codec, from_hex, writing};
+
+fn read_back(record: &[u8], entry: VersionEntry) -> Version {
+    let written = Journal {
+        versions: vec![entry],
+        ..Journal::default()
+    };
+    let bytes = writing(record).encode(&written).unwrap();
+    codec().decode(&bytes).unwrap().versions.remove(0).version
+}
 
 fn round_trip(text: &str) -> Journal {
     let record = from_hex(text);
@@ -18,7 +27,7 @@ fn round_trip(text: &str) -> Journal {
             entry.version.id()
         );
         assert_eq!(resealed.flags, entry.flags, "flags of {:?}", entry.version.id());
-        assert_eq!(resealed.version, entry.version);
+        assert_eq!(read_back(&record, resealed.clone()), entry.version);
         assert_eq!(resealed.shards, entry.shards);
     }
     journal

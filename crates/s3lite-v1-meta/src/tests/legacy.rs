@@ -214,3 +214,31 @@ fn the_signature_does_not_depend_on_the_width_of_a_stored_number() {
         stored().versions[0].fingerprint
     );
 }
+
+#[test]
+fn an_unknown_key_after_the_known_ones_is_not_signed() {
+    let mut body = pieces(&codec().encode(&stored()).unwrap()).remove(0).1;
+    let at = body.windows(5).position(|window| window == b"V1Obj").unwrap() + 5;
+    let end = at + Cursor::new(&body[at..]).raw().unwrap().len();
+    body[at] += 1;
+    body.splice(end..end, *b"\xa2zz\x01");
+    assert_eq!(
+        first_form(&body).versions[0].fingerprint,
+        stored().versions[0].fingerprint
+    );
+}
+
+fn with_part_key(key_and_value: &[u8]) -> [u8; 4] {
+    let mut body = pieces(&codec().encode(&stored()).unwrap()).remove(0).1;
+    let at = body.windows(7).position(|window| window == b"\xa5Parts\x91").unwrap() + 7;
+    body[at] += 1;
+    body.splice(at + 1..at + 1, key_and_value.iter().copied());
+    first_form(&body).versions[0].fingerprint
+}
+
+#[test]
+fn an_optional_part_value_is_signed_only_when_it_holds_something() {
+    let signed = stored().versions[0].fingerprint;
+    assert_eq!(with_part_key(b"\xa3err\xa0"), signed);
+    assert_ne!(with_part_key(b"\xa3err\xa1x"), signed);
+}

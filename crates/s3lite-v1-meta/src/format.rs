@@ -35,7 +35,7 @@ impl MetadataFormat for V1MetadataFormat {
     }
 
     fn encode(&self, journal: &Journal) -> Result<Vec<u8>, MetadataError> {
-        Ok(wire::container::encode(journal))
+        Ok(wire::container::encode(&self.naming, journal))
     }
 
     fn seal(&self, version: Version, writer_stamp: u64) -> Result<VersionEntry, MetadataError> {

@@ -24,8 +24,8 @@ fn prepared_object(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<
     split(naming, &mut object);
     let system = object.system.get_or_insert_default();
     system.retain(|(key, _)| !NEVER_STORED.iter().any(|name| naming.is(key, name)));
-    rename::keys(naming, system);
-    rename::keys(naming, object.user.get_or_insert_default());
+    rename::keys(system, |key| naming.write_spelling(key));
+    rename::keys(object.user.get_or_insert_default(), |key| naming.write_spelling(key));
     validity::normalise_etags(&mut object.parts);
     validity::object(&object)?;
     Ok(Version::Object(object))
@@ -34,7 +34,7 @@ fn prepared_object(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<
 fn prepared_marker(naming: &V1Naming, mut marker: DeleteMarker) -> Result<Version, MetadataError> {
     validity::modified(marker.modified_ns)?;
     if let Some(system) = marker.system.as_mut() {
-        rename::keys(naming, system);
+        rename::keys(system, |key| naming.write_spelling(key));
     }
     Ok(Version::DeleteMarker(marker))
 }

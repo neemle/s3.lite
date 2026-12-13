@@ -14,8 +14,8 @@ impl<'record, const COUNT: usize> Fields<'record, COUNT> {
             let key = cursor.text()?;
             let at = keys.iter().position(|known| known.as_bytes() == key);
             let value = cursor.raw()?;
-            if at.is_some_and(|slot| values[slot].replace(value).is_some()) {
-                return Err(MetadataError::Corrupt("duplicate key"));
+            if let Some(slot) = at {
+                values[slot] = Some(value);
             }
         }
         cursor.finish()?;

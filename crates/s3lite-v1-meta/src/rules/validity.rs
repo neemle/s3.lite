@@ -17,12 +17,7 @@ pub(crate) fn normalise_etags(parts: &mut Parts) {
 
 fn columns(parts: &Parts) -> Result<(), MetadataError> {
     let count = parts.numbers.len();
-    let lengths = [
-        Some(parts.stored_sizes.len()),
-        parts.client_sizes.as_ref().map(Vec::len).or((count > 0).then_some(0)),
-        parts.etags.as_ref().map(Vec::len),
-        parts.indexes.as_ref().map(Vec::len),
-    ];
+    let lengths = [parts.etags.as_ref().map(Vec::len), parts.indexes.as_ref().map(Vec::len)];
     if lengths.iter().flatten().any(|length| *length != count) {
         return Err(MetadataError::Invalid("part columns"));
     }

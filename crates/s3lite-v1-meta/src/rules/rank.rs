@@ -34,10 +34,10 @@ pub(crate) fn flag_bits(flags: VersionFlags) -> u8 {
 impl Header {
     pub(crate) fn of(entry: &VersionEntry) -> Self {
         Self {
-            id: entry.version.id().0,
-            modified_ns: entry.version.modified_ns(),
+            id: entry.listed.id.0,
+            modified_ns: entry.listed.modified_ns,
             fingerprint: entry.fingerprint,
-            kind: kind_code(entry.version.kind()),
+            kind: kind_code(entry.listed.kind),
             flags: entry.flags,
             shards: entry.shards,
         }

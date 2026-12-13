@@ -1,9 +1,20 @@
 use crate::version::Entries;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+const ZERO_TIME: i64 = -62_135_596_800;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LegacyTime {
     pub seconds: i64,
     pub nanos: u32,
+}
+
+impl Default for LegacyTime {
+    fn default() -> Self {
+        Self {
+            seconds: ZERO_TIME,
+            nanos: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

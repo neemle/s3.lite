@@ -3,6 +3,7 @@ use s3lite_stored_model::{Journal, MetadataError, Version, VersionId};
 
 use super::support::{PREFIX, TIME, codec, file, journal, marker, object, pair, pieces, sealed, unreadable, wrap};
 use crate::V1Naming;
+use crate::rules::rename;
 use crate::rules::seal::Sealer;
 
 fn ids(built: &Journal) -> Vec<u8> {
@@ -125,4 +126,17 @@ fn a_changed_version_rewrites_a_carried_body() {
         ),
         (1, None)
     );
+}
+
+#[test]
+fn an_unreadable_version_keeps_its_keys() {
+    let version = codec()
+        .decode(&with_damaged_newest())
+        .unwrap()
+        .versions
+        .remove(0)
+        .version;
+    let mut renamed = version.clone();
+    rename::decoded(&V1Naming::new(PREFIX, Vec::new()), &mut renamed);
+    assert_eq!(renamed, version);
 }

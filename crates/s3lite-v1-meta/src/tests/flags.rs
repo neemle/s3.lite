@@ -80,7 +80,7 @@ fn the_space_after_the_comma_of_a_restore_value_is_optional() {
 #[test]
 fn the_names_of_a_restore_value_are_trimmed_and_the_day_may_be_unpadded() {
     assert!(!gone(&format!(
-        " ongoing-request =\"false\" ,  expiry-date =\"{LATER}\""
+        " ongoing-request =\"false\",  expiry-date =\"{LATER}\""
     )));
     assert!(!gone("ongoing-request=false, expiry-date=Fri, 1 Jan 2100 00:00:00 GMT"));
     assert!(!gone(&format!("ongoing-request=false, expiry-date=\"\"{LATER}")));
@@ -94,6 +94,8 @@ fn a_restore_value_off_its_grammar_is_no_copy() {
         format!("ongoing-request=false , expiry-date={LATER}"),
         format!("ongoing-request=false, expiry-day={LATER}"),
         format!("ongoing-requests=false, expiry-date={LATER}"),
+        format!("ongoing-request, expiry-date={LATER}"),
+        "ongoing-request=false, expiry-date".to_string(),
         "ongoing-request=false, expiry-date=Fri,  1 Jan 2100 00:00:00 GMT".to_string(),
         "ongoing-request=false, expiry-date=Fri, 01 Jan 2100  00:00:00 GMT".to_string(),
     ] {

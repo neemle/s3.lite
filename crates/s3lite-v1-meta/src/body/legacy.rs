@@ -1,4 +1,3 @@
-use s3lite_msgp as msgp;
 use s3lite_stored_model::{
     LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime, LegacyVersion, MetadataError, VersionId,
 };
@@ -11,6 +10,7 @@ mod shared;
 
 pub(crate) use shared::shared;
 
+pub(crate) const TIME_HEAD: [u8; 3] = [0xc7, 12, 5];
 const KEYS: [&str; 8] = [
     "Version",
     "Format",
@@ -48,20 +48,27 @@ fn blob(cursor: &mut Cursor<'_>) -> Result<Vec<u8>, MetadataError> {
     cursor.binary().map(<[u8]>::to_vec)
 }
 
-fn nanoseconds(cursor: &mut Cursor<'_>) -> Result<i64, MetadataError> {
-    let (time, _) = msgp::read_time_bytes(cursor.rest()).map_err(|_| corrupt())?;
-    time.0.timestamp_nanos_opt().ok_or_else(corrupt)
-}
-
-fn split(ns: i64) -> LegacyTime {
-    LegacyTime {
-        seconds: ns.div_euclid(1_000_000_000),
-        nanos: ns.rem_euclid(1_000_000_000) as u32,
-    }
+pub(crate) fn time_of(value: &[u8]) -> Option<LegacyTime> {
+    let stored = value
+        .strip_prefix(&TIME_HEAD)
+        .and_then(|rest| rest.first_chunk::<12>())?;
+    let mut wide = [0; 16];
+    wide[4..].copy_from_slice(stored);
+    let joined = u128::from_be_bytes(wide);
+    Some(LegacyTime {
+        seconds: (joined >> 32) as i64,
+        nanos: joined as u32,
+    })
 }
 
 fn time(cursor: &mut Cursor<'_>) -> Result<LegacyTime, MetadataError> {
-    nanoseconds(cursor).map(split)
+    time_of(cursor.rest()).ok_or_else(corrupt)
+}
+
+fn nanoseconds(time: LegacyTime) -> i64 {
+    time.seconds
+        .saturating_mul(1_000_000_000)
+        .saturating_add(i64::from(time.nanos))
 }
 
 fn checksum(cursor: &mut Cursor<'_>) -> Result<LegacyChecksum, MetadataError> {
@@ -98,9 +105,9 @@ fn part(cursor: &mut Cursor<'_>) -> Result<LegacyPart, MetadataError> {
     })
 }
 
-fn stat(cursor: &mut Cursor<'_>) -> Result<(i64, i64), MetadataError> {
+fn stat(cursor: &mut Cursor<'_>) -> Result<(i64, LegacyTime), MetadataError> {
     let map = Fields::read(cursor.raw().unwrap_or_default(), &STAT)?;
-    Ok((map.read_or_zero(0, Cursor::int)?, map.read_or_zero(1, nanoseconds)?))
+    Ok((map.read_or_zero(0, Cursor::int)?, map.read_or_zero(1, time)?))
 }
 
 fn valid(object: &LegacyObject) -> Result<(), MetadataError> {
@@ -115,18 +122,19 @@ fn valid(object: &LegacyObject) -> Result<(), MetadataError> {
 
 pub(super) fn decode(section: &[u8], record: &[u8]) -> Result<LegacyVersion, MetadataError> {
     let map = Fields::read(section, &KEYS)?;
-    let (size, modified_ns) = map.read_or_zero(2, stat)?;
+    let (size, modified) = map.read_or_zero(2, stat)?;
     let object = LegacyObject {
         format_version: map.read_or_zero(0, text)?,
         format: map.read_or_zero(1, text)?,
         size,
-        modified: split(modified_ns),
+        modified,
         erasure: map.read_or_zero(3, erasure)?,
         meta: map.read_or_zero(4, |cursor| entries(cursor, Cursor::text))?,
         parts: map.read_or_zero(5, |cursor| list(cursor, part))?,
         data_dir: map.read_or_zero(7, text)?,
     };
     valid(&object)?;
+    let modified_ns = nanoseconds(object.modified);
     Ok(LegacyVersion {
         id: VersionId::default(),
         modified_ns,

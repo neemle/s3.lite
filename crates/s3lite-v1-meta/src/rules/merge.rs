@@ -118,7 +118,7 @@ fn wins_tie(current: &Header, group: &Header, mixed: bool) -> bool {
 fn single_null(list: &[VersionEntry]) -> Option<Header> {
     let [entry] = list else { return None };
     let header = Header::of(entry);
-    let plain = entry.version.kind() == VersionKind::Object && !header.flags.free_version;
+    let plain = entry.listed.kind == VersionKind::Object && !header.flags.free_version;
     (plain && header.id == [0; 16]).then_some(header)
 }
 
@@ -145,7 +145,7 @@ fn prune(list: &mut &[VersionEntry], chosen: &Header, output: &[VersionEntry]) {
     }
     if list
         .first()
-        .is_some_and(|first| output.iter().any(|kept| kept.version.id() == first.version.id()))
+        .is_some_and(|first| output.iter().any(|kept| kept.listed.id == first.listed.id))
     {
         *list = &list[1..];
     }

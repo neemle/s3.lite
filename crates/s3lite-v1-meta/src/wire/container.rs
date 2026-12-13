@@ -5,6 +5,7 @@ use xxhash_rust::xxh64::xxh64;
 use super::cursor::Cursor;
 use super::header;
 use super::{entry, inline, older};
+use crate::naming::V1Naming;
 use crate::rules::rank::Header;
 use crate::rules::seal::Sealer;
 
@@ -97,17 +98,17 @@ pub(crate) fn decode(sealer: &Sealer<'_>, record: &[u8]) -> Result<Journal, Meta
     framed(sealer, rest, minor)
 }
 
-fn block_of(entries: &[VersionEntry]) -> Vec<u8> {
+fn block_of(naming: &V1Naming, entries: &[VersionEntry]) -> Vec<u8> {
     let block = msgp::append_uint64(msgp::append_uint64(Vec::new(), CURRENT), CURRENT);
     let block = msgp::append_int(block, entries.len() as i64);
     entries.iter().fold(block, |block, found| {
         let block = msgp::append_bytes(block, &header::encode(&Header::of(found)));
-        msgp::append_bytes(block, &entry::body_of(found))
+        msgp::append_bytes(block, &entry::body_of(naming, found))
     })
 }
 
-pub(crate) fn encode(journal: &Journal) -> Vec<u8> {
-    let block = block_of(&journal.versions);
+pub(crate) fn encode(naming: &V1Naming, journal: &Journal) -> Vec<u8> {
+    let block = block_of(naming, &journal.versions);
     let mut out = MAGIC.to_vec();
     out.extend_from_slice(&MAJOR.to_le_bytes());
     out.extend_from_slice(&MINOR.to_le_bytes());

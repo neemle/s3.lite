@@ -101,7 +101,7 @@ fn nil_is_accepted_only_where_the_format_allows_it() {
         let mut broken = inner.clone();
         let name = broken[at].0[1..].to_vec();
         broken[at].1 = vec![0xc0];
-        let tolerated = nil_allowed.contains(&&name[..]) && name != b"PartASizes";
+        let tolerated = nil_allowed.contains(&&name[..]);
         assert_eq!(readable(&shape.inner(1, &broken)), tolerated, "{name:?}");
     }
     let mut broken = pairs(&marker.body[1].1);

@@ -4,17 +4,23 @@ use s3lite_stored_model::{ObjectVersion, Version, VersionFlags};
 use crate::naming::V1Naming;
 
 const RESTORE: &[u8] = b"x-amz-restore";
-const DONE: [&str; 2] = [
-    "ongoing-request=\"false\", expiry-date=",
-    "ongoing-request=false, expiry-date=",
-];
-const HTTP_DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
+const ONGOING: &str = "ongoing-request";
+const EXPIRY: &str = "expiry-date";
+const DONE: [&str; 2] = ["false", "\"false\""];
+const HTTP_DATES: [&str; 2] = ["%a, %d %b %Y %H:%M:%S GMT", "%a, %-d %b %Y %H:%M:%S GMT"];
+
+fn http_date_ns(text: &str) -> Option<i64> {
+    let parsed = NaiveDateTime::parse_from_str(text, HTTP_DATES[0]).ok()?;
+    let exact = HTTP_DATES.iter().any(|form| parsed.format(form).to_string() == text);
+    parsed.and_utc().timestamp_nanos_opt().filter(|_| exact)
+}
 
 fn expiry_ns(value: &[u8]) -> Option<i64> {
-    let text = std::str::from_utf8(value).ok()?;
-    let date = DONE.iter().find_map(|done| text.strip_prefix(done))?;
-    let parsed = NaiveDateTime::parse_from_str(date.trim_matches('"'), HTTP_DATE).ok()?;
-    parsed.and_utc().timestamp_nanos_opt()
+    let (ongoing, expiry) = std::str::from_utf8(value).ok()?.split_once(',')?;
+    let (name, state) = ongoing.split_once('=')?;
+    let (key, date) = expiry.split_once('=')?;
+    let complete = name.trim() == ONGOING && key.trim() == EXPIRY && DONE.contains(&state);
+    http_date_ns(date.trim_matches('"')).filter(|_| complete)
 }
 
 fn restored(object: &ObjectVersion, now_ns: i64) -> bool {

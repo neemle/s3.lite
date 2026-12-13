@@ -1,57 +1,93 @@
 use s3lite_stored_model::{Listed, MetadataError, UnreadableVersion, Version, VersionEntry, VersionId, VersionKind};
 
 use crate::body;
+use crate::naming::V1Naming;
 use crate::rules::rank::{Header, kind_code};
+use crate::rules::rename;
 use crate::rules::seal::Sealer;
-use crate::rules::upgrade;
+use crate::rules::upgrade::{self, Loaded};
 
 const KINDS: [VersionKind; 3] = [VersionKind::Object, VersionKind::DeleteMarker, VersionKind::Legacy];
 
-fn matching(header: &Header, record: &[u8]) -> Result<(Version, u64), MetadataError> {
-    let (version, writer_stamp) = body::decode(record)?;
-    let agrees = header.kind == kind_code(version.kind())
-        && header.id == version.id().0
-        && header.modified_ns == version.modified_ns();
-    if agrees {
-        Ok((version, writer_stamp))
-    } else {
-        Err(MetadataError::Corrupt("header"))
+fn listed(header: &Header) -> Result<Listed, MetadataError> {
+    let kind = KINDS.into_iter().find(|kind| kind_code(*kind) == header.kind);
+    let kind = kind.ok_or(MetadataError::Corrupt("type"))?;
+    Ok(Listed {
+        id: VersionId(header.id),
+        modified_ns: header.modified_ns,
+        kind,
+    })
+}
+
+pub(super) fn presented(naming: &V1Naming, mut entry: VersionEntry, record: &[u8]) -> VersionEntry {
+    rename::decoded(naming, &mut entry.version);
+    let rewritten = body::encode(&entry.version, entry.writer_stamp);
+    entry.carried = (rewritten != record).then(|| record.to_vec());
+    entry
+}
+
+fn unreadable(header: &Header, listed: Listed, record: &[u8], reason: MetadataError) -> VersionEntry {
+    let version = Version::Unreadable(UnreadableVersion {
+        id: listed.id,
+        modified_ns: listed.modified_ns,
+        kind: listed.kind,
+        reason,
+        body: record.to_vec(),
+    });
+    let Header {
+        fingerprint,
+        flags,
+        shards,
+        ..
+    } = *header;
+    VersionEntry {
+        listed,
+        version,
+        fingerprint,
+        flags,
+        shards,
+        writer_stamp: 0,
+        carried: None,
     }
 }
 
-fn unreadable(header: &Header, record: &[u8], reason: MetadataError) -> Result<Version, MetadataError> {
-    let kind = KINDS.into_iter().find(|kind| kind_code(*kind) == header.kind);
-    Ok(Version::Unreadable(UnreadableVersion {
-        id: VersionId(header.id),
-        modified_ns: header.modified_ns,
-        kind: kind.ok_or(MetadataError::Corrupt("type"))?,
-        reason,
-        body: record.to_vec(),
-    }))
+fn converted(sealer: &Sealer<'_>, version: Version, stamp: u64) -> Result<VersionEntry, MetadataError> {
+    sealer.seal(version, stamp).map(|entry| {
+        let written = body::encode(&entry.version, stamp);
+        presented(sealer.naming, entry, &written)
+    })
 }
 
-pub(super) fn carried(version: &Version, writer_stamp: u64, record: &[u8]) -> Option<Vec<u8>> {
-    let rewritten = body::encode(version, writer_stamp);
-    (rewritten != record).then(|| record.to_vec())
-}
-
-fn stored(header: Header, version: Version, writer_stamp: u64, record: &[u8]) -> VersionEntry {
-    let carried = carried(&version, writer_stamp, record);
+fn readable(
+    sealer: &Sealer<'_>,
+    header: Header,
+    listed: Listed,
+    loaded: &Loaded<'_>,
+    mut version: Version,
+) -> Result<VersionEntry, MetadataError> {
+    let marker = listed.kind == VersionKind::DeleteMarker;
+    if marker && loaded.metadata_version < 2 && version.kind() != listed.kind {
+        return Err(MetadataError::Corrupt("header"));
+    }
+    if upgrade::apply(sealer.naming, loaded, &mut version) {
+        return converted(sealer, version, loaded.stamp);
+    }
     let Header {
         fingerprint,
         flags,
         shards,
         ..
     } = header;
-    VersionEntry {
-        listed: Listed::of(&version),
+    let entry = VersionEntry {
+        listed,
         version,
         fingerprint,
         flags,
         shards,
-        writer_stamp,
-        carried,
-    }
+        writer_stamp: loaded.stamp,
+        carried: None,
+    };
+    Ok(presented(sealer.naming, entry, loaded.record))
 }
 
 pub(super) fn read(
@@ -60,21 +96,33 @@ pub(super) fn read(
     record: &[u8],
     metadata_version: u64,
 ) -> Result<VersionEntry, MetadataError> {
-    let (mut version, writer_stamp) = match matching(&header, record) {
-        Ok(found) => found,
-        Err(reason) => return Ok(stored(header, unreadable(&header, record, reason)?, 0, record)),
-    };
-    if upgrade::apply(sealer.naming, &mut version, writer_stamp, metadata_version) {
-        return sealer.seal(version, writer_stamp);
+    let listed = listed(&header)?;
+    match body::decode(record) {
+        Ok((version, stamp)) => {
+            let loaded = Loaded {
+                kind: listed.kind,
+                stamp,
+                metadata_version,
+                record,
+            };
+            readable(sealer, header, listed, &loaded, version)
+        }
+        Err(reason) => Ok(unreadable(&header, listed, record, reason)),
     }
-    Ok(stored(header, version, writer_stamp, record))
 }
 
-pub(super) fn body_of(entry: &VersionEntry) -> Vec<u8> {
-    let unchanged = |record: &&Vec<u8>| {
-        body::decode(record).is_ok_and(|(version, stamp)| version == entry.version && stamp == entry.writer_stamp)
-    };
-    match entry.carried.as_ref().filter(unchanged) {
+fn unchanged(naming: &V1Naming, entry: &VersionEntry, record: &[u8]) -> bool {
+    body::decode(record).is_ok_and(|(mut version, stamp)| {
+        let mut timed = version.clone();
+        upgrade::times(naming, &mut timed);
+        rename::decoded(naming, &mut version);
+        rename::decoded(naming, &mut timed);
+        stamp == entry.writer_stamp && (version == entry.version || timed == entry.version)
+    })
+}
+
+pub(super) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
+    match entry.carried.as_ref().filter(|record| unchanged(naming, entry, record)) {
         Some(record) => record.clone(),
         None => body::encode(&entry.version, entry.writer_stamp),
     }
