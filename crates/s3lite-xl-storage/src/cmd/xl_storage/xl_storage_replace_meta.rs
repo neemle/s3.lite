@@ -11,9 +11,10 @@ impl XlStorage {
     /// which stays whole on the drive until then. The directory is flushed before the call answers, so that the change
     /// is as durable as one written into the file.
     pub(crate) async fn replace_xl_meta(&self, ctx: &Ctx, volume: &str, path: &str, data: &[u8]) -> Result<()> {
+        let volume_dir = self.get_vol_dir(volume)?;
         let meta_path = path_join(&[path, XL_STORAGE_FORMAT_FILE]);
         self.write_all_meta(ctx, volume, &meta_path, WriteSpec { data, sync: true, skip_parent: "" }).await?;
-        self.sync_directory(&path_join(&[&self.get_vol_dir(volume)?, path]))
+        self.sync_directory(&path_join(&[&volume_dir, path]))
     }
 
     // Flushes the names a directory holds.
