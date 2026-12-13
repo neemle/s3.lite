@@ -564,6 +564,7 @@ jobs:
           fail-on-cache-miss: true
       - name: Probe
         run: |
+          set +e +o pipefail
           docker pull -q amazon/aws-cli:latest
           docker image inspect --format '{{index .RepoDigests 0}}' amazon/aws-cli:latest
           docker run --rm amazon/aws-cli:latest --version
@@ -606,6 +607,22 @@ jobs:
           time (seq 80 | xargs -P 8 -I{} docker exec cli aws --endpoint-url https://127.0.0.1:9000 --no-verify-ssl s3api head-bucket --bucket probe >/dev/null 2>&1)
           nproc
           docker rm -f cli >/dev/null; kill %1
+
+  compat-probe-binary:
+    name: TEMPORARY probe of the server binary in the AWS CLI image
+    needs: build-binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: dist
+      - name: Probe
+        run: |
+          chmod +x dist/s3lite
+          objdump -T dist/s3lite | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -4
+          docker run --rm -v "$PWD/dist:/d:ro" --entrypoint sh amazon/aws-cli:latest -c '/d/s3lite --help | head -3; echo "exit $?"; ldd --version | head -1'
 
   compat:
     name: compat
