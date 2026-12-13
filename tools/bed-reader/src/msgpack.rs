@@ -45,13 +45,6 @@ impl Value {
         }
     }
 
-    pub fn bytes(&self) -> Option<&[u8]> {
-        match self {
-            Value::Str(bytes) | Value::Bin(bytes) => Some(bytes),
-            _ => None,
-        }
-    }
-
     pub fn int(&self) -> Option<i128> {
         match self {
             Value::Int(number) => Some(*number),

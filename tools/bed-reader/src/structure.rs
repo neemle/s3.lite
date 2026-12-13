@@ -73,7 +73,7 @@ fn json_shape(value: &Json) -> Json {
 fn shape(value: &Value) -> Result<Json, String> {
     Ok(match value {
         Value::Map(entries) => {
-            let named = entries.iter().map(|(k, v)| Ok((k.name()?, shape(v)?)));
+            let named = entries.iter().map(|(k, v)| Ok::<_, String>((k.name()?, shape(v)?)));
             let named = named.collect::<Result<Map<_, _>, String>>()?;
             if named.len() != entries.len() {
                 return Err("two names read the same".to_string());
@@ -141,7 +141,7 @@ fn names(record: &Value, map: &str) -> Result<Vec<String>, String> {
 
 fn version_shape(header: &Value, body: &Value) -> Result<Json, String> {
     let Value::List(fields) = header else { return Err("a version header is not a list".to_string()) };
-    let field = |at: usize| number(fields.get(at).ok_or("a version header is too short")?);
+    let field = |at: usize| -> Result<Json, String> { number(fields.get(at).ok_or("a version header is too short")?) };
     let keys = body.map_of("a version")?.iter().map(|(key, _)| key.name()).collect::<Result<Vec<_>, _>>()?;
     let mut out = Map::new();
     out.insert("header fields".into(), fields.len().into());

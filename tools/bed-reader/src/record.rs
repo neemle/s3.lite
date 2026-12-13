@@ -41,7 +41,7 @@ pub fn metadata(fields: &Value, map: &str) -> Result<Vec<(String, Vec<u8>)>, Str
         Some(value) => value.map_of(map)?,
     };
     let system = map == "MetaSys";
-    let entry = |(key, value): &(Value, Value)| {
+    let entry = |(key, value): &(Value, Value)| -> Result<(String, Vec<u8>), String> {
         let name = key.name()?;
         let bytes = match value {
             Value::Bin(bytes) if system => bytes.clone(),
