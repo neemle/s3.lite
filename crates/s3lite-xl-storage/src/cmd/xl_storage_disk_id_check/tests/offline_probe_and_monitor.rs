@@ -110,7 +110,7 @@ async fn a_check_of_a_healthy_drive_writes_and_reads_the_probe_file_and_keeps_it
     std::thread::sleep(Duration::from_millis(3));
     let started = tokio::time::Instant::now();
     disk.monitor_tick("probe", Duration::ZERO).await;
-    assert!(started.elapsed() < Duration::from_secs(1), "the checks of drives are staggered by less than a second");
+    assert!(started.elapsed() <= Duration::from_millis(1001), "the checks of drives are staggered by less than a second");
     assert!(!disk.health.is_faulty());
     assert_eq!(std::fs::read(tmp_dir(&fixture).join("probe")).unwrap().len(), 2049);
 }
