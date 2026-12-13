@@ -7,7 +7,7 @@ use crate::removed_records::removals_are_real;
 use crate::internal::auth;
 use crate::{
     IAM_CONFIG_GROUPS_PREFIX, IAMStoreSys, IAMUserType, IamCommittedCleanupError, IamError, IamRevisionError, IamWriteGuard, REG_USER, SRV_USERS_SYS_TYPE,
-    STS_USER, SVC_USER, iam_log_if, with_iam_replication_time,
+    STS_USER, SVC_USER, get_mapped_policy_path, iam_log_if, load_iam_revision, with_iam_replication_time,
 };
 use anyhow::{Error, Result, anyhow};
 use s3lite_ctx::Ctx;
@@ -42,6 +42,9 @@ impl IAMStoreSys {
         if !self.removals_are_real() || user_type != REG_USER || iam_replication_time(ctx).1 {
             return Ok(false);
         }
+        // The mapping is rewritten last: one that cannot be read stops the removal before it has changed anything.
+        let mapping = get_mapped_policy_path(access_key, user_type, false);
+        load_iam_revision(ctx, self.iam_storage_api.as_ref(), &mapping).await?;
         let mut cleanup = DeletionCleanup::new(ctx, access_key, Timestamp::now());
         self.clean_up_after_user_deletion(cache, user_type, &mut cleanup).await;
         s3lite_errkit::ErrorSet::join(cleanup.failures).map_or(Ok(true), Err)

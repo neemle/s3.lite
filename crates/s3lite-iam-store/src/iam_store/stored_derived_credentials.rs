@@ -43,7 +43,11 @@ impl IAMStoreSys {
         if child.credentials.parent_user != cleanup.access_key || iam_credential_survives_revocation(&child.credentials, cleanup.boundary.clone()) {
             return Ok(());
         }
-        claims_known?; // not deleted on what is not known: the removal reports it and a repeat judges it
+        // Without claims only the record tells whose the credential is, not whether it was issued after the removal. A
+        // removal asked for here is later than everything stored; any other one keeps the credential and reports it.
+        if !cleanup.asked_here {
+            claims_known?;
+        }
         self.remove_stored_child(&cleanup.ctx, cache, StoredIdentityKey::new(name, user_type), &child).await
     }
 
