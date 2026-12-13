@@ -1,6 +1,6 @@
 name: tmp-bed
-# TEMPORARY (DOS-318): runs the new compat bed against the server build of a main run, without the stages before it. It is
-# removed before this pull request is ready.
+# TEMPORARY (DOS-318): the SDK bed and the CLI bed side by side on the server build of one main run, and both on broken
+# inputs. It is removed before this pull request is ready.
 on:
   pull_request:
 permissions:
@@ -11,13 +11,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   bed:
-    name: tmp bed / ${{ matrix.layout }}
+    name: tmp bed / ${{ matrix.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        layout: [single, erasure, nokms]
+        run: [single, erasure, nokms, broken-object, broken-compression]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,31 +34,71 @@ jobs:
           path: compat-original
           key: compat-original-${{ runner.os }}-${{ runner.arch }}-go1.27.4-linux-amd64-v1-server-7aac2a2c5b7c882e68c1ce017d8256be2feea27f-mc-77f82e18b5401a65958f1619df6ebb994634bd88-${{ hashFiles('scripts/ci/build_original.sh') }}
           fail-on-cache-miss: true
-      - name: The stored-data reader, static
+      - name: The stored-data reader, static, and the image of the SDK bed
         run: |
           mkdir -p "$RUNNER_TEMP/reader"
           docker run --rm -v "$PWD/tools/bed-reader:/src:ro" -v "$RUNNER_TEMP/reader:/target" -w /src \
             -e CARGO_TARGET_DIR=/target -e RUSTFLAGS='-C target-feature=+crt-static' rust:1.100.0-bookworm \
             cargo build --release --locked --target x86_64-unknown-linux-gnu
-      - name: The bed on the AWS CLI, layout ${{ matrix.layout }}
+          docker build -t compat-bed-py scripts/compat_bed
+          chmod +x dist/s3lite
+      - name: Both beds, ${{ matrix.run }}
         env:
-          OURS_BIN: ${{ github.workspace }}/dist/s3lite
           ORIGINAL_BIN: ${{ github.workspace }}/compat-original/server
           ADMIN_CLIENT: ${{ github.workspace }}/compat-original/mc
           BED_READER: ${{ runner.temp }}/reader/x86_64-unknown-linux-gnu/release/bed-reader
-          BED_LAYOUTS: ${{ matrix.layout }}
-          BED_OUT: ${{ github.workspace }}/.check/compat_bed_cli
+          RUN: ${{ matrix.run }}
         run: |
-          chmod +x dist/s3lite
           mkdir -p .check
-          scripts/compat_bed/run_aws.sh 2>&1 | tee .check/compat_bed_cli.log
+          export OURS_BIN="$PWD/dist/s3lite" BED_LAYOUTS="$RUN"
+          case $RUN in
+            broken-object)
+              # this server, losing an object of the drives it is given: both beds have to report it
+              mv dist/s3lite dist/s3lite.real
+              printf '#!/bin/sh\nrm -rf "$2/plain/tagged"\nexec /ours/s3lite.real "$@"\n' >dist/s3lite
+              chmod +x dist/s3lite
+              export BED_LAYOUTS=single ;;
+            broken-compression)
+              # this server, not compressing: both beds have to find other drives than the original writes
+              export BED_LAYOUTS=single OURS_ENV="VENDOR_COMPAT=$(head -n 1 tests/fixtures/vendor_compat.txt) S3LITE_COMPRESSION_ENABLE=off" ;;
+          esac
+          set +e
+          BED_OUT="$PWD/.check/sdk" scripts/compat_bed/run.sh >.check/sdk.log 2>&1
+          sdk=$?
+          started=$SECONDS
+          BED_OUT="$PWD/.check/cli" scripts/compat_bed/run_aws.sh >.check/cli.log 2>&1
+          cli=$?
+          echo "CLI bed: $((SECONDS - started)) s"
+          for bed in sdk cli; do
+            echo "=== $bed bed"
+            grep -E '^(===|[a-z]+: |client|side)|^  \[[0-9]-|FAILED|ABORTED|no AWS' ".check/$bed.log" | cut -c1-400 | grep -v 'stored tier'
+          done
+          echo "exit codes: sdk $sdk, cli $cli"
+          case $RUN in
+            broken-object) found='/tagged' file='report.json' ;;
+            broken-compression) found='compression' file='structure-diff' ;;
+            *)
+              sudo chmod -R a+rX .check
+              bash scripts/compat_bed/side_by_side.sh .check/sdk .check/cli
+              side=$?
+              [ "$sdk" = 0 ] && [ "$cli" = 0 ] && [ "$side" = 0 ]
+              exit ;;
+          esac
+          for bed in sdk cli; do
+            if [ "$file" = report.json ]; then
+              jq -e '.steps | to_entries | map(select(.key | endswith("UNEXPECTED differences"))) | tostring | contains("/tagged")' \
+                .check/$bed/single-original-first/report.json >/dev/null || { echo "the $bed bed did not find the lost object"; exit 1; }
+            else
+              grep -q 'FAILED: unexplained structural difference.*compression' .check/$bed.log ||
+                { echo "the $bed bed did not find the missing compression"; exit 1; }
+            fi
+          done
+          [ "$sdk" != 0 ] && [ "$cli" != 0 ]
       - name: Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tmp-bed-${{ matrix.layout }}
-          path: |
-            .check/compat_bed_cli
-            .check/compat_bed_cli.log
+          name: tmp-bed-${{ matrix.run }}
+          path: .check
           include-hidden-files: true
           retention-days: 3
