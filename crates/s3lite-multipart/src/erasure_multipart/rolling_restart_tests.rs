@@ -105,10 +105,6 @@ impl Bed {
     }
 
     /// Uploads a part while one drive is away; `DRIVES` names no drive.
-    async fn put_without(&mut self, missing: usize, part_id: i32, body: Vec<u8>) -> CompletePart {
-        self.put_with(missing, part_id, body, ObjectOptions::default()).await
-    }
-
     async fn put_with(&mut self, missing: usize, part_id: i32, body: Vec<u8>, options: ObjectOptions) -> CompletePart {
         let all = self.set.get_disks.clone();
         let mut disks = all();
