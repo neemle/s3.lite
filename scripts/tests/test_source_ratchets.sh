@@ -144,4 +144,33 @@ test_a_tab_or_a_newline_in_a_crate_name_is_part_of_the_name() {
   done
 }
 
+test_a_lone_surrogate_in_a_baseline_lends_no_cap() {
+  tree; size_base '{"limit":300,"offenders":{"src/a\n\udcff.rs":400}}'; lines 350 $'src/a\n\xef\xbf\xbd.rs'
+  size check; eq size 2 "$CODE"
+  tree; glob_base '{"a\n\udcff":{"private":0,"reexport":1}}'; file $'crates/a\n\xef\xbf\xbd/src/x.rs' $'pub use b::*;\n'
+  glob check; eq glob 2 "$CODE"
+}
+test_a_bare_carriage_return_ends_a_line_of_a_source() {
+  eq reexport "total {'private': 0, 'reexport': 1}" \
+    "$(total_of crates/a/src/x.rs $'pub use std::fmt::Debug;\rpub use std::io::*;\n')"
+}
+test_a_baseline_with_a_byte_order_mark_or_a_nul_byte_is_refused() {
+  tree; lines 350 src/x.rs; file src/g.rs $'use a::*;\n'
+  printf '\xef\xbb\xbf{"limit":300,"offenders":{"src/x.rs":400}}' >"$TMP/root/arch/file_size_baseline.json"
+  size check; eq "size, mark" 2 "$CODE"
+  printf '{"limit":300,"offenders":{"src/x\000.rs":400}}' >"$TMP/root/arch/file_size_baseline.json"
+  size check; eq "size, NUL" 2 "$CODE"
+  printf '\xef\xbb\xbf{"s3lite":{"private":1,"reexport":0}}' >"$TMP/root/arch/glob_import_baseline.json"
+  glob check; eq "glob, mark" 2 "$CODE"
+  printf '{"s3li\000te":{"private":1,"reexport":0}}' >"$TMP/root/arch/glob_import_baseline.json"
+  glob check; eq "glob, NUL" 2 "$CODE"
+}
+test_a_limit_or_a_list_that_is_false_is_refused() {
+  local text
+  tree; lines 1 src/x.rs
+  for text in '{"limit":false,"offenders":{}}' '{"limit":null}' '{"limit":300,"offenders":false}' '{"exempt":false}'; do
+    size_base "$text"; size check; eq "$text" 2 "$CODE"
+  done
+}
+
 run_tests

@@ -154,4 +154,10 @@ test_a_count_of_failed_targets_that_does_not_match_fails_on_its_own() {
   has reason "cargo counts 2 failed target(s), 1 have failing tests" "$OUT"
 }
 
+test_a_number_behind_the_opening_quote_of_a_message_is_not_a_thread_id() {
+  compare "$(MESSAGE="thread ' (101) stalled" binary s3lite_core a::broken=FAILED)"$'\n'"$END" \
+    "$(MESSAGE="thread ' (102) stalled" binary s3lite_core a::broken=FAILED)"$'\n'"$END"
+  eq code 1 "$CODE"; new a::broken s3lite_core "FAILED, not with the same output"
+}
+
 run_tests

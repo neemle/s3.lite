@@ -94,7 +94,9 @@ function read_line(run, line,    name, b, parts, test, state, number) {
 # the parts of a failure's output that differ from run to run of the same failure (hex numbers are NOT among them: a changed
 # value is another failure; a pointer address that moved makes a failure new, which is the safe direction)
 function steady(line,    out, rest, at, after) {
-  if (line ~ /^thread '/ && match(line, /' \([0-9]+\) /)) line = substr(line, 1, RSTART) " " substr(line, RSTART + RLENGTH)
+  # the id stands behind the quote that closes the thread's name, never behind the one that opens it
+  if (line ~ /^thread '/ && match(substr(line, 9), /' \([0-9]+\) /))
+    line = substr(line, 1, RSTART + 8) " " substr(line, RSTART + 8 + RLENGTH)
   out = ""; rest = line
   while (match(rest, /\.tmp[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]/)) {
     at = RSTART

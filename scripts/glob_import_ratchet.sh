@@ -57,7 +57,12 @@ function flush_file(    i, j, statement, end, prefix, first, is_public, is_test,
   if (private || reexport) print private, reexport
 }
 FNR == 1 { flush_file(); file = FILENAME; total = 0; split("", text) }
-{ sub(/\r$/, ""); text[++total] = $0 }
+# a carriage return ends a line with or without a newline after it
+{
+  sub(/\r$/, ""); parts = split($0, part, /\r/)
+  if (parts == 0) text[++total] = ""
+  for (p = 1; p <= parts; p++) text[++total] = part[p]
+}
 END { flush_file() }
 '
 
@@ -90,8 +95,14 @@ fi
 jq -s 'reduce .[] as $c ({}; .[$c.name] |= {private: (.private + $c.private), reexport: (.reexport + $c.reexport)})
   | with_entries(select(.value.private > 0 or .value.reexport > 0))' "$work/counted" >"$work/now"
 
+# a byte order mark or a NUL byte would be dropped on the way to jq, and jq reads a lone surrogate as U+FFFD
+if [ -f "$BASELINE" ] && { head -c3 "$BASELINE" | LC_ALL=C grep -q $'\xef\xbb\xbf' ||
+  [ "$(tr -d '\000' <"$BASELINE" | wc -c)" -ne "$(wc -c <"$BASELINE")" ]; }; then
+  echo "glob import ratchet: $BASELINE has a byte order mark or a NUL byte" >&2; exit 2
+fi
 if [ -f "$BASELINE" ]; then base=$(cat "$BASELINE"); else base='{}'; fi
-jq -es 'length == 1 and (.[0] | type) == "object" and all(.[0][]; type == "object" and all(.[]; type == "number"))' \
+jq -es 'length == 1 and (.[0] | type) == "object" and all(.[0][]; type == "object" and all(.[]; type == "number"))
+  and all(.[0] | keys[]; explode | index(65533) == null)' \
   <<<"$base" >/dev/null || { echo "glob import ratchet: $BASELINE is not one JSON object of numbers" >&2; exit 2; }
 
 # q <program>: a jq program over the counts, $base at hand, raw output
