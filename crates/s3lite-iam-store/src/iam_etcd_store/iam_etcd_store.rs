@@ -66,7 +66,7 @@ impl IAMEtcdStore {
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
         let mut data = marshal_iam_any(item)?;
         if removals_are_real(&self.auth.host.node.sys_dirs()) {
-            data = shared_policy_form(item_path, item, data)?;
+            data = shared_policy_form(item_path, item, data);
         }
         let plain = data.clone();
         let gkms = self.auth.kms();

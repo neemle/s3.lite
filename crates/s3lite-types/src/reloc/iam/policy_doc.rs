@@ -67,7 +67,7 @@ pub fn whole_built_in(name: &str, received: policy::Policy) -> policy::Policy {
 /// The bytes to store at `path` for the record `item`, serialised as `data`, on a volume the original server reads
 /// too. The original loads no identity at all beside a policy it cannot read. The built-in definition of the policy
 /// stored there is written with `Policy` in the form it can read, and whole as `FullPolicy`, a member it ignores.
-pub fn shared_policy_form(path: &str, item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+pub fn shared_policy_form(path: &str, item: &(dyn Any + Send + Sync), data: Vec<u8>) -> Vec<u8> {
     #[derive(Serialize)]
     struct Shared<'a> {
         #[serde(flatten)]
@@ -75,16 +75,17 @@ pub fn shared_policy_form(path: &str, item: &(dyn Any + Send + Sync), data: Vec<
         #[serde(rename = "FullPolicy")]
         full_policy: &'a policy::Policy,
     }
-    let Some(doc) = item.downcast_ref::<PolicyDoc>() else { return Ok(data) };
+    let Some(doc) = item.downcast_ref::<PolicyDoc>() else { return data };
     let built_in = policy::DEFAULT_POLICIES
         .iter()
         .any(|canned| get_policy_doc_path(&canned.name) == path && canned.definition == doc.policy);
     let mut readable = doc.clone();
     readable.policy = readable_form(&doc.policy);
     if !built_in || readable.policy == doc.policy {
-        return Ok(data);
+        return data;
     }
-    wire_json::to_vec(&Shared { readable, full_policy: &doc.policy })
+    // only a built-in definition gets this far, and it serialises like the record `data` was made of
+    wire_json::to_vec(&Shared { readable, full_policy: &doc.policy }).unwrap_or(data)
 }
 
 impl PolicyDoc {

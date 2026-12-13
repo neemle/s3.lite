@@ -78,7 +78,7 @@ impl IAMObjectStore {
         }
         let mut data = marshal_iam_any(item)?;
         if removals_are_real(self.api().sys_dirs()) {
-            data = shared_policy_form(obj_path, item, data)?;
+            data = shared_policy_form(obj_path, item, data);
         }
         let plain = data.clone();
         let gkms = self.auth.kms();
