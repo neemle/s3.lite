@@ -2,6 +2,7 @@
 #
 #   static -> unit -> build -> smoke -> publish          (coverage hangs off unit, publish also waits for it)
 #                  \-> coverage (push to main) ---------/
+#   unit + build -> compat ------------------------------/    (the compat bed against the original server)
 #
 # A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
 # required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
@@ -125,42 +126,46 @@ jobs:
 
   # A pull_request run checks out the MERGE of the branch into its base (refs/pull/N/merge), so static-code compiles that merge.
   # This job compiles the tip commit of the branch itself, as pushed: a branch that only builds after the merge (or only
-  # before it) shows up here. Pull requests only; on a push the checkout already is the tip.
+  # before it) shows up here. On a push the checkout already is the tip and the steps do nothing. The condition sits on the
+  # steps, not on the job: a skipped job would also skip every later job of the chain that has no status function in its `if`.
   static-tip:
     name: static / branch tip check
-    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: The checkout is the tip commit of the branch
+        if: ${{ github.event_name == 'pull_request' }}
         run: test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
       - uses: ./.github/actions/dev-env
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           target: tip
           target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
       - name: cargo check of the branch tip, warnings denied
+        if: ${{ github.event_name == 'pull_request' }}
         run: scripts/dk.sh env RUSTFLAGS="-D warnings" cargo check --workspace --all-targets --locked
       - name: Hand the checkout back to the runner user
-        if: always()
+        if: ${{ always() && github.event_name == 'pull_request' }}
         run: scripts/ci/reclaim.sh
 
   static:
     name: static
     needs: [static-code, static-arch, static-audit, static-tip]
-    # static-tip is skipped outside pull requests; any other job that is not green keeps the stage from passing
-    if: >-
-      ${{ !cancelled()
-      && needs.static-code.result == 'success'
-      && needs.static-arch.result == 'success'
-      && needs.static-audit.result == 'success'
-      && contains(fromJSON('["success","skipped"]'), needs.static-tip.result) }}
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "stage static passed"
+      - name: Every job of the stage succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of static-code, static-arch, static-audit, static-tip: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # -------------------------------------------------------------------------------------------------- stage 2: unit
   unit-rust:
@@ -179,7 +184,8 @@ jobs:
       - name: Unit tests of the workspace
         run: |
           mkdir -p .check
-          scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast 2>&1 | tee .check/unit.log
+          # 2>&1 inside the container: main_compare.py needs cargo's lines and the test output in the order they were written
+          scripts/dk.sh sh -c 'exec cargo test --workspace --lib --locked --no-fail-fast 2>&1' | tee .check/unit.log
       - name: Test output, for the comparison with the base branch
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -193,29 +199,45 @@ jobs:
         if: always()
         run: scripts/ci/reclaim.sh
 
-  # When the unit tests of a pull request fail: run the failing tests again on a clean checkout of the base branch and say, per
-  # test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.py). This job passes only when
-  # no failure is new; the unit stage stays red either way, so no gate is weakened by it.
+  # When the unit tests of a pull request fail: run the failing tests again on a clean checkout of the base commit of the pull
+  # request and say, per test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.py). This
+  # job passes only when every failure is on the base with the same output and nothing else went wrong in the branch run; the
+  # unit stage stays red either way, so no gate is weakened by it. The base is built in the dev image of its OWN Dockerfile, with
+  # its own cargo home and target directory: nothing the pull request built takes part.
   main-compare:
     name: unit / main-compare
     needs: unit-rust
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.unit-rust.result == 'failure' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 180
+    env:
+      S3LITE_DEV_IMAGE: silo-dev-base # scripts/dk.sh and scripts/ci/reclaim.sh use this image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Clean checkout of the base branch
+      - name: Clean checkout of the base commit of the pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.base_ref }}
+          ref: ${{ github.event.pull_request.base.sha }}
           path: main-base
           persist-credentials: false
-      - uses: ./.github/actions/dev-env
+      - name: Free disk and fresh cargo directories for the base
+        env:
+          S3LITE_CI_CACHE: ${{ github.workspace }}/.check/base-ci
+        run: |
+          main-base/scripts/ci/free_disk.sh
+          main-base/scripts/ci/prepare.sh main-base
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the dev image of the base commit
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          target: test
-          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+          context: main-base/docker
+          file: main-base/docker/dev.Dockerfile
+          tags: silo-dev-base
+          load: true
+          push: false
+          cache-from: type=gha,scope=silo-dev
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unit-log
@@ -228,7 +250,7 @@ jobs:
           mapfile -t names < <(cut -f2 .check/failed.tsv | sort -u)
           if [ "${#names[@]}" -eq 0 ]; then echo "no failing test in the branch log"; : > .check/main.log; exit 0; fi
           # the base checkout is its own tree (mounted as /work by its own scripts/dk.sh); its libtest output is the evidence
-          (cd main-base && scripts/dk.sh cargo test --workspace --lib --locked --no-fail-fast -- --exact "${names[@]}") 2>&1 | tee .check/main.log || true
+          (cd main-base && scripts/dk.sh sh -c 'exec cargo test --workspace --lib --locked --no-fail-fast -- --exact "$@" 2>&1' sh "${names[@]}") | tee .check/main.log || true
       - name: Same failure on main, or new on this branch
         run: |
           set +e
@@ -243,9 +265,16 @@ jobs:
   unit:
     name: unit
     needs: [unit-rust]
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "stage unit passed"
+      - name: Every job of the stage succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of unit-rust: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ------------------------------------------------------------------------------------------------- stage 3: build
   build-binary:
@@ -307,9 +336,16 @@ jobs:
   build:
     name: build
     needs: [build-binary, build-image]
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "stage build passed"
+      - name: Every job of the stage succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of build-binary, build-image: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ------------------------------------------------------------------------------------------------- stage 4: smoke
   # scripts/smoke/run.sh boots the release binary of the build stage in docker and drives it with aws-cli and boto3.
@@ -370,7 +406,9 @@ jobs:
   #   server  the upstream commit the bed's recorded runs used (DOS-230, DOS-199); a commit of the upstream master branch after
   #           its last release tag RELEASE.2025-10-15T17-29-55Z
   #   mc      the upstream commit the client of those runs was versioned from
-  #   Go      the toolchain those binaries were built with
+  #   Go      the toolchain those binaries were built with; the runner's own go fetches it from the module proxy and it is
+  #           accepted only with the checksum below (go.sum form, as published by sum.golang.org)
+  # The target is fixed (linux/amd64, ORIGINAL_GOAMD64) and part of the cache key.
   compat-original:
     name: compat / original server
     needs: unit
@@ -382,6 +420,8 @@ jobs:
       ORIGINAL_CLIENT_REPO: https://github.com/minio/mc
       ORIGINAL_CLIENT_COMMIT: 77f82e18b5401a65958f1619df6ebb994634bd88
       ORIGINAL_GO_VERSION: '1.27.4'
+      ORIGINAL_GO_TOOLCHAIN_SUM: 'h1:8Tl0rBb7KdISSdPkZBjlpZxsUBb+004GI/SM2XbmSqI=' # linux-amd64
+      ORIGINAL_GOAMD64: v1
     outputs:
       cache-key: ${{ steps.key.outputs.key }}
     steps:
@@ -390,19 +430,13 @@ jobs:
           persist-credentials: false
       - name: Cache key of the pins
         id: key
-        run: echo "key=compat-original-${RUNNER_OS}-${RUNNER_ARCH}-go${ORIGINAL_GO_VERSION}-server-${ORIGINAL_SERVER_COMMIT}-mc-${ORIGINAL_CLIENT_COMMIT}-${{ hashFiles('scripts/ci/build_original.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=compat-original-${RUNNER_OS}-${RUNNER_ARCH}-go${ORIGINAL_GO_VERSION}-linux-amd64-${ORIGINAL_GOAMD64}-server-${ORIGINAL_SERVER_COMMIT}-mc-${ORIGINAL_CLIENT_COMMIT}-${{ hashFiles('scripts/ci/build_original.sh') }}" >> "$GITHUB_OUTPUT"
       - name: The binaries of these pins, if already built
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: compat-original
           key: ${{ steps.key.outputs.key }}
-      - name: Go toolchain (pinned)
-        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.ORIGINAL_GO_VERSION }}
-          cache: false
       - name: Build the original server and mc from upstream sources
         if: ${{ steps.cache.outputs.cache-hit != 'true' }}
         run: scripts/ci/build_original.sh compat-original
@@ -449,8 +483,14 @@ jobs:
           ADMIN_CLIENT: ${{ github.workspace }}/compat-original/mc
           BED_LAYOUTS: ${{ matrix.layout }}
           BED_OUT: ${{ github.workspace }}/.check/compat_bed
+          BED_SELF: '0' # compare with the original, never with itself
+          BED_FIRST: original ours # both orders
+          BED_REPAIR: '1'
+          BED_IMAGE: compat-bed-py
+          OURS_ADMIN: rest
         run: |
           mkdir -p .check
+          unset OURS_ENV # even an empty one would replace the compatibility profile
           set +e
           scripts/compat_bed/run.sh 2>&1 | tee .check/compat_bed.log
           code=${PIPESTATUS[0]}
@@ -474,14 +514,23 @@ jobs:
           retention-days: 14
       - name: Hand the checkout back to the runner user
         if: always()
+        env:
+          S3LITE_DEV_IMAGE: compat-bed-py # the image this job has; no other one is pulled
         run: scripts/ci/reclaim.sh
 
   compat:
     name: compat
-    needs: compat-bed
+    needs: [compat-original, compat-bed]
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "compat bed passed"
+      - name: Every job of the compat jobs succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of compat-original, compat-bed: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ---------------------------------------------------------------------------------------------- stage 5: coverage
   # Only on a push to main. The workspace leg is ONE instrumented `--lib` run of all crates; every crate is then held to its own
@@ -539,13 +588,14 @@ jobs:
   # commit passed it on main), but a failed coverage run blocks the publish. Rebuilds the image from the layer cache of build-image.
   publish:
     name: publish / image to ghcr.io
-    needs: [smoke, coverage]
+    needs: [smoke, coverage, compat]
     if: >-
       ${{ !cancelled()
       && vars.PUBLISH == 'true'
       && github.event_name == 'push'
       && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
       && needs.smoke.result == 'success'
+      && needs.compat.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.coverage.result) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120

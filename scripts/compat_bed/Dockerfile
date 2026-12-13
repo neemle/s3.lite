@@ -1,2 +1,4 @@
-FROM python:3.12-slim
-RUN pip install --no-cache-dir boto3 requests cryptography crc32c
+# base image by digest (python:3.12-slim as pushed 2026-11-28), packages by version and sha256 (requirements.txt)
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.txt
