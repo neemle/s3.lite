@@ -1,0 +1,64 @@
+name: tmp-bed
+# TEMPORARY (DOS-318): runs the new compat bed against the server build of a main run, without the stages before it. It is
+# removed before this pull request is ready.
+on:
+  pull_request:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tmp-bed-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bed:
+    name: tmp bed / ${{ matrix.layout }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [single, erasure, nokms]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3lite-linux-x86_64
+          path: dist
+          run-id: 49161448274
+          github-token: ${{ github.token }}
+      - name: The original server and mc
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: compat-original
+          key: compat-original-${{ runner.os }}-${{ runner.arch }}-go1.27.4-linux-amd64-v1-server-7aac2a2c5b7c882e68c1ce017d8256be2feea27f-mc-77f82e18b5401a65958f1619df6ebb994634bd88-${{ hashFiles('scripts/ci/build_original.sh') }}
+          fail-on-cache-miss: true
+      - name: The stored-data reader, static
+        run: |
+          mkdir -p "$RUNNER_TEMP/reader"
+          docker run --rm -v "$PWD/tools/bed-reader:/src:ro" -v "$RUNNER_TEMP/reader:/target" -w /src \
+            -e CARGO_TARGET_DIR=/target -e RUSTFLAGS='-C target-feature=+crt-static' rust:1.100.0-bookworm \
+            cargo build --release --locked --target x86_64-unknown-linux-gnu
+      - name: The bed on the AWS CLI, layout ${{ matrix.layout }}
+        env:
+          OURS_BIN: ${{ github.workspace }}/dist/s3lite
+          ORIGINAL_BIN: ${{ github.workspace }}/compat-original/server
+          ADMIN_CLIENT: ${{ github.workspace }}/compat-original/mc
+          BED_READER: ${{ runner.temp }}/reader/x86_64-unknown-linux-gnu/release/bed-reader
+          BED_LAYOUTS: ${{ matrix.layout }}
+          BED_OUT: ${{ github.workspace }}/.check/compat_bed_cli
+        run: |
+          chmod +x dist/s3lite
+          mkdir -p .check
+          scripts/compat_bed/run_aws.sh 2>&1 | tee .check/compat_bed_cli.log
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-bed-${{ matrix.layout }}
+          path: |
+            .check/compat_bed_cli
+            .check/compat_bed_cli.log
+          include-hidden-files: true
+          retention-days: 3
