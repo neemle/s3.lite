@@ -37,6 +37,8 @@ mod upload_drive_policy_tests;
 #[cfg(test)]
 mod stale_upload_cleaner_tests;
 #[cfg(test)]
+mod stray_part_tests;
+#[cfg(test)]
 mod rolling_restart_tests;
 
 pub use read_part::{
