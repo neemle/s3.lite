@@ -74,4 +74,39 @@ test_glob_update_refuses_to_raise() {
   eq baseline 2 "$(value .a.private glob_import_baseline.json)"
 }
 
+test_a_crate_directory_with_a_space_in_its_name_is_counted() {
+  tree; glob_base '{}'; file 'crates/my crate/src/x.rs' $'use a::*;\n'
+  glob check; eq code 1 "$CODE"; has message "my crate private: 1" "$OUT"
+}
+test_a_failed_listing_of_the_crates_does_not_pass() {
+  tree; glob_base '{}'; file crates/a/src/x.rs $'use a::*;\n'
+  local real; real=$(command -v find)
+  mkdir -p "$TMP/bin"
+  printf '#!/usr/bin/env bash\nfor a; do [ "$a" = -maxdepth ] && exit 1; done\nexec %q "$@"\n' "$real" >"$TMP/bin/find"
+  chmod +x "$TMP/bin/find"
+  PATH="$TMP/bin:$PATH" run "$SCRIPTS/glob_import_ratchet.sh" check
+  eq "the listing fails, so the check fails" 1 "$((CODE != 0))"
+}
+test_a_glob_behind_a_visibility_over_two_lines_counts() {
+  eq reexport "total {'private': 0, 'reexport': 1}" "$(total_of crates/a/src/x.rs $'pub(in\n    crate) use x::*;\n')"
+}
+test_a_tab_in_a_path_does_not_borrow_the_cap_of_another_file() {
+  tree; size_base '{"limit":300,"offenders":{"src/a.rs":400}}'; lines 350 $'src/a.rs\tb.rs'
+  size check; eq code 1 "$CODE"; has message "not in the baseline" "$OUT"
+}
+test_a_source_folder_that_is_a_link_is_read() {
+  tree; size_base '{"limit":300,"offenders":{}}'; glob_base '{}'
+  rmdir "$TMP/root/src"; lines 301 real/big.rs; file real/g.rs $'use a::*;\n'; ln -s real "$TMP/root/src"
+  size check; eq size 1 "$CODE"; has path "src/big.rs" "$OUT"
+  glob check; eq glob 1 "$CODE"; has count "s3lite private: 1" "$OUT"
+}
+test_a_baseline_of_two_documents_is_refused() {
+  tree; lines 350 crates/a/src/x.rs; file crates/a/src/g.rs $'use a::*;\n'
+  size_base '{"offenders":{}}{"offenders":{"crates/a/src/x.rs":400}}'
+  size check; eq size 2 "$CODE"
+  glob_base '{}{"a":{"private":1,"reexport":0}}'
+  glob check; eq glob 2 "$CODE"
+  : >"$TMP/root/arch/glob_import_baseline.json"; glob check; eq empty 2 "$CODE"
+}
+
 run_tests

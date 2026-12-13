@@ -33,6 +33,8 @@ closing() {
 }
 CORE=$(binary s3lite_core a::ok_one=ok a::broken=FAILED)
 END=$(closing s3lite_core)
+# the same run on the base commit, complete
+MAIN=$CORE$'\n'$END
 # compare <branch text> <main text>
 compare() { printf '%s\n' "$1" >"$TMP/branch.log"; printf '%s\n' "$2" >"$TMP/main.log"; run "$MC" compare "$TMP/branch.log" "$TMP/main.log"; }
 pre() { has pre-existing "| \`$1\` | $2 | FAILED | same failure on main (pre-existing) |" "$OUT"; }
@@ -40,7 +42,7 @@ new() { has new "| \`$1\` | $2 | $3 | new on this branch |" "$OUT"; }
 unexplained() { has section "Not explained by a failing test" "$OUT"; eq code 1 "$CODE"; }
 
 test_the_same_failure_on_main_is_pre_existing() {
-  compare "$CORE"$'\n'"$END" "$(THREAD=4242 binary s3lite_core a::ok_one=ok a::broken=FAILED)"
+  compare "$CORE"$'\n'"$END" "$(THREAD=4242 binary s3lite_core a::ok_one=ok a::broken=FAILED)"$'\n'"$END"
   eq code 0 "$CODE"; pre a::broken s3lite_core
   has total "1 failing test(s): 1 same failure on main (pre-existing), 0 new on this branch" "$OUT"
 }
@@ -49,7 +51,7 @@ test_failures_are_keyed_by_binary_and_test() {
   log="$CORE"$'\n'"$(binary s3lite_store a::broken=FAILED)"$'\n'"$(closing s3lite_core s3lite_store)"
   printf '%s\n' "$log" >"$TMP/branch.log"; run "$MC" failed "$TMP/branch.log"
   eq failed "$(printf 's3lite_core\ta::broken\ns3lite_store\ta::broken')" "$OUT"
-  compare "$log" "$CORE"$'\n'"$(binary s3lite_store a::broken=ok)"
+  compare "$log" "$CORE"$'\n'"$(binary s3lite_store a::broken=ok)"$'\n'"$END"
   eq code 1 "$CODE"; pre a::broken s3lite_core; new a::broken s3lite_store ok
 }
 test_passing_or_missing_on_main_is_new() {
@@ -72,7 +74,7 @@ test_a_changed_hex_value_is_new() {
 }
 test_thread_ids_temp_names_and_times_do_not_make_a_failure_new() {
   compare "$(MESSAGE='/tmp/.tmpAb12Cd at 2026-01-02T03:04:05.5Z' THREAD=7 binary s3lite_core a::broken=FAILED)"$'\n'"$END" \
-    "$(MESSAGE='/tmp/.tmpZz98Yy at 2027-02-03 04:05:06+01:00' THREAD=99 binary s3lite_core a::broken=FAILED)"
+    "$(MESSAGE='/tmp/.tmpZz98Yy at 2027-02-03 04:05:06+01:00' THREAD=99 binary s3lite_core a::broken=FAILED)"$'\n'"$END"
   eq code 0 "$CODE"
 }
 test_the_same_message_at_another_line_is_new() {
@@ -87,8 +89,9 @@ test_an_abort_elsewhere_is_not_masked_by_a_known_failure() {
   local aborted cargo branch
   aborted=$(NO_SUMMARY=1 binary s3lite_store b::one=ok)
   cargo=$'error: test failed, to rerun pass `-p s3lite-store --lib`\n\nCaused by:\n  process didn\'t exit successfully: `/t/s3lite_store` (signal: 6, SIGABRT)'
-  for branch in "$CORE"$'\n'"$aborted"$'\n'"$END" "$CORE"$'\n'"$aborted"$'\n'"$cargo"$'\n'"$END" "$aborted"$'\n'"$CORE"$'\n'"$END"; do
-    compare "$branch" "$CORE"; pre a::broken s3lite_core; unexplained
+  for branch in "$CORE"$'\n'"$aborted"$'\n'"$END" "$CORE"$'\n'"$aborted"$'\n'"$cargo"$'\n'"$END" "$aborted"$'\n'"$CORE"$'\n'"$END" \
+    "$CORE"$'\n'"$aborted"$'\n'"${CORE//s3lite_core/x}"$'\n'"$(closing s3lite_core x)"; do
+    compare "$branch" "$MAIN"; pre a::broken s3lite_core; unexplained
   done
 }
 test_a_crash_after_the_result_line_is_not_masked() {
@@ -122,6 +125,19 @@ test_a_should_panic_failure_is_seen() {
 test_a_failed_run_without_failing_tests_is_not_ok() {
   compare 'error: could not compile `s3lite-core`' "$CORE"
   unexplained; has nothing "nothing to compare, the failure is new" "$OUT"
+}
+
+test_a_base_log_cut_after_the_result_line_proves_nothing() {
+  local cut
+  for cut in "$CORE" "${MAIN%%; 0 ignored*}" "$CORE"$'\nerror: 1 target failed:'; do
+    compare "$CORE"$'\n'"$END" "$cut"; eq code 1 "$CODE"; has verdict "new on this branch |" "$OUT"
+  done
+}
+# pointer addresses are compared as written (see the changed hex value above): a moved address makes a failure new
+test_temp_names_that_differ_beyond_ascii_are_new() {
+  compare "$(MESSAGE=$'/tmp/.tmpAAAAAA\xc3\xa9' binary s3lite_core a::broken=FAILED)"$'\n'"$END" \
+    "$(MESSAGE=$'/tmp/.tmpBBBBBB\xc3\xa9' binary s3lite_core a::broken=FAILED)"$'\n'"$END"
+  eq code 1 "$CODE"; new a::broken s3lite_core "FAILED, not with the same output"
 }
 
 run_tests
