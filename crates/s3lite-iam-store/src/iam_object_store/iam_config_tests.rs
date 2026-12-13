@@ -179,3 +179,14 @@ fn deleting_a_canned_policy_override_restores_the_native_document_only() {
     assert!(!docs.contains_key("custom-photo"));
     assert!(!remove_policy_from_cache("absent-policy", &mut docs));
 }
+
+#[test]
+fn a_record_whose_shared_form_cannot_be_written_fails_the_save() {
+    let cannot_be_written: crate::iam_store::SharedForm = |_, _, _| serde_json::from_str("no shared form");
+    let record = MappedPolicy::default();
+    let error = crate::iam_store::record_bytes("mapping.json", &record, Some(cannot_be_written)).unwrap_err();
+    assert!(error.downcast_ref::<serde_json::Error>().is_some(), "{error:#}");
+
+    let error = crate::iam_store::record_bytes("mapping.json", &9_u16, None).unwrap_err();
+    assert_eq!(error.to_string(), "unsupported IAM record type");
+}

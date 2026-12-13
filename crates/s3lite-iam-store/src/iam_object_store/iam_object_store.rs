@@ -6,6 +6,7 @@ use crate::internal::{config, kms};
 use crate::domain::kernel::pathx;
 use crate::iam_object_store::iam_config::{absent_as, iam_config_name_unstorable, list_iam_config_items};
 use crate::removed_records::{is_removal, removals_are_real};
+use crate::iam_store::{SharedForm, record_bytes};
 use s3lite_types::reloc::iam::{shared_policy_form, whole_built_in};
 
 // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
@@ -76,10 +77,8 @@ impl IAMObjectStore {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
-        let mut data = marshal_iam_any(item)?;
-        if removals_are_real(self.api().sys_dirs()) {
-            data = shared_policy_form(obj_path, item, data);
-        }
+        let shared_form = removals_are_real(self.api().sys_dirs()).then_some(shared_policy_form as SharedForm);
+        let mut data = record_bytes(obj_path, item, shared_form)?;
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
