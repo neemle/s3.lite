@@ -196,3 +196,7 @@ pub(crate) async fn fetch_logger_info(ctx: &Ctx) -> (Vec<admin_types::Logger>, V
 
     (logger_info, auditlogger_info)
 }
+
+#[cfg(test)]
+#[path = "info_fetch_tests.rs"]
+mod info_fetch_tests;

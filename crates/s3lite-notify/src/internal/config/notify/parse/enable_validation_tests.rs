@@ -108,3 +108,29 @@ fn a_kafka_batch_commit_timeout_that_is_not_a_duration_is_refused() {
 
     assert!(message.contains("tomorrow"), "{message}");
 }
+
+#[tokio::test]
+async fn a_fetch_without_a_transport_builds_the_kafka_mqtt_and_webhook_targets() {
+    let _guard = env::lock_set_env();
+
+    for (subsystem, defaults, settings) in [
+        (config::NOTIFY_KAFKA_SUB_SYS, &*DEFAULT_KAFKA_KVS, &[(target::KAFKA_BROKERS, "kafka.example:9092"), (target::KAFKA_TOPIC, "events")][..]),
+        (config::NOTIFY_MQTT_SUB_SYS, &*DEFAULT_MQTTKVS, &[(target::MQTT_BROKER, "tcp://mqtt.example:1883"), (target::MQTT_TOPIC, "events")][..]),
+        (config::NOTIFY_WEBHOOK_SUB_SYS, &*DEFAULT_WEBHOOK_KVS, &[(target::WEBHOOK_ENDPOINT, "https://hook.example/events")][..]),
+    ] {
+        let mut entry = defaults.clone();
+        entry.set(config::ENABLE, config::ENABLE_ON);
+        for &(key, value) in settings {
+            entry.set(key, value);
+        }
+        let cfg = config::Config(HashMap::from([(subsystem.to_string(), HashMap::from([("plain".to_string(), entry)]))]));
+
+        let targets = fetch_sub_sys_targets(&CancellationToken::new(), &cfg, subsystem, None).await.unwrap();
+
+        let ids: Vec<String> = targets.iter().map(|target| target.id().id).collect();
+        assert_eq!(ids, ["plain"], "{subsystem}");
+        for target in &targets {
+            target.close().unwrap();
+        }
+    }
+}

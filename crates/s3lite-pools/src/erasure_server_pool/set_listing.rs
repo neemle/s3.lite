@@ -124,3 +124,7 @@ fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Ar
         (ask_disks, fallback_disks)
     }
 }
+
+#[cfg(test)]
+#[path = "set_listing_tests.rs"]
+mod set_listing_tests;
