@@ -119,6 +119,10 @@ fetch() {
 # of user metadata keep the case the server sent them in
 HEAD_JQ='
   def time: sub("\r$"; "") | strptime("%a, %d %b %Y %H:%M:%S GMT") | strftime("%Y-%m-%dT%H:%M:%S+00:00");
+  # a time of a header as the CLI shows it: six digits of a fraction, none when it is zero
+  def as_cli: sub("Z$"; "") | if test("\\.0+$") then sub("\\.0+$"; "")
+    elif test("\\.[0-9]+$") then capture("^(?<whole>.*)\\.(?<part>[0-9]+)$") | "\(.whole).\((.part + "00000")[0:6])"
+    else . end | . + "+00:00";
   [split("\n")[] | sub("\r$"; "") | select(test("^[^ :]+:")) | capture("^(?<given>[^:]+): ?(?<value>.*)$")
     | . + {name: (.given | ascii_downcase)}] as $h
   | {"content-length": "ContentLength", "etag": "ETag", "content-type": "ContentType", "content-encoding": "ContentEncoding",
@@ -142,7 +146,7 @@ HEAD_JQ='
         | .[$k] = (if $k == "ContentLength" or $k == "PartsCount" then ($line.value | tonumber)
                    elif $k == "DeleteMarker" then $line.value == "true"
                    elif $k == "LastModified" then ($line.value | time)
-                   elif $k == "ObjectLockRetainUntilDate" then ($line.value | sub("Z$"; "+00:00"))
+                   elif $k == "ObjectLockRetainUntilDate" then ($line.value | as_cli)
                    else $line.value end)
       else . end)'
 
