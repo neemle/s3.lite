@@ -4,6 +4,7 @@ mod legacy;
 mod merge;
 mod object;
 mod parts;
+mod shards;
 mod version;
 
 pub use error::MetadataError;
@@ -12,10 +13,13 @@ pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, Legacy
 pub use merge::MergeRule;
 pub use object::{ChecksumAlgorithm, CodingAlgorithm, Erasure, ObjectVersion};
 pub use parts::Parts;
+pub use shards::{BlockSpan, DecodedShards, SetHash, SetPlacement, ShardError, ShardGeometry, ShardState};
 pub use version::{
     DataDirId, DataDirectory, DeleteMarker, Entries, Fingerprint, LegacyVersion, UnreadableVersion, Version, VersionId,
     VersionKind,
 };
 
+#[cfg(test)]
+mod shards_tests;
 #[cfg(test)]
 mod tests;
