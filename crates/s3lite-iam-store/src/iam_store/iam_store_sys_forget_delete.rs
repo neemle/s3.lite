@@ -15,6 +15,7 @@ use crate::iam_store::iam_write_guard::IamWriteGuard;
 use crate::iam_store::group_member_removal::GroupMemberRemoval;
 use crate::iam_store::identity_table::IdentityTable;
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
+use crate::iam_store::shared_removal_cleanup::report_committed_cleanup;
 use crate::iam_store::stored_identity_key::StoredIdentityKey;
 
 #[cfg(test)]
@@ -125,6 +126,7 @@ impl IAMStoreSys {
         }
         let mut cache = self.lock().await;
 
+        let cleaned_first = self.clean_up_before_removal(ctx, &mut cache, access_key, user_type).await?;
         let (identity, retained) = self.commit_user_deletion(ctx, &mut cache, access_key, user_type).await?;
         if retained {
             cache.iam_users_map.insert(access_key.to_string(), identity.clone());
@@ -145,10 +147,9 @@ impl IAMStoreSys {
         }
 
         let mut cleanup = DeletionCleanup::new(ctx, access_key, boundary);
+        cleanup.stays = retained;
         self.clean_up_after_user_deletion(&mut cache, user_type, &mut cleanup).await;
-        if let Some(error) = s3lite_errkit::ErrorSet::join(cleanup.failures) {
-            return Err(IamCommittedCleanupError { err: error, retained }.into());
-        }
+        report_committed_cleanup(ctx, cleanup.failures, retained, cleaned_first)?;
         if retained {
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }

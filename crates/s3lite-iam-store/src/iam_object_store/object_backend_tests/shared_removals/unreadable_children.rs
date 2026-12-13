@@ -2,9 +2,9 @@
 //! without them it is not known to be a child of the removed user, so it stays and the removal reports it.
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
-use super::{identity, removed_identity, save, shared_store};
+use super::{identity, save, shared_store};
 use crate::internal::auth;
-use crate::{IAM_PARENT_REVOCATION_CLAIM, REG_USER, STS_USER, SVC_USER, UserIdentity, get_user_identity_path, new_user_identity};
+use crate::{IAM_PARENT_REVOCATION_CLAIM, REG_USER, STS_USER, UserIdentity, get_user_identity_path, new_user_identity};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::Arc;
@@ -59,17 +59,4 @@ async fn a_token_of_another_user_that_cannot_be_read_is_no_failure_of_a_removal(
     object_store_sys(shared_store(&objects)).delete_user(&Ctx::background(), "doomed", REG_USER).await.unwrap();
 
     assert!(objects.record(&other).is_some());
-}
-
-#[tokio::test]
-async fn a_load_that_finishes_a_removal_keeps_a_child_whose_claims_cannot_be_read_now() {
-    let objects = Arc::new(MemoryObjects::shared());
-    let writer = shared_store(&objects);
-    let unread = get_user_identity_path("SVCUNREAD001", SVC_USER);
-    save(&writer, &child_of_another_key("SVCUNREAD001", "doomed", EXPIRES_LATER), &unread).await;
-    save(&writer, &removed_identity(), &get_user_identity_path("doomed", REG_USER)).await;
-
-    object_store_sys(shared_store(&objects)).load_iam_cache(&Ctx::background(), true).await.unwrap();
-
-    assert!(objects.record(&unread).is_some());
 }

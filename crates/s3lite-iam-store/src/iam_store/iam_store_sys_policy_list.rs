@@ -3,7 +3,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::iam::{
     MappedPolicy, PolicyDoc, get_mapped_policy_path, get_policy_doc_path, new_mapped_policy,
-    new_policy_doc,
+    new_policy_doc, whole_built_in,
 };
 use s3lite_ports::cmd::iam_cache::{IamCache, IamMappingLoader};
 use crate::pkg::policy;
@@ -198,6 +198,7 @@ impl IAMStoreSys {
 
     // SetPolicy - creates a policy with name.
     pub async fn set_policy(&self, ctx: &Ctx, name: &str, policy: policy::Policy) -> Result<Timestamp> {
+        let policy = whole_built_in(name, policy);
         if policy.is_blank() || name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }

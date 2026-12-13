@@ -47,7 +47,7 @@ impl IAMStoreSys {
         self.remove_stored_child(&cleanup.ctx, cache, StoredIdentityKey::new(name, user_type), &child).await
     }
 
-    pub(super) async fn remove_stored_child(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, child: &UserIdentity) -> Result<()> {
+    async fn remove_stored_child(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: StoredIdentityKey<'_>, child: &UserIdentity) -> Result<()> {
         let StoredIdentityKey { access_key: name, user_type } = key;
         let table = if user_type == STS_USER { IdentityTable::StsAccounts } else { IdentityTable::UsersAndServiceAccounts };
         table.of(cache).remove(name);
@@ -67,7 +67,7 @@ impl IAMStoreSys {
 
     // The stored record of a child with the claims of its token, and whether the claims are known; the default (no parent)
     // when it is gone meanwhile.
-    pub(super) async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<(UserIdentity, Result<()>)> {
+    async fn stored_child(&self, ctx: &Ctx, name: &str, user_type: IAMUserType) -> Result<(UserIdentity, Result<()>)> {
         let mut child = UserIdentity::default();
         match self.iam_storage_api.load_iam_config(ctx, &mut child, &get_user_identity_path(name, user_type)).await {
             Err(error) if !s3lite_errkit::has(&error, &ConfigError::NotFound) => return Err(error),

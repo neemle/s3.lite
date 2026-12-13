@@ -9,6 +9,7 @@ use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use crate::iam_etcd_store::user_ref::UserRef;
 use crate::iam_etcd_store::user_key_space::UserKeySpace;
 use crate::removed_records::{is_removal, removals_are_real, shared_form};
+use s3lite_types::reloc::iam::{shared_policy_form, whole_built_in};
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
@@ -66,6 +67,7 @@ impl IAMEtcdStore {
         let mut data = marshal_iam_any(item)?;
         if removals_are_real(&self.auth.host.node.sys_dirs()) {
             data = shared_form(item, data)?;
+            data = shared_policy_form(item_path, item, data)?;
         }
         let plain = data.clone();
         let gkms = self.auth.kms();
@@ -75,10 +77,10 @@ impl IAMEtcdStore {
             ])).await?;
         }
         match self.kept_removal(item_path).filter(|_| is_removal(item)) {
-            // the removal is remembered before the record goes: a stop in between leaves both, and the removal stands
+            // the record goes before its removal is noted: nothing is hidden here while the original can still use it
             Some(removed) => {
-                save_key_etcd(ctx, &self.client, &removed, &data, &opts).await?;
                 delete_key_etcd(ctx, &self.client, item_path).await?;
+                save_key_etcd(ctx, &self.client, &removed, &data, &opts).await?;
             }
             None => save_key_etcd(ctx, &self.client, item_path, &data, &opts).await?,
         }
@@ -128,6 +130,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
@@ -144,6 +147,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(&policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy, policy_doc);
         Ok(())
     }

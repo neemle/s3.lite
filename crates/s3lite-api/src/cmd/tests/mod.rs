@@ -33,6 +33,7 @@ mod heal_single_node;
 mod health_edges;
 mod health_probes;
 mod iam_failures;
+mod iam_import_built_in;
 mod iam_import_flows;
 mod iam_refusals;
 mod iam_transfer;

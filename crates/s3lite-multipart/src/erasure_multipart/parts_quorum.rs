@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use crate::*;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 /// Picks, for each part, what the drives agree on.
 pub struct PartsQuorum<'a> {
@@ -15,8 +16,8 @@ impl PartsQuorum<'_> {
         let (votes, reports) = self.tally(index);
         let winner = Self::most_voted(&votes);
         // A representative report has the maximally occurring ETag.
-        if let Some(found) = reports.iter().find(|report| report.e_tag == winner)
-            && (votes.get(&winner).copied().unwrap_or(0) as isize) >= self.read_quorum
+        if let Some((found, held)) = Self::most_held(&reports, &winner)
+            && held >= self.read_quorum
         {
             return found.clone();
         }
@@ -45,6 +46,17 @@ impl PartsQuorum<'_> {
         (votes, reports)
     }
 
+/// Of the reports with this ETag, the upload that most drives hold, the newest of equals, and how many hold it. Uploads of
+    /// one part can share an ETag and still differ in the bytes they stored, so the ETag alone does not name one.
+    fn most_held<'r>(reports: &'r [ObjectPartInfo], e_tag: &str) -> Option<(&'r ObjectPartInfo, isize)> {
+        let held = |wanted: &ObjectPartInfo| reports.iter().filter(|report| same_upload(report, wanted)).count() as isize;
+        reports
+            .iter()
+            .filter(|report| report.e_tag == e_tag)
+            .map(|report| (report, held(report)))
+            .max_by_key(|(report, count)| (*count, report.mod_time))
+    }
+
 fn most_voted(votes: &HashMap<String, i32>) -> String {
         let mut max_votes: i32 = 0;
         let mut winner = String::new();
@@ -56,4 +68,31 @@ fn most_voted(votes: &HashMap<String, i32>) -> String {
         }
         winner
     }
+}
+
+/// Whether two drives report the same upload of a part. Each upload records its own modification time.
+fn same_upload(held: &ObjectPartInfo, wanted: &ObjectPartInfo) -> bool {
+    (held.number, &held.e_tag, held.size, held.mod_time) == (wanted.number, &wanted.e_tag, wanted.size, wanted.mod_time)
+}
+
+/// Whether a drive may take part in the commit: for every part it holds the published upload, or it says it has no file of
+/// the part at all, which leaves nothing that could be decoded with the others. A drive that holds another upload, because it
+/// missed a retry, or whose report cannot be read must not: its shard passes its own checksum.
+pub(super) fn may_commit(report: &[Option<ObjectPartInfo>], published: &[ObjectPartInfo]) -> bool {
+    report.len() == published.len()
+        && (0..published.len()).all(|index| {
+            let absent = report[index].as_ref().is_some_and(|held| held.error == ObjectPartInfo::FILE_ABSENT);
+            absent || holds(report, index, &published[index])
+        })
+}
+
+/// Whether a drive's report names the published upload of the part at this index.
+pub(super) fn holds(report: &[Option<ObjectPartInfo>], index: usize, published: &ObjectPartInfo) -> bool {
+    report.get(index).and_then(Option::as_ref).is_some_and(|held| same_upload(held, published))
+}
+
+/// The lock that keeps the parts of an upload as they are while its completion runs: a part upload read-locks it to publish.
+/// The upload ID lock does not do this everywhere, because the pools layer takes it in the first set of the first pool.
+pub(super) fn publish_lock_path(object: &str, upload_id: &str) -> String {
+    path_join(&[object, upload_id, "publish"])
 }

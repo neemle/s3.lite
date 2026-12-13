@@ -99,7 +99,7 @@ impl AdminAPIHandlers {
         // legacy semantic validation, but never discard unknown wire fields.
         let mut all_policies: HashMap<String, policy::Policy> = HashMap::with_capacity(policy_documents.len());
         for (policy_name, document) in policy_documents.iter() {
-            let parsed = parse_policy_snapshot_bytes(document.to_string().as_bytes()).map_err(|error| import_fail(call, ERR_ADMIN_CONFIG_BAD_JSON, &error, file, policy_name))?;
+            let parsed = parse_named_policy(policy_name, document.to_string().as_bytes()).map_err(|error| import_fail(call, ERR_ADMIN_CONFIG_BAD_JSON, &error, file, policy_name))?;
             all_policies.insert(policy_name.clone(), parsed);
         }
         for (policy_name, pol) in all_policies.iter() {

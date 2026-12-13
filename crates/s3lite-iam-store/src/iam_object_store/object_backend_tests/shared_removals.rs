@@ -13,8 +13,8 @@ use std::{collections::HashMap, sync::Arc};
 
 mod children;
 mod failures;
-mod reconcile;
-mod reconcile_failures;
+mod group_cleanup;
+mod removal_order;
 mod unreadable_children;
 
 fn removed_identity() -> UserIdentity {
@@ -241,6 +241,23 @@ async fn a_finished_removal_leaves_a_newer_record_alone() {
 
     store.finish_kept_removal(&Ctx::background(), &path).await.unwrap();
     assert!(objects.record(&path).is_some());
+}
+
+#[tokio::test]
+async fn a_revoked_token_stays_revoked_however_new_a_copy_of_it_is() {
+    let objects = Arc::new(MemoryObjects::shared());
+    let ctx = Ctx::background();
+    let writer = shared_store(&objects);
+    let token = get_user_identity_path("revoked-token", STS_USER);
+    save(&writer, &identity("revoked-token"), &token).await;
+    object_store_sys(shared_store(&objects)).delete_user(&ctx, "revoked-token", STS_USER).await.unwrap();
+    // a copy edited after the revocation
+    save(&writer, &identity("revoked-token"), &token).await;
+
+    let mut loaded = UserIdentity::default();
+    shared_store(&objects).load_iam_config(&ctx, &mut loaded, &token).await.unwrap();
+    assert!(loaded.deleted, "a token's key is never used again");
+
 }
 
 #[tokio::test]

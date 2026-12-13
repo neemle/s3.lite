@@ -141,10 +141,8 @@ impl Ctx {
     }
 
     pub(crate) fn finish(&self, reason: CtxError, cause: Option<Error>) {
-        if self.node.reason.set(reason).is_ok()
-            && let Some(cause) = cause {
-                let _ = self.node.cause.set(Arc::new(cause));
-            }
+        // A second canceller returns from `set` only once the first one's outcome is readable.
+        let _ = self.node.outcome.set((reason, cause.map(Arc::new)));
         self.token.cancel();
     }
 
@@ -169,7 +167,7 @@ impl Ctx {
 
     /// Why the context ended; `None` while it is live.
     pub fn err(&self) -> Option<CtxError> {
-        if let Some(reason) = self.node.reason.get() {
+        if let Some((reason, _)) = self.node.outcome.get() {
             return Some(*reason);
         }
         if let Some(reason) = self.node.inherited_parent().and_then(Ctx::err) {
@@ -177,7 +175,7 @@ impl Ctx {
         }
         if self.node.deadline.is_some_and(|at| Instant::now() >= at) {
             self.finish(CtxError::DeadlineExceeded, None);
-            return self.node.reason.get().copied();
+            return self.node.outcome.get().map(|(reason, _)| *reason);
         }
         self.token.is_cancelled().then_some(CtxError::Canceled)
     }
@@ -194,7 +192,7 @@ impl Ctx {
     }
 
     fn recorded_cause(&self) -> Option<Arc<Error>> {
-        if let Some(cause) = self.node.cause.get() {
+        if let Some(cause) = self.node.outcome.get().and_then(|(_, cause)| cause.as_ref()) {
             return Some(cause.clone());
         }
         self.node.inherited_parent().and_then(Ctx::recorded_cause)
@@ -232,3 +230,6 @@ impl std::error::Error for SharedCause {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "ctx/cancel_race_tests.rs"]
+mod cancel_race_tests;

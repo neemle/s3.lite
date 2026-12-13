@@ -9,6 +9,7 @@ use crate::iam_revision::iam_revision_error::IamRevisionError;
 use crate::iam_revision::record_facts::RecordFacts;
 use crate::iam_revision::ordered::Ordered;
 use crate::iam_revision::revision_write::RevisionWrite;
+use crate::iam_group_revision::IamGroupMustExist;
 
 impl RevisionWrite<'_> {
     // Reads when the record was updated and whether it is a tombstone, after raising its revocation boundary.
@@ -19,7 +20,7 @@ impl RevisionWrite<'_> {
         }
         if let Some(group) = record.downcast_mut::<GroupInfo>() {
             if !group.deleted {
-                merge_iam_group_mutation(&self.ctx, &self.stored_group().await?, group);
+                merge_iam_group_mutation(&self.ctx, &self.group_to_merge().await?, group);
             }
             self.raise_revoked_before(&mut group.revoked_before);
             return Ok(RecordFacts { updated_at: group.updated_at.clone(), deleted: group.deleted });
@@ -31,6 +32,15 @@ impl RevisionWrite<'_> {
             return Ok(RecordFacts { updated_at: policy_doc.update_date.clone(), deleted: policy_doc.deleted });
         }
         Err(anyhow::Error::new(RequestError::InvalidArgument))
+    }
+
+    // The stored record a group change is merged with.
+    async fn group_to_merge(&self) -> Result<GroupInfo> {
+        let stored = self.stored_group().await?;
+        if self.ctx.value::<IamGroupMustExist>().is_some() && (stored.deleted || stored.version == 0) {
+            return Err(anyhow::Error::new(IamRevisionError::StaleUpdate));
+        }
+        Ok(stored)
     }
 
     pub(super) fn check_sts_ordering(&mut self, deleted: bool) -> Result<()> {
