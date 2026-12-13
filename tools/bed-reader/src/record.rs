@@ -26,27 +26,52 @@ pub enum Found {
     Record(Record),
 }
 
+/// what follows the bitrot hash of an inline shard; a shard of an empty record has neither
+pub fn after_hash(shard: &[u8]) -> Result<&[u8], String> {
+    match shard.len() {
+        0 => Ok(shard),
+        _ => shard.get(HASH_BYTES..).ok_or_else(|| "an inline shard is shorter than its hash".to_string()),
+    }
+}
+
+/// the metadata map `map` of an object: system values are bytes (or unset), user values are text
+pub fn metadata(fields: &Value, map: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let entries = match fields.get(map) {
+        None | Some(Value::Nil) => return Ok(Vec::new()),
+        Some(value) => value.map_of(map)?,
+    };
+    let system = map == "MetaSys";
+    let entry = |(key, value): &(Value, Value)| {
+        let name = key.name()?;
+        let bytes = match value {
+            Value::Bin(bytes) if system => bytes.clone(),
+            Value::Nil if system => Vec::new(),
+            Value::Str(bytes) if !system => bytes.clone(),
+            _ => return Err(format!("{map}/{name} has a value of the wrong type")),
+        };
+        Ok((name, bytes))
+    };
+    let mut found = entries.iter().map(entry).collect::<Result<Vec<_>, String>>()?;
+    found.sort();
+    Ok(found)
+}
+
 /// the newest version of an xl.meta: its object fields and its inline shard
 fn newest(data: &[u8]) -> Result<(Value, Option<Vec<u8>>), String> {
     let meta = xlmeta::parse(data)?;
     let body = &meta.versions.first().ok_or("no version")?.1;
     let object = body.get("V2Obj").ok_or("the newest version is not an object")?.clone();
-    let inline = meta.inline.first().and_then(|(_, shard)| shard.bytes());
-    Ok((object, inline.map(|shard| shard.get(HASH_BYTES..).unwrap_or_default().to_vec())))
+    object.map_of("V2Obj")?;
+    let inline = match meta.inline.first() {
+        Some((_, shard)) => Some(after_hash(shard.binary("inline data")?)?.to_vec()),
+        None => None,
+    };
+    Ok((object, inline))
 }
 
 fn number(fields: &Value, name: &str) -> Result<usize, String> {
     let value = fields.get(name).and_then(Value::int);
     value.and_then(|v| usize::try_from(v).ok()).ok_or_else(|| format!("no {name}"))
-}
-
-fn entries(fields: &Value, map: &str, keys: &mut Vec<String>, meta: &mut BTreeMap<String, Vec<u8>>) {
-    let mut found: Vec<(String, Vec<u8>)> = fields.get(map).map_or(&[][..], Value::entries).iter()
-        .map(|(key, value)| (key.name(), value.bytes().unwrap_or_default().to_vec()))
-        .collect();
-    found.sort();
-    keys.extend(found.iter().map(|(key, _)| key.clone()));
-    meta.extend(found);
 }
 
 /// the record at `relative` below the system bucket
@@ -69,10 +94,17 @@ pub fn read(drives: &[PathBuf], relative: &str) -> Result<Found, String> {
     for index in 1..=number(&fields, "EcM")? {
         data.extend_from_slice(shards.get(&index).ok_or_else(|| format!("{relative}: no data shard {index}"))?);
     }
-    data.truncate(number(&fields, "Size")?);
+    let size = number(&fields, "Size")?;
+    if data.len() < size {
+        return Err(format!("{relative}: {} bytes of a record of {size}", data.len()));
+    }
+    data.truncate(size);
     let (mut keys, mut meta) = (Vec::new(), BTreeMap::new());
-    entries(&fields, "MetaSys", &mut keys, &mut meta);
-    entries(&fields, "MetaUsr", &mut keys, &mut meta);
+    for map in ["MetaSys", "MetaUsr"] {
+        let found = metadata(&fields, map)?;
+        keys.extend(found.iter().map(|(key, _)| key.clone()));
+        meta.extend(found);
+    }
     Ok(Found::Record(Record { data, keys, meta }))
 }
 
@@ -88,7 +120,8 @@ fn describe(record: &Record, relative: &str, kms_key: Option<&str>) -> Json {
         "meta keys": record.keys,
         "sealed": sealed,
         "head": hex(&record.data[..record.data.len().min(16)]),
-        "text": String::from_utf8_lossy(&record.data),
+        // nothing when the bytes are not text: two different records must not read as one
+        "text": std::str::from_utf8(&record.data).ok(),
     });
     let plain = match (sealed, kms_key) {
         (false, _) => Some(Ok(record.data.clone())),
@@ -98,6 +131,7 @@ fn describe(record: &Record, relative: &str, kms_key: Option<&str>) -> Json {
     match plain {
         Some(Ok(plain)) => {
             out["hex"] = hex(&plain).into();
+            // only searched for account names in ASCII, which this conversion keeps; comparisons use `hex`
             out["plain"] = String::from_utf8_lossy(&plain).into_owned().into();
         }
         Some(Err(error)) => return json!({"error": format!("{relative} does not decrypt: {error}")}),

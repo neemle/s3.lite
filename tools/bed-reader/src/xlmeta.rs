@@ -26,23 +26,24 @@ pub fn parse(data: &[u8]) -> Result<XlMeta, String> {
     let format = format!("{}.{}", u16::from_le_bytes([data[4], data[5]]), u16::from_le_bytes([data[6], data[7]]));
     let mut outer = Reader::new(data, 8);
     let block = outer.value()?;
-    let block = block.bytes().ok_or("the block of versions is not binary")?;
+    let block = block.binary("the block of versions")?;
     let checksum_marker = byte(data, outer.position())?;
-    outer.value()?;
+    outer.value()?.int().ok_or("the checksum is not a number")?;
     let at = outer.position();
     let inline = match data.get(at) {
-        Some(1) => Reader::new(data, at + 1).value()?.entries().to_vec(),
-        _ => Vec::new(),
+        None => Vec::new(),
+        Some(1) => Reader::new(data, at + 1).value()?.map_of("the inline data")?.to_vec(),
+        Some(other) => return Err(format!("inline data of version {other}")),
     };
     let mut inner = Reader::new(block, 0);
     let header_version = inner.value()?;
     let meta_version = inner.value()?;
     let count = inner.value()?.int().ok_or("the number of versions is not a number")?;
     let mut versions = Vec::new();
-    for _ in 0..count {
+    for _ in 0..usize::try_from(count).map_err(|_| "the number of versions is out of range")? {
         let header = inner.value()?;
         let body = inner.value()?;
-        let open = |value: &Value| unpack(value.bytes().ok_or("a version is not binary")?);
+        let open = |value: &Value| unpack(value.binary("a version")?);
         versions.push((open(&header)?, open(&body)?));
     }
     let block_marker = byte(data, 8)?;

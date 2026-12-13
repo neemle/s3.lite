@@ -165,12 +165,20 @@ def outline($key; $ids):
     else . end
   else . end;
 
+# jq reads a lone surrogate escape as U+FFFD, so that two different documents would read as one: true when the parsed
+# value holds that character and the stored text does not
+def lossy($text):
+  ($text | explode | index(65533)) == null
+  and any(.. | if type == "object" then keys_unsorted[] elif type == "string" then . else empty end;
+    explode | index(65533) != null);
+
 # the outline of a JSON record, with whether it is written compactly
 def document($ids):
   if readable | not then .
   else . as $record
     | (try [$record.text | fromjson] catch null) as $parsed
     | if $parsed == null then {"not JSON, first bytes": $record.head, "meta keys": $record["meta keys"]}
+      elif (($parsed[0] | lossy($record.text))) then {error: "a lone surrogate, which jq cannot keep"}
       else {form: ($parsed[0] | outline(""; $ids)),
             compact: (($parsed[0] | tojson | utf8bytelength) == $record.size),
             "meta keys": $record["meta keys"]} end

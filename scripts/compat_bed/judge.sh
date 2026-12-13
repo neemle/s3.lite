@@ -39,7 +39,7 @@ case $command in
     [ $# = 4 ] || die "look <reader> <label> <older> <look>"
     one "$3"; one "$4"
     verdict -n --arg reader "$1" --arg seen "$2" --slurpfile a "$3" --slurpfile b "$4" \
-      'include "bed"; [differences($a[0]; $a[0]; "")] | unexpected($reader; $seen)' ;;
+      'include "bed"; [differences($a[0]; $b[0]; "")] | unexpected($reader; $seen)' ;;
   writers)
     [ $# -ge 2 ] || die "writers <file> <key>..."
     one "$1"

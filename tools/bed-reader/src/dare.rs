@@ -46,7 +46,11 @@ pub fn stream(key: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
         for (byte, counter) in nonce[8..].iter_mut().zip(number.to_le_bytes()) {
             *byte ^= counter;
         }
-        let open = if header[1] == 0 { open_aes } else { open_chacha };
+        let open = match header[1] {
+            0 => open_aes,
+            1 => open_chacha,
+            id => return Err(format!("unknown DARE cipher {id} at byte {at}")),
+        };
         out.extend(open(key, nonce, &data[at + HEADER..end], &header[..4])?);
         (at, number) = (end, number + 1);
     }
@@ -61,7 +65,11 @@ fn mac(key: &[u8], message: &[u8]) -> Result<Vec<u8>, String> {
 
 fn entry<'a>(record: &'a Record, name: &str) -> Result<&'a [u8], String> {
     let mark = "server-side-encryption-";
-    let found = record.meta.iter().find(|(key, _)| key.to_lowercase().split(mark).nth(1) == Some(name));
+    let mut all = record.meta.iter().filter(|(key, _)| key.to_lowercase().split(mark).nth(1) == Some(name));
+    let found = all.next();
+    if all.next().is_some() {
+        return Err(format!("two sealing entries {name}"));
+    }
     found.map(|(_, value)| value.as_slice()).ok_or_else(|| format!("no sealing entry {name}"))
 }
 

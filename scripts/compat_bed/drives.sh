@@ -18,6 +18,10 @@ files() {
   for drive; do
     n=$((n + 1))
     [ -d "$drive" ] || die "no drive $drive"
+    # a listing is lines of "name<TAB>digest": a name it cannot hold would hide a change of its file
+    [ -z "$(cd "$drive" && find . -name $'*[\t\n\\\\]*' -print -quit)" ] ||
+      die "a name with a tab, a line break or a backslash under $drive"
+    (cd "$drive" && find . -print0) | iconv -f utf-8 -t utf-8 >/dev/null 2>&1 || die "a name that is not UTF-8 under $drive"
     (cd "$drive" && find . -type f -print0 | xargs -0 -r sha256sum) | awk -v n="$n" \
       '{ path = substr($0, 67); sub(/^\.\//, "", path); printf "d%d/%s\t%s\n", n, path, substr($1, 1, 16) }'
   done | sort
@@ -25,8 +29,10 @@ files() {
 
 changes() {
   [ -f "$1" ] && [ -f "$2" ] || die "changes <files before> <files after>"
+  iconv -f utf-8 -t utf-8 "$1" "$2" >/dev/null 2>&1 || die "a listing is not UTF-8"
   jq -n --rawfile before "$1" --rawfile after "$2" '
-    def listing: split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1]}) | from_entries;
+    def listing: split("\n") | map(select(. != "") | split("\t")
+      | if length == 2 then {key: .[0], value: .[1]} else error("not a line of a listing") end) | from_entries;
     def volatile: test("/(tmp|\\.trash)/|\\.usage|\\.tracker|\\.bloomcycle|background-ops|\\.heal|data-usage|scanner|"
       + "\\.metacache|ilm-stats|replication/|\\.minio\\.sys/buckets/\\.");
     def generic: gsub("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(x[0-9]+)?"; "<uuid>")
@@ -35,7 +41,7 @@ changes() {
     | reduce (($a | keys) + ($b | keys) | unique)[] as $path ({};
         if ("/" + $path | volatile) or $a[$path] == $b[$path] then .
         else .[$path | generic] = (if $a[$path] == null then "added" elif $b[$path] == null then "removed"
-          else "rewritten" end) end)'
+          else "rewritten" end) end)' || die "cannot compare the listings"
 }
 
 plant() {

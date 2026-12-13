@@ -1,5 +1,8 @@
 //! A MessagePack reader that keeps what a comparison needs: the order of map entries and the kind of every value.
 
+/// deeper than anything a server stores; a value nested further would exhaust the stack
+const MAX_DEPTH: usize = 64;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Nil,
@@ -15,20 +18,30 @@ pub enum Value {
 
 impl Value {
     pub fn get(&self, key: &str) -> Option<&Value> {
-        self.entries().iter().find(|(name, _)| name.bytes() == Some(key.as_bytes())).map(|(_, value)| value)
+        let named = |name: &Value| matches!(name, Value::Str(bytes) if bytes == key.as_bytes());
+        self.entries().iter().find(|(name, _)| named(name)).map(|(_, value)| value)
     }
 
-    pub fn entries(&self) -> &[(Value, Value)] {
+    fn entries(&self) -> &[(Value, Value)] {
         match self {
             Value::Map(entries) => entries,
             _ => &[],
         }
     }
 
-    pub fn items(&self) -> &[Value] {
+    /// the entries of what has to be a map
+    pub fn map_of(&self, what: &str) -> Result<&[(Value, Value)], String> {
         match self {
-            Value::List(items) => items,
-            _ => &[],
+            Value::Map(entries) => Ok(entries),
+            _ => Err(format!("{what} is not a map")),
+        }
+    }
+
+    /// the bytes of what has to be binary: a string of the same bytes is something else
+    pub fn binary(&self, what: &str) -> Result<&[u8], String> {
+        match self {
+            Value::Bin(bytes) => Ok(bytes),
+            _ => Err(format!("{what} is not binary")),
         }
     }
 
@@ -47,10 +60,11 @@ impl Value {
     }
 
     /// the name a map key has in the reports
-    pub fn name(&self) -> String {
+    pub fn name(&self) -> Result<String, String> {
         match self {
-            Value::Int(number) => number.to_string(),
-            other => other.bytes().map_or_else(|| format!("{other:?}"), |b| String::from_utf8_lossy(b).into_owned()),
+            Value::Int(number) => Ok(number.to_string()),
+            Value::Str(bytes) => String::from_utf8(bytes.clone()).map_err(|_| "a name is not UTF-8".to_string()),
+            _ => Err(format!("a name is neither text nor a number: {self:?}")),
         }
     }
 
@@ -72,11 +86,12 @@ impl Value {
 pub struct Reader<'a> {
     data: &'a [u8],
     at: usize,
+    depth: usize,
 }
 
 impl<'a> Reader<'a> {
     pub fn new(data: &'a [u8], at: usize) -> Self {
-        Self { data, at }
+        Self { data, at, depth: 0 }
     }
 
     pub fn position(&self) -> usize {
@@ -150,20 +165,35 @@ impl<'a> Reader<'a> {
         Ok(Value::Ext)
     }
 
+    fn enter(&mut self) -> Result<(), String> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(format!("MessagePack nested deeper than {MAX_DEPTH} at byte {}", self.at));
+        }
+        Ok(())
+    }
+
     fn list(&mut self, count: usize) -> Result<Value, String> {
+        self.enter()?;
         let mut items = Vec::new();
         for _ in 0..count {
             items.push(self.value()?);
         }
+        self.depth -= 1;
         Ok(Value::List(items))
     }
 
     fn map(&mut self, count: usize) -> Result<Value, String> {
-        let mut entries = Vec::new();
+        self.enter()?;
+        let mut entries: Vec<(Value, Value)> = Vec::new();
         for _ in 0..count {
             let key = self.value()?;
+            if entries.iter().any(|(earlier, _)| *earlier == key) {
+                return Err(format!("a name is written twice before byte {}", self.at));
+            }
             entries.push((key, self.value()?));
         }
+        self.depth -= 1;
         Ok(Value::Map(entries))
     }
 }

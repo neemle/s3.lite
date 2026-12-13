@@ -9,7 +9,7 @@ use serde_json::{Map, Value as Json, json};
 
 use crate::SYSTEM_BUCKET;
 use crate::msgpack::Value;
-use crate::record::hex;
+use crate::record::{after_hash, hex, metadata};
 use crate::xlmeta::{self, XlMeta};
 
 /// bookkeeping that changes by itself
@@ -70,17 +70,24 @@ fn json_shape(value: &Json) -> Json {
 }
 
 /// names and kinds of a stored MessagePack value
-fn shape(value: &Value) -> Json {
-    match value {
-        Value::Map(entries) => entries.iter().map(|(k, v)| (k.name(), shape(v))).collect::<Map<_, _>>().into(),
-        Value::List(items) => items.first().map(shape).into_iter().collect::<Vec<_>>().into(),
+fn shape(value: &Value) -> Result<Json, String> {
+    Ok(match value {
+        Value::Map(entries) => {
+            let named = entries.iter().map(|(k, v)| Ok((k.name()?, shape(v)?)));
+            let named = named.collect::<Result<Map<_, _>, String>>()?;
+            if named.len() != entries.len() {
+                return Err("two names read the same".to_string());
+            }
+            named.into()
+        }
+        Value::List(items) => items.first().map(shape).transpose()?.into_iter().collect::<Vec<_>>().into(),
         Value::Str(_) => "str".into(),
         Value::Bin(_) => "bytes".into(),
         Value::Bool(_) => "bool".into(),
         Value::Int(_) | Value::Float(_) => "number".into(),
         Value::Ext => "ext".into(),
         Value::Nil => "null".into(),
-    }
+    })
 }
 
 /// the names of a document in the order written; for a list, its items
@@ -91,51 +98,51 @@ fn key_order(document: &Json) -> Json {
     }
 }
 
-fn headed_msgpack(data: &[u8]) -> Option<Json> {
+/// nothing when the data has no such header; an error when it has one and what follows cannot be read
+fn headed_msgpack(data: &[u8]) -> Result<Option<Json>, String> {
     let headers: [&[u8]; 3] = [b"\x01\x00\x01\x00", b"\x01\x00\x02\x00", b"\x01\x00\x03\x00"];
     if data.len() <= 5 || !headers.contains(&&data[..4]) {
-        return None;
+        return Ok(None);
     }
     let mut reader = crate::msgpack::Reader::new(data, 4);
-    let value = reader.value().ok()?;
-    let order: Vec<String> = value.entries().iter().map(|(key, _)| key.name()).collect();
+    let value = reader.value()?;
+    let order = match &value {
+        Value::Map(entries) => entries.iter().map(|(key, _)| key.name()).collect::<Result<Vec<_>, _>>()?,
+        _ => Vec::new(),
+    };
     let trailing = data.len() - reader.position();
-    Some(json!({"header": hex(&data[..4]), "msgpack": shape(&value), "key order": order, "trailing bytes": trailing}))
+    let shape = shape(&value)?;
+    Ok(Some(json!({"header": hex(&data[..4]), "msgpack": shape, "key order": order, "trailing bytes": trailing})))
 }
 
-fn content_shape(data: &[u8]) -> Json {
+fn content_shape(data: &[u8]) -> Result<Json, String> {
     if matches!(data.first(), Some(b'{' | b'['))
         && let Ok(document) = serde_json::from_slice::<Json>(data)
     {
-        return json!({"json": json_shape(&document), "key order": key_order(&document)});
+        return Ok(json!({"json": json_shape(&document), "key order": key_order(&document)}));
     }
-    if let Some(found) = headed_msgpack(data) {
-        return found;
+    if let Some(found) = headed_msgpack(data)? {
+        return Ok(found);
     }
     let kind = if data.is_empty() { "empty" } else { "len>0" };
     let first = if data.len() < 8 { hex(&data[..data.len().min(1)]) } else { "-".to_string() };
-    json!({"opaque": kind, "first byte": first})
+    Ok(json!({"opaque": kind, "first byte": first}))
 }
 
-fn plain(value: &Value) -> Json {
-    match value {
-        Value::Int(number) => i64::try_from(*number).map_or(Json::Null, Json::from),
-        Value::Bool(value) => Json::from(*value),
-        Value::Nil => Json::Null,
-        other => shape(other),
-    }
+fn number(value: &Value) -> Result<Json, String> {
+    let number = value.int().ok_or("a version field is not a number")?;
+    let signed = i64::try_from(number).map(Json::from);
+    signed.or_else(|_| u64::try_from(number).map(Json::from)).map_err(|e| e.to_string())
 }
 
-fn names(record: &Value, map: &str) -> Vec<String> {
-    let mut names: Vec<String> = record.get(map).map_or(&[][..], Value::entries).iter().map(|(k, _)| k.name()).collect();
-    names.sort();
-    names
+fn names(record: &Value, map: &str) -> Result<Vec<String>, String> {
+    Ok(metadata(record, map)?.into_iter().map(|(name, _)| name).collect())
 }
 
 fn version_shape(header: &Value, body: &Value) -> Result<Json, String> {
-    let fields = header.items();
-    let field = |at: usize| fields.get(at).map(plain).ok_or("a version header is too short");
-    let keys: Vec<String> = body.entries().iter().map(|(key, _)| key.name()).collect();
+    let Value::List(fields) = header else { return Err("a version header is not a list".to_string()) };
+    let field = |at: usize| number(fields.get(at).ok_or("a version header is too short")?);
+    let keys = body.map_of("a version")?.iter().map(|(key, _)| key.name()).collect::<Result<Vec<_>, _>>()?;
     let mut out = Map::new();
     out.insert("header fields".into(), fields.len().into());
     for (name, at) in [("type", 3), ("flags", 4), ("parity", 5), ("data", 6)] {
@@ -145,10 +152,10 @@ fn version_shape(header: &Value, body: &Value) -> Result<Json, String> {
     out.insert("writer version set".into(), body.get("v").is_some_and(Value::is_set).into());
     for name in ["V2Obj", "DelObj"] {
         let Some(record) = body.get(name) else { continue };
-        let order: Vec<String> = record.entries().iter().map(|(key, _)| key.name()).collect();
+        let order = record.map_of(name)?.iter().map(|(key, _)| key.name()).collect::<Result<Vec<_>, _>>()?;
         out.insert(format!("{name} keys"), order.into());
-        out.insert("MetaSys".into(), names(record, "MetaSys").into());
-        out.insert("MetaUsr".into(), names(record, "MetaUsr").into());
+        out.insert("MetaSys".into(), names(record, "MetaSys")?.into());
+        out.insert("MetaUsr".into(), names(record, "MetaUsr")?.into());
         let null: Vec<&str> = ["MetaSys", "MetaUsr", "PartETags", "PartASizes"]
             .into_iter()
             .filter(|key| record.get(key) == Some(&Value::Nil))
@@ -165,16 +172,16 @@ fn meta_shape(meta: &XlMeta, relative: &str) -> Result<Json, String> {
         "format": meta.format,
         "checksum marker": hex(&[meta.checksum_marker]),
         "block marker": hex(&[meta.block_marker]),
-        "header version": plain(&meta.header_version),
-        "meta version": plain(&meta.meta_version),
+        "header version": number(&meta.header_version)?,
+        "meta version": number(&meta.meta_version)?,
         "versions": versions,
         "inline": !meta.inline.is_empty(),
     });
     let system = relative.starts_with(".minio.sys/") && !relative.starts_with(".minio.sys/multipart");
     if let Some((_, shard)) = meta.inline.first().filter(|_| system) {
         // a system record on one drive: the bitrot hash, then the record itself
-        let shard = shard.bytes().ok_or("inline data is not binary")?;
-        out["record"] = content_shape(shard.get(HASH_BYTES..).unwrap_or_default());
+        let shard = shard.binary("inline data")?;
+        out["record"] = content_shape(after_hash(shard)?)?;
     }
     Ok(out)
 }
@@ -197,7 +204,7 @@ fn file_shape(name: &str, relative: &str, data: &[u8]) -> Result<Json, String> {
         return Ok(json!({"json": json_shape(&document), "key order": key_order(&document), "newline": newline}));
     }
     if name.ends_with(".meta") {
-        return Ok(content_shape(data));
+        return content_shape(data);
     }
     Ok(json!({"file": "data"}))
 }
@@ -232,7 +239,9 @@ fn walk(directory: &Path, prefix: &str, files: &mut Vec<String>) -> Result<(), S
     let failed = |e: std::io::Error| format!("{}: {e}", directory.display());
     for entry in fs::read_dir(directory).map_err(failed)? {
         let entry = entry.map_err(failed)?;
-        let relative = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        let name = entry.file_name().into_string();
+        let name = name.map_err(|name| format!("{}: a name that is not UTF-8: {name:?}", directory.display()))?;
+        let relative = format!("{prefix}{name}");
         if entry.file_type().map_err(failed)?.is_dir() {
             walk(&entry.path(), &format!("{relative}/"), files)?;
         } else {
