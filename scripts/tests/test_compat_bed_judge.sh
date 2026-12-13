@@ -206,4 +206,42 @@ test_changes_leave_out_the_bookkeeping_and_the_random_names() {
     "$("$DRIVES" changes "$TMP/before" "$TMP/after" | jq -cS .)"
 }
 
+# the command itself, older against newer: the judgement below it is tested above on prepared differences
+test_look_compares_the_older_observation_with_the_newer_one() {
+  echo '{"body":"a"}' >"$TMP/older.json"
+  echo '{"body":"b"}' >"$TMP/newer.json"
+  run "$JUDGE" look ours 2-takeover "$TMP/older.json" "$TMP/older.json"
+  eq "the same look" "0 []" "$CODE $OUT"
+  run "$JUDGE" look ours 2-takeover "$TMP/older.json" "$TMP/newer.json"
+  eq "another body" '1 [["/body","a","b"]]' "$CODE $OUT"
+  echo '{"buckets":{"cfg":{"settings":{"cors":{}}}}}' >"$TMP/older.json"
+  echo '{"buckets":{"cfg":{"settings":{"cors":{"error":"404"}}}}}' >"$TMP/newer.json"
+  run "$JUDGE" look original 2-takeover "$TMP/older.json" "$TMP/newer.json"
+  eq "a listed difference, for its reader" "0 []" "$CODE $OUT"
+  run "$JUDGE" look ours 2-takeover "$TMP/older.json" "$TMP/newer.json"
+  eq "the same for another reader" 1 "$CODE"
+  run "$JUDGE" look original 2-takeover "$TMP/older.json" "$TMP/absent.json"
+  eq "a missing look is not a pass" 2 "$CODE"
+}
+
+test_a_name_that_a_listing_cannot_hold_is_refused() {
+  local name number=0
+  for name in $'a\tb' $'a\nb' 'a\b' $'a\xffb'; do
+    number=$((number + 1))
+    mkdir -p "$TMP/name$number/bucket"
+    echo 1 >"$TMP/name$number/bucket/$name"
+    run "$DRIVES" files "$TMP/name$number"
+    eq "$(printf %q "$name")" 2 "$CODE"
+  done
+  printf 'd1/a\tb\t0123456789abcdef\n' >"$TMP/listing"
+  run "$DRIVES" changes "$TMP/listing" "$TMP/listing"
+  eq "a line of three fields" 2 "$CODE"
+}
+
+test_a_document_that_jq_cannot_keep_is_not_compared() {
+  printf '%s\n' '{"size":14,"meta keys":[],"sealed":false,"head":"","text":"{\"x\":\"\\udcff\"}"}' >"$TMP/lone.json"
+  run "$JUDGE" document "$TMP/lone.json"
+  eq "a lone surrogate" true "$(jq 'has("error")' <<<"$OUT")"
+}
+
 run_tests
