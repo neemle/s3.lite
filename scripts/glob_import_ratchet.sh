@@ -15,7 +15,6 @@ BASELINE=$ROOT/arch/glob_import_baseline.json
 cmd=${1:-check}
 force=0
 for argument in "$@"; do if [ "$argument" = --force ]; then force=1; fi; done
-TAB=$(printf '\t')
 
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
@@ -62,57 +61,65 @@ FNR == 1 { flush_file(); file = FILENAME; total = 0; split("", text) }
 END { flush_file() }
 '
 
-# "crate<TAB>private<TAB>reexport" of one crate, from its source directories
+# adds one {name, private, reexport} object of the sources of these directories to $work/counted; the name travels as a
+# JSON string, so no character of it is read as a separator or an escape
 count_crate() {
-  local name=$1 top; shift
+  local name=$1 top private reexport; shift
   for top in "$@"; do (cd "$ROOT" && sources "$top"); done |
     (cd "$ROOT" && xargs -0 -r awk "$COUNT") |
-    awk -v crate="$name" '{ private += $1; reexport += $2 } END { if (private || reexport) printf "%s\t%d\t%d\n", crate, private, reexport }'
+    awk '{ private += $1; reexport += $2 } END { printf "%d %d\n", private, reexport }' >"$work/sum"
+  read -r private reexport <"$work/sum"
+  jq -cn --arg name "$name" --argjson private "$private" --argjson reexport "$reexport" '{$name, $private, $reexport}' \
+    >>"$work/counted"
 }
 
-{
-  count_crate s3lite src tests
-  if [ -d "$ROOT/crates" ]; then
-    # listed into a file first: a listing that fails ends the script
-    find -H "$ROOT/crates" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -print0 >"$work/listed"
-    sort -z "$work/listed" >"$work/crates"
-    while IFS= read -r -d '' directory; do
-      name=${directory##*/}
-      case $name in *[$'\t\n']*) echo "glob import ratchet: a crate name holds a tab or a newline" >&2; exit 2 ;; esac
-      count_crate "$name" "crates/$name"
-    done <"$work/crates"
-  fi
-} >"$work/now"
+count_crate s3lite src tests
+if [ -d "$ROOT/crates" ]; then
+  # listed into a file first: a listing that fails ends the script
+  find -H "$ROOT/crates" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -print0 >"$work/listed"
+  sort -z "$work/listed" >"$work/crates"
+  # a name that is not UTF-8 would not survive as a JSON string
+  iconv -f utf-8 -t utf-8 "$work/crates" >/dev/null ||
+    { echo "glob import ratchet: a crate name is not UTF-8" >&2; exit 2; }
+  while IFS= read -r -d '' directory; do
+    name=${directory##*/}
+    count_crate "$name" "crates/$name"
+  done <"$work/crates"
+fi
+# one entry per name: directories that share a name (src/ and crates/s3lite) share its cap
+jq -s 'reduce .[] as $c ({}; .[$c.name] |= {private: (.private + $c.private), reexport: (.reexport + $c.reexport)})
+  | with_entries(select(.value.private > 0 or .value.reexport > 0))' "$work/counted" >"$work/now"
 
-total=$(awk -F'\t' '{ private += $2; reexport += $3 } END { printf "{\047private\047: %d, \047reexport\047: %d}", private, reexport }' "$work/now")
 if [ -f "$BASELINE" ]; then base=$(cat "$BASELINE"); else base='{}'; fi
-jq -es 'length == 1 and (.[0] | type) == "object"' <<<"$base" >/dev/null ||
-  { echo "glob import ratchet: $BASELINE is not one JSON object" >&2; exit 2; }
-jq -r 'to_entries[] | "\(.key)\t\(.value.private // "")\t\(.value.reexport // "")"' <<<"$base" | tr -d '\r' >"$work/base"
+jq -es 'length == 1 and (.[0] | type) == "object" and all(.[0][]; type == "object" and all(.[]; type == "number"))' \
+  <<<"$base" >/dev/null || { echo "glob import ratchet: $BASELINE is not one JSON object of numbers" >&2; exit 2; }
+
+# q <program>: a jq program over the counts, $base at hand, raw output
+q() { jq -r --argjson base "$base" "$@" "$work/now" | tr -d '\r'; }
+total=$(q --arg quote "'" '"{\($quote)private\($quote): \([.[].private] | add // 0), \($quote)reexport\($quote): \([.[].reexport] | add // 0)}"')
 
 case $cmd in
   report)
-    sort -t "$TAB" -k2,2nr -s "$work/now" | awk -F'\t' '{ printf "%-28s private %4d  reexport %4d\n", $1, $2, $3 }'
+    q 'def left($n): if length >= $n then . else . + (" " * ($n - length)) end;
+       def right($n): tostring | if length >= $n then . else (" " * ($n - length)) + . end;
+       to_entries | sort_by(-.value.private)[]
+       | "\(.key | left(28)) private \(.value.private | right(4))  reexport \(.value.reexport | right(4))"'
     echo "total $total"
     ;;
   update)
     if [ "$force" != 1 ]; then
-      awk -F'\t' '
-        FILENAME == ARGV[1] { private[$1] = $2; reexport[$1] = $3; next }
-        ($1 in private) && private[$1] != "" && $2 + 0 > private[$1] + 0 { printf "refusing to raise %s private: %d > %d\n", $1, $2, private[$1]; exit 1 }
-        ($1 in reexport) && reexport[$1] != "" && $3 + 0 > reexport[$1] + 0 { printf "refusing to raise %s reexport: %d > %d\n", $1, $3, reexport[$1]; exit 1 }
-      ' "$work/base" "$work/now" || exit 1
+      refused=$(q 'first(to_entries[] | .key as $name | .value | to_entries[]
+        | select($base[$name][.key] != null and .value > $base[$name][.key])
+        | "refusing to raise \($name) \(.key): \(.value) > \($base[$name][.key])") // empty')
+      [ -z "$refused" ] || { printf '%s\n' "$refused"; exit 1; }
     fi
-    jq -Rn '[inputs | split("\t") | {key: .[0], value: {private: (.[1] | tonumber), reexport: (.[2] | tonumber)}}] | from_entries' <"$work/now" |
-      jq -S -a --indent 1 . | tr -d '\r' >"$BASELINE"
+    jq -S -a --indent 1 . "$work/now" | tr -d '\r' >"$BASELINE"
     echo "baseline written: $total"
     ;;
   *)
-    awk -F'\t' '
-      FILENAME == ARGV[1] { private[$1] = $2 + 0; reexport[$1] = $3 + 0; next }
-      $2 + 0 > private[$1] + 0 { printf "glob import ratchet: %s private: %d (baseline %d)\n", $1, $2, private[$1] }
-      $3 + 0 > reexport[$1] + 0 { printf "glob import ratchet: %s reexport: %d (baseline %d)\n", $1, $3, reexport[$1] }
-    ' "$work/base" "$work/now" >"$work/bad"
+    q 'to_entries[] | .key as $name | .value | to_entries[]
+       | select(.value > ($base[$name][.key] // 0))
+       | "glob import ratchet: \($name) \(.key): \(.value) (baseline \($base[$name][.key] // 0))"' >"$work/bad"
     cat "$work/bad"
     if [ -s "$work/bad" ]; then verdict=FAILED; status=1; else verdict=ok; status=0; fi
     echo "glob import ratchet: $verdict $total"

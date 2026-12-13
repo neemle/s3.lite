@@ -34,38 +34,59 @@ sources() {
 }
 
 if [ -f "$BASELINE" ]; then base=$(cat "$BASELINE"); else base='{"limit": 300, "offenders": {}, "exempt": {}}'; fi
-jq -es 'length == 1 and (.[0] | type) == "object"' <<<"$base" >/dev/null ||
-  { echo "file size ratchet: $BASELINE is not one JSON object" >&2; exit 2; }
-limit=$(jq -r '.limit // 300' <<<"$base" | tr -d '\r')
-listed=$(jq -r '(.offenders // {}) | length' <<<"$base" | tr -d '\r')
-exempt=$(jq -r '(.exempt // {}) | length' <<<"$base" | tr -d '\r')
-# "lines<TAB>path"; an exempt entry overrides an offender entry of the same path
-jq -r '((.offenders // {}) | to_entries[] | "\(.value)\t\(.key)"),
-       ((.exempt // {}) | to_entries[] | "\(.value | if type == "object" then .lines else . end)\t\(.key)")' <<<"$base" |
-  tr -d '\r' >"$work/allowed"
+# one object; a cap that is not a number would compare as larger than every file
+jq -es 'length == 1 and (.[0] | type == "object" and (.limit // 300 | type) == "number"
+    and all((.offenders // {})[]; type == "number")
+    and all((.exempt // {})[]; (if type == "object" then .lines else . end | type) == "number"))' <<<"$base" >/dev/null ||
+  { echo "file size ratchet: $BASELINE is not one JSON object with numbers as caps" >&2; exit 2; }
 
-# newline count, a last line without one counted as well (an empty file has no line)
+# the paths stay NUL separated up to jq, where they become JSON strings: no character of a name is read as a separator
 sources >"$work/files"
-# the rows below are lines: a name with a newline would read as two rows
-if [ "$(tr -dc '\n' <"$work/files" | wc -c)" -ne 0 ]; then echo "file size ratchet: a source name holds a newline" >&2; exit 2; fi
-(cd "$ROOT" && xargs -0 -r awk '{ lines[FILENAME]++ } END { for (file in lines) print lines[file] "\t" file }') <"$work/files" >"$work/counted"
-awk -F'\t' -v limit="$limit" '$1 + 0 > limit + 0' "$work/counted" | sort -t "$(printf '\t')" -k2 >"$work/offenders"
-# the path is everything after the first tab: it may hold tabs itself
-awk -F'\t' -v limit="$limit" '
-  { path = substr($0, index($0, "\t") + 1) }
-  FILENAME == ARGV[1] { allowed[path] = $1; next }
-  !(path in allowed) { printf "%s: %d lines (limit %d, not in the baseline)\n", path, $1, limit; next }
-  $1 + 0 > allowed[path] + 0 { printf "%s: %d lines (baseline %d)\n", path, $1, allowed[path] }
-' "$work/allowed" "$work/offenders" >"$work/bad"
-over=$(($(wc -l <"$work/offenders")))
+iconv -f utf-8 -t utf-8 "$work/files" >/dev/null || { echo "file size ratchet: a source name is not UTF-8" >&2; exit 2; }
+# one number per path, in the order of the paths: the newline count, a last line without one counted as well
+(cd "$ROOT" && xargs -0 -r awk 'BEGIN {
+  for (i = 1; i < ARGC; i++) {
+    lines = 0
+    while ((more = (getline text < ARGV[i])) > 0) lines++
+    if (more < 0) { print "file size ratchet: cannot read " ARGV[i] > "/dev/stderr"; exit 2 }
+    close(ARGV[i])
+    print lines
+  }
+}') <"$work/files" >"$work/counts"
+
+# the offenders and, of them, those the baseline does not allow; an exempt entry overrides an offender entry of the same path
+jq -n --rawfile files "$work/files" --slurpfile counts "$work/counts" --argjson base "$base" '
+  ($files | split("\u0000")[:-1]) as $paths
+  | if ($paths | length) != ($counts | length) then error("counted \($counts | length) of \($paths | length) sources") else . end
+  | ($base.limit // 300) as $limit
+  | (($base.offenders // {}) + ($base.exempt // {} | with_entries(.value |= if type == "object" then .lines else . end)))
+    as $allowed
+  | ([range($paths | length) | select($counts[.] > $limit) | {key: $paths[.], value: $counts[.]}]
+     | sort_by(.key) | from_entries) as $over
+  | {limit: $limit, listed: ($base.offenders // {} | length), exempt: ($base.exempt // {} | length), over: $over,
+     bad: [$over | to_entries[] | .key as $path | .value as $lines
+           | if ($allowed | has($path) | not) then "\($path): \($lines) lines (limit \($limit), not in the baseline)"
+             elif $lines > $allowed[$path] then "\($path): \($lines) lines (baseline \($allowed[$path]))"
+             else empty end]}' >"$work/result.json"
+
+# q <program>: a jq program over the result, raw output
+q() { jq -r "$@" "$work/result.json" | tr -d '\r'; }
+limit=$(q .limit)
+listed=$(q .listed)
+exempt=$(q .exempt)
+over=$(q '.over | length')
+q '.bad[]' >"$work/bad"
 
 case $cmd in
   report)
-    awk -F'\t' '{ n = split($2, part, "/"); crate = part[1] == "crates" ? part[2] : "(root)"
-                  count[crate]++; if ($1 + 0 > largest[crate]) largest[crate] = $1 + 0 }
-                END { for (crate in count) print count[crate] "\t" crate "\t" largest[crate] }' "$work/offenders" |
-      sort -t "$(printf '\t')" -k1,1nr -k2,2 |
-      awk -F'\t' -v limit="$limit" '{ printf "%-28s %4d files over %d, largest %d\n", $2, $1, limit, $3 }'
+    q 'def left($n): if length >= $n then . else . + (" " * ($n - length)) end;
+       def right($n): tostring | if length >= $n then . else (" " * ($n - length)) + . end;
+       .limit as $limit
+       | [.over | to_entries[]
+          | {crate: (.key | split("/") | if .[0] == "crates" and length > 1 then .[1] else "(root)" end), lines: .value}]
+       | group_by(.crate) | map({crate: .[0].crate, count: length, largest: (map(.lines) | max)})
+       | sort_by(-.count, .crate)[]
+       | "\(.crate | left(28)) \(.count | right(4)) files over \($limit), largest \(.largest)"'
     echo "total $over files over $limit (exempt: $exempt )"
     ;;
   update)
@@ -73,10 +94,9 @@ case $cmd in
       sed 's/^/refusing to raise: /' "$work/bad"
       exit 1
     fi
-    jq -Rn '[inputs | split("\t") | {key: (.[1:] | join("\t")), value: (.[0] | tonumber)}] | from_entries' \
-      <"$work/offenders" >"$work/new.json"
-    jq -S -a --indent 1 --slurpfile now "$work/new.json" --argjson limit "$limit" \
-      '(.exempt // {}) as $exempt | .limit = $limit | .offenders = ($now[0] | with_entries(select(.key as $path | $exempt | has($path) | not)))' \
+    jq -S -a --indent 1 --slurpfile result "$work/result.json" \
+      '(.exempt // {}) as $exempt | .limit = $result[0].limit
+       | .offenders = ($result[0].over | with_entries(select(.key as $path | $exempt | has($path) | not)))' \
       <<<"$base" | tr -d '\r' >"$BASELINE"
     echo "baseline written: $(jq -r '.offenders | length' "$BASELINE" | tr -d '\r') offenders, $exempt exempt"
     ;;

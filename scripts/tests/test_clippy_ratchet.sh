@@ -81,4 +81,13 @@ test_totals_by_crate() {
   has root "s3lite                            0      5" "$OUT"
 }
 
+test_a_record_that_is_no_object_inside_a_finished_report_is_refused() {
+  base '{}'
+  local record
+  for record in null '"text"' '[1]' 7; do
+    { echo "$record"; finished; } >"$TMP/in.json"
+    run "$SCRIPTS/clippy_ratchet.sh" "$TMP/in.json"; eq "record $record" 2 "$CODE"
+  done
+}
+
 run_tests
