@@ -2,6 +2,7 @@ mod archives;
 mod boundaries;
 mod coding;
 mod damage;
+mod matrix;
 mod placement;
 mod samples;
 mod support;

@@ -26,7 +26,12 @@ fn every_block_boundary_survives_the_loss_of_the_parity_count() {
     for (data_shards, parity_shards) in [(1, 0), (1, 1), (2, 0), (2, 2), (3, 2), (5, 3)] {
         let coder = coder(data_shards, parity_shards, block as i64);
         for length in lengths {
-            survives_losses(coder.as_ref(), &pattern(length), parity_shards.into(), data_shards.into());
+            survives_losses(
+                coder.as_ref(),
+                &pattern(length),
+                parity_shards.into(),
+                data_shards.into(),
+            );
         }
     }
 }
@@ -37,7 +42,9 @@ fn blocks_of_the_current_size_round_trip_at_their_boundaries() {
     for length in [BLOCK - 1, BLOCK, BLOCK + 1] {
         let part = pattern(length as usize);
         let files = coder.encode_part(&part).expect("encodes");
-        let decoded = coder.decode_part(length as u64, &without(&files, 0b00011)).expect("rebuilds");
+        let decoded = coder
+            .decode_part(length as u64, &without(&files, 0b00011))
+            .expect("rebuilds");
         assert_eq!(decoded.data, part);
     }
 }
@@ -48,7 +55,9 @@ fn blocks_of_the_older_size_round_trip() {
     let coder = coder(2, 2, block);
     let part = pattern(block as usize + 1);
     let files = coder.encode_part(&part).expect("encodes");
-    let decoded = coder.decode_part(part.len() as u64, &without(&files, 0b0011)).expect("rebuilds");
+    let decoded = coder
+        .decode_part(part.len() as u64, &without(&files, 0b0011))
+        .expect("rebuilds");
     assert_eq!(decoded.data, part);
 }
 

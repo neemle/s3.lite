@@ -11,12 +11,19 @@ fn md5_hex(bytes: &[u8]) -> String {
     Md5::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// What the drives of a set hold, put in shard order.
-fn by_shard(bucket: &str, name: &str, drives: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
-    let order = V1Shards.distribution(bucket, name.as_bytes(), drives.len()).expect("a set");
-    let mut placed: Vec<(u8, Vec<u8>)> = order.into_iter().zip(drives).collect();
+/// What the drives of a set hold, put in shard order by the `EcDist` their record states.
+fn placed(distribution: &[u8], drives: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let mut placed: Vec<(&u8, Vec<u8>)> = distribution.iter().zip(drives).collect();
     placed.sort_by_key(|(shard, _)| *shard);
     placed.into_iter().map(|(_, file)| file).collect()
+}
+
+/// The same, with the distribution computed from the name.
+fn by_shard(bucket: &str, name: &str, drives: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let distribution = V1Shards
+        .distribution(bucket, name.as_bytes(), drives.len())
+        .expect("a set");
+    placed(&distribution, drives)
 }
 
 /// Decodes the stored files, writes them again and rebuilds them with `lost` gone.
@@ -33,9 +40,12 @@ fn reproduces(coder: &dyn ShardCoder, stored: u64, files: &[Vec<u8>], lost: u32)
 fn five_drives_three_data_two_parity() {
     let drive = |number| {
         let object = "bucket/testobj/2b4f7e41-df82-4a5e-a3c1-8df87f83332f/part.1";
-        fixture(&format!("reference_golden/buildscripts/cicd-corpus/disk{number}/{object}"))
+        fixture(&format!(
+            "reference_golden/buildscripts/cicd-corpus/disk{number}/{object}"
+        ))
     };
-    let files = by_shard("bucket", "testobj", (1..=5).map(drive).collect());
+    // The corpus directory is not the name the object was stored under, so the order comes from its record.
+    let files = placed(&[3, 4, 5, 1, 2], (1..=5).map(drive).collect());
     let coder = coder(3, 2, BLOCK);
     for lost in [0b00011, 0b00101, 0b11000] {
         let part = reproduces(coder.as_ref(), 644_520, &files, lost);
@@ -58,8 +68,8 @@ fn four_drives_three_parts_of_several_blocks() {
     assert_eq!(md5_hex(&digests), "5c516d3d16b4314f27341107721fd69b");
 }
 
-/// The one inline shard of a metadata file: after the checksum of the metadata block come the version byte, a map of one
-/// entry, its key and its value (node 1A section 7).
+/// The one inline shard of a metadata file: after the checksum of the metadata block come the version byte, a map of
+/// one entry, its key and its value (node 1A section 7).
 fn inline_shard(record: &[u8]) -> Vec<u8> {
     let block = u32::from_be_bytes(record[9..13].try_into().expect("a bin32 length")) as usize;
     let section = &record[13 + block + 5..];

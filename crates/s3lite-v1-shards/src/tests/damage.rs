@@ -1,9 +1,9 @@
 //! Missing, short and damaged shards.
 
 use super::support::{HASH, coder, pattern, present, without};
+use ShardState::{Damaged, Missing, Short, Sound};
 use s3lite_ports::ports::shards::ShardCoder;
 use s3lite_stored_model::{DecodedShards, ShardError, ShardState};
-use ShardState::{Damaged, Missing, Short, Sound};
 
 /// Two whole blocks of 8 bytes a shard and one of 2.
 const PART: usize = 2 * 24 + 5;
@@ -26,7 +26,9 @@ fn too_few(sound: usize) -> Result<DecodedShards, ShardError> {
 #[test]
 fn missing_shards_are_named() {
     let (coder, part, files) = encoded();
-    let decoded = coder.decode_part(PART as u64, &without(&files, 0b01001)).expect("rebuilds");
+    let decoded = coder
+        .decode_part(PART as u64, &without(&files, 0b01001))
+        .expect("rebuilds");
     assert_eq!(decoded.data, part);
     assert_eq!(decoded.states, [Missing, Sound, Sound, Missing, Sound]);
     assert_eq!(coder.decode_part(PART as u64, &without(&files, 0b11100)), too_few(2));
@@ -109,7 +111,10 @@ fn without_parity_any_loss_fails() {
 fn a_length_far_past_the_files_fails_where_they_end_without_allocating_it() {
     let (coder, _, files) = encoded();
     let refused = coder.decode_part(u64::MAX / 64, &present(&files));
-    assert!(matches!(refused, Err(ShardError::TooFewShards { needed: 3, .. })), "{refused:?}");
+    assert!(
+        matches!(refused, Err(ShardError::TooFewShards { needed: 3, .. })),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -124,4 +129,31 @@ fn a_chunk_of_one_block_is_judged_by_its_length_and_hash() {
     assert_eq!(decoded.states, [Short, Damaged, Sound, Sound]);
     let refused = coder.decode_block(10, &without(&chunks, 0b0100));
     assert_eq!(refused, Err(ShardError::TooFewShards { sound: 1, needed: 2 }));
+}
+
+#[test]
+fn a_length_no_shard_file_can_have_is_refused_before_reading() {
+    let coder = coder(1, 0, 1);
+    let refused = coder.decode_part(u64::MAX, &[None]);
+    assert_eq!(refused, Err(ShardError::Invalid("length out of range")));
+}
+
+#[test]
+fn a_block_of_no_bytes_takes_only_empty_chunks() {
+    let coder = coder(2, 1, 24);
+    let decoded = coder
+        .decode_block(0, &[Some(&[]), Some(&[7]), None])
+        .expect("nothing to read");
+    assert!(decoded.data.is_empty());
+    assert_eq!(decoded.states, [Sound, Damaged, Missing]);
+}
+
+#[test]
+fn a_short_file_with_a_damaged_block_stays_short() {
+    let (coder, part, mut files) = encoded();
+    files[0].pop();
+    files[0][HASH] ^= 1;
+    let decoded = decode(coder.as_ref(), &files).expect("rebuilds");
+    assert_eq!(decoded.data, part);
+    assert_eq!(decoded.states, [Short, Sound, Sound, Sound, Sound]);
 }

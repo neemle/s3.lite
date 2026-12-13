@@ -21,7 +21,10 @@ fn the_keyed_set_hash_is_siphash_over_the_name() {
     let name: Vec<u8> = (0..15).collect();
     let published: u64 = 0xa129_ca61_49be_45e5;
     for sets in [1, 2, 16, 1000] {
-        assert_eq!(set_of(SetHash::SipHash, &name, sets), Ok((published % sets as u64) as usize));
+        assert_eq!(
+            set_of(SetHash::SipHash, &name, sets),
+            Ok((published % sets as u64) as usize)
+        );
     }
 }
 
@@ -36,19 +39,23 @@ fn the_older_set_hash_is_crc32_over_the_name() {
 #[test]
 fn a_pool_without_sets_holds_nothing() {
     for hash in [SetHash::SipHash, SetHash::Crc32] {
-        assert_eq!(set_of(hash, b"name", 0), Err(ShardError::Invalid("a pool without sets")));
+        assert_eq!(
+            set_of(hash, b"name", 0),
+            Err(ShardError::Invalid("a pool without sets"))
+        );
     }
 }
 
 fn distribution(bucket: &str, name: &str, drives: usize) -> Vec<u8> {
-    V1Shards.distribution(bucket, name.as_bytes(), drives).expect("valid set size")
+    V1Shards
+        .distribution(bucket, name.as_bytes(), drives)
+        .expect("valid set size")
 }
 
 /// The `EcDist` recorded in tracked sample volumes (`tests/fixtures`).
 #[test]
 fn the_distribution_is_the_one_the_sample_volumes_record() {
-    let recorded: [(&str, &str, &[u8]); 10] = [
-        ("bucket", "testobj", &[3, 4, 5, 1, 2]),
+    let recorded: [(&str, &str, &[u8]); 9] = [
         ("bucket", "2", &[5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4]),
         ("data1", "a/one.txt", &[2, 3, 4, 1]),
         ("data1", "big/multi.bin", &[2, 3, 4, 1]),

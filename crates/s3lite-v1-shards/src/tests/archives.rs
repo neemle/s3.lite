@@ -23,7 +23,9 @@ fn octal(field: &[u8]) -> usize {
 impl Volume {
     pub fn open(name: &str) -> Self {
         let mut tar = Vec::new();
-        GzDecoder::new(fixture(name).as_slice()).read_to_end(&mut tar).expect("a gzip stream");
+        GzDecoder::new(fixture(name).as_slice())
+            .read_to_end(&mut tar)
+            .expect("a gzip stream");
         Self(tar)
     }
 

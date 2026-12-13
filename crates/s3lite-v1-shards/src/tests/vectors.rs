@@ -16,7 +16,10 @@ fn the_keyed_hash_gives_the_specified_chain() {
         last = bitrot::hash(&message);
         message.extend_from_slice(&last);
     }
-    assert_eq!(hex(&last), "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313");
+    assert_eq!(
+        hex(&last),
+        "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"
+    );
 }
 
 /// Encodes the bytes 0..=255, loses shard 0, rebuilds it and digests every shard after its index.
@@ -46,6 +49,10 @@ fn parity_and_rebuilding_give_the_specified_digests() {
         (14, 1, "78a28bbaec57996e"),
     ];
     for (data_shards, parity_shards, digest) in specified {
-        assert_eq!(rebuilt_digest(data_shards, parity_shards), digest, "{data_shards},{parity_shards}");
+        assert_eq!(
+            rebuilt_digest(data_shards, parity_shards),
+            digest,
+            "{data_shards},{parity_shards}"
+        );
     }
 }

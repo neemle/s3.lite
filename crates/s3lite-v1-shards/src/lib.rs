@@ -1,7 +1,14 @@
-//! Erasure sharding and integrity hashes of stored data in the current on-disk format (specification node 1B).
+//! Erasure sharding and integrity hashes of stored data in the current on-disk format (specification node 1B): which
+//! set holds an object, which shard each drive of a set holds, how a block is cut into data and parity shards, and how
+//! a shard file frames each block with its hash.
 
 mod bitrot;
+mod coder;
 mod format;
+mod geometry;
+mod matrix;
+mod placement;
+mod read;
 
 pub use format::V1Shards;
 

@@ -58,7 +58,10 @@ fn a_length_no_file_can_have_is_refused() {
     let coder = coder(1, 0, 1);
     let refused = Err(ShardError::Invalid("length out of range"));
     assert_eq!(coder.file_length(Some(u64::MAX)), refused);
-    assert_eq!(coder.block_span(u64::MAX, u64::MAX - 1), Err(ShardError::Invalid("length out of range")));
+    assert_eq!(
+        coder.block_span(u64::MAX, u64::MAX - 1),
+        Err(ShardError::Invalid("length out of range"))
+    );
 }
 
 fn span(offset: u64, chunk_length: u64, block_length: u64) -> Option<BlockSpan> {
