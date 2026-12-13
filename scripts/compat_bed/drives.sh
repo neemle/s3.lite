@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# The drives themselves, for the compatibility bed: what a turn changed, and records of a feature neither server has,
+# which both have to leave alone.
+#
+#   drives.sh files <drive>...                 "d<n>/<path><TAB><digest>" of every file
+#   drives.sh changes <files before> <after>   what was added, removed or rewritten (volatile bookkeeping left out)
+#   drives.sh plant <drive>...                 writes the planted records
+#   drives.sh damage <drive>...                lists planted records that are gone or changed; exit 1 when any
+set -euo pipefail
+export LC_ALL=C
+PLANTED=(.minio.sys/config/bed-feature/state.json .minio.sys/buckets/plain/bed-feature.bin .minio.sys/bed-feature/records.msgp)
+
+die() { echo "drives.sh: $1" >&2; exit 2; }
+content() { printf '{"feature":"unknown to both","drive":%d}' "$1"; }
+
+files() {
+  local n=0 drive
+  for drive; do
+    n=$((n + 1))
+    [ -d "$drive" ] || die "no drive $drive"
+    (cd "$drive" && find . -type f -print0 | xargs -0 -r sha256sum) | awk -v n="$n" \
+      '{ path = substr($0, 67); sub(/^\.\//, "", path); printf "d%d/%s\t%s\n", n, path, substr($1, 1, 16) }'
+  done | sort
+}
+
+changes() {
+  [ -f "$1" ] && [ -f "$2" ] || die "changes <files before> <files after>"
+  jq -n --rawfile before "$1" --rawfile after "$2" '
+    def listing: split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1]}) | from_entries;
+    def volatile: test("/(tmp|\\.trash)/|\\.usage|\\.tracker|\\.bloomcycle|background-ops|\\.heal|data-usage|scanner|"
+      + "\\.metacache|ilm-stats|replication/|\\.minio\\.sys/buckets/\\.");
+    def generic: gsub("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(x[0-9]+)?"; "<uuid>")
+      | gsub("(?<=/)[0-9a-f]{64}(?=/|$)"; "<hex>") | gsub("(?<=/)[A-Za-z0-9_-]{40,}(?=/|$)"; "<id>");
+    ($before | listing) as $a | ($after | listing) as $b
+    | reduce (($a | keys) + ($b | keys) | unique)[] as $path ({};
+        if ("/" + $path | volatile) or $a[$path] == $b[$path] then .
+        else .[$path | generic] = (if $a[$path] == null then "added" elif $b[$path] == null then "removed"
+          else "rewritten" end) end)'
+}
+
+plant() {
+  local n=0 drive path
+  for drive; do
+    n=$((n + 1))
+    for path in "${PLANTED[@]}"; do
+      mkdir -p "$(dirname "$drive/$path")"
+      content "$n" >"$drive/$path"
+    done
+  done
+}
+
+damage() {
+  local n=0 drive path found=0
+  for drive; do
+    n=$((n + 1))
+    for path in "${PLANTED[@]}"; do
+      if ! content "$n" | cmp -s - "$drive/$path"; then
+        echo "d$n/$path"
+        found=1
+      fi
+    done
+  done
+  return $found
+}
+
+command=${1:-}
+shift || true
+case $command in
+  files) [ $# -ge 1 ] || die "files <drive>..."; files "$@" ;;
+  plant) [ $# -ge 1 ] || die "plant <drive>..."; plant "$@" ;;
+  damage) [ $# -ge 1 ] || die "damage <drive>..."; damage "$@" ;;
+  changes) [ $# = 2 ] || die "changes <before> <after>"; changes "$@" ;;
+  *) die "unknown command '$command'" ;;
+esac

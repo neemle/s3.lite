@@ -1,0 +1,19 @@
+# The stored-data reader of the two-way compatibility bed (scripts/compat_bed). It is the verifier of what the servers
+# write, so it is a workspace of its own and depends on no crate of the product: it has its own MessagePack, xl.meta and
+# DARE reading. Built and tested by the compat-reader job of .github/workflows/ci.yml.
+[package]
+name = "bed-reader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+aes-gcm = "0.11"
+base64 = "0.23"
+chacha20poly1305 = "0.11"
+hmac = "0.13"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
