@@ -68,6 +68,10 @@ impl V1Naming {
         }
     }
 
+    pub fn read_as(self, _prefix: impl Into<String>) -> Self {
+        self
+    }
+
     pub(crate) fn key(&self, name: &str) -> Vec<u8> {
         [self.write_prefix.as_bytes(), name.as_bytes()].concat()
     }

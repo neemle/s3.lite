@@ -1,6 +1,6 @@
 use crate::{
     ChecksumAlgorithm, CodingAlgorithm, DataDirId, DataDirectory, DeleteMarker, Erasure, Journal, LegacyObject,
-    LegacyVersion, MetadataError, ObjectVersion, Parts, ShardCounts, UnreadableVersion, Version, VersionEntry,
+    LegacyVersion, Listed, MetadataError, ObjectVersion, Parts, ShardCounts, UnreadableVersion, Version, VersionEntry,
     VersionFlags, VersionId, VersionKind,
 };
 
@@ -94,6 +94,7 @@ fn legacy_and_unreadable_versions_answer_for_themselves() {
 fn a_journal_finds_a_version_by_its_id() {
     let version = Version::DeleteMarker(DeleteMarker::new(VersionId([2; 16]), 5));
     let entry = VersionEntry {
+        listed: Listed::of(&version),
         version,
         fingerprint: [0; 4],
         flags: VersionFlags::default(),

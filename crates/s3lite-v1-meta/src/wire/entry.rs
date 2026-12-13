@@ -1,4 +1,4 @@
-use s3lite_stored_model::{MetadataError, UnreadableVersion, Version, VersionEntry, VersionId, VersionKind};
+use s3lite_stored_model::{Listed, MetadataError, UnreadableVersion, Version, VersionEntry, VersionId, VersionKind};
 
 use crate::body;
 use crate::rules::rank::{Header, kind_code};
@@ -44,6 +44,7 @@ fn stored(header: Header, version: Version, writer_stamp: u64, record: &[u8]) ->
         ..
     } = header;
     VersionEntry {
+        listed: Listed::of(&version),
         version,
         fingerprint,
         flags,

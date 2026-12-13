@@ -1,6 +1,6 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{
-    LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyVersion, MetadataError, VersionId,
+    LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime, LegacyVersion, MetadataError, VersionId,
 };
 
 use super::values::{entries, list};
@@ -48,9 +48,20 @@ fn blob(cursor: &mut Cursor<'_>) -> Result<Vec<u8>, MetadataError> {
     cursor.binary().map(<[u8]>::to_vec)
 }
 
-fn time(cursor: &mut Cursor<'_>) -> Result<i64, MetadataError> {
+fn nanoseconds(cursor: &mut Cursor<'_>) -> Result<i64, MetadataError> {
     let (time, _) = msgp::read_time_bytes(cursor.rest()).map_err(|_| corrupt())?;
     time.0.timestamp_nanos_opt().ok_or_else(corrupt)
+}
+
+fn split(ns: i64) -> LegacyTime {
+    LegacyTime {
+        seconds: ns.div_euclid(1_000_000_000),
+        nanos: ns.rem_euclid(1_000_000_000) as u32,
+    }
+}
+
+fn time(cursor: &mut Cursor<'_>) -> Result<LegacyTime, MetadataError> {
+    nanoseconds(cursor).map(split)
 }
 
 fn checksum(cursor: &mut Cursor<'_>) -> Result<LegacyChecksum, MetadataError> {
@@ -82,14 +93,14 @@ fn part(cursor: &mut Cursor<'_>) -> Result<LegacyPart, MetadataError> {
         number: map.read_or_zero(1, Cursor::int)?,
         size: map.read_or_zero(2, Cursor::int)?,
         client_size: map.read_or_zero(3, Cursor::int)?,
-        modified_ns: map.read_or_zero(4, time)?,
+        modified: map.read_or_zero(4, time)?,
         index: map.read_or_zero(5, blob)?,
     })
 }
 
 fn stat(cursor: &mut Cursor<'_>) -> Result<(i64, i64), MetadataError> {
     let map = Fields::read(cursor.raw().unwrap_or_default(), &STAT)?;
-    Ok((map.read_or_zero(0, Cursor::int)?, map.read_or_zero(1, time)?))
+    Ok((map.read_or_zero(0, Cursor::int)?, map.read_or_zero(1, nanoseconds)?))
 }
 
 fn valid(object: &LegacyObject) -> Result<(), MetadataError> {
@@ -109,6 +120,7 @@ pub(super) fn decode(section: &[u8], record: &[u8]) -> Result<LegacyVersion, Met
         format_version: map.read_or_zero(0, text)?,
         format: map.read_or_zero(1, text)?,
         size,
+        modified: split(modified_ns),
         erasure: map.read_or_zero(3, erasure)?,
         meta: map.read_or_zero(4, |cursor| entries(cursor, Cursor::text))?,
         parts: map.read_or_zero(5, |cursor| list(cursor, part))?,

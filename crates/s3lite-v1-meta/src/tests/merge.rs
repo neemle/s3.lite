@@ -144,3 +144,11 @@ fn other_single_entries_are_not_recounted() {
     }];
     assert_eq!(merged(&[&uncounted, &others[3]], 2, false, 0).len(), 1);
 }
+
+#[test]
+fn null_versions_of_three_times_reach_no_quorum_of_three() {
+    let lists: Vec<[VersionEntry; 1]> = (0..3).map(|time| [entry(0, TIME - time, 1)]).collect();
+    for strict in [false, true] {
+        assert!(merged(&[&lists[0], &lists[1], &lists[2]], 3, strict, 0).is_empty());
+    }
+}

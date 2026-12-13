@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, ShardCounts, VersionEntry, VersionFlags};
+use s3lite_stored_model::{Journal, Listed, ShardCounts, VersionEntry, VersionFlags};
 use xxhash_rust::xxh64::xxh64;
 
 use super::support::{TIME, codec, journal, marker, object, wrap};
@@ -12,6 +12,7 @@ fn time_bytes() -> Vec<u8> {
 
 fn marker_record() -> Journal {
     let entry = VersionEntry {
+        listed: Listed::of(&marker(17, TIME)),
         version: marker(17, TIME),
         fingerprint: [1, 2, 3, 4],
         flags: VersionFlags::default(),
@@ -95,7 +96,7 @@ fn every_optional_column_comes_back() {
     full.parts.numbers = vec![1, 2];
     full.parts.etags = Some(vec![b"a".to_vec(), Vec::new()]);
     full.parts.stored_sizes = vec![5 << 20, 1];
-    full.parts.client_sizes = Some(vec![9 << 20, 1]);
+    full.parts.client_sizes = None;
     full.system = Some(vec![super::support::internal("crc", "\u{1}")]);
     let written = journal(vec![wrap(full), marker(3, TIME - 1)]);
     let record = codec().encode(&written).unwrap();

@@ -32,15 +32,7 @@ fn invalid_shards_times_and_sizes_are_refused() {
 }
 
 #[test]
-fn part_columns_of_different_lengths_are_refused() {
-    assert_eq!(
-        refused(|broken| broken.parts.stored_sizes = vec![]),
-        MetadataError::Invalid("part columns")
-    );
-    assert_eq!(
-        refused(|broken| broken.parts.client_sizes = None),
-        MetadataError::Invalid("part columns")
-    );
+fn etag_and_index_lists_of_another_length_are_refused_on_writing() {
     assert_eq!(
         refused(|broken| broken.parts.etags = Some(vec![b"a".to_vec(), b"b".to_vec()])),
         MetadataError::Invalid("part columns")

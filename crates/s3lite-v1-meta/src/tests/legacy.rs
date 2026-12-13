@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{DataDirectory, Journal, MetadataError, Version, VersionId};
+use s3lite_stored_model::{DataDirectory, Journal, LegacyTime, MergeRule, MetadataError, Version, VersionId};
 
 use super::support::{TIME, codec, file, from_hex, object, pieces, unreadable, wrap};
 use crate::wire::cursor::Cursor;
@@ -30,7 +30,14 @@ fn a_legacy_entry_is_a_full_version() {
         (found.object.parts[0].number, found.object.parts[0].client_size),
         (1, 5)
     );
-    assert_eq!(found.object.parts[0].modified_ns, found.modified_ns);
+    assert_eq!(found.object.parts[0].modified, found.object.modified);
+    assert_eq!(
+        found.object.modified,
+        LegacyTime {
+            seconds: found.modified_ns / 1_000_000_000,
+            nanos: (found.modified_ns % 1_000_000_000) as u32
+        }
+    );
     assert_eq!(found.object.meta, vec![(b"etag".to_vec(), b"abc".to_vec())]);
 }
 
@@ -146,4 +153,64 @@ fn an_unknown_key_of_a_legacy_object_is_not_signed() {
     record.extend_from_slice(&body);
     let read = codec().decode(&record).unwrap();
     assert_eq!(read.versions[0].fingerprint, stored().versions[0].fingerprint);
+}
+
+fn reordered() -> Vec<u8> {
+    let mut body = pieces(&codec().encode(&stored()).unwrap()).remove(0).1;
+    let (version, format) = (&b"\xa7Version\xa51.0.1"[..], &b"\xa6Format\xa2xl"[..]);
+    let pair = [version, format].concat();
+    let at = body.windows(pair.len()).position(|window| window == pair).unwrap();
+    body.splice(at..at + pair.len(), [format, version].concat());
+    body
+}
+
+fn first_form(body: &[u8]) -> Journal {
+    let record = [&b"XL2 1   \x81\xa8Versions\x91"[..], body].concat();
+    codec().decode(&record).unwrap()
+}
+
+#[test]
+fn the_signature_does_not_depend_on_the_stored_key_order() {
+    let swapped = first_form(&reordered());
+    assert_eq!(swapped.versions[0].fingerprint, stored().versions[0].fingerprint);
+    let plain = first_form(&pieces(&codec().encode(&stored()).unwrap()).remove(0).1);
+    let rule = MergeRule {
+        quorum: 2,
+        strict: true,
+        wanted: 0,
+    };
+    assert_eq!(codec().merge(&[&plain.versions, &swapped.versions], rule).len(), 1);
+}
+
+#[test]
+fn a_part_time_before_the_nanosecond_range_is_read() {
+    let zero: i64 = -62_135_596_800;
+    let time = [&[0xc7, 12, 5][..], &zero.to_be_bytes(), &[0; 4]].concat();
+    let mut entries = pieces(&codec().encode(&stored()).unwrap());
+    let body = &mut entries[0].1;
+    let at = body.windows(3).position(|window| window == b"\xa2mt").unwrap() + 3;
+    let length = Cursor::new(&body[at..]).raw().unwrap().len();
+    body.splice(at..at + length, time);
+    let read = codec().decode(&file(3, 3, &entries)).unwrap();
+    let Version::Legacy(found) = &read.versions[0].version else {
+        panic!("legacy")
+    };
+    assert_eq!(
+        found.object.parts[0].modified,
+        LegacyTime {
+            seconds: zero,
+            nanos: 0
+        }
+    );
+}
+
+#[test]
+fn the_signature_does_not_depend_on_the_width_of_a_stored_number() {
+    let mut body = pieces(&codec().encode(&stored()).unwrap()).remove(0).1;
+    let at = body.windows(6).position(|window| window == b"\xa4Size\x05").unwrap() + 5;
+    body.splice(at..at + 1, *b"\xd3\0\0\0\0\0\0\0\x05");
+    assert_eq!(
+        first_form(&body).versions[0].fingerprint,
+        stored().versions[0].fingerprint
+    );
 }

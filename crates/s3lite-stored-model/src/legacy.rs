@@ -1,7 +1,14 @@
 use crate::version::Entries;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LegacyTime {
+    pub seconds: i64,
+    pub nanos: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LegacyObject {
+    pub modified: LegacyTime,
     pub format_version: Vec<u8>,
     pub format: Vec<u8>,
     pub size: i64,
@@ -34,7 +41,7 @@ pub struct LegacyPart {
     pub number: i64,
     pub size: i64,
     pub client_size: i64,
-    pub modified_ns: i64,
+    pub modified: LegacyTime,
     pub etag: Vec<u8>,
     pub index: Vec<u8>,
 }

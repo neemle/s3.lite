@@ -7,8 +7,8 @@ mod parts;
 mod version;
 
 pub use error::MetadataError;
-pub use journal::{InlineData, Journal, Removal, ShardCounts, VersionEntry, VersionFlags};
-pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart};
+pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
+pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime};
 pub use merge::MergeRule;
 pub use object::{ChecksumAlgorithm, CodingAlgorithm, Erasure, ObjectVersion};
 pub use parts::Parts;

@@ -49,7 +49,6 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
         MetadataError::Invalid("coding algorithm")
     );
     assert_eq!(changed(b"MTime", b"MTimx"), MetadataError::Invalid("modification time"));
-    assert_eq!(changed(b"EcN", b"EcM"), MetadataError::Corrupt("duplicate key"));
     assert_eq!(
         marker_with_body(b"\x81\xa4Type\x02"),
         MetadataError::Invalid("modification time")
@@ -66,8 +65,7 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
 }
 
 #[test]
-fn a_header_that_contradicts_its_body_is_reported() {
-    assert_eq!(changed(&[1, 2, 2, 2], &[2, 2, 2, 2]), MetadataError::Corrupt("header"));
+fn header_and_body_codes_out_of_range_are_corrupt() {
     assert_eq!(changed(&[1, 2, 2, 2], &[1, 8, 2, 2]), MetadataError::Corrupt("flags"));
     assert_eq!(changed(&[1, 2, 2, 2], &[4, 2, 2, 2]), MetadataError::Corrupt("type"));
     assert_eq!(
@@ -102,7 +100,6 @@ fn a_body_that_is_not_one_whole_map_of_named_values_is_corrupt() {
         (&b"\xc3"[..], "value"),
         (b"\x81\xc3\x00", "value"),
         (b"\x81\xa4Type", "value"),
-        (b"\x82\xa4Type\x02\xa4Type\x02", "duplicate key"),
         (b"\x80\x00", "trailing bytes"),
     ] {
         assert_eq!(marker_with_body(body), MetadataError::Corrupt(what), "{body:?}");

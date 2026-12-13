@@ -55,15 +55,21 @@ fn a_damaged_body_leaves_the_other_versions_readable_and_is_carried() {
 }
 
 #[test]
-fn removals_that_need_the_damaged_body_fail_and_change_nothing() {
+fn a_healthy_version_is_removed_beside_a_damaged_one() {
+    let mut read = codec().decode(&with_damaged_newest()).unwrap();
+    let removed = codec().remove(&mut read, VersionId([1; 16])).unwrap().unwrap();
+    assert!(removed.unreferenced_data_dir.is_some());
+    assert!(codec().remove(&mut read, VersionId([3; 16])).unwrap().is_some());
+    assert_eq!(ids(&read), vec![2]);
+}
+
+#[test]
+fn removing_the_damaged_version_fails_and_changes_nothing() {
     let mut read = codec().decode(&with_damaged_newest()).unwrap();
     let before = read.clone();
-    for id in [1, 2] {
-        let refused = codec().remove(&mut read, VersionId([id; 16]));
-        assert_eq!(refused, Err(MetadataError::Corrupt("value")), "version {id}");
-        assert_eq!(read, before);
-    }
-    assert!(codec().remove(&mut read, VersionId([3; 16])).unwrap().is_some());
+    let refused = codec().remove(&mut read, VersionId([2; 16]));
+    assert_eq!(refused, Err(MetadataError::Corrupt("value")));
+    assert_eq!(read, before);
 }
 
 #[test]

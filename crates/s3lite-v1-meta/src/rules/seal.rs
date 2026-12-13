@@ -1,4 +1,6 @@
-use s3lite_stored_model::{DeleteMarker, Entries, MetadataError, ObjectVersion, ShardCounts, Version, VersionEntry};
+use s3lite_stored_model::{
+    DeleteMarker, Entries, Listed, MetadataError, ObjectVersion, ShardCounts, Version, VersionEntry,
+};
 
 use super::{fingerprint, flags, rename, validity};
 use crate::naming::V1Naming;
@@ -63,6 +65,7 @@ impl Sealer<'_> {
         let flags = flags::of(self.naming, &version, self.now_ns);
         let shards = shards(&version);
         VersionEntry {
+            listed: Listed::of(&version),
             version,
             fingerprint,
             flags,
