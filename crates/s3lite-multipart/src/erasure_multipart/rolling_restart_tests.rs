@@ -177,9 +177,10 @@ async fn drives_that_were_away_for_different_parts_do_not_stop_the_completion() 
     let second = bed.put_without(1, 2, tail.clone()).await;
     let queued = queued_heals(&bed.set);
     bed.complete(&[first, second]).await;
+    // Before the read back: a read that finds a part missing queues a heal of its own.
+    assert_eq!(*queued.lock().unwrap(), [OBJECT], "no heal for the drives that lack a part");
     assert_eq!(bed.read().await, [head, tail].concat());
     assert_eq!((bed.holders(1), bed.holders(2)), (vec![1, 2, 3], vec![0, 2, 3]));
-    assert_eq!(*queued.lock().unwrap(), [OBJECT], "no heal for the drives that lack a part");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
