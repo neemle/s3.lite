@@ -115,6 +115,9 @@ class Client:
         self.run("ilm", "tier", "add", "s3", "s", name, "--endpoint", endpoint, "--access-key", ak, "--secret-key", sk,
                  "--bucket", bucket, "--region", "us-east-1")
 
+    def tier_edit(self, name, ak, sk):
+        self.run("ilm", "tier", "update", "s", name, "--access-key", ak, "--secret-key", sk)
+
     def replication_add(self, s3, bucket, host, ak, sk, target):
         self.run("replicate", "add", "s/" + bucket, "--remote-bucket", "https://%s:%s@%s/%s" % (ak, sk, host, target), "--priority", "1")
 
@@ -175,6 +178,7 @@ class Rest:
         SigV4Auth(Credentials("bedroot", "bedrootsecret1"), "s3", "us-east-1").add_auth(req)
         r = requests.request(method, url, headers=dict(req.headers), data=body, timeout=90, verify=False)
         if r.status_code >= 300:
+            print("  %s %s: HTTP %d %s" % (method, path, r.status_code, r.text[:1500]), flush=True)
             raise RuntimeError("%s %s: HTTP %d %s" % (method, path, r.status_code, r.text[:200]))
         return r
 
@@ -220,6 +224,9 @@ class Rest:
     def tier_add(self, name, endpoint, ak, sk, bucket):
         self.call("PUT", "/tiers", {"Version": "v1", "Type": "s3", "Name": name, "S3": {
             "Name": name, "Endpoint": endpoint, "AccessKey": ak, "SecretKey": sk, "Bucket": bucket, "Region": "us-east-1"}})
+
+    def tier_edit(self, name, ak, sk):
+        self.call("POST", "/tiers/" + name, {"access": ak, "secret": sk})
 
     def replication_add(self, s3, bucket, host, ak, sk, target):
         arn = self.call("PUT", "/buckets/%s/replication-targets" % bucket, {

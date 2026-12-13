@@ -77,3 +77,6 @@ mod policy_strict_tests;
 mod object_lock_put_tests;
 #[cfg(test)]
 mod object_layer_adapter_tests;
+
+#[cfg(test)]
+mod shared_metadata_tests;

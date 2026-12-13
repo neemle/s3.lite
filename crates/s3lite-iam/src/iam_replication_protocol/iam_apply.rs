@@ -95,10 +95,7 @@ async fn apply_policy(auth: &AuthCtx<'_>, item: &IamReplicationItem) -> Result<(
     if item.policy.is_empty() {
         return site.peer_add_policy_handler(&item.name, None, item.updated_at.clone()).await;
     }
-    let mut policy = Some(parse_policy_snapshot_bytes(&item.policy)?);
-    if policy.as_ref().unwrap().is_blank() {
-        policy = None;
-    }
+    let policy = Some(parse_named_policy(&item.name, &item.policy)?).filter(|whole| !whole.is_blank());
     site.peer_add_policy_handler(&item.name, policy, item.updated_at.clone()).await
 }
 

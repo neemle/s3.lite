@@ -22,6 +22,8 @@ mod iam_write_guard;
 mod group_member_removal;
 mod identity_table;
 mod deletion_cleanup;
+mod shared_removal_cleanup;
+mod stored_derived_credentials;
 mod parent_user_info;
 mod name_predicate;
 mod name_decoder;
@@ -32,6 +34,7 @@ mod access_key_load;
 
 pub use constants::{IAM_FORMAT_FILE, IAM_FORMAT_VERSION1, MAX_SERVICE_ACCOUNT_EXPIRY, MIN_SERVICE_ACCOUNT_EXPIRY};
 pub use iam_format::IamFormat;
+pub(crate) use iam_format_policy_cache::{SharedForm, record_bytes};
 pub use iam_format_policy_cache::{
     decoded_name, filter_policies, get_iam_format_file_path, marshal_iam_any,
     new_iam_format_version1, passes, remove_policy_from_cache, save_iam_format,

@@ -139,14 +139,6 @@
    }
   },
   {
-   "reason": "test code: the switch of the recycle test handlers in a test folder (handlers_tests/) that the census reads as source (owner decision 2026-12-10, DOS-200)",
-   "files": {
-    "crates/s3lite-grid/src/handlers_tests/recycle_switch.rs": [
-     "RECYCLING"
-    ]
-   }
-  },
-  {
    "reason": "TEMPORARY until DOS-121: the process-wide count of REST client calls that failed on the network; moving it into the clients changes get_rpc_stats, which existing tests call (rule 701.1) (owner decision 2026-12-10, DOS-200)",
    "files": {
     "crates/s3lite-http/src/internal/rest/rpc_stats.rs": [

@@ -5,6 +5,9 @@ use std::any::Any;
 use crate::internal::{config, kms};
 use crate::domain::kernel::pathx;
 use crate::iam_object_store::iam_config::{absent_as, iam_config_name_unstorable, list_iam_config_items};
+use crate::removed_records::{is_removal, removals_are_real, shared_record_form};
+use crate::iam_store::{SharedForm, record_bytes};
+use s3lite_types::reloc::iam::whole_built_in;
 
 // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
 
@@ -57,6 +60,11 @@ impl IAMObjectStore {
         self.obj_api.as_ref().unwrap().as_ref()
     }
 
+    // The object layer, for a listing that outlives the borrow of the store.
+    pub(super) fn shared_api(&self) -> Arc<dyn ObjectLayer> {
+        self.obj_api.clone().unwrap()
+    }
+
     pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
     pub fn get_users_sys_type(&self) -> UsersSysType {
@@ -69,7 +77,8 @@ impl IAMObjectStore {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
-        let mut data = marshal_iam_any(item)?;
+        let shared_form = removals_are_real(self.api().sys_dirs()).then_some(shared_record_form as SharedForm);
+        let mut data = record_bytes(obj_path, item, shared_form)?;
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
@@ -77,7 +86,14 @@ impl IAMObjectStore {
                 (sys_dirs.meta().to_string(), pathx::join(&[sys_dirs.meta(), obj_path])),
             ])).await?;
         }
-        save_config(ctx, &self.api(), obj_path, &data).await?;
+        match self.kept_removal(obj_path).filter(|_| is_removal(item)) {
+            // the record goes before its removal is noted: nothing is hidden here while the original can still use it
+            Some(removed) => {
+                delete_config(ctx, &self.api(), obj_path).await?;
+                save_config(ctx, &self.api(), &removed, &data).await?;
+            }
+            None => save_config(ctx, &self.api(), obj_path, &data).await?,
+        }
         self.index.observe(obj_path, &plain);
         Ok(())
     }
@@ -88,7 +104,7 @@ impl IAMObjectStore {
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));
         }
-        let (data, metadata) = match read_config_with_metadata(ctx, &self.api(), obj_path, ObjectOptions::default()).await {
+        let (data, metadata) = match self.read_record(ctx, obj_path).await {
             Ok(read) => read,
             Err(err) => return (Vec::new(), ObjectInfo::default(), Err(err)),
         };
@@ -107,7 +123,13 @@ impl IAMObjectStore {
     }
 
     pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
-        delete_config(ctx, &self.api(), path).await?;
+        match self.kept_removal(path) {
+            Some(removed) => {
+                delete_config(ctx, &self.api(), path).await?;
+                delete_config(ctx, &self.api(), &removed).await?;
+            }
+            None => delete_config(ctx, &self.api(), path).await?,
+        }
         self.index.forget(path);
         Ok(())
     }
@@ -124,7 +146,7 @@ impl IAMObjectStore {
 
     // The policy document of a stored record: parsed, tombstones are absent, and a record of the old version (without
     // any timestamp info) takes the mod time of its file as create and update date.
-    pub(super) fn policy_doc_of_record(data: &[u8], info: &ObjectInfo) -> Result<PolicyDoc> {
+    pub(super) fn policy_doc_of_record(name: &str, data: &[u8], info: &ObjectInfo) -> Result<PolicyDoc> {
         let mut policy_doc = PolicyDoc::default();
         policy_doc.parse_json(data)?;
 
@@ -136,6 +158,7 @@ impl IAMObjectStore {
             policy_doc.create_date = info.mod_time.clone();
             policy_doc.update_date = info.mod_time.clone();
         }
+        policy_doc.policy = whole_built_in(name, std::mem::take(&mut policy_doc.policy));
         Ok(policy_doc)
     }
 
@@ -144,7 +167,7 @@ impl IAMObjectStore {
             let (data, info, loaded) = self.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
             match loaded {
                 Ok(()) => {
-                    map.insert(policy.to_string(), Self::policy_doc_of_record(&data, &info)?);
+                    map.insert(policy.to_string(), Self::policy_doc_of_record(policy, &data, &info)?);
                     return Ok(());
                 }
                 Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(anyhow::Error::new(IamError::NoSuchPolicy)),
@@ -155,7 +178,8 @@ impl IAMObjectStore {
 
     pub async fn load_policy(&self, ctx: &Ctx, policy: &str) -> (PolicyDoc, Result<()>) {
         let (data, info, loaded) = self.load_iam_config_bytes_with_metadata(ctx, &get_policy_doc_path(policy)).await;
-        let loaded = loaded.map_err(|err| absent_as(err, IamError::NoSuchPolicy)).and_then(|()| Self::policy_doc_of_record(&data, &info));
+        let parse = |()| Self::policy_doc_of_record(policy, &data, &info);
+        let loaded = loaded.map_err(|err| absent_as(err, IamError::NoSuchPolicy)).and_then(parse);
         match loaded {
             Ok(policy_doc) => (policy_doc, Ok(())),
             Err(err) => (PolicyDoc::default(), Err(err)),
@@ -172,7 +196,7 @@ impl IAMObjectStore {
     pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
+        let mut items = list_iam_config_items(&ctx, self.shared_api(), IAM_CONFIG_POLICIES_PREFIX);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);

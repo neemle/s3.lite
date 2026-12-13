@@ -15,6 +15,7 @@ use crate::iam_store::iam_write_guard::IamWriteGuard;
 use crate::iam_store::group_member_removal::GroupMemberRemoval;
 use crate::iam_store::identity_table::IdentityTable;
 use crate::iam_store::deletion_cleanup::DeletionCleanup;
+use crate::iam_store::shared_removal_cleanup::report_committed_cleanup;
 use crate::iam_store::stored_identity_key::StoredIdentityKey;
 
 #[cfg(test)]
@@ -125,6 +126,7 @@ impl IAMStoreSys {
         }
         let mut cache = self.lock().await;
 
+        let cleaned_first = self.clean_up_before_removal(ctx, &mut cache, access_key, user_type).await?;
         let (identity, retained) = self.commit_user_deletion(ctx, &mut cache, access_key, user_type).await?;
         if retained {
             cache.iam_users_map.insert(access_key.to_string(), identity.clone());
@@ -145,10 +147,9 @@ impl IAMStoreSys {
         }
 
         let mut cleanup = DeletionCleanup::new(ctx, access_key, boundary);
+        cleanup.stays = retained;
         self.clean_up_after_user_deletion(&mut cache, user_type, &mut cleanup).await;
-        if let Some(error) = s3lite_errkit::ErrorSet::join(cleanup.failures) {
-            return Err(IamCommittedCleanupError { err: error, retained }.into());
-        }
+        report_committed_cleanup(ctx, cleanup.failures, retained, cleaned_first)?;
         if retained {
             return Err(anyhow::Error::new(IamRevisionError::RevocationRetained));
         }
@@ -184,6 +185,9 @@ impl IAMStoreSys {
     // The cleanup after a committed deletion: derived credentials and the policy mapping of the user.
     pub(super) async fn clean_up_after_user_deletion(&self, cache: &mut IamWriteGuard<'_>, user_type: IAMUserType, cleanup: &mut DeletionCleanup<'_>) {
         if user_type == REG_USER {
+            // the credentials first: they are what could still be used
+            self.delete_stored_derived_credentials(cache, cleanup).await;
+            self.remove_from_group_records(cache, cleanup).await;
             for table in [IdentityTable::UsersAndServiceAccounts, IdentityTable::StsAccounts] {
                 self.delete_derived_credentials(cache, table, cleanup).await;
             }
@@ -208,11 +212,9 @@ impl IAMStoreSys {
             }
             table.of(cache).remove(&key);
             self.forget_in_flight(&key);
-            // The durable parent boundary suffices for STS. Avoid one
-            // permanent tombstone per short-lived random access key.
-            if child.credentials.is_service_account() && !child.credentials.is_temp() {
+            if let Some(user_type) = self.derived_record_type(&child.credentials) {
                 let (child_ctx, _) = iam_child_deletion_context(cleanup.ctx.clone(), &child);
-                let deleted = self.delete_user_identity(&child_ctx, cache, &key, SVC_USER).await;
+                let deleted = self.delete_user_identity(&child_ctx, cache, &key, user_type).await;
                 cleanup.record(deleted);
             }
         }

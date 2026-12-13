@@ -54,6 +54,7 @@ pub use auth_ports::*;
 mod auth_ports_tests;
 pub mod iam_replication_types;
 pub use iam_replication_types::*;
+mod removed_records;
 pub mod batch_policy_reads;
 pub use batch_policy_reads::*;
 #[cfg(test)]

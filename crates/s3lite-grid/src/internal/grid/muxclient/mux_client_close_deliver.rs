@@ -24,6 +24,8 @@ impl MuxClient {
         resp: Response,
         ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
+        // An error is the last thing a stream says.
+        let last = resp.err.is_some();
         let mut resp = Some(resp);
         // sendResp:
         loop {
@@ -33,7 +35,7 @@ impl MuxClient {
                         held.send(resp.take().unwrap());
                         self.unblock_server();
                     });
-                    return true;
+                    return !last;
                 }
                 _ = self.ctx.cancelled() => {
                     // Client canceled. Don't block.
@@ -70,8 +72,8 @@ pub(super) fn unblock_server(&self) {
         // Only check ping when not closed.
         let got = Duration::from_nanos((unix_nano_now() - self.last_pong.load(Ordering::SeqCst)).max(0) as u64);
         if got > self.client_ping_interval * 2 {
-            drop(state);
-            self.add_error_non_blocking_close(resp_handler, err_disconnected());
+            // under the same hold of the lock: the loop ends on this answer, so the reason has to be reported
+            self.fail_locked(&mut state, resp_handler, err_disconnected());
             return false;
         }
 
@@ -139,18 +141,20 @@ pub(crate) fn pong(&self, message: PongMsg) {
             return false;
         }
         let has_err = response.err.is_some();
-        let sent = match &state.resp_wait {
-            Some(sender) => sender.try_send(response),
-            None => Err(response),
+        let refused = match &state.resp_wait {
+            Some(sender) => sender.try_send(response).err(),
+            None => Some(response),
         };
-        if sent.is_ok() {
+        let Some(refused) = refused else {
             if has_err {
                 self.close_locked(&mut state);
             }
             return true;
-        }
-        let error = anyhow!("INTERNAL ERROR: Response was blocked");
-        grid_log_if(&self.ctx, error);
+        };
+        grid_log_if(&self.ctx, anyhow!("INTERNAL ERROR: Response was blocked"));
+        // A stream that loses a response is cut short. The loop of the stream hands on what is queued and then this: the
+        // error the response carried, or one that says why. (A single call has its answer by then and reads no further.)
+        state.lost = Some(refused.err.unwrap_or_else(|| anyhow!("INTERNAL ERROR: Response was blocked")));
         self.close_locked(&mut state);
         false
     }
@@ -162,6 +166,18 @@ pub(crate) fn pong(&self, message: PongMsg) {
 
 pub fn close(&self) {
         let mut state = self.resp_mu.lock();
+        self.close_locked(&mut state);
+    }
+
+// A new connection of the remote replaces the one this call ran on: an unfinished call ends as when the connection is
+    // lost, never like one the server finished.
+    pub(crate) fn cut_off(&self) {
+        let mut state = self.resp_mu.lock();
+        if state.closed {
+            return;
+        }
+        state.cut_off = true;
+        self.cancel_fn.cancel_with_cause(Some(err_disconnected()));
         self.close_locked(&mut state);
     }
 

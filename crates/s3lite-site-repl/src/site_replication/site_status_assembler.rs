@@ -1,3 +1,4 @@
+use s3lite_types::reloc::iam::whole_built_in;
 use std::collections::HashMap;
 use crate::admin_types;
 use crate::pkg::policy;
@@ -205,7 +206,8 @@ pub(super) fn summarize_policies_entry(&mut self, policy_name: &str, cells: &[Sr
         let mut policies: Vec<policy::Policy> = Vec::new();
         for cell in cells.iter() {
             let Ok(parsed) = policy::parse_config(cell.policy.as_slice()) else { continue };
-            policies.push(parsed);
+            // a site that runs the original server reports a built-in in the form it can read
+            policies.push(whole_built_in(policy_name, parsed));
             self.summary(&cell.deployment_id).total_iam_policies_count += 1;
         }
         self.info.policy_stats.entry(policy_name.to_string()).or_default();

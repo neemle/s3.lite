@@ -20,10 +20,18 @@ use crate::internal::grid::connection::wsutil;
 use crate::internal::grid::connection::Connection;
 use crate::internal::grid::connection::constants::{CONN_WRITE_TIMEOUT, READ_BUFFER_SIZE, STATE_CONNECTED, STATE_CONNECTION_ERROR, WRITE_BUFFER_SIZE};
 
+use crate::internal::grid::connection::connection_lost::{AbortOnDrop, LostOnDrop};
+
 impl Connection {
 // handleMessages will handle incoming messages on conn.
-    // caller *must* hold reconnectMu.
-    pub(crate) async fn handle_messages(self: &Arc<Self>, ctx: Ctx, connection: &mut NetConn, closer: ConnHandle) {
+    // the caller hands over the guard of reconnectMu.
+    pub(crate) async fn handle_messages(
+        self: &Arc<Self>,
+        ctx: Ctx,
+        connection: &mut NetConn,
+        closer: ConnHandle,
+        reconnect: tokio::sync::MutexGuard<'_, ()>,
+    ) {
         self.update_state(STATE_CONNECTED);
         let ctx = ctx.child();
         let cancel = ctx.clone();
@@ -31,18 +39,18 @@ impl Connection {
 
         // This will ensure that is something asks to disconnect and we are blocked on reads/writes
         // the connection will be closed and readers/writers will unblock.
-        let mon = {
+        // The monitor belongs to these loops: it goes with them, also when this future is dropped. Left to itself it could
+        // miss that they are gone, once a new connection has the state back to connected.
+        let _monitor = {
             let c2 = self.clone();
             let cl2 = closer.clone();
             let cancel2 = cancel.clone();
-            tokio::spawn(async move { c2.monitor_state(cl2, cancel2).await })
+            AbortOnDrop(tokio::spawn(async move { c2.monitor_state(cl2, cancel2).await }))
         };
 
         self.handle_msg_wg.add_entry(2);
-        // c.reconnectMu.Unlock() (lock was taken by caller and forgotten)
-        unsafe {
-            self.reconnect_mu.force_unlock(parking_lot::lock_api::GuardSend::new());
-        }
+        // c.reconnectMu.Unlock() (lock was taken by the caller)
+        drop(reconnect);
 
         // Start reader and writer
         let (reader, wr) = tokio::io::split(connection);
@@ -53,7 +61,6 @@ impl Connection {
             self.write_stream(ctx.clone(), wr.clone(), closer.clone())
         );
         cancel.cancel_with_cause(Some(err_disconnected()));
-        mon.abort();
     }
 
 // readStream handles the read side of the connection.
@@ -68,6 +75,8 @@ impl Connection {
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
+        // Also when this future is dropped: the next adoption waits for it.
+        let _done = self.handle_msg_wg.done_on_drop();
         let result = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), connection, ctrl_w, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = result {
@@ -82,7 +91,6 @@ impl Connection {
             }
         }
         closer.close();
-        self.handle_msg_wg.done();
     }
 
 // readDataInto (closure in readStream)
@@ -132,13 +140,30 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
                 return;
             };
             message = read;
-            self.wait_unblocked().await;
 
-            self.incoming_bytes.iter().for_each(|f| f(message.len() as i64));
-            if !self.handle_received(&ctx, &message).await {
+            if !self.handle_inbound(&ctx, &closer, &message).await {
                 return;
             }
         }
+    }
+
+// Handles one received websocket message; false when the read loop has to stop. Handling waits too (the debug hold,
+    // room on the outbound queue for an answer) and must not outlive the connection; `biased` does whatever needs no
+    // waiting first.
+    pub(super) async fn handle_inbound(self: &Arc<Self>, ctx: &Ctx, closer: &ConnHandle, message: &[u8]) -> bool {
+        tokio::select! {
+            biased;
+            handled = self.handle_unheld(ctx, message) => handled,
+            _ = closer.close_ch.cancelled() => false,
+            _ = ctx.cancelled() => false,
+        }
+    }
+
+// Handles the message once the debug hook lets it through.
+    async fn handle_unheld(self: &Arc<Self>, ctx: &Ctx, message: &[u8]) -> bool {
+        self.wait_unblocked().await;
+        self.incoming_bytes.iter().for_each(|f| f(message.len() as i64));
+        self.handle_received(ctx, message).await
     }
 
 // Holds the reader back while the debug hook blocks incoming messages.
@@ -201,23 +226,14 @@ pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send 
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
+        let _done = self.handle_msg_wg.done_on_drop();
+        let _lost = LostOnDrop { connection: self, ctx: ctx.clone(), closer: closer.clone() };
         let result = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), connection, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = result {
             grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
-        ctx.cancel_with_cause(Some(err_disconnected()));
-        {
-            let _l = self.conn_change_l.lock();
-            if self.state.compare_exchange(STATE_CONNECTED, STATE_CONNECTION_ERROR, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                self.conn_change.notify_waiters();
-            }
-            self.disconnected();
-        }
-
-        closer.close();
-        self.handle_msg_wg.done();
     }
 
 // Helper to write everything in buf.

@@ -132,6 +132,8 @@ pub use api_headers::*;
 mod api_headers_tests;
 #[cfg(test)]
 mod api_headers_reset_tests;
+#[cfg(test)]
+mod api_headers_collision_tests;
 pub(crate) mod handler_utils;
 pub use handler_utils::*;
 pub(crate) mod shared_with_handlers;

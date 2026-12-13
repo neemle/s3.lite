@@ -53,6 +53,10 @@ use open_drive_fixtures::*;
 mod damaged_inline;
 mod failing_reads;
 mod os_faults;
+mod crash_order;
+mod stalled_calls;
+mod replace_durability;
+mod replace_refusals;
 mod refused_access;
 mod ranges;
 

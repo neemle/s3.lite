@@ -90,6 +90,17 @@ class AllowListTest(unittest.TestCase):
         self.assertEqual(G.split_allowed(statics)[2], [], "no stale entry")
 
 
+class TestPathTest(unittest.TestCase):
+    def test_a_unit_tests_folder_is_test_code(self):
+        self.assertTrue(R.is_test_path("crates/k/src/flow_tests/flow_sites.rs"))
+        self.assertTrue(R.is_test_path("crates\\k\\src\\flow_tests\\deeper\\sites.rs"))
+
+    def test_a_production_path_that_only_mentions_tests_is_source(self):
+        self.assertFalse(R.is_test_path("crates/k/src/speedtest/run.rs"))
+        self.assertFalse(R.is_test_path("crates/k/src/flow_tests.d/run.rs"))
+        self.assertFalse(R.is_test_path("crates/k/src/latests.rs"))
+
+
 class RepoRatchetTest(unittest.TestCase):
     def test_repo_is_within_the_baseline(self):
         self.assertEqual(G.main(["--check"]), 0)

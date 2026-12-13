@@ -15,10 +15,9 @@ use std::path::PathBuf;
 type Raw = std::collections::BTreeMap<String, (std::collections::BTreeMap<String, Vec<u8>>, std::collections::BTreeMap<String, String>)>;
 
 fn stored_keys(bytes: &[u8]) -> Raw {
-    let mut meta = XlMetaV2::default();
-    meta.load(bytes).expect("an xl.meta");
     let mut stored = Raw::new();
-    for (id, version) in meta.stored_versions().expect("the versions the headers name") {
+    // decoded from the bytes of the file: the loader writes some old versions again under the prefix the process stores
+    for (id, version) in XlMetaV2::stored_versions_of(bytes).expect("the versions the headers name") {
         let (system, user) = match (version.object_v2, version.delete_marker, version.object_v1) {
             (Some(object), _, _) => (object.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect(), object.meta_user.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
             (None, Some(marker), _) => (marker.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect(), Default::default()),
@@ -47,7 +46,7 @@ fn objects_of_the_original_are_written_again_with_the_original_internal_keys() {
         for file in walk(directory.path()).into_iter().filter(|file| file.ends_with("xl.meta")).map(|file| directory.path().join(file)) {
             let original = read(&file);
             let original_keys = stored_keys(&original);
-            if original_keys.values().all(|(system, _)| system.is_empty()) {
+            if original_keys.values().all(|(system, user)| system.is_empty() && user.is_empty()) {
                 continue;
             }
             let mut loaded = XlMetaV2::default();

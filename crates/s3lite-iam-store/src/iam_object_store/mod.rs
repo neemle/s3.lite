@@ -7,6 +7,7 @@ mod iam_config;
 mod constants;
 mod object_store_load;
 mod config_item_lister;
+mod removed;
 mod iam_object_store_identities;
 
 #[cfg(test)]

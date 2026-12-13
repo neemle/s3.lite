@@ -50,6 +50,8 @@ mod log_callbacks_tests;
 
 #[cfg(test)]
 mod config_storage_fixture_tests;
+#[cfg(test)]
+mod config_storage_conditions_tests;
 
 #[cfg(test)]
 mod config_persistence_tests;

@@ -11,3 +11,10 @@ fn the_reserved_host_is_the_one_of_the_volume_that_is_open() {
     // a volume that reserves no name sends every bucket host to its bucket
     assert_eq!(get_resource_of("/key", "s3lite.files.example.net", &domains, None).unwrap(), "/s3lite/key");
 }
+
+#[test]
+fn the_reserved_host_comparison_is_on_the_name_of_the_host() {
+    assert!(crate::cmd::is_reserved_host("acme.files.example.net", "files.example.net", Some("acme")));
+    assert!(!crate::cmd::is_reserved_host("s3lite.files.example.net", "files.example.net", Some("acme")));
+    assert!(!crate::cmd::is_reserved_host("acme.files.example.net", "files.example.net", None));
+}

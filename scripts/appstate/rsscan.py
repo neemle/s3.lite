@@ -135,8 +135,10 @@ def module_statics(text, code=None):
 
 def is_test_path(rel):
     parts = rel.replace("\\", "/").split("/")
-    base = parts[-1]
-    return "tests" in parts[:-1] or base in ("tests.rs",) or base.endswith(("_test.rs", "_tests.rs")) or parts[0] in ("examples",)
+    dirs, base = parts[:-1], parts[-1]
+    if parts[0] == "examples" or any(d == "tests" or d.endswith("_tests") for d in dirs):  # a cut test module is a folder `<unit>_tests/`
+        return True
+    return base == "tests.rs" or base.endswith(("_test.rs", "_tests.rs"))
 
 
 def cfg_test_line(lines):

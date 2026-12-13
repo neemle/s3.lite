@@ -11,7 +11,7 @@ impl IAMEtcdStore {
         let base_prefix = policy_db_prefix(user_type, is_group);
         // Retrieve all keys and values to avoid too many calls to etcd in case of
         // a large number of policy mappings
-        let entries = self.client.get_prefix(base_prefix, false).await?;
+        let entries = self.records_below(ctx, base_prefix, false).await?;
 
         // Parse all policies mapping to create the proper data model
         for entry in entries.iter() {

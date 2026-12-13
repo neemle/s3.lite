@@ -5,6 +5,7 @@ use anyhow::Result;
 use serde::Serialize;
 use s3lite_kernel::domain::kernel::json_text::JsonText;
 use s3lite_policy::domain::policy;
+use s3lite_types::reloc::iam::whole_built_in;
 
 // json.RawMessage
 pub type RawMessage = Option<Box<JsonText>>;
@@ -38,7 +39,8 @@ pub struct StrictIAMPolicyWire {
     pub id: policy::ID,
     #[serde(rename = "Version", default)]
     pub version: String,
-    #[serde(rename = "Statement", default)]
+    // `null` is a policy without statements, as the original server writes one.
+    #[serde(rename = "Statement", default, deserialize_with = "null_as_empty")]
     pub statements: Vec<StrictIAMStatementWire>,
 }
 
@@ -84,6 +86,14 @@ pub struct StrictBucketPolicyWire {
     pub statements: Vec<StrictBucketStatementWire>,
 }
 
+fn null_as_empty<'de, D, T>(deserializer: D) -> std::result::Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
 // bytes.TrimSpace
 pub fn bytes_trim_space(bytes: &[u8]) -> &[u8] {
     bytes.trim_ascii()
@@ -113,6 +123,12 @@ pub fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
 pub fn parse_policy_snapshot_bytes(data: &[u8]) -> Result<policy::Policy> {
     let trimmed = validate_strict_iam_policy_wire(data)?;
     policy::parse_config(&mut std::io::Cursor::new(trimmed))
+}
+
+/// The policy `name` as a peer or an export hands it over. Whoever takes a named policy from outside parses it here: the
+/// form of a built-in that the original server can read is that built-in.
+pub fn parse_named_policy(name: &str, data: &[u8]) -> Result<policy::Policy> {
+    parse_policy_snapshot_bytes(data).map(|received| whole_built_in(name, received))
 }
 
 pub fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {

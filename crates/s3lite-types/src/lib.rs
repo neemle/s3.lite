@@ -121,6 +121,9 @@ mod meta_decrypter_tests;
 mod meta_prefix_tests;
 
 #[cfg(test)]
+mod stored_versions_tests;
+
+#[cfg(test)]
 mod ops_usage_json_tests;
 
 #[cfg(test)]

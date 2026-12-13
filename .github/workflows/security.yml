@@ -1,0 +1,60 @@
+# Dependency and code safety checks that are not part of ci.yml (cargo audit / cargo deny stay there).
+# Only official github/ and actions/ actions, pinned by full commit SHA. No secrets are used.
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  dependency-review:
+    name: dependency review
+    # The action compares the dependency graph of a pull request against its base.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+          # Same set as the [licenses].allow list of deny.toml (the action takes SPDX identifiers; deny.toml's
+          # "Apache-2.0 WITH LLVM-exception" is covered by Apache-2.0, "bzip2-1.0.6" is listed as such).
+          allow-licenses: >-
+            MIT, MIT-0, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, 0BSD,
+            BSL-1.0, CC0-1.0, Unlicense, Unicode-3.0, Unicode-DFS-2016, MPL-2.0, OpenSSL, CDLA-Permissive-2.0,
+            bzip2-1.0.6
+
+  codeql:
+    name: codeql (rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: rust
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:rust

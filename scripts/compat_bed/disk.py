@@ -193,7 +193,7 @@ def content_shape(data):
 
 def structure(drive):
     """{generic path: structure} of one drive"""
-    out = {}
+    found = {}
     for d, _, names in os.walk(drive):
         for n in sorted(names):
             p = os.path.join(d, n)
@@ -201,7 +201,7 @@ def structure(drive):
             if VOLATILE.search("/" + rel) or "bed-feature" in rel:
                 continue
             data = open(p, "rb").read()
-            key = generic(rel)
+            key = structure_key(rel)
             if n == "xl.meta":
                 try:
                     s, inline = xl_meta(data)
@@ -216,9 +216,25 @@ def structure(drive):
                 s = content_shape(data)
             else:
                 s = {"file": "data"}
-            while key in out:  # several versions or uploads collapse to one generic path: keep each shape once
-                if out[key] == s:
-                    break
-                key += "+"
-            out[key] = s
+            found.setdefault(key, []).append(s)
+    return collapse(found)
+
+
+def structure_key(rel):
+    """the generic path of a file for its structure: the directory of a pending upload is a digest of bucket and object, the
+    same for both writers, so it stays; the access key of a temporary credential is random"""
+    rel = rel.replace(os.sep, "/")
+    digest = re.match(re.escape(SYS) + r"/multipart/([0-9a-f]{64})/(.*)", rel)
+    if digest:
+        return "%s/multipart/%s/%s" % (SYS, digest[1], generic(digest[2]))
+    return generic(re.sub("^(%s/config/iam/sts/)[^/]+/" % re.escape(SYS), r"\1<key>/", rel))
+
+
+def collapse(found):
+    """one entry for each shape of a generic path, in an order that does not depend on the names the shapes came from"""
+    out = {}
+    for key, shapes in found.items():
+        for s in sorted({json.dumps(s, sort_keys=True, default=str): s for s in shapes}.items()):
+            out[key] = s[1]
+            key += "+"
     return out

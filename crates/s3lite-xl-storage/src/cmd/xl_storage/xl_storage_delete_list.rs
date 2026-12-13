@@ -13,8 +13,10 @@ use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
 use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
-use crate::support::context_canceled;
+use crate::support::{context_canceled, internal_log_if};
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::cmd::os_unix::list_entries;
 use s3lite_ports::ports::storage::StoragePath;
@@ -178,26 +180,64 @@ pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &
         let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
         xl_meta.load_or_convert(&buffer)?;
 
-        for file_info in fis.iter() {
-            let Some(data_dir) = Self::remove_version_from_meta(&mut xl_meta, file_info)? else {
-                continue;
-            };
-            if data_dir != "" {
-                Self::drop_inline_data(&mut xl_meta, file_info, &data_dir);
-                self.trash_version_data_dir(&path_join(&[&volume_dir, path, &data_dir])).await?;
-            }
-        }
+        let removed = Self::remove_versions_from_meta(&mut xl_meta, fis)?;
 
         let last_version = xl_meta.versions.is_empty();
-        if !last_version {
+        if last_version {
+            self.delete_file(&volume_dir, &path_join(&[&volume_dir, path, XL_STORAGE_FORMAT_FILE]), true, false).await?;
+        } else {
             let wbuf = marshal_xl_meta(&xl_meta);
             // defer metaDataPoolPut(buf)
-            let result = self.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), wbuf.clone()).await;
+            let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
             meta_data_pool_put(wbuf);
-            return result;
+            result?;
         }
 
-        self.delete_file(&volume_dir, &path_join(&[&volume_dir, path, XL_STORAGE_FORMAT_FILE]), true, false).await
+        self.trash_removed_data_dirs(&volume_dir, path, &removed, last_version).await;
+        Ok(())
+    }
+
+// Removes the versions of fis from xlMeta with their inline data; the data directories they leave behind.
+    fn remove_versions_from_meta(xl_meta: &mut XlMetaV2, fis: &[FileInfo]) -> Result<Vec<String>> {
+        let mut removed = Vec::new();
+        for file_info in fis.iter() {
+            let data_dir = Self::remove_version_from_meta(xl_meta, file_info)?.unwrap_or_default();
+            if data_dir != "" {
+                Self::drop_inline_data(xl_meta, file_info, &data_dir);
+                removed.push(data_dir);
+            }
+        }
+        Ok(removed)
+    }
+
+// Moves the data directories of removed versions to the trash. To be called only once the metadata on the drive no
+    // longer names them: a crash in between leaves unused data, never a version without its data. The versions are
+    // deleted by then, so a directory that cannot be moved is logged and left, not reported. An object whose metadata
+    // is gone loses the directories that are left empty too.
+    pub(super) async fn trash_removed_data_dirs(&self, volume_dir: &str, path: &str, data_dirs: &[String], object_removed: bool) {
+        // The drive gives the whole delete one deadline, so moves that stall are waited for only half as long. The one
+        // in progress goes on by itself.
+        let grace = self.host.drive_max_timeout() / 2;
+        if tokio::time::timeout(grace, self.move_data_dirs(volume_dir, path, data_dirs)).await.is_err() {
+            let left = anyhow::anyhow!("data of deleted versions of {volume_dir}/{path} may be left: the drive stalls");
+            internal_log_if(&GLOBAL_CONTEXT, Some(&left), &[]);
+        }
+        if object_removed && !data_dirs.is_empty() {
+            // The trailing slash removes only an empty directory.
+            let object_dir = path_join(&[volume_dir, path]) + SLASH_SEPARATOR;
+            let _ = self.delete_file(volume_dir, &object_dir, false, false).await;
+        }
+    }
+
+// Moves each data directory to the trash; one that cannot be moved is logged.
+    async fn move_data_dirs(&self, volume_dir: &str, path: &str, data_dirs: &[String]) {
+        for data_dir in data_dirs {
+            let dir = path_join(&[volume_dir, path, data_dir]);
+            if let Err(error) = self.trash_version_data_dir(&dir).await {
+                let left = anyhow::anyhow!("the data of a deleted version is left in {dir}: {error}");
+                internal_log_if(&GLOBAL_CONTEXT, Some(&left), &[]);
+            }
+        }
     }
 
 // DeleteVersions deletes slice of versions, it can be same object

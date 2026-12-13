@@ -26,10 +26,10 @@ pub(crate) async fn handle_incoming(self: &Arc<Self>, ctx: Ctx, connection: &mut
         let error = self.send_msg(connection, msg, Some(&response)).await;
         error?;
         // Signal that we are reconnected, update state and handle messages.
-        self.adopt_remote(request.id).await;
+        let reconnect = self.adopt_remote(request.id).await;
 
         // Handle incoming messages until disconnect.
-        self.handle_messages(ctx, connection, closer).await;
+        self.handle_messages(ctx, connection, closer, reconnect).await;
         Ok(())
     }
 
@@ -54,18 +54,19 @@ impl Connection {
         // We keep the queue, but start draining it, if it gets full.
         let stop_draining = CancellationToken::new();
         let drain = tokio::spawn(drain_out_queue(self.clone(), stop_draining.clone()));
+        // The drainer stops with this adoption, also when it is dropped while waiting below.
+        let stop_on_exit = stop_draining.drop_guard();
         // Close all active requests.
-        self.outgoing.range(|_key, client| client.close());
+        self.outgoing.take_all().into_iter().for_each(|client| client.cut_off());
         self.in_stream.range(|_key, value| value.close());
 
         self.in_stream.clear();
-        self.outgoing.clear();
 
         // Wait for existing to exit
         self.handle_msg_wg.wait().await;
 
         // defer: stop draining
-        stop_draining.cancel();
+        drop(stop_on_exit);
         let _ = drain.await;
     }
 

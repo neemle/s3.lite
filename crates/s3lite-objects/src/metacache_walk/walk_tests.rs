@@ -191,3 +191,5 @@ mod heal_local_tests;
 mod walk_drive_tests;
 mod walk_folder_tests;
 mod last_queued_tests;
+mod walk_leftover_tests;
+mod walk_depth_tests;

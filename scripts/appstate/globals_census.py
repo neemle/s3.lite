@@ -6,7 +6,8 @@
     python scripts/appstate/globals_census.py --write-baseline   # lower the baseline (refuses to raise it)
     python scripts/appstate/globals_census.py --csv out.csv      # one row per static (file, name, kind, uses)
 
-What is counted (non-test source only: files under tests/, tests.rs, code after the first `#[cfg(test)]`):
+What is counted (non-test source only: files under tests/ or <unit>_tests/, tests.rs, *_test.rs, *_tests.rs, code after the
+first `#[cfg(test)]`):
 * statics: module-level `static` items that hold mutable or lazily built state (sync cells, atomics, `Lazy`/`LazyLock`
   values behind a `global*` name, `Svc` slots, channels) and every static listed in scripts/appstate/map.json.  Constant tables (`Lazy<Regex>`, metric descriptors, `&str`)
   are not state and not counted.

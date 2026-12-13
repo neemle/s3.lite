@@ -6,6 +6,7 @@ use s3lite_ports::cmd::iam_cache::IamCache;
 use s3lite_time::Timestamp;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
+use crate::iam_store::deletion_cleanup::ExternalUserPurge;
 use crate::iam_store::iam_store_sys::IAMStoreSys;
 use crate::iam_store::iam_write_guard::IamWriteGuard;
 use crate::iam_store::stored_identity_key::StoredIdentityKey;
@@ -88,6 +89,7 @@ impl IAMStoreSys {
     // mappings.
     pub async fn delete_users(&self, ctx: &Ctx, users: Vec<String>) -> Result<()> {
         let targets = Self::deletion_targets(&self.rlock(), &set::create_string_set(users));
+        let ctx = &ctx.with_value(ExternalUserPurge);
         let mut failures: Vec<Option<Error>> = Vec::new();
         for (key, user_type) in &targets {
             // External-IDP disablement is an early revocation, not natural token

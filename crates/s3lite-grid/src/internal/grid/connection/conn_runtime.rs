@@ -20,8 +20,8 @@ pub struct ConnRuntime {
 
     // Remote uuid, if we have been connected.
     pub remote_id: parking_lot::Mutex<Option<uuid::Uuid>>,
-    // held across handleMessages hand-off: use raw lock/force_unlock.
-    pub reconnect_mu: parking_lot::Mutex<()>,
+    // held while a new incarnation of the remote is adopted, across awaits, so it has to be an async lock
+    pub reconnect_mu: tokio::sync::Mutex<()>,
 
     pub handle_msg_wg: WaitGroup,
 
@@ -53,7 +53,7 @@ impl Default for ConnRuntime {
             last_pong: AtomicI64::new(0),
             state: AtomicU32::new(STATE_UNCONNECTED),
             remote_id: parking_lot::Mutex::new(None),
-            reconnect_mu: parking_lot::Mutex::new(()),
+            reconnect_mu: tokio::sync::Mutex::new(()),
             handle_msg_wg: WaitGroup::default(),
             conn_change: tokio::sync::Notify::new(),
             conn_change_l: parking_lot::Mutex::new(()),

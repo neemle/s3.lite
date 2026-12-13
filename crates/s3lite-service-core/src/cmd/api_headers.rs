@@ -20,6 +20,7 @@ use crate::internal::http as xhttp;
 use s3lite_s3client::pkg::tags;
 use crate::cmd::mime_words::{B_ENCODING, Q_ENCODING};
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 
 // Returns a hexadecimal representation of time at the
 // time response is sent to the client.
@@ -112,10 +113,8 @@ impl ObjectHeaderWriter<'_> {
 
     // Set all other user defined metadata.
     fn set_user_defined_headers(&mut self) {
-        for (key, value) in self.obj_info.user_defined.iter() {
-            if let Some((name, value)) = user_defined_header(key, value) {
-                xhttp::hdr::set(self.headers, &name, &value);
-            }
+        for (name, value) in user_defined_headers(s3lite_kernel::domain::kernel::vendor::active(), self.obj_info.user_defined.iter()) {
+            xhttp::hdr::set(self.headers, &name, &value);
         }
     }
 
@@ -166,6 +165,19 @@ impl ObjectHeaderWriter<'_> {
             xhttp::hdr::set(self.headers, xhttp::SRV_COMPRESSED, algorithm);
         }
     }
+}
+
+/// The reply headers of the user-defined metadata entries on the volume of a server that runs with `vendor`. Two entries that ask for
+/// one header (the letter cases of one key: header names have none) are sent in the order of their keys, so the smallest key
+/// answers in every reply, not the one a hash map happens to give last. An entry a collision left in the spelling of the
+/// volume (`x-<name>-meta-*` beside the `x-s3lite-meta-*` that has the name) is stored, not sent: the reply has the product's
+/// spelling only.
+pub(crate) fn user_defined_headers<'a>(vendor: &s3lite_kernel::domain::kernel::vendor::Vendor, entries: impl Iterator<Item = (&'a String, &'a String)>) -> Vec<(String, String)> {
+    let mut entries: Vec<_> = entries.filter(|(key, _)| !MetaPrefix::S3lite.changes_in(vendor, key)).collect();
+    entries.sort();
+    let mut sent = std::collections::HashSet::new();
+    let headers = entries.into_iter().filter_map(|(key, value)| user_defined_header(key, value));
+    headers.filter(|(name, _)| sent.insert(name.to_ascii_lowercase())).collect()
 }
 
 // The reply header a user-defined metadata entry becomes (name, value), none when the entry is not sent to the client.

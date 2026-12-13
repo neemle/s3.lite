@@ -28,7 +28,7 @@ use std::io::Read;
 
 pub(super) struct ConfigObjects {
     pub(super) sys: SysDirs,
-    files: Mutex<BTreeMap<String, (ObjectInfo, Vec<u8>)>>,
+    pub(super) files: Mutex<BTreeMap<String, (ObjectInfo, Vec<u8>)>>,
     pub(super) read_failure: Option<StorageError>,
     pub(super) write_failure: Option<StorageError>,
     pub(super) delete_failure: Option<StorageError>,
@@ -53,6 +53,7 @@ impl ConfigObjects {
             name: name.into(),
             mod_time: modified.into(),
             size: data.len() as i64,
+            e_tag: super::config_storage_conditions_tests::etag_of(&data),
             ..Default::default()
         };
         self.files.lock().unwrap().insert(name.into(), (info.clone(), data));
@@ -219,9 +220,8 @@ impl ObjectLayer for ConfigObjects {
             return Err(error.into());
         }
         let mut bytes = Vec::new();
-        let mut source = data.reader.as_ref().unwrap().as_ref();
-        source.read_to_end(&mut bytes)?;
-        Ok(self.insert(object.object, bytes, std::time::UNIX_EPOCH))
+        data.reader.as_ref().unwrap().as_ref().read_to_end(&mut bytes)?;
+        self.put_checked(object.object, bytes, &options).await
     }
 
     async fn copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<ObjectInfo> {

@@ -8,6 +8,9 @@ use s3lite_ctx::Ctx;
 use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use crate::iam_etcd_store::user_ref::UserRef;
 use crate::iam_etcd_store::user_key_space::UserKeySpace;
+use crate::removed_records::{is_removal, removals_are_real, shared_record_form};
+use crate::iam_store::{SharedForm, record_bytes};
+use s3lite_types::reloc::iam::whole_built_in;
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
@@ -62,7 +65,8 @@ impl IAMEtcdStore {
     }
 
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
-        let mut data = marshal_iam_any(item)?;
+        let shared_form = removals_are_real(&self.auth.host.node.sys_dirs()).then_some(shared_record_form as SharedForm);
+        let mut data = record_bytes(item_path, item, shared_form)?;
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
@@ -70,7 +74,14 @@ impl IAMEtcdStore {
                 (self.auth.host.node.sys_dirs().meta().to_string(), pathx::join(&[self.auth.host.node.sys_dirs().meta(), item_path])),
             ])).await?;
         }
-        save_key_etcd(ctx, &self.client, item_path, &data, &opts).await?;
+        match self.kept_removal(item_path).filter(|_| is_removal(item)) {
+            // the record goes before its removal is noted: nothing is hidden here while the original can still use it
+            Some(removed) => {
+                delete_key_etcd(ctx, &self.client, item_path).await?;
+                save_key_etcd(ctx, &self.client, &removed, &data, &opts).await?;
+            }
+            None => save_key_etcd(ctx, &self.client, item_path, &data, &opts).await?,
+        }
         self.index.observe(item_path, &plain);
         Ok(())
     }
@@ -87,7 +98,7 @@ impl IAMEtcdStore {
     }
 
     pub async fn load_iam_config_bytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
-        let data = read_key_etcd(ctx, &self.client, path).await?;
+        let data = self.read_record(ctx, path).await?;
         let data = decrypt_data_with(&self.auth, ctx, &data, path).await;
         if let Ok(data) = &data {
             self.index.observe(path, data);
@@ -97,6 +108,9 @@ impl IAMEtcdStore {
 
     pub async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         delete_key_etcd(ctx, &self.client, path).await?;
+        if let Some(removed) = self.kept_removal(path) {
+            delete_key_etcd(ctx, &self.client, &removed).await?;
+        }
         self.index.forget(path);
         Ok(())
     }
@@ -114,6 +128,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy.to_string(), policy_doc);
         Ok(())
     }
@@ -130,6 +145,7 @@ impl IAMEtcdStore {
         if policy_doc.deleted {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
+        policy_doc.policy = whole_built_in(&policy, std::mem::take(&mut policy_doc.policy));
         map.insert(policy, policy_doc);
         Ok(())
     }
@@ -140,7 +156,7 @@ impl IAMEtcdStore {
         let _cancel = scopeguard::guard((), |_| bounded_ctx.cancel());
         //  Retrieve all keys and values to avoid too many calls to etcd in case of
         //  a large number of policies
-        let entries = self.client.get_prefix(IAM_CONFIG_POLICIES_PREFIX, false).await?;
+        let entries = self.records_below(ctx, IAM_CONFIG_POLICIES_PREFIX, false).await?;
 
         // Parse all values to construct the policies data model.
         for entry in entries.iter() {

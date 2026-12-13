@@ -2,6 +2,7 @@
 import time
 
 import s3util
+import tier
 from admin import doc
 from data_initial import mk, put, versioned
 from data_modify import noise
@@ -64,7 +65,7 @@ def initial(op, admin, ctx, endpoint, c):
         put(op, c, "plain", "rrs-configured", noise(200 * 1024, 11), StorageClass="REDUCED_REDUNDANCY")
 
     # a remote tier with one transitioned object, and a replication target: records a server must carry over unchanged
-    op("admin/tier", admin.tier_add, "BEDTIER", "https://" + HELPER[0], HELPER[1], HELPER[2], "tierdst")
+    op("admin/tier", admin.tier_add, tier.TIER, "https://" + HELPER[0], HELPER[1], HELPER[2], "tierdst")
     mk(op, c, "tiered")
     op("lifecycle/tiered", c.put_bucket_lifecycle_configuration, Bucket="tiered", LifecycleConfiguration={"Rules": [
         {"ID": "away", "Status": "Enabled", "Filter": {"Prefix": "t/"}, "Transitions": [{"Days": 0, "StorageClass": "BEDTIER"}]}]})
@@ -100,6 +101,7 @@ def modify(op, admin, ctx, endpoint, t):
     sts(op, ctx, endpoint, "made-" + t, "made-" + t, "made-%s-secret" % t)
     actions = ["s3:GetObject"] if t == "a" else ["s3:GetObject", "s3:PutObject"]
     op("admin/policy/update", admin.policy_set, "bed-shared", doc(actions, "arn:aws:s3:::*"))
+    op("admin/tier-edit", admin.tier_edit, tier.TIER, *tier.ACCOUNTS[t])  # changes what is stored
     op("admin/quota", admin.quota_set, "quota", (600 if t == "b" else 700) * 1024 * 1024)
     op("admin/config/scanner", admin.config_set, "scanner", speed="slow" if t == "b" else "slowest", alert_excess_versions="88")
     time.sleep(2)
