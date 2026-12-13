@@ -527,9 +527,25 @@ jobs:
           S3LITE_DEV_IMAGE: compat-bed-py # the image this job has; no other one is pulled
         run: scripts/ci/reclaim.sh
 
+  # The stored-data reader of the compat bed. A workspace of its own that uses no crate of the product: it judges what the
+  # product writes. Its judgements (jq) and drive helpers are tested by scripts/tests/run.sh in static / arch.
+  compat-reader:
+    name: compat / stored-data reader
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests and clippy of tools/bed-reader
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src/tools/bed-reader -e CARGO_TARGET_DIR=/tmp/target rust:1.100.0-bookworm \
+            sh -c 'rustup component add clippy && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings'
+
   compat:
     name: compat
-    needs: [compat-original, compat-bed]
+    needs: [compat-original, compat-bed, compat-reader]
     # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -538,7 +554,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "results of compat-original, compat-bed: $RESULTS"
+          echo "results of compat-original, compat-bed, compat-reader: $RESULTS"
           for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ---------------------------------------------------------------------------------------------- stage 5: coverage
