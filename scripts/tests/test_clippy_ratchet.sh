@@ -98,4 +98,10 @@ test_a_baseline_with_a_byte_order_mark_or_a_nul_byte_is_refused() {
   run "$SCRIPTS/clippy_ratchet.sh" "$TMP/in.json"; eq NUL 2 "$CODE"
 }
 
+test_a_lone_surrogate_in_a_baseline_lends_no_cap() {
+  { diag too_many_lines $'src/cmd/\xef\xbf\xbd/x.rs'; finished; } >"$TMP/in.json"
+  echo '{"src/cmd/\udcff|clippy::too_many_lines":1}' >"$CLIPPY_BASELINE"
+  run "$SCRIPTS/clippy_ratchet.sh" "$TMP/in.json"; eq code 2 "$CODE"
+}
+
 run_tests
