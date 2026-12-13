@@ -81,7 +81,7 @@ impl ErasureObjectsErasureMultipart5 for ErasureObjects {
 
         // Delete the temporary object part. If PutObjectPart succeeds there would be nothing to delete.
         let written = part_write.write(reader).await;
-        if written.is_err() || count_online_disks(&part_write.online_disks) != part_write.online_disks.len() {
+        if count_online_disks(&part_write.online_disks) != part_write.online_disks.len() {
             self.delete_all(self.sys().tmp(), &tmp_part).await;
         }
         written

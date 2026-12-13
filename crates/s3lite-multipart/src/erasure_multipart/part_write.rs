@@ -6,8 +6,6 @@ use crate::sio;
 use crate::erasure_multipart::read_part::part_info_of;
 use crate::erasure_multipart::disk_list::DiskList;
 use crate::erasure_multipart::part_rename::PartRename;
-use crate::erasure_multipart::parts_quorum::publish_lock_path;
-use s3lite_time::Timestamp;
 
 /// One upload of a part: the part is erasure coded to a temporary location and then renamed into the upload.
 pub struct PartWrite<'a> {
@@ -37,8 +35,8 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
 
         // Rename temporary part file to its final location.
         let part_path = path_join(&[&self.upload_id_path, &self.file_info.data_dir, &self.part_suffix]);
-        let mut part_info = self.part_info(reader, written)?;
-        part_info.mod_time = self.rename_into_upload(&part_info, &part_path).await?;
+        let part_info = self.part_info(reader, written)?;
+        self.rename_into_upload(&part_info, &part_path).await?;
 
         self.recycle_buffer(size, buffer);
         Ok(part_info_of(&part_info))
@@ -147,36 +145,26 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
             return Err(to_object_err(err, &[bucket, object, upload_id]));
         }
 
-        Ok(ObjectPartInfo { number: self.part.part_id as usize, e_tag: md5_hex, size: written, actual_size, index, checksums: part_checksums, ..Default::default() })
+        Ok(ObjectPartInfo { number: self.part.part_id as usize, e_tag: md5_hex, size: written, actual_size, mod_time: utc_now(), index, checksums: part_checksums, ..Default::default() })
     }
 
-/// Renames the temporary part file into the upload, serialized with concurrent uploads of the same part. Returns the time of
-/// the publication, which the part records: of two uploads of one part the later one then has the later time.
-    async fn rename_into_upload(&mut self, part_info: &ObjectPartInfo, part_path: &str) -> Result<Timestamp> {
+/// Renames the temporary part file into the upload, serialized with concurrent uploads of the same part.
+    async fn rename_into_upload(&mut self, part_info: &ObjectPartInfo, part_path: &str) -> Result<()> {
         let UploadRef { bucket, object, upload_id } = self.part.upload;
+        let part_metadata = part_info.encode_msg(Vec::new());
 
         // Serialize concurrent part uploads.
         let part_lock_path = path_join(&[object, upload_id, &self.part.part_id.to_string()]);
         let part_id_lock = self.set.new_ns_lock(bucket, &part_lock_path);
         let part_lock_context = part_id_lock.get_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await?;
 
-        let published = ObjectPartInfo { mod_time: utc_now(), ..part_info.clone() };
-        let renamed = self.rename_under_upload_locks(&published.encode_msg(Vec::new()), part_path).await;
-        part_id_lock.unlock_exclusive(part_lock_context);
-        renamed.map(|()| published.mod_time)
-    }
-
-/// The rename, under the read locks of the upload: the one of the upload ID, and the one a completion holds to keep the
-/// parts as they are.
-    async fn rename_under_upload_locks(&mut self, part_metadata: &[u8], part_path: &str) -> Result<()> {
-        let UploadRef { bucket, object, upload_id } = self.part.upload;
-        let upload_lock = self.set.new_ns_lock(bucket, &path_join(&[object, upload_id]));
-        let upload_context = upload_lock.get_r_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await?;
-        let publish_lock = self.set.new_ns_lock(bucket, &publish_lock_path(object, upload_id));
-        let publish_context = match publish_lock.get_r_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout).await {
+        // Read lock for upload id, only held while reading the upload metadata.
+        let upload_read_lock = self.set.new_ns_lock(bucket, &path_join(&[object, upload_id]));
+        let read_lock = upload_read_lock.get_r_lock(&GLOBAL_CONTEXT, &self.set.deps.operation_timeout);
+        let read_lock_context = match read_lock.await {
             Ok(context) => context,
             Err(err) => {
-                upload_lock.r_unlock(upload_context);
+                part_id_lock.unlock_exclusive(part_lock_context);
                 return Err(err);
             }
         };
@@ -186,14 +174,14 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
             src_entry: &self.tmp_part_path,
             dst_bucket: self.set.sys().multipart(),
             dst_entry: part_path,
-            opts_meta: part_metadata,
+            opts_meta: &part_metadata,
             write_quorum: self.write_quorum,
             skip_parent: &self.upload_id_path,
         };
         let (online_disks, renamed) = self.set.rename_part(&self.online_disks, &rename).await;
         self.online_disks = online_disks;
-        publish_lock.r_unlock(publish_context);
-        upload_lock.r_unlock(upload_context);
+        upload_read_lock.r_unlock(read_lock_context);
+        part_id_lock.unlock_exclusive(part_lock_context);
         renamed.map_err(|err| self.rename_error(err, part_path))
     }
 

@@ -3,7 +3,6 @@ mod namespace_lock;
 mod erasure_objects_erasure_multipart1;
 mod stored_upload;
 mod part_totals;
-mod part_holders;
 mod upload_encryption;
 mod completion_checksum;
 mod complete_upload;
