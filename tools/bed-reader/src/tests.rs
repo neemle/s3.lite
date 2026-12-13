@@ -218,7 +218,8 @@ fn a_shard_or_a_block_of_the_wrong_type_is_refused() {
     assert!(described("str-shard-shape", &xl)["unreadable"].is_string());
     let list = xl_of(number(3), object(1, 3, 1, &[]), vec![0x90]);
     assert!(stored("inline-list", &list).is_err(), "inline data that is no map");
-    let other = [xl_meta(1, b"abc", 3, 1)[..8].to_vec(), text("block")].concat();
+    let mut other = xl_meta(1, b"abc", 3, 1);
+    other[8] = 0xdb; // the same length, as a string
     assert!(stored("str-block", &other).is_err(), "a block of versions written as a string");
 }
 
