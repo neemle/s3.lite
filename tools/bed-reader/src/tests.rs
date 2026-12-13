@@ -151,7 +151,8 @@ fn package(key: &[u8; 32], number: u32, last: bool, plain: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_dare_stream_opens_only_whole_and_unchanged() {
-    let key = [7u8; 32];
+    // made at run time: any key serves, and none is written down in the source
+    let key: [u8; 32] = std::array::from_fn(|i| (std::process::id() as u8).wrapping_add(i as u8));
     let stream = [package(&key, 0, false, b"first "), package(&key, 1, true, b"second")].concat();
     assert_eq!(dare::stream(&key, &stream).expect("a stream"), b"first second");
     assert!(dare::stream(&key, &stream[..stream.len() - 1]).is_err(), "cut off");
