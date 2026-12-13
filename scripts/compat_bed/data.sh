@@ -13,10 +13,11 @@ result() { printf '%s\t%s\n' "$1" "$2" >>"$OPS"; }
 
 # op <label> <service> <operation> [arguments...]: a refusal is a finding and not a crash of the bed; sets ANSWER
 op() {
-  local label=$1
+  local label=$1 said
   shift
-  ANSWER=$(api "$ENDPOINT" "$ROOT" "$@") || return
-  result "$label" "$(error_of "$ANSWER")"
+  ANSWER=$(api "$ENDPOINT" "$ROOT" "$@")
+  said=$(error_of "$ANSWER")
+  result "$label" "$said"
 }
 
 # field <jq filter>: of the last answer, empty when it has none
@@ -37,13 +38,15 @@ ssec_options() { SSEC=(--sse-customer-algorithm AES256 --sse-customer-key "$1");
 
 # start_upload <name> <label> <bucket> <key> <noise|text> <seed> <ssec key or -> <crc: 0|1> [options of the create...]
 start_upload() {
-  local dir="$CTX/pending/$1" label=$2 bucket=$3 key=$4 options=()
+  local dir="$CTX/pending/$1" label=$2 bucket=$3 key=$4 options=() said id=
   mkdir -p "$dir"
   [ "$7" = - ] || options=(--sse-customer-algorithm AES256 --sse-customer-key "$7")
-  op "$label/create" s3api create-multipart-upload --bucket "$bucket" --key "$key" "${options[@]}" "${@:9}" || return
-  printf '%s\n' "$bucket" "$key" "$(field .UploadId)" "$5" "$6" "$7" "$8" "$label" >"$dir/upload"
+  op "$label/create" s3api create-multipart-upload --bucket "$bucket" --key "$key" "${options[@]}" "${@:9}"
+  said=$(error_of "$ANSWER")
+  [ "$said" != ok ] || id=$(required .UploadId "$ANSWER")
+  printf '%s\n' "$bucket" "$key" "$id" "$5" "$6" "$7" "$8" "$label" >"$dir/upload"
   : >"$dir/parts"
-  [ -n "$(field .UploadId)" ] || mv "$dir/upload" "$dir/refused"
+  [ "$said" = ok ] || mv "$dir/upload" "$dir/refused"
 }
 
 # upload_of <name>: sets U_BUCKET, U_KEY, U_ID, U_MAKE, U_SEED, U_SSEC, U_CRC and U_OPTIONS; false when there is none
@@ -58,18 +61,23 @@ upload_of() {
 
 # add_part <name> <label> <size>
 add_part() {
-  local label=$2 n data sum=() crc=
+  local label=$2 n data sum=() crc= said etag
   upload_of "$1" || return 0
-  n=$(($(wc -l <"$CTX/pending/$1/parts") + 1))
-  data=$("$U_MAKE" "$3" $((U_SEED + n))) || return
+  n=$(wc -l <"$CTX/pending/$1/parts")
+  n=$((n + 1))
+  data=$("$U_MAKE" "$3" $((U_SEED + n)))
   if [ "$U_CRC" = 1 ]; then
-    crc=$(crc32c_b64 "$data") || return
+    crc=$(crc32c_b64 "$data")
     sum=(--checksum-crc32-c "$crc")
   fi
   op "$label/part$n" s3api upload-part --bucket "$U_BUCKET" --key "$U_KEY" --upload-id "$U_ID" --part-number "$n" \
-    --body "$data" "${sum[@]}" "${U_OPTIONS[@]}" || return
-  [ -z "$(field .ETag)" ] || jq -c --argjson n "$n" --arg crc "$crc" \
-    '{PartNumber: $n, ETag} + (if $crc == "" then {} else {ChecksumCRC32C: $crc} end)' <<<"$ANSWER" >>"$CTX/pending/$1/parts"
+    --body "$data" "${sum[@]}" "${U_OPTIONS[@]}"
+  said=$(error_of "$ANSWER")
+  [ "$said" = ok ] || return 0
+  # a stored part without its tag could not be named at completion, and would drop out of the object unseen
+  etag=$(required .ETag "$ANSWER")
+  jq -cn --argjson n "$n" --arg etag "$etag" --arg crc "$crc" \
+    '{PartNumber: $n, ETag: $etag} + (if $crc == "" then {} else {ChecksumCRC32C: $crc} end)' >>"$CTX/pending/$1/parts"
 }
 
 # complete_upload <name> <label>
@@ -82,9 +90,9 @@ complete_upload() {
 # multipart <bucket> <key> <noise|text> <seed> <ssec key or -> <crc: 0|1> "<sizes>" [options of the create...]
 multipart() {
   local name="done-$1-${2//\//-}" label="mp/$1/$2" size
-  start_upload "$name" "$label" "$1" "$2" "$3" "$4" "$5" "$6" "${@:8}" || return
-  for size in $7; do add_part "$name" "$label" "$size" || return; done
-  complete_upload "$name" "$label" || return
+  start_upload "$name" "$label" "$1" "$2" "$3" "$4" "$5" "$6" "${@:8}"
+  for size in $7; do add_part "$name" "$label" "$size"; done
+  complete_upload "$name" "$label"
   [ ! -f "$CTX/pending/$name/upload" ] || mv "$CTX/pending/$name/upload" "$CTX/pending/$name/completed"
 }
 
@@ -94,7 +102,7 @@ data_plain() {
   local key n seed algorithm t
   mk plain
   while read -r key n seed; do
-    put plain "$key" "$(noise "$n" "$seed")" || return
+    put plain "$key" "$(noise "$n" "$seed")"
   done <<EOF
 zero 0 1
 small-100 100 2
@@ -131,8 +139,8 @@ EOF
 # open_upload <name> <bucket> <key> <noise|text> <seed> <ssec key or -> <parts> <size> [options of the create...]
 open_upload() {
   local name=$1 i
-  start_upload "$name" "pend/$name" "$2" "$3" "$4" "$5" "$6" 0 "${@:9}" || return
-  for ((i = 0; i < $7; i++)); do add_part "$name" "pend/$name" "$8" || return; done
+  start_upload "$name" "pend/$name" "$2" "$3" "$4" "$5" "$6" 0 "${@:9}"
+  for ((i = 0; i < $7; i++)); do add_part "$name" "pend/$name" "$8"; done
   [ ! -f "$CTX/pending/$name/upload" ] || echo "$name" >>"$CTX/open"
 }
 
@@ -340,9 +348,11 @@ modify() {
 
 # adm <label> <admin function> [arguments...]: as op, for the admin API
 adm() {
-  local label=$1 said
+  local label=$1 said code=0
   shift
-  if said=$("$@" 2>&1 >/dev/null); then
+  # a refusal of the admin API is a finding: the functions called here say themselves what ends them
+  said=$("$@" 2>&1 >/dev/null) || code=$?
+  if [ "$code" = 0 ]; then
     result "$label" ok
   else
     said=${said//[$'\t\n']/ }
@@ -367,15 +377,20 @@ new_svc() {
 }
 # sts <label> <access key> <secret>
 sts() {
+  local said access secret token
   ANSWER=$(api "$ENDPOINT" "$2:$3" sts assume-role --role-arn arn:aws:iam::0:role/unused --role-session-name bed \
-    --duration-seconds 43200) || return
-  result "admin/sts/$1" "$(error_of "$ANSWER")"
-  [ -z "$(field .Credentials)" ] || credential "sts $1" \
-    "$(jq -r '.Credentials | "\(.AccessKeyId):\(.SecretAccessKey):\(.SessionToken)"' <<<"$ANSWER")"
+    --duration-seconds 43200)
+  said=$(error_of "$ANSWER")
+  result "admin/sts/$1" "$said"
+  [ "$said" = ok ] || return 0
+  access=$(required .Credentials.AccessKeyId "$ANSWER")
+  secret=$(required .Credentials.SecretAccessKey "$ANSWER")
+  token=$(required .Credentials.SessionToken "$ANSWER")
+  credential "sts $1" "$access:$secret:$token"
 }
 
 admin_initial() {
-  local name actions t i moved=
+  local name actions t i moved= said class
   while read -r name actions; do
     adm "admin/policy/$name" admin_policy_set "$name" "$(policy_of "$actions" 'arn:aws:s3:::*')"
     remember policies "$name"
@@ -418,8 +433,10 @@ EOF
   put tiered t/moved "$(noise $((2 * MIB)) 12)"
   put tiered stays "$(noise 1000 13)"
   for ((i = 0; i < 60; i++)); do
-    ANSWER=$(api "$ENDPOINT" "$ROOT" s3api head-object --bucket tiered --key t/moved) || return
-    if [ "$(error_of "$ANSWER")" != ok ] || [ "$(field .StorageClass)" = "$TIER" ]; then
+    ANSWER=$(api "$ENDPOINT" "$ROOT" s3api head-object --bucket tiered --key t/moved)
+    said=$(error_of "$ANSWER")
+    class=$(field .StorageClass)
+    if [ "$said" != ok ] || [ "$class" = "$TIER" ]; then
       moved=1
       break
     fi

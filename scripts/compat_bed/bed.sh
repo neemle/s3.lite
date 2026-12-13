@@ -12,10 +12,9 @@
 #   bed.sh                          every layout of BED_LAYOUTS in every order of BED_FIRST
 #   bed.sh case <layout> <first>    the turns of one order (a process of its own, so that a failure ends that case only)
 #   bed.sh site <layout> <first>    site replication of one order
-set -euo pipefail
 BED_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source-path=SCRIPTDIR
-for part in client server payload admin data observe sites; do . "$BED_DIR/$part.sh"; done
+for part in strict client server payload admin data observe sites; do . "$BED_DIR/$part.sh"; done
 
 OUT=${BED_OUT:-/out}
 DRIVES_ROOT=${DRIVES_ROOT:-/drives}
@@ -27,11 +26,16 @@ declare -A LAYOUT_DRIVES=([single]=1 [erasure]=4 [nokms]=1) LAYOUT_KMS=([single]
 other_of() { if [ "$1" = original ]; then echo ours; else echo original; fi; }
 # with BED_SELF=1 the server under test plays both sides
 env_of() { if [ "${BED_SELF:-0}" = 1 ]; then echo ours; else echo "$1"; fi; }
-binary_of() { if [ "$(env_of "$1")" = ours ]; then echo "$OURS_BIN"; else echo "$ORIGINAL_BIN"; fi; }
+binary_of() {
+  local kind
+  kind=$(env_of "$1")
+  if [ "$kind" = ours ]; then echo "$OURS_BIN"; else echo "$ORIGINAL_BIN"; fi
+}
 # admin_of <kind>: rest, client or none
 admin_of() {
-  local mode=client
-  [ "$(env_of "$1")" != ours ] || mode=$OURS_ADMIN
+  local mode=client kind
+  kind=$(env_of "$1")
+  [ "$kind" != ours ] || mode=$OURS_ADMIN
   if [ "$mode" = client ] && [ -z "${ADMIN_CLIENT:-}" ]; then mode=none; fi
   echo "$mode"
 }
@@ -51,19 +55,23 @@ fail() {
 # check: report it as the finding it is, reset that one subsystem with the admin client, restart (BED_REPAIR=0 leaves the
 # state as found)
 repair() {
-  local kind=$1 label=$2 bad subsystem said result='{}'
+  local kind=$1 label=$2 bad shown subsystems subsystem said code result='{}'
   shift 2
   sleep 4
   bad=$(awk 'index($0, "found invalid keys")' "$SERVER_LOG" | LC_ALL=C sort -u)
   [ -n "$bad" ] || return 0
-  note "$label: $kind cannot load the stored configuration" "$(head -n 5 <<<"$bad" | jq -cR '.[0:400]' | jq -cs .)"
+  shown=$(head -n 5 <<<"$bad" | jq -cR '.[0:400]' | jq -cs .)
+  note "$label: $kind cannot load the stored configuration" "$shown"
   echo "  [$label] $kind cannot load the stored configuration"
   [ "${BED_REPAIR:-1}" = 1 ] || return 0
   client_alias s
-  while read -r subsystem; do
-    if said=$(client_run admin config reset s "$subsystem" 2>&1 >/dev/null); then said=reset; fi
+  subsystems=$(sed -n "s/.*for '\([a-z_]*\)\(:[^']*\)\{0,1\}' sub-system.*/\1/p" <<<"$bad" | LC_ALL=C sort -u)
+  for subsystem in $subsystems; do
+    code=0
+    said=$(client_run admin config reset s "$subsystem" 2>&1 >/dev/null) || code=$?
+    [ "$code" != 0 ] || said=reset
     result=$(jq -c --arg key "$subsystem" --arg value "${said:0:200}" '.[$key] = $value' <<<"$result")
-  done < <(sed -n "s/.*for '\([a-z_]*\)\(:[^']*\)\{0,1\}' sub-system.*/\1/p" <<<"$bad" | LC_ALL=C sort -u)
+  done
   note "$label: repair applied" "$result"
   server_stop "$SERVER_PID"
   SERVER_LOG="$DIR/$label-$kind-repaired.log"
@@ -86,19 +94,23 @@ start() {
 }
 
 stop() {
-  local label=$1 scanned damaged
+  local label=$1 scanned step code=0 damaged listed
   server_stop "$SERVER_PID"
   scanned=$(scan_log "$SERVER_LOG")
-  note "$label/stop" "$(jq -cn --arg exit "$STOP_CODE" --argjson scanned "$scanned" \
-    '{exit: ($exit | tonumber? // $exit)} + $scanned')"
+  step=$(jq -cn --arg exit "$STOP_CODE" --argjson scanned "$scanned" '{exit: ($exit | tonumber? // $exit)} + $scanned')
+  note "$label/stop" "$step"
   [ -n "$PLANTED" ] || return 0
-  damaged=$("$BED_DIR/drives.sh" damage "${DRIVES[@]}") || [ $? = 1 ]
-  [ -z "$damaged" ] || note "$label/planted records damaged" "$(jq -cR . <<<"$damaged" | jq -cs .)"
+  damaged=$("$BED_DIR/drives.sh" damage "${DRIVES[@]}") || code=$?
+  # 0: nothing is damaged; 1: what is damaged is listed
+  [ "$code" = 0 ] || [ "$code:${damaged:+listed}" = 1:listed ]
+  [ -n "$damaged" ] || return 0
+  listed=$(jq -cR . <<<"$damaged" | jq -cs .)
+  note "$label/planted records damaged" "$listed"
 }
 
 # look <kind> <label> [<expected look> <what it is>]
 look() {
-  local kind=$1 label=$2 expected=${3:-} against=${4:-} all bad with_admin=1
+  local kind=$1 label=$2 expected=${3:-} against=${4:-} all bad differences refused with_admin=1
   sleep 2
   [ "$ADMIN_MODE" != none ] || with_admin=0
   observe "$DIR/$label.json" "$with_admin"
@@ -107,16 +119,19 @@ look() {
     'include "bed"; [differences($a[0]; $b[0]; "")]')
   note "$label: differences from $against" "$all"
   bad=$("$BED_DIR/judge.sh" look "$kind" "$label" "$expected" "$DIR/$label.json") || [ $? = 1 ]
+  [ -n "$bad" ] # a judgement that says nothing is not a pass
   if [ "$bad" != '[]' ]; then
     jq -c --arg label "$label" '.[] | [$label] + .' <<<"$bad" >>"$DIR/unexpected"
     note "$label: UNEXPECTED differences" "$bad"
   fi
-  echo "  [$label] $(jq length <<<"$all") differences from $against, $(jq length <<<"$bad") not accepted"
+  differences=$(jq length <<<"$all")
+  refused=$(jq length <<<"$bad")
+  echo "  [$label] $differences differences from $against, $refused not accepted"
 }
 
 # write <kind> <label> <turn, or - for the data set>
 write() {
-  local kind=$1 label=$2 turn=$3 refused name said
+  local kind=$1 label=$2 turn=$3 refused tier name said operations count
   OPS="$DIR/ops-$label"
   : >"$OPS"
   if [ "$turn" = - ]; then
@@ -128,29 +143,40 @@ write() {
   fi
   refused=$(jq -cR 'split("\t") | {key: .[0], value: (.[1:] | join(" "))}' "$OPS" |
     jq -cs 'from_entries | with_entries(select(.value != "ok"))')
+  [ -s "$OPS" ] # a turn that did nothing has nothing to compare
   note "$label: operations refused by $kind" "$refused"
-  while IFS=$'\t' read -r name said; do
-    fail "$label: $name refused by $kind: $said"
-  done < <(jq -r 'to_entries[] | select(.key | startswith("admin/tier")) | "\(.key)\t\(.value)"' <<<"$refused")
-  echo "  [$label] $(cut -f1 "$OPS" | sort -u | wc -l) operations, $(jq length <<<"$refused") refused"
+  tier=$(jq -r 'to_entries[] | select(.key | startswith("admin/tier")) | "\(.key)\t\(.value)"' <<<"$refused")
+  if [ -n "$tier" ]; then
+    while IFS=$'\t' read -r name said; do fail "$label: $name refused by $kind: $said"; done <<<"$tier"
+  fi
+  operations=$(cut -f1 "$OPS" | sort -u | wc -l)
+  count=$(jq length <<<"$refused")
+  echo "  [$label] $operations operations, $count refused"
 }
 
 # keep_records <label> <access key> <secret>: the tier configuration as the drives hold it: it has to name the account of
 # the last add or edit
 keep_records() {
-  local label=$1 record="$DIR/record-$1.json" comparable problems problem
+  local label=$1 record="$DIR/record-$1.json" comparable problems listed problem sealed=false said key
   shift
-  if "$BED_READER" record config/tier-config.bin "$(kms_key)" "${DRIVES[@]}" >"$record" 2>"$record.err"; then
+  key=$(kms_key)
+  if "$BED_READER" record config/tier-config.bin "$key" "${DRIVES[@]}" >"$record" 2>"$record.err"; then
     comparable=$(jq -c -L "$BED_DIR" 'include "bed"; comparable' "$record")
-    problems=$("$BED_DIR/judge.sh" tier "$record" "$([ "$KMS" = 1 ] && echo true || echo false)" "$@") || [ $? = 1 ]
+    [ "$KMS" != 1 ] || sealed=true
+    problems=$("$BED_DIR/judge.sh" tier "$record" "$sealed" "$@") || [ $? = 1 ]
   else
     comparable=null
-    problems=$(jq -cn --arg said "config/tier-config.bin cannot be read: $(head -c 300 "$record.err")" '[$said]')
+    said=$(head -c 300 "$record.err")
+    problems=$(jq -cn --arg said "config/tier-config.bin cannot be read: $said" '[$said]')
   fi
+  [ -n "$problems" ]
   echo "  [$label] stored tier configuration: $comparable"
   echo "$comparable" >"$DIR/records-$label.json"
   jq -cn --arg key "$label" --argjson value "$comparable" '{$key, $value}' >>"$DIR/records"
-  while IFS= read -r problem; do fail "$label: $problem"; done < <(jq -r '.[]' <<<"$problems")
+  listed=$(jq -r '.[]' <<<"$problems")
+  if [ -n "$listed" ]; then
+    while IFS= read -r problem; do fail "$label: $problem"; done <<<"$listed"
+  fi
 }
 
 # the helper holds the bucket of the tier and the target of replication
@@ -169,9 +195,9 @@ start_helper() {
     done
   fi
   for bucket in tierdst repldst; do
-    api "$ENDPOINT" "$ROOT" s3api create-bucket --bucket "$bucket" >/dev/null
+    must "$ENDPOINT" "$ROOT" s3api create-bucket --bucket "$bucket" >/dev/null
   done
-  api "$ENDPOINT" "$ROOT" s3api put-bucket-versioning --bucket repldst --versioning-configuration Status=Enabled >/dev/null
+  must "$ENDPOINT" "$ROOT" s3api put-bucket-versioning --bucket repldst --versioning-configuration Status=Enabled >/dev/null
 }
 
 # copy_drives <name>: a copy of the drives of the case; sets COPY and COPIES
@@ -184,7 +210,7 @@ copy_drives() {
 }
 
 turns() {
-  local first=$1 second=$2 before after drive bucket bad
+  local first=$1 second=$2 before after drive bucket bad scratch changed
   start "$first" 1-write "${DRIVES[@]}"
   write "$first" 1-write -
   look "$first" 1-write
@@ -202,7 +228,8 @@ turns() {
   look "$first" 1-control "$DIR/1-write.json" "1-write (same server restarted)"
   stop 1-control
   "$BED_DIR/drives.sh" files "${COPIES[@]}" >"$after"
-  note "1-control: files changed by a read-only run of $first" "$("$BED_DIR/drives.sh" changes "$before" "$after")"
+  changed=$("$BED_DIR/drives.sh" changes "$before" "$after")
+  note "1-control: files changed by a read-only run of $first" "$changed"
   empty "$COPY"
 
   if [ ${#DRIVES[@]} = 4 ]; then
@@ -211,7 +238,8 @@ turns() {
       for bucket in "$drive"/*/; do find "$bucket" -mindepth 1 -delete; done
     done
     start "$second" 2-degraded "${COPIES[@]}"
-    s3_view "$(mktemp -d)" >"$DIR/2-degraded.json"
+    scratch=$(mktemp -d)
+    s3_view "$scratch" >"$DIR/2-degraded.json"
     # reduced redundancy has one parity drive: losing two is beyond it
     bad=$(jq -c --slurpfile got "$DIR/2-degraded.json" '[.buckets | to_entries[] | .key as $b | .value.versions | to_entries[]
       | .key as $k | select($k | startswith("rrs") | not) | ($got[0].buckets[$b].versions[$k].body) as $other
@@ -226,7 +254,8 @@ turns() {
   look "$second" 2-takeover "$DIR/1-write.json" 1-write
   stop 2-takeover
   "$BED_DIR/drives.sh" files "${DRIVES[@]}" >"$after"
-  note "2-takeover: files changed by a read-only run of $second" "$("$BED_DIR/drives.sh" changes "$before" "$after")"
+  changed=$("$BED_DIR/drives.sh" changes "$before" "$after")
+  note "2-takeover: files changed by a read-only run of $second" "$changed"
 
   start "$second" 3-continue "${DRIVES[@]}"
   write "$second" 3-continue b
@@ -294,7 +323,7 @@ one_site() {
   : >"$DIR/site-failures"
   CTX="$DIR/ctx"
   site_case
-  [ ! -s "$DIR/site-failures" ]
+  if [ -s "$DIR/site-failures" ]; then exit 1; fi
 }
 
 # --- the whole run ----------------------------------------------------------------------------------------------------
@@ -304,35 +333,43 @@ report_of() {
   jq -cs --arg case "$2" '{$case, steps: (map({(.key): .value}) | add // {})}' "$1/notes" >"$1/report.json"
 }
 
-# compare_structure <layout>: the same operations on empty drives: what each server put there
+# compare_structure <layout>: the same operations on empty drives: what each server put there. A finding sets failed=1.
 compare_structure() {
-  local a="$OUT/$1-original-first/structure-fresh.json" b="$OUT/$1-ours-first/structure-fresh.json" out all x
+  local a="$OUT/$1-original-first/structure-fresh.json" b="$OUT/$1-ours-first/structure-fresh.json" out all unexplained x
+  local differences reasonless
   [ -f "$a" ] && [ -f "$b" ] || return 0
   all=$(jq -cn -L "$BED_DIR" --slurpfile a "$a" --slurpfile b "$b" 'include "bed"; [structure_differences($a[0]; $b[0]; "")]')
   echo "$all" >"$OUT/$1-structure-diff.json"
-  out=$("$BED_DIR/judge.sh" structure "$a" "$b") || [ $? = 1 ] || return
-  echo "$1: $(jq length <<<"$all") structural differences between the drives written by original and by ours, $(jq length \
-    <<<"$out") without a stated reason"
-  while IFS= read -r x; do echo "$1: FAILED: unexplained structural difference: ${x:0:600}"; done < <(jq -c '.[]' <<<"$out")
-  [ "$out" = '[]' ]
+  out=$("$BED_DIR/judge.sh" structure "$a" "$b") || [ $? = 1 ]
+  [ -n "$out" ]
+  differences=$(jq length <<<"$all")
+  reasonless=$(jq length <<<"$out")
+  echo "$1: $differences structural differences between the drives written by original and by ours, $reasonless without a stated reason"
+  unexplained=$(jq -c '.[]' <<<"$out")
+  [ -n "$unexplained" ] || return 0
+  while IFS= read -r x; do echo "$1: FAILED: unexplained structural difference: ${x:0:600}"; done <<<"$unexplained"
+  failed=1
 }
 
-# compare_writers <layout> <file of each writer's JSON> <key>...: 1 when a key is missing for a writer or differs
+# compare_writers <layout> <file of each writer's JSON> <key>...: sets failed=1 when a key is missing for a writer or differs
 compare_writers() {
-  local layout=$1 file=$2 written out side records x
+  local layout=$1 file=$2 written out side records lines x
   shift 2
   written='{}'
   for side in original ours; do
     records="$OUT/$layout-$side-first/$file"
     [ -f "$records" ] || continue
-    records=$(if [ "$file" = records ]; then jq -cs from_entries "$records"; else cat "$records"; fi) || return
+    records=$(if [ "$file" = records ]; then jq -cs from_entries "$records"; else cat "$records"; fi)
     written=$(jq -c --arg side "$side" --argjson records "$records" '.[$side] = $records' <<<"$written")
   done
   echo "$written" >"$OUT/written.json"
-  out=$("$BED_DIR/judge.sh" writers "$OUT/written.json" "$@") || [ $? = 1 ] || return
-  while IFS= read -r x; do echo "$layout: FAILED: $x"; done < <(jq -r \
+  out=$("$BED_DIR/judge.sh" writers "$OUT/written.json" "$@") || [ $? = 1 ]
+  [ -n "$out" ]
+  lines=$(jq -r \
     '.[] | "\(.key) is missing or differs between the writers: original \(.original | tojson), ours \(.ours | tojson)"' <<<"$out")
-  [ "$out" = '[]' ]
+  [ -n "$lines" ] || return 0
+  while IFS= read -r x; do echo "$layout: FAILED: $x"; done <<<"$lines"
+  failed=1
 }
 
 main() {
@@ -359,21 +396,21 @@ main() {
       fi
       [ ! -s "$dir/failures" ] || failed=1
     done
-    compare_structure "$layout" || failed=1
-    compare_writers "$layout" records 1-write 3-continue 4-handback || failed=1
+    compare_structure "$layout"
+    compare_writers "$layout" records 1-write 3-continue 4-handback
     for first in "${orders[@]}"; do
       echo "=== $layout, $first writes first, site replication"
       bash "$BED_DIR/bed.sh" site "$layout" "$first" || failed=1
     done
     states=()
     for first in 1-add 2-edit 3-handback; do states+=("state $first siteA" "state $first siteB"); done
-    compare_writers "$layout" site.json "${states[@]}" || failed=1
+    compare_writers "$layout" site.json "${states[@]}"
     echo "=== $layout: calls of each kind"
     CALLS="$OUT/calls-$layout.tsv"
     coverage_of_calls || { failed=1; echo "$layout: FAILED: not every kind of call went through the AWS CLI"; }
     echo "$layout: took $((SECONDS - started)) s"
   done
-  return $failed
+  if [ "$failed" != 0 ]; then exit 1; fi
 }
 
 export PAYLOADS HOME=/tmp/bed-home

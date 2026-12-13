@@ -40,7 +40,10 @@ literal() {
   local file
   file="$PAYLOADS/literal-$(printf '%s' "$1" | sha256sum | cut -c1-32)"
   # written aside and moved: jobs side by side may ask for the same bytes
-  [ -f "$file" ] || { printf '%s' "$1" >"$file.$BASHPID" && mv "$file.$BASHPID" "$file"; }
+  if [ ! -f "$file" ]; then
+    printf '%s' "$1" >"$file.$BASHPID"
+    mv "$file.$BASHPID" "$file"
+  fi
   printf '%s\n' "$file"
 }
 

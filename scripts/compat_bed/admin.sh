@@ -21,9 +21,10 @@ client_run() {
   work=$(mktemp -d)
   timeout "${ADMIN_TIMEOUT:-60}" "$ADMIN_CLIENT" --insecure --json "$@" </dev/null >"$work/out" 2>"$work/err" || code=$?
   # documents, one after another or printed over several lines; else the lines that are JSON among other text
-  lines=$(jq -cs . "$work/out" 2>/dev/null) || lines=$(jq -cR 'fromjson?' "$work/out" | jq -cs .) || lines='[]'
+  # callers run this inside a condition: what may not fail says so itself
+  lines=$(jq -cs . "$work/out" 2>/dev/null) || lines=$(jq -cR 'fromjson?' "$work/out" | jq -cs .) || return 1
   said=$(jq -r 'map(select(type == "object" and .status == "error")) | .[0] // empty
-    | "\(.error.message): \(.error.cause.message)"' <<<"$lines")
+    | "\(.error.message): \(.error.cause.message)"' <<<"$lines") || return 1
   if [ -z "$said" ] && [ "$code" != 0 ]; then
     said="client exit $code: $(head -c 200 "$([ -s "$work/err" ] && echo "$work/err" || echo "$work/out")")"
   fi
@@ -59,7 +60,8 @@ rest() {
 # --- the operations -----------------------------------------------------------------------------------------------------
 
 admin_user_add() {
-  if [ "$ADMIN_MODE" = rest ]; then rest PUT "/users/$1" "$(jq -cn --arg secretKey "$2" '{$secretKey, status: "enabled"}')"
+  if [ "$ADMIN_MODE" = rest ]; then
+    rest PUT "/users/$1" "$(jq -cn --arg secretKey "$2" '{$secretKey, status: "enabled"}')"
   else client_run admin user add s "$1" "$2"; fi
 }
 # admin_user_status <name> <on|off>
@@ -84,7 +86,8 @@ admin_attach() {
 }
 group_body() { jq -cn --arg group "$1" --arg member "$2" --argjson isRemove "$3" '{$group, members: [$member], $isRemove}'; }
 admin_group_add() {
-  if [ "$ADMIN_MODE" = rest ]; then rest PUT "/groups/$1/members" "$(group_body "$1" "$2" false)"
+  if [ "$ADMIN_MODE" = rest ]; then
+    rest PUT "/groups/$1/members" "$(group_body "$1" "$2" false)"
   else client_run admin group add s "$1" "$2"; fi
 }
 admin_group_status() {
@@ -144,7 +147,9 @@ admin_replication_add() {
   answer=$(api "$ENDPOINT" "$ROOT" s3api put-bucket-replication --bucket "$1" --replication-configuration "$(jq -c \
     '{Role: "", Rules: [{ID: "r1", Status: "Enabled", Priority: 1, Filter: {Prefix: ""},
       DeleteMarkerReplication: {Status: "Enabled"}, Destination: {Bucket: .}}]}' <<<"$arn")") || return
-  [ "$(error_of "$answer")" = ok ] || { error_of "$answer" >&2; return 1; }
+  local said
+  said=$(error_of "$answer") || return
+  [ "$said" = ok ] || { echo "$said" >&2; return 1; }
 }
 
 # --- the dump ---------------------------------------------------------------------------------------------------------
@@ -163,27 +168,34 @@ failure() {
   esac
 }
 
-# entry <jq filter> <command...>: the filtered answer of the command, or its failure in one shape
+# entry <jq filter> <command...>: the filtered answer of the command, or its failure in one shape; no answer is a failure
 entry() {
-  local filter=$1 work out
+  local filter=$1 work out= code=0 said
   shift
   work=$(mktemp -d)
-  if "$@" >"$work/out" 2>"$work/err" && out=$(jq -cs "$DUMP_JQ $filter" "$work/out" 2>>"$work/err"); then
+  "$@" >"$work/out" 2>"$work/err" || code=$?
+  if [ "$code" = 0 ]; then
+    out=$(jq -cs "$DUMP_JQ if length == 0 then error(\"no answer\") else . end | $filter" "$work/out" 2>>"$work/err") || out=
+  fi
+  if [ -n "$out" ]; then
     printf '%s\n' "$out"
   else
-    failure "$(tail -n 1 "$work/err")"
+    said=$(tail -n 1 "$work/err")
+    failure "$said"
   fi
   discard "$work"
 }
 
 # object <file of names> <jq filter> <command...>: {name: entry}; the command gets each name as its last argument
 object() {
-  local list=$1 filter=$2 name
+  local list=$1 filter=$2 name names value
   shift 2
-  [ -f "$list" ] || { echo '{}'; return; }
-  sort -u "$list" | while IFS= read -r name; do
-    jq -cn --arg key "$name" --argjson value "$(entry "$filter" "$@" "$name" </dev/null)" '{$key, $value}'
-  done | jq -cs from_entries
+  [ -s "$list" ] || { echo '{}'; return 0; }
+  names=$(sort -u "$list")
+  while IFS= read -r name; do
+    value=$(entry "$filter" "$@" "$name" </dev/null)
+    jq -cn --arg key "$name" --argjson value "$value" '{$key, $value}'
+  done <<<"$names" | jq -cs from_entries
 }
 
 config_get_rest() {
@@ -193,7 +205,7 @@ config_get_rest() {
 }
 
 admin_dump() {
-  local sub config=() work
+  local sub config=() work value one set
   if [ "$ADMIN_MODE" = client ]; then
     # one probe first: without it a server whose IAM never loads costs a timeout per question
     work=$(ADMIN_TIMEOUT=30 client_run admin user list s 2>&1) || {
@@ -208,10 +220,11 @@ admin_dump() {
     svc=$(object "$CTX/svcs" '.[0][0] | [.parentUser, .accountStatus]' client_run admin user svcacct info s)
     quota=$(object "$CTX/quotas" '.[0][0].quota' quota_info)
     for sub in $(subsystems); do
-      config+=("$(jq -cn --arg key "$sub" --argjson value "$(entry "(.[0][0].config // [] | map(.kv // []) | add // []
+      value=$(entry "(.[0][0].config // [] | map(.kv // []) | add // []
         | map({key, value}) | from_entries) as \$kv
-        | reduce (\"${CONFIG_KEYS[$sub]}\" / \" \")[] as \$k ({}; .[\$k] = \$kv[\$k])" client_run admin config get s "$sub")" \
-        '{$key, $value}')")
+        | reduce (\"${CONFIG_KEYS[$sub]}\" / \" \")[] as \$k ({}; .[\$k] = \$kv[\$k])" client_run admin config get s "$sub")
+      one=$(jq -cn --arg key "$sub" --argjson value "$value" '{$key, $value}')
+      config+=("$one")
     done
     tiers=$(entry '.[0][0].tiers // [] | map(.Name) | sort' client_run ilm tier ls s)
   else
@@ -223,12 +236,15 @@ admin_dump() {
     svc=$(object "$CTX/svcs" '.[0] | [.parentUser, .accountStatus]' rest_get /service-accounts)
     quota=$(object "$CTX/quotas" '.[0].quota' rest_quota)
     for sub in $(subsystems); do
-      config+=("$(jq -cn --arg key "$sub" --argjson value "$(entry '.[0]' config_get_rest "$sub")" '{$key, $value}')")
+      value=$(entry '.[0]' config_get_rest "$sub")
+      one=$(jq -cn --arg key "$sub" --argjson value "$value" '{$key, $value}')
+      config+=("$one")
     done
     tiers=$(entry '.[0] // [] | map(.S3.Name // .Name // "") | sort' rest GET /tiers)
   fi
+  set=$(printf '%s\n' "${config[@]}" | jq -cs from_entries)
   jq -cn --argjson users "$users" --argjson user "$user" --argjson group "$group" --argjson policy "$policy" \
-    --argjson svc "$svc" --argjson quota "$quota" --argjson config "$(printf '%s\n' "${config[@]}" | jq -cs from_entries)" \
+    --argjson svc "$svc" --argjson quota "$quota" --argjson config "$set" \
     --argjson tiers "$tiers" '{$users, $user, $group, $policy, $svc, $quota, $config, $tiers}'
 }
 

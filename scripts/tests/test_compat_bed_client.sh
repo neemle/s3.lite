@@ -39,10 +39,11 @@ EOF
 chmod +x "$TMP/bin/aws" "$TMP/bin/curl"
 export FAKE=$TMP
 
-# client <function and arguments...> in a shell of its own with the stand-ins and a fresh call list unless KEEP is set
+# client <function and arguments...> in a shell of its own, under the failure rules of the bed, with the stand-ins and a
+# fresh call list unless KEEP is set
 client() {
   [ -n "${KEEP:-}" ] || rm -f "$TMP/calls"
-  run env PATH="$TMP/bin:$PATH" CALLS="$TMP/calls" bash -c '. "$0"; "$@"' "$CLIENT" "$@"
+  run env PATH="$TMP/bin:$PATH" CALLS="$TMP/calls" bash -c '. "${0%/*}/strict.sh"; . "$0"; "$@"' "$CLIENT" "$@"
 }
 answer() { printf '%s' "$1" >"$TMP/cli.json"; rm -f "$TMP/cli.error"; }
 http() { printf '%s\r\n' "HTTP/1.1 $1 X" "${@:2}" '' >"$TMP/headers"; printf '%s' "$1" >"$TMP/status"; }

@@ -15,9 +15,10 @@ site_url() { echo "https://127.0.0.1:${SITE_PORTS[$1]}"; }
 # --- the admin APIs ---------------------------------------------------------------------------------------------------
 
 site_success() {
-  local answer
+  local answer success
   answer=$(cat)
-  [ "$(jq -r '.success // false' <<<"$answer")" = true ] || { echo "$1: $answer" >&2; return 1; }
+  success=$(jq -r '.success // false' <<<"$answer")
+  [ "$success" = true ] || { echo "$1: $answer" >&2; return 1; }
 }
 site_add() {
   if [ "$ADMIN_MODE" = rest ]; then
@@ -62,7 +63,7 @@ site_info() {
 answers() {
   local site info out='{}'
   for site in "${SITES[@]}"; do
-    info=$(site_info "$site") || return
+    info=$(site_info "$site")
     out=$(jq -c --arg site "$site" --argjson info "$info" '.[$site] = ($info | {enabled, name, serviceAccountAccessKey,
       sites: (.sites // [] | sort_by(.name // "")
         | map({endpoint, name, deploymentID, sync, defaultbandwidth, "replicate-ilm-expiry"}))})' <<<"$out")
@@ -74,23 +75,29 @@ answers() {
 
 # expect <label> <wanted JSON> <got JSON>
 expect() {
+  local wanted got
   jq -cn --arg key "answer $1" --argjson value "$3" '{$key, $value}' >>"$DIR/site-report"
-  if [ "$(jq -cS . <<<"$2")" != "$(jq -cS . <<<"$3")" ]; then
+  wanted=$(jq -cS . <<<"$2")
+  got=$(jq -cS . <<<"$3")
+  # nothing wanted, from a site that is not in an answer, matches nothing
+  if [ -z "$wanted" ] || [ "$wanted" = null ] || [ "$wanted" != "$got" ]; then
     printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$DIR/site-failures"
     echo "  [site $1] FAILED: expected $2, got $3"
   fi
 }
 # same <label> <wanted answers> <got answers>
 same() {
-  local site
+  local site wanted got
   for site in "${SITES[@]}"; do
-    expect "$1, $site" "$(jq -c ".$site" <<<"$2")" "$(jq -c ".$site" <<<"$3")"
+    wanted=$(jq -c ".$site" <<<"$2")
+    got=$(jq -c ".$site" <<<"$3")
+    expect "$1, $site" "$wanted" "$got"
   done
 }
 
 iam_load_errors() {
-  awk 'index($0, "unable to load the policy doc") || index($0, "Unable to initialize IAM") { print substr($0, 1, 300) }' "$1" |
-    head -n 3 | jq -cRn '[inputs]'
+  awk 'index($0, "unable to load the policy doc") || index($0, "Unable to initialize IAM") {
+      print substr($0, 1, 300); if (++found == 3) exit }' "$1" | jq -cRn '[inputs]'
 }
 
 # site_turn <kind> <label> <function>: both sites run <kind>, the function works on its admin API, both stop
@@ -119,7 +126,7 @@ site_turn() {
 # site_state <turn> <edited: true|false>: the stored state of each site: printed, checked, and reduced to what both writers
 # must produce
 site_state() {
-  local turn=$1 edited=$2 site label ids='{}' names id record drives problems
+  local turn=$1 edited=$2 site label ids='{}' names id record drives problems state text
   for site in "${SITES[@]}"; do
     id=$(jq -er .id "$ROOT_DIR/$site/d1/.minio.sys/format.json")
     ids=$(jq -c --arg site "$site" --arg id "$id" '.[$site] = $id' <<<"$ids")
@@ -133,9 +140,10 @@ site_state() {
       echo '{"error":"unreadable"}' >"$record"
     jq -r 'if . != null and .text != null then .text else tostring end' "$record" >"$record.text"
     echo "  [site $label] stored state: $(cat "$record.text")"
-    jq -cn --arg key "state $label" --argjson value "$("$BED_DIR/judge.sh" document "$record" "$names")" '{$key, $value}' \
-      >>"$DIR/site-report"
-    if [ "$(jq -r '. != null and .text != null' "$record")" = true ]; then
+    state=$("$BED_DIR/judge.sh" document "$record" "$names")
+    jq -cn --arg key "state $label" --argjson value "$state" '{$key, $value}' >>"$DIR/site-report"
+    text=$(jq -r '. != null and .text != null' "$record")
+    if [ "$text" = true ]; then
       problems=$("$BED_DIR/judge.sh" site "$record.text" "$ids" "$site" "$edited") || [ $? = 1 ]
     else
       problems=$(jq -c '["no readable state: \(tojson)"]' "$record")
@@ -167,9 +175,10 @@ site_return() {
 
 # site_case: one order of the two servers over the drives of two sites
 site_case() {
-  local site
+  local site peers
   site_turn "$FIRST" 1-add site_set_up
-  [ "$(jq '.siteA.sites | length' <<<"$WRITTEN")" -gt 0 ] || { echo "$FIRST did not set up site replication: $WRITTEN" >&2; return 1; }
+  peers=$(jq '.siteA.sites | length' <<<"$WRITTEN")
+  [ "$peers" -gt 0 ] || { echo "$FIRST did not set up site replication: $WRITTEN" >&2; return 1; }
   site_state 1-add false
   PEER=$(jq -er '.siteA.sites[1].deploymentID' <<<"$WRITTEN") # sorted by name: siteB
   site_turn "$SECOND" 2-edit site_change

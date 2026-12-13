@@ -22,6 +22,7 @@
 #   BED_REPAIR     1 (default): when the original cannot parse the stored configuration, report it, reset that subsystem
 #                  with the admin client and restart, so the later checks still run; 0: leave the drives as found
 set -euo pipefail
+shopt -s inherit_errexit
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1
 host() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s\n' "$1"; fi; }
@@ -34,8 +35,10 @@ IMAGE="${BED_IMAGE:-amazon/aws-cli:latest}"
 [ -f "${BED_READER:-}" ] || die "BED_READER must name the built tools/bed-reader"
 
 docker pull --quiet "$IMAGE" >/dev/null
-echo "client image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
-echo "client: $(docker run --rm --network none "$IMAGE" --version)"
+digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+version=$(docker run --rm --network none "$IMAGE" --version)
+echo "client image: $digest"
+echo "client: $version"
 
 # one self-signed end-entity certificate for 127.0.0.1, trusted by every server (replication and tier targets); a
 # CA:TRUE leaf is refused by rustls

@@ -85,14 +85,47 @@ cli() {
   fi
 }
 
-# error_of <answer>: "ok", or the error it holds
-error_of() { jq -r 'if type == "object" and has("error") then .error else "ok" end' <<<"$1"; }
+# error_of <answer>: "ok", or the error it holds; no answer at all is neither
+error_of() {
+  jq -rs 'if length != 1 then error("not an answer")
+    else .[0] | if type == "object" and has("error") then .error else "ok" end end' <<<"$1"
+}
+
+# required <jq filter> <answer>: the text the filter names; an answer without it ends the bed
+required() {
+  local said
+  said=$(jq -r "$1 | strings" <<<"$2")
+  [ -n "$said" ] || { echo "client: an answer without $1: ${2:0:300}" >&2; return 1; }
+  printf '%s\n' "$said"
+}
+
+# digest [file]: the SHA-256 of the file, or of the input; one that cannot be taken is a failure and not an empty text
+digest() {
+  local said
+  said=$(cat "$@" | sha256sum)
+  said=${said%% *}
+  [ ${#said} = 64 ] || { echo "client: no digest of ${1:-the input}" >&2; return 1; }
+  printf '%s\n' "$said"
+}
 
 # api <endpoint> <credentials> <service> <operation> [arguments...]: a call through the CLI, counted
 api() {
-  local answer
-  answer=$(cli "$@") || return $?
-  count cli "$(kind_of "${@:3}")$(signed_as "$2")" "$(error_of "$answer")"
+  local answer kind signed error
+  answer=$(cli "$@")
+  kind=$(kind_of "${@:3}")
+  signed=$(signed_as "$2")
+  error=$(error_of "$answer")
+  count cli "$kind$signed" "$error"
+  printf '%s\n' "$answer"
+}
+
+# must <endpoint> <credentials> <service> <operation> [arguments...]: a call of the bed's own set-up or clean-up, where
+# any error answer ends the bed; prints the answer
+must() {
+  local answer said
+  answer=$(api "$@")
+  said=$(error_of "$answer")
+  [ "$said" = ok ] || { echo "client: ${*:3} failed: $said" >&2; return 1; }
   printf '%s\n' "$answer"
 }
 
@@ -193,7 +226,7 @@ read_curl() {
   local operation=$1 endpoint=$2 credentials=$3 bucket=$4 key=$5 out=$6 method=GET code status work
   shift 6
   [ "$operation" = head-object ] && method=HEAD
-  read_options "$@" || return
+  read_options "$@"
   work=$(mktemp -d)
   status=$(fetch "$endpoint" "$credentials" "$method" "/$bucket/$(url_path "$key")$QUERY" "$work/headers" "$out" "${HEADERS[@]}") ||
     { discard "$work"; jq -cn '{error: "transport: curl"}'; return 0; }
@@ -216,23 +249,29 @@ cli_saw() {
 # read_back <head-object|get-object> <endpoint> <credentials> <bucket> <key> <body file> [options...]: curl, and on the
 # first call of its kind (or of its error answer) the CLI as well, which has to say the same
 read_back() {
-  local operation=$1 endpoint=$2 credentials=$3 bucket=$4 key=$5 out=$6 answer seen kind error file=()
+  local operation=$1 endpoint=$2 credentials=$3 bucket=$4 key=$5 out=$6 answer seen kind signed error ours theirs file=()
   shift 6
-  answer=$(read_curl "$operation" "$endpoint" "$credentials" "$bucket" "$key" "$out" "$@") || return
-  kind=$(kind_of s3api "$operation" "$@")$(signed_as "$credentials")
+  answer=$(read_curl "$operation" "$endpoint" "$credentials" "$bucket" "$key" "$out" "$@")
+  kind=$(kind_of s3api "$operation" "$@")
+  signed=$(signed_as "$credentials")
+  kind+=$signed
   error=$(error_of "$answer")
   count curl "$kind" "$error"
   if ! cli_saw "$kind" "$error"; then
     [ "$operation" = get-object ] && file=("$out.cli")
-    seen=$(api "$endpoint" "$credentials" s3api "$operation" --bucket "$bucket" --key "$key" "$@" "${file[@]}") || return
+    seen=$(api "$endpoint" "$credentials" s3api "$operation" --bucket "$bucket" --key "$key" "$@" "${file[@]}")
     seen=$(jq -cS "$HEAD_FIELDS" <<<"$seen")
     if [ "$seen" != "$answer" ]; then
       echo "client: curl and the AWS CLI differ for $operation $bucket/$key $*: curl $answer, cli $seen" >&2
       return 3
     fi
-    if [ "$operation" = get-object ] && [ "$error" = ok ] && [ "$(sha256sum <"$out")" != "$(sha256sum <"$out.cli")" ]; then
-      echo "client: curl and the AWS CLI differ in the bytes of $bucket/$key $*" >&2
-      return 3
+    if [ "$operation" = get-object ] && [ "$error" = ok ]; then
+      ours=$(digest "$out")
+      theirs=$(digest "$out.cli")
+      if [ "$ours" != "$theirs" ]; then
+        echo "client: curl and the AWS CLI differ in the bytes of $bucket/$key $*" >&2
+        return 3
+      fi
     fi
     rm -f "$out.cli"
   fi
@@ -243,29 +282,33 @@ read_back() {
 head_object() { read_back head-object "$1" "$2" "$3" "$4" /dev/null "${@:5}"; }
 
 # read_xml <endpoint> <credentials> <path and query> <jq filter of the answer> <aws arguments of s3api...>: a repeated read
-# of an XML answer (settings, tags, listings) with curl and the headers of XML_HEADERS
+# of an XML answer (settings, tags, listings) with curl and the headers of XML_HEADERS. The filter sees the response
+# headers as $headers.
 read_xml() {
-  local endpoint=$1 credentials=$2 path=$3 filter=$4 work status answer kind error code seen
+  local endpoint=$1 credentials=$2 path=$3 filter=$4 work status answer= kind signed error code seen said
   shift 4
   work=$(mktemp -d)
-  if status=$(fetch "$endpoint" "$credentials" GET "$path" /dev/null "$work/body" "${XML_HEADERS[@]}"); then
-    case $status in
-      2??) answer=$(jq -cRs -L "$BED_DIR" "include \"xml\"; $filter" "$work/body") || answer= ;;
-      *)
-        code=$(sed -n 's/.*<Code>\([A-Za-z0-9.]*\)<\/Code>.*/\1/p' "$work/body" | head -n 1)
-        answer=$(jq -cn --arg error "${code:-$status}/$status" '{$error}') ;;
-    esac
-  else
-    answer='{"error":"transport: curl"}'
-  fi
+  status=$(fetch "$endpoint" "$credentials" GET "$path" "$work/headers" "$work/body" "${XML_HEADERS[@]}") || status=
+  case $status in
+    '') answer='{"error":"transport: curl"}' ;;
+    # jq would take bytes that are not text and put other characters in their place
+    2??) iconv -f utf-8 -t utf-8 "$work/body" >/dev/null 2>&1 &&
+      answer=$(jq -cRs -L "$BED_DIR" --rawfile headers "$work/headers" "include \"xml\"; $filter" "$work/body") || answer= ;;
+    *)
+      code=$(sed -n 's/.*<Code>\([A-Za-z0-9.]*\)<\/Code>.*/\1/p' "$work/body" | head -n 1)
+      answer=$(jq -cn --arg error "${code:-$status}/$status" '{$error}') ;;
+  esac
   discard "$work"
   [ -n "$answer" ] || { echo "client: the answer of $path cannot be read" >&2; return 2; }
-  kind=$(kind_of s3api "$@")$(signed_as "$credentials")
+  kind=$(kind_of s3api "$@")
+  signed=$(signed_as "$credentials")
+  kind+=$signed
   error=$(error_of "$answer")
   count curl "$kind" "$error"
   if ! cli_saw "$kind" "$error"; then
-    seen=$(api "$endpoint" "$credentials" s3api "$@") || return
-    if [ "$(error_of "$seen")" != "$error" ]; then
+    seen=$(api "$endpoint" "$credentials" s3api "$@")
+    said=$(error_of "$seen")
+    if [ "$said" != "$error" ]; then
       echo "client: curl and the AWS CLI differ for $*: curl $answer, cli $seen" >&2
       return 3
     fi
