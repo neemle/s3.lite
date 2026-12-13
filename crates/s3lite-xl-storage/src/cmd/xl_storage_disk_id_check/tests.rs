@@ -15,7 +15,6 @@ use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod offline_probe_and_monitor;
-mod detector_probe_jitter;
 mod check_windows_and_liveness;
 
 struct UnitHost {

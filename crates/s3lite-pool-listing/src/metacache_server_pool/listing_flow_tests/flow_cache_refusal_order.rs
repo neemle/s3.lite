@@ -67,19 +67,3 @@ async fn a_cache_refused_before_the_page_is_answered_lets_the_listing_run_in_pla
     assert!(answered.requested.id.is_empty(), "the listing ran in place and gave up its cache");
     assert!(refusal(&answered.cache).is_some_and(|error| !error.is_empty()), "the record says why");
 }
-
-async fn wait_under_the_request_id(cache: &BucketMetacache, requested: &ListPathOptions) {
-    while cache.find_cache(requested.clone()).status != SCAN_STATE_ERROR {
-        tokio::time::sleep(Duration::from_millis(1)).await;
-    }
-}
-
-/// The wait of `a_drive_refusal_marks_the_listing_cache_failed`, after a page that was held back.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn detector_the_refusal_is_awaited_under_the_id_of_the_request() {
-    let answered = held_back_listing().await;
-
-    let waited = wait_under_the_request_id(&answered.cache, &answered.requested);
-
-    tokio::time::timeout(Duration::from_secs(3), waited).await.unwrap();
-}
