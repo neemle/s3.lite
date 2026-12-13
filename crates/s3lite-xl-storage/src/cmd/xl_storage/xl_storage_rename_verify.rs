@@ -224,7 +224,9 @@ pub async fn read_parts(&self, ctx: &Ctx, volume: &str, part_meta_paths: Vec<Str
 
         let part_file = path_join(&[volume_dir, &pathx::dir(part_meta_path), &format!("part.{part_number}")]);
         if let Err(err) = check_access(&*self.host, &part_file) {
-            return failed(err.to_string());
+            // Only a drive that has the volume can say that the part is not there; system volumes are looked at too.
+            let absent = os_is_not_exist(&err) && check_access(&*self.host, volume_dir).is_ok();
+            return failed(if absent { ObjectPartInfo::FILE_ABSENT.to_string() } else { err.to_string() });
         }
 
         let data = match self.read_all_data(ctx, volume, volume_dir, &path_join(&[volume_dir, part_meta_path])).await {

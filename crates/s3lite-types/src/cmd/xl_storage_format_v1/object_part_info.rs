@@ -33,3 +33,9 @@ pub struct ObjectPartInfo {
     #[serde(rename = "error", alias = "err", default, skip_serializing_if = "String::is_empty")]
     pub error: String, // only set while reading part meta from drive.
 }
+
+impl ObjectPartInfo {
+    /// The `error` of a drive that has no file for the part. A drive that could not look, or that has the file but not its
+    /// metadata, reports something else.
+    pub const FILE_ABSENT: &'static str = "part file not found";
+}
