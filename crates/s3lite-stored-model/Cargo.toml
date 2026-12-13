@@ -1,0 +1,13 @@
+[package]
+name = "s3lite-stored-model"
+description = "Neutral values of stored data (versions, parts, inline data) that no on-disk format owns; no codec; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -13,3 +13,4 @@ pub mod tier;
 pub mod context;
 pub mod dns;
 pub mod cluster;
+pub mod metadata;

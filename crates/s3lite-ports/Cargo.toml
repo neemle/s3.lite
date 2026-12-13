@@ -26,6 +26,7 @@ s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-notify = { path = "../s3lite-notify" }
 s3lite-types = { path = "../s3lite-types" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
 
 anyhow = { workspace = true }
 http = { workspace = true }
