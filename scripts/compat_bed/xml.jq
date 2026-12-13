@@ -53,3 +53,10 @@ def urldecode:
       .bytes += [($token[1:2] | explode[0] | hex_digit) * 16 + ($token[2:3] | explode[0] | hex_digit)]
     else .out += (.bytes | from_utf8) + $token | .bytes = [] end)
   | .out + (.bytes | from_utf8);
+
+# an entry of a version listing as SDK clients show it: a delete marker has no entity tag, size or storage class there,
+# whatever elements the server writes into it
+def listed_entry($marker):
+  .Key |= urldecode
+  | if $marker then del(.ETag, .Size, .StorageClass) else . end
+  | . + {marker: $marker};

@@ -354,7 +354,8 @@ main() {
       report_of "$dir" "$layout, $first writes first"
       if [ -s "$dir/unexpected" ]; then
         failed=1
-        echo "  FAILED: $(wc -l <"$dir/unexpected") differences that bed.jq does not accept (first: $(head -n 1 "$dir/unexpected" | cut -c1-300))"
+        echo "  FAILED: $(wc -l <"$dir/unexpected") differences that bed.jq does not accept, the first of them:"
+        head -n 30 "$dir/unexpected" | cut -c1-300 | sed "s/^/    /"
       fi
       [ ! -s "$dir/failures" ] || failed=1
     done

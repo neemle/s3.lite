@@ -2,6 +2,7 @@
 # Sourced after client.sh, payload.sh and admin.sh. $ENDPOINT is the server, $CTX what the writers left to look for.
 
 OBSERVE_JOBS=${OBSERVE_JOBS:-8}
+OBSERVE_GROUPS=${OBSERVE_GROUPS:-4} # buckets and identities side by side
 
 # body <work directory> <credentials> <bucket> <key> <size> [options...]: length, digest and ranges of an object; a range
 # must equal the same slice of the full body
@@ -95,8 +96,7 @@ all_versions() {
         query+="&version-id-marker=$(url_value "$id_marker")" options+=(--version-id-marker "$id_marker")
       fi
     fi
-    page=$(read_xml "$ENDPOINT" "$ROOT" "$query" 'def entry($marker): .Key |= urldecode | . + {marker: $marker};
-      xml | {entries: ([(.Version | list[] | entry(false)), (.DeleteMarker | list[] | entry(true))]),
+    page=$(read_xml "$ENDPOINT" "$ROOT" "$query" 'xml | {entries: ([(.Version | list[] | listed_entry(false)), (.DeleteMarker | list[] | listed_entry(true))]),
         truncated: (.IsTruncated == "true"), key: (.NextKeyMarker | if . == null then "" else urldecode end),
         id: (.NextVersionIdMarker // "")}' list-object-versions --bucket "$bucket" "${options[@]}") || return
     [ "$(error_of "$page")" = ok ] || { printf '%s\n' "$page"; return; }
@@ -168,18 +168,26 @@ bucket_view() {
      + (if $error == null then {} else {list_error: $error} end)'
 }
 
+# one_bucket <bucket> <work directory> <file>: {"key": bucket, value}
+one_bucket() {
+  bucket_view "$1" "$2" >"$3.view" || return
+  jq -c --arg key "$1" '{$key, value: .}' "$3.view" >"$3"
+}
+
 # s3_view <work directory>: {"buckets": .., "uploads": ..}
 s3_view() {
-  local work=$1 top bucket n=0 name sse options headers parts listed
+  local work=$1 top bucket n=0 name sse options headers parts listed pids=()
   mkdir -p "$work/buckets" "$work/uploads"
   XML_HEADERS=()
   top=$(read_xml "$ENDPOINT" "$ROOT" / \
     'xml | [(.Buckets | objects | .Bucket) | list[] | .Name] | sort' list-buckets) || return
   while IFS= read -r bucket; do
     n=$((n + 1))
-    bucket_view "$bucket" "$work/b$n" </dev/null >"$work/view" || return
-    jq -c --arg key "$bucket" '{$key, value: .}' "$work/view" >"$work/buckets/$n" || return
+    one_bucket "$bucket" "$work/b$n" "$work/buckets/$n" </dev/null &
+    pids+=($!)
+    if [ ${#pids[@]} -ge "$OBSERVE_GROUPS" ]; then wait_all "${pids[@]}" || return; pids=(); fi
   done < <(jq -r 'if type == "array" then .[] else empty end' <<<"$top")
+  wait_all "${pids[@]}" || return
   [ ! -f "$CTX/open" ] || while IFS= read -r name; do
     upload_of "$name" || continue
     options=() headers=()
@@ -200,7 +208,7 @@ s3_view() {
     jq -cn --arg key "$name" --argjson parts "$parts" --argjson listed "$listed" '{$key, value: {$parts, $listed}}' \
       >"$work/uploads/$name" || return
   done < <(sort -u "$CTX/open")
-  jq -cn --slurpfile buckets <(find "$work/buckets" -type f -exec cat {} +) \
+  jq -cn --slurpfile buckets <(find "$work/buckets" -type f ! -name '*.view' -exec cat {} +) \
     --slurpfile uploads <(find "$work/uploads" -type f -exec cat {} +) \
     '{buckets: ($buckets | from_entries), uploads: ($uploads | from_entries)}'
 }
@@ -208,28 +216,41 @@ s3_view() {
 # status_of <answer>: the HTTP status of a read
 status_of() { jq -r 'if has("error") then (.error | split("/") | last | tonumber? // .) else 200 end' <<<"$1"; }
 
+# one_identity <label> <credentials> <work directory> <file>: {"key": label, value}
+one_identity() {
+  local label=$1 cred=$2 work=$3 names get put get_cfg answer key id
+  XML_HEADERS=()
+  names=$(read_xml "$ENDPOINT" "$cred" / 'xml | [(.Buckets | objects | .Bucket) | list[] | .Name] | sort' list-buckets) || return
+  names=$(jq -c 'if type == "object" then .error else . end' <<<"$names") || return
+  get=$(read_back get-object "$ENDPOINT" "$cred" plain meta "$work/get") || return
+  put=$(api "$ENDPOINT" "$cred" s3api put-object --bucket cfg --key "probe/$label" --body "$(literal x)") || return
+  get_cfg=$(read_back get-object "$ENDPOINT" "$cred" cfg private "$work/get_cfg") || return
+  if [ "$(error_of "$put")" = ok ]; then # leave no trace in the compared data
+    answer=$(api "$ENDPOINT" "$ROOT" s3api list-object-versions --bucket cfg --prefix "probe/$label") || return
+    while IFS=$'\t' read -r key id; do
+      api "$ENDPOINT" "$ROOT" s3api delete-object --bucket cfg --key "$key" --version-id "$id" >/dev/null || return
+    done < <(jq -r '(.Versions // []) + (.DeleteMarkers // []) | .[] | "\(.Key)\t\(.VersionId)"' <<<"$answer")
+  fi
+  jq -cn --arg key "$label" --argjson list_buckets "$names" --arg get "$(error_of "$get")" \
+    --arg put "$(error_of "$put")" --arg get_cfg "$(error_of "$get_cfg")" \
+    '{$key, value: {$list_buckets, $get, $put, $get_cfg}}' >"$4"
+}
+
 # credentials_view <work directory>: what every identity created during the run may do: behaviour, not admin answers
 credentials_view() {
-  local work=$1 label cred names get put get_cfg answer out='{}' path key
-  XML_HEADERS=()
+  local work=$1 label cred n=0 answer out path pids=()
+  mkdir -p "$work/identities"
   [ -f "$CTX/creds" ] || : >"$CTX/creds"
   while IFS=$'\t' read -r label cred; do
-    names=$(read_xml "$ENDPOINT" "$cred" / 'xml | [(.Buckets | objects | .Bucket) | list[] | .Name] | sort' \
-      list-buckets </dev/null) || return
-    names=$(jq -c 'if type == "object" then .error else . end' <<<"$names")
-    get=$(read_back get-object "$ENDPOINT" "$cred" plain meta "$work/probe" </dev/null) || return
-    put=$(api "$ENDPOINT" "$cred" s3api put-object --bucket cfg --key "probe/$label" --body "$(literal x)") || return
-    get_cfg=$(read_back get-object "$ENDPOINT" "$cred" cfg private "$work/probe" </dev/null) || return
-    if [ "$(error_of "$put")" = ok ]; then # leave no trace in the compared data
-      answer=$(api "$ENDPOINT" "$ROOT" s3api list-object-versions --bucket cfg --prefix "probe/$label") || return
-      while IFS=$'\t' read -r key path; do
-        api "$ENDPOINT" "$ROOT" s3api delete-object --bucket cfg --key "$key" --version-id "$path" >/dev/null || return
-      done < <(jq -r '(.Versions // []) + (.DeleteMarkers // []) | .[] | "\(.Key)\t\(.VersionId)"' <<<"$answer")
-    fi
-    out=$(jq -c --arg label "$label" --argjson list_buckets "$names" --arg get "$(error_of "$get")" \
-      --arg put "$(error_of "$put")" --arg get_cfg "$(error_of "$get_cfg")" \
-      '.[$label] = {$list_buckets, $get, $put, $get_cfg}' <<<"$out") || return
+    n=$((n + 1))
+    mkdir -p "$work/i$n"
+    one_identity "$label" "$cred" "$work/i$n" "$work/identities/$n" </dev/null &
+    pids+=($!)
+    if [ ${#pids[@]} -ge "$OBSERVE_GROUPS" ]; then wait_all "${pids[@]}" || return; pids=(); fi
   done < <(awk -F'\t' '{ last[$1] = $0 } END { for (label in last) print last[label] }' "$CTX/creds" | sort)
+  wait_all "${pids[@]}" || return
+  out=$(find "$work/identities" -type f -exec cat {} + | jq -cs from_entries) || return
+  XML_HEADERS=()
   for path in /cfg/public/hello /cfg/private; do
     answer=$(read_back get-object "$ENDPOINT" anonymous cfg "${path#/cfg/}" "$work/probe") || return
     out=$(jq -c --arg key "anonymous $path" --argjson status "$(status_of "$answer")" '.[$key] = $status' <<<"$out") || return

@@ -39,7 +39,8 @@ text() {
 literal() {
   local file
   file="$PAYLOADS/literal-$(printf '%s' "$1" | sha256sum | cut -c1-32)"
-  [ -f "$file" ] || printf '%s' "$1" >"$file"
+  # written aside and moved: jobs side by side may ask for the same bytes
+  [ -f "$file" ] || { printf '%s' "$1" >"$file.$BASHPID" && mv "$file.$BASHPID" "$file"; }
   printf '%s\n' "$file"
 }
 
