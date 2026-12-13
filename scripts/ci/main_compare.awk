@@ -162,7 +162,13 @@ function judge_log(run,    b, red, i, count) {
 }
 
 FNR == 1 { run++ }
-{ sub(/\r$/, ""); read_line(run, $0) }
+# the Python reader this replaces splits lines at every break it knows, the bare carriage return of a progress line too
+{
+  sub(/\r$/, "")
+  pieces = split($0, piece, /\r|\f|\013|\034|\035|\036|\302\205|\342\200\250|\342\200\251/)
+  if (pieces == 0) read_line(run, "")
+  for (k = 1; k <= pieces; k++) read_line(run, piece[k])
+}
 
 END {
   # an empty main log has no records at all: the branch log is always run 1
