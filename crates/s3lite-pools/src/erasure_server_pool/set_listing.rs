@@ -29,7 +29,9 @@ pub(super) async fn run(mut self) {
         let lopts = self.listing_options(listing_quorum, fallback_disks, send);
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
-            self.cancel.cancel(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
+            // the failure stays in the chain (the reference wraps it with %w): a walk its request ended answers a cancellation
+            let message = format!("listPathRaw returned {err}: opts(<listPathRawOptions>)");
+            self.cancel.cancel(Some(err.context(message)));
         }
     }
 

@@ -1,6 +1,6 @@
 //! The cause a set listing ends its walk with: what the listing of the drives failed with stays in its chain.
 use super::*;
-use crate::erasure_server_pool::pool_fixture_tests::*;
+use crate::erasure_server_pool::pool_fixture_tests::{WRITABLE_BUCKET, writable_pools};
 use s3lite_ctx::Ctx;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
