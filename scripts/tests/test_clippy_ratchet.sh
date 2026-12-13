@@ -90,4 +90,12 @@ test_a_record_that_is_no_object_inside_a_finished_report_is_refused() {
   done
 }
 
+test_a_baseline_with_a_byte_order_mark_or_a_nul_byte_is_refused() {
+  { diag too_many_lines src/cmd/a/x.rs; finished; } >"$TMP/in.json"
+  printf '\xef\xbb\xbf{"src/cmd/a|clippy::too_many_lines":1}' >"$CLIPPY_BASELINE"
+  run "$SCRIPTS/clippy_ratchet.sh" "$TMP/in.json"; eq mark 2 "$CODE"
+  printf '{"src/cmd/a|clippy::too_many\000_lines":1}' >"$CLIPPY_BASELINE"
+  run "$SCRIPTS/clippy_ratchet.sh" "$TMP/in.json"; eq NUL 2 "$CODE"
+}
+
 run_tests
