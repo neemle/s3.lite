@@ -8,7 +8,7 @@ use regex::Regex;
 use serde_json::{Map, Value as Json, json};
 
 use crate::SYSTEM_BUCKET;
-use crate::msgpack::{Value, unpack};
+use crate::msgpack::Value;
 use crate::record::hex;
 use crate::xlmeta::{self, XlMeta};
 
@@ -104,10 +104,10 @@ fn headed_msgpack(data: &[u8]) -> Option<Json> {
 }
 
 fn content_shape(data: &[u8]) -> Json {
-    if matches!(data.first(), Some(b'{' | b'[')) {
-        if let Ok(document) = serde_json::from_slice::<Json>(data) {
-            return json!({"json": json_shape(&document), "key order": key_order(&document)});
-        }
+    if matches!(data.first(), Some(b'{' | b'['))
+        && let Ok(document) = serde_json::from_slice::<Json>(data)
+    {
+        return json!({"json": json_shape(&document), "key order": key_order(&document)});
     }
     if let Some(found) = headed_msgpack(data) {
         return found;
