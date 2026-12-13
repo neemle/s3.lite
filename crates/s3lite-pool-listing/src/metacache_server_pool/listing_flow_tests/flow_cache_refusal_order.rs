@@ -1,34 +1,27 @@
 //! A listing whose cache is refused before its page is answered. The merged listing and the cache writer run in the
-//! background, so which of the two the request sees first is up to the scheduler; here the request is held back.
+//! background, so whether the request sees the refusal is up to the scheduler; here the request is held back.
 use super::CacheWrites;
 use super::flow_walk_entries::{BUCKET, COVER, FIRST_VERSION, file, listing_disk, listing_options, pools_with_disks, walk_bytes};
 use crate::metacache_server_pool::ErasureServerPoolsMetacacheServerPool1;
 use s3lite_ctx::Ctx;
 use s3lite_metacache::cmd::{BucketMetacache, ListPathOptions, MetaCacheEntriesSorted, SCAN_STATE_ERROR};
 use std::sync::Arc;
-use std::task::Poll;
 use std::time::Duration;
-
-async fn wait_for_the_refusal(cache: &BucketMetacache) {
-    while refusal(cache).is_none() {
-        tokio::time::sleep(Duration::from_millis(1)).await;
-    }
-}
 
 fn refusal(cache: &BucketMetacache) -> Option<String> {
     cache.clone_caches().into_values().find(|record| record.status == SCAN_STATE_ERROR).map(|record| record.error)
 }
 
 /// Polls `listing` so that its page is not answered before the refusal is recorded: the request of a busy machine that is
-/// not scheduled for a while. A poll before the listing has a cache record only waits for the grace period.
+/// not scheduled for a while. The runtime has one thread, so the tasks of the listing run only while this one sleeps, and
+/// the paused clock ends the sleep once all of them wait.
 async fn answer_after_the_refusal<F: std::future::Future>(cache: &BucketMetacache, listing: F) -> F::Output {
     let mut listing = std::pin::pin!(listing);
-    loop {
-        if let Poll::Ready(answer) = futures::poll!(listing.as_mut()) {
-            return answer;
-        }
-        let _ = tokio::time::timeout(Duration::from_millis(500), wait_for_the_refusal(cache)).await;
+    while refusal(cache).is_none() {
+        assert!(futures::poll!(listing.as_mut()).is_pending(), "the page was answered before the refusal");
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
+    listing.await
 }
 
 struct Answered {
@@ -57,7 +50,7 @@ async fn held_back_listing() -> Answered {
     Answered { page, error, requested, cache }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_cache_refused_before_the_page_is_answered_lets_the_listing_run_in_place() {
     let answered = held_back_listing().await;
 
