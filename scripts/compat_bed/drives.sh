@@ -60,7 +60,8 @@ damage() {
   for drive; do
     n=$((n + 1))
     for path in "${PLANTED[@]}"; do
-      if ! content "$n" | cmp -s - "$drive/$path"; then
+      # digests, not cmp: the image of the bed has none
+      if [ ! -f "$drive/$path" ] || [ "$(content "$n" | sha256sum)" != "$(sha256sum <"$drive/$path")" ]; then
         echo "d$n/$path"
         found=1
       fi
