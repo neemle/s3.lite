@@ -39,7 +39,14 @@ jq -Rne 'reduce (inputs | select(test("\\S")) | try [fromjson] catch []) as $lin
     if ($line | length) == 0 then .last = null else .messages = (.messages and ($line[0] | type) == "object") | .last = $line[0] end)
   | .messages and (.last | type) == "object" and .last.reason == "build-finished" and .last.success == true' <"$input" >/dev/null ||
   { echo "$input is not the complete report of a successful cargo run" >&2; exit 2; }
+# a byte order mark or a NUL byte would be dropped on the way to jq, and jq reads a lone surrogate as U+FFFD
+if [ -f "$BASELINE" ] && { head -c3 "$BASELINE" | LC_ALL=C grep -q $'\xef\xbb\xbf' ||
+  [ "$(tr -d '\000' <"$BASELINE" | wc -c)" -ne "$(wc -c <"$BASELINE")" ]; }; then
+  echo "$BASELINE has a byte order mark or a NUL byte" >&2; exit 2
+fi
 if [ -f "$BASELINE" ]; then cp "$BASELINE" "$work/base.json"; else echo '{}' >"$work/base.json"; fi
+jq -es 'all(.[] | .. | objects | keys[]; explode | index(65533) == null)' "$work/base.json" >/dev/null ||
+  { echo "$BASELINE is not JSON of readable names" >&2; exit 2; }
 jq -Rn --argjson base "$(cat "$work/base.json")" -f "$HERE/clippy_ratchet.jq" <"$input" >"$work/result.json"
 # q <program>: a jq program over the result, raw output
 q() { jq -r "$@" "$work/result.json" | tr -d '\r'; }

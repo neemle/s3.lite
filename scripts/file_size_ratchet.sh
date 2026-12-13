@@ -33,11 +33,18 @@ sources() {
   done
 }
 
+# a byte order mark or a NUL byte would be dropped on the way to jq
+if [ -f "$BASELINE" ] && { head -c3 "$BASELINE" | LC_ALL=C grep -q $'\xef\xbb\xbf' ||
+  [ "$(tr -d '\000' <"$BASELINE" | wc -c)" -ne "$(wc -c <"$BASELINE")" ]; }; then
+  echo "file size ratchet: $BASELINE has a byte order mark or a NUL byte" >&2; exit 2
+fi
 if [ -f "$BASELINE" ]; then base=$(cat "$BASELINE"); else base='{"limit": 300, "offenders": {}, "exempt": {}}'; fi
-# one object; a cap that is not a number would compare as larger than every file
-jq -es 'length == 1 and (.[0] | type == "object" and (.limit // 300 | type) == "number"
-    and all((.offenders // {})[]; type == "number")
-    and all((.exempt // {})[]; (if type == "object" then .lines else . end | type) == "number"))' <<<"$base" >/dev/null ||
+# one object; a cap that is not a number would compare as larger than every file, and jq reads a lone surrogate as U+FFFD
+jq -es 'length == 1 and (.[0] | type == "object"
+    and ({limit: 300, offenders: {}, exempt: {}} + . | (.limit | type) == "number"
+      and (.offenders | type) == "object" and all(.offenders[]; type == "number")
+      and (.exempt | type) == "object" and all(.exempt[]; (if type == "object" then .lines else . end | type) == "number"))
+    and all(.. | objects | keys[]; explode | index(65533) == null))' <<<"$base" >/dev/null ||
   { echo "file size ratchet: $BASELINE is not one JSON object with numbers as caps" >&2; exit 2; }
 
 # the paths stay NUL separated up to jq, where they become JSON strings: no character of a name is read as a separator
