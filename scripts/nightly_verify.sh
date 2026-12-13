@@ -4,8 +4,9 @@
 #   NIGHTLY_COVERAGE=1 scripts/dkr.sh scripts/nightly_verify.sh   plus the per-crate coverage ratchet (hours)
 # Stages (each logs to .check/nightly/<stage>.log, the run continues after a failed stage, exit code 1 if any failed):
 #   check    cargo check --workspace --all-targets with warnings denied
-#   clippy   cargo clippy --workspace --all-targets, then scripts/clippy_ratchet.py (limits, names, nothing may rise)
+#   clippy   cargo clippy --workspace --all-targets, then scripts/clippy_ratchet.sh (limits, names, nothing may rise)
 #   arch     scripts/archlint.py --cargo and the globals census
+#   scripttests  the shell tests of the scripts (scripts/tests/run.sh)
 #   pytests  the python tests of the scripts (scripts/tests)
 #   test     cargo test --workspace --no-fail-fast
 #   smoke    scripts/smoke/run.sh: build, single chunked tls erasure dist admin core repl pools bitrot restart
@@ -25,7 +26,7 @@ stage() { # name command... : run, log, remember the verdict
 
 clippy_stage() {
   scripts/dk.sh cargo clippy --workspace --all-targets --message-format=json >"$OUT/clippy.json" 2>"$OUT/clippy.err" || return 1
-  python3 scripts/clippy_ratchet.py "$OUT/clippy.json"
+  scripts/clippy_ratchet.sh "$OUT/clippy.json"
 }
 
 smoke_stage() {
@@ -48,7 +49,8 @@ cover_stage() {
 
 stage check env RUSTFLAGS="-D warnings" scripts/dk.sh cargo check --workspace --all-targets
 stage clippy clippy_stage
-stage arch bash -c 'python3 scripts/archlint.py --cargo && python3 scripts/appstate/globals_census.py --check && python3 scripts/appstate_ratchet.py check && python3 scripts/file_size_ratchet.py check && python3 scripts/glob_import_ratchet.py check'
+stage arch bash -c 'python3 scripts/archlint.py --cargo && python3 scripts/appstate/globals_census.py --check && python3 scripts/appstate_ratchet.py check && scripts/file_size_ratchet.sh check && scripts/glob_import_ratchet.sh check'
+stage scripttests scripts/tests/run.sh
 stage pytests python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 stage test scripts/dk.sh cargo test --workspace --no-fail-fast
 stage smoke smoke_stage

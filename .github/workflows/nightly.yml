@@ -1,5 +1,5 @@
 # Nightly full verification (DOS-198): scripts/nightly_verify.sh in one job. It runs every stage to the end and fails when any
-# failed (check, clippy, arch, pytests, test --workspace, smoke with the eleven scenarios, audit, and the per-crate coverage
+# failed (check, clippy, arch, scripttests, pytests, test --workspace, smoke with the eleven scenarios, audit, and the per-crate coverage
 # ratchet with NIGHTLY_COVERAGE=1). Logs of the stages are uploaded. The coverage stage runs one build per crate and takes
 # hours: use a runner (repository variable CI_RUNNER) that allows it; a GitHub-hosted job stops after 6 hours.
 name: nightly

@@ -62,8 +62,7 @@ jobs:
         run: |
           mkdir -p .check
           scripts/dk.sh cargo clippy --workspace --all-targets --locked --message-format=json > .check/clippy.json
-          python3 scripts/clippy_ratchet.py .check/clippy.json
-          scripts/ci/side_by_side_tmp.sh clippy .check/clippy.json
+          scripts/clippy_ratchet.sh .check/clippy.json
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
@@ -80,8 +79,6 @@ jobs:
         with:
           target: arch
           target-cache: "false"
-      - name: Temporary side by side of the old and new ratchets (DOS-318)
-        run: scripts/ci/side_by_side_tmp.sh sources
       - name: Shell tests of the scripts
         if: ${{ !cancelled() }}
         run: scripts/tests/run.sh
@@ -102,10 +99,10 @@ jobs:
         run: python3 scripts/appstate_ratchet.py check
       - name: File size ratchet
         if: ${{ !cancelled() }}
-        run: python3 scripts/file_size_ratchet.py check
+        run: scripts/file_size_ratchet.sh check
       - name: Glob import ratchet
         if: ${{ !cancelled() }}
-        run: python3 scripts/glob_import_ratchet.py check
+        run: scripts/glob_import_ratchet.sh check
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
@@ -191,7 +188,7 @@ jobs:
       - name: Unit tests of the workspace
         run: |
           mkdir -p .check
-          # 2>&1 inside the container: main_compare.py needs cargo's lines and the test output in the order they were written
+          # 2>&1 inside the container: main_compare.sh needs cargo's lines and the test output in the order they were written
           scripts/dk.sh sh -c 'exec cargo test --workspace --lib --locked --no-fail-fast 2>&1' | tee .check/unit.log
       - name: Test output, for the comparison with the base branch
         if: always()
@@ -207,7 +204,7 @@ jobs:
         run: scripts/ci/reclaim.sh
 
   # When the unit tests of a pull request fail: run the failing tests again on a clean checkout of the base commit of the pull
-  # request and say, per test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.py). This
+  # request and say, per test, "same failure on main (pre-existing)" or "new on this branch" (scripts/ci/main_compare.sh). This
   # job passes only when every failure is on the base with the same output and nothing else went wrong in the branch run; the
   # unit stage stays red either way, so no gate is weakened by it. The base is built in the dev image of its OWN Dockerfile, with
   # its own cargo home and target directory: nothing the pull request built takes part.
@@ -253,7 +250,7 @@ jobs:
       - name: The failing tests of the branch, run again on the base branch
         run: |
           mkdir -p .check
-          python3 scripts/ci/main_compare.py failed branch-log/unit.log > .check/failed.tsv
+          scripts/ci/main_compare.sh failed branch-log/unit.log > .check/failed.tsv
           cat .check/failed.tsv
           mapfile -t names < <(cut -f2 .check/failed.tsv | sort -u)
           if [ "${#names[@]}" -eq 0 ]; then echo "no failing test in the branch log"; : > .check/main.log; exit 0; fi
@@ -262,7 +259,7 @@ jobs:
       - name: Same failure on main, or new on this branch
         run: |
           set +e
-          python3 scripts/ci/main_compare.py compare branch-log/unit.log .check/main.log | tee .check/compare.md
+          scripts/ci/main_compare.sh compare branch-log/unit.log .check/main.log | tee .check/compare.md
           code=${PIPESTATUS[0]}
           { echo '### unit / main-compare'; echo; cat .check/compare.md; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
