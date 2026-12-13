@@ -28,6 +28,6 @@ async fn a_filtered_built_in_of_an_import_is_that_built_in() {
     assert!(report["removed"]["policies"].as_array().is_none_or(Vec::is_empty), "{report}");
     for name in names {
         let stored = server.get(&format!("/api/v1/policies/{name}")).await;
-        assert!(stored.text().contains("s3tables:*"), "{name}: {}", stored.text());
+        assert!(stored.text().contains("arn:aws:s3tables:::*"), "{name}: {}", stored.text());
     }
 }
