@@ -68,7 +68,7 @@ async fn a_user_stays_until_what_derives_from_it_is_gone() {
 
         store.delete_user(&ctx, "doomed", REG_USER).await.unwrap();
         for gone in [&user, &account, &mapping] {
-            assert_eq!(objects.record(gone), None, "{failing}: {gone}");
+            assert!(objects.record(gone).is_none(), "{failing}: a record is left");
         }
     }
 }

@@ -20,7 +20,6 @@ use s3lite_services::cmd::{
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::bucket::replication;
-use s3lite_services::internal::hash::sha256;
 use s3lite_services::internal::{crypto, etag as etagpkg, hash, http as xhttp};
 use s3lite_services::sio;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
@@ -149,8 +148,9 @@ impl PartJob {
         } else {
             Box::new(ArcHashRead(pipe.hash.clone()))
         };
-        let nonce = part_nonce(&self.upload_id, self.part_id);
-        let config = sio::Config { key: part_key.to_vec(), nonce: Some(nonce), ..Default::default() };
+        // No nonce here: the part key is the same for every upload of this part, so the encryptor must draw a fresh
+        // random one. Readers take it from the package headers.
+        let config = sio::Config { key: part_key.to_vec(), ..Default::default() };
         let reader: Box<dyn std::io::Read + Send> = sure(sio::encrypt_reader(plain, config));
         let sealed = if pipe.size >= 0 { ObjectInfo { size: pipe.size, ..Default::default() }.encrypted_size() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
@@ -230,8 +230,10 @@ fn stored_replica(info: &MultipartInfo) -> bool {
     info.user_defined.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS).is_some_and(|status| *status == replication::REPLICA.to_string())
 }
 
+/// The nonce parts were written with before each upload drew its own; only tests build such a stream.
+#[cfg(test)]
 pub(crate) fn part_nonce(upload_id: &str, part_id: i32) -> [u8; 12] {
-    let sum = sha256::sum256(format!("{upload_id}{part_id}").as_bytes());
+    let sum = s3lite_services::internal::hash::sha256::sum256(format!("{upload_id}{part_id}").as_bytes());
     let mut nonce = [0u8; 12];
     nonce.copy_from_slice(&sum[..12]);
     nonce
@@ -265,3 +267,6 @@ mod customer_key_tests;
 
 #[cfg(test)]
 mod size_tests;
+
+#[cfg(test)]
+mod nonce_tests;
