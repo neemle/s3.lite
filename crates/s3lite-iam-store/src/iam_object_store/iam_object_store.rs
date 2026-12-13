@@ -5,8 +5,9 @@ use std::any::Any;
 use crate::internal::{config, kms};
 use crate::domain::kernel::pathx;
 use crate::iam_object_store::iam_config::{absent_as, iam_config_name_unstorable, list_iam_config_items};
-use crate::removed_records::{is_removal, removals_are_real, shared_form};
-use s3lite_types::reloc::iam::{shared_policy_form, whole_built_in};
+use crate::removed_records::{is_removal, removals_are_real, shared_record_form};
+use crate::iam_store::{SharedForm, record_bytes};
+use s3lite_types::reloc::iam::whole_built_in;
 
 // github.com/json-iterator/go (ConfigCompatibleWithStandardLibrary: MarshalAny/UnmarshalAny)
 
@@ -59,6 +60,11 @@ impl IAMObjectStore {
         self.obj_api.as_ref().unwrap().as_ref()
     }
 
+    // The object layer, for a listing that outlives the borrow of the store.
+    pub(super) fn shared_api(&self) -> Arc<dyn ObjectLayer> {
+        self.obj_api.clone().unwrap()
+    }
+
     pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
     pub fn get_users_sys_type(&self) -> UsersSysType {
@@ -71,11 +77,8 @@ impl IAMObjectStore {
             // What a single drive reports for the same key.
             return Err(ObjectNameInvalid { bucket: sys_dirs.meta().to_string(), object: obj_path.to_string(), ..Default::default() }.into());
         }
-        let mut data = marshal_iam_any(item)?;
-        if removals_are_real(self.api().sys_dirs()) {
-            data = shared_form(item, data)?;
-            data = shared_policy_form(obj_path, item, data)?;
-        }
+        let shared_form = removals_are_real(self.api().sys_dirs()).then_some(shared_record_form as SharedForm);
+        let mut data = record_bytes(obj_path, item, shared_form)?;
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
@@ -193,7 +196,7 @@ impl IAMObjectStore {
     pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
+        let mut items = list_iam_config_items(&ctx, self.shared_api(), IAM_CONFIG_POLICIES_PREFIX);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);

@@ -141,3 +141,23 @@ async fn failed_parts_reads_and_final_rename_leave_the_object_unpublished() {
     );
     assert!(drives.iter().all(|drive| drive.metadata(BUCKET, OBJECT).is_none()));
 }
+
+// A completion starts only when no part of the upload is being published.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn completion_times_out_while_a_part_of_the_upload_is_being_published() {
+    let (mut set, drives) = erasure_set();
+    let timeout = Duration::from_millis(20);
+    Arc::get_mut(&mut set.deps).unwrap().operation_timeout = new_dynamic_timeout(timeout, timeout);
+    let (id, part) = upload_with_part(&set, b"photo").await;
+    let upload = UploadRef::new(BUCKET, OBJECT, &id);
+    let path = crate::erasure_multipart::parts_quorum::publish_lock_path(OBJECT, &id);
+    let lock = set.new_ns_lock(BUCKET, &path);
+    let held = lock.get_r_lock(&GLOBAL_CONTEXT, &set.deps.operation_timeout).await.unwrap();
+    let parts = std::slice::from_ref(&part);
+    let error = set.complete_multipart_upload(upload, parts, ObjectOptions::default()).await.unwrap_err();
+    assert!(s3lite_errkit::find::<_, OperationTimedOut>(&error).is_some(), "{error:#}");
+    assert!(drives.iter().all(|drive| drive.metadata(BUCKET, OBJECT).is_none()));
+    lock.r_unlock(held);
+    let completed = set.complete_multipart_upload(upload, &[part], ObjectOptions::default()).await.unwrap();
+    assert_eq!(completed.size, 5);
+}

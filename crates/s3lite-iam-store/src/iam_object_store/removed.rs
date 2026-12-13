@@ -12,7 +12,7 @@ impl IAMObjectStore {
     pub(crate) async fn identity_names(&self, ctx: &Ctx, prefix: &str) -> Result<Vec<String>> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), prefix);
+        let mut items = list_iam_config_items(&ctx, self.shared_api(), prefix);
         let mut names = Vec::new();
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {

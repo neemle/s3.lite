@@ -63,6 +63,19 @@ pub fn marshal_iam_any(item: &(dyn Any + Send + Sync)) -> Result<Vec<u8>> {
     Err(anyhow!("unsupported IAM record type"))
 }
 
+/// How a record is rewritten for a volume the original server reads too.
+pub(crate) type SharedForm = fn(&str, &(dyn Any + Send + Sync), Vec<u8>) -> serde_json::Result<Vec<u8>>;
+
+/// The bytes of the record to store at `path`, in the shared form when there is one to take. A form that cannot be
+/// written fails the save: the record is not stored in another one.
+pub(crate) fn record_bytes(path: &str, item: &(dyn Any + Send + Sync), shared_form: Option<SharedForm>) -> Result<Vec<u8>> {
+    let data = marshal_iam_any(item)?;
+    match shared_form {
+        Some(form) => Ok(form(path, item, data)?),
+        None => Ok(data),
+    }
+}
+
 /// unmarshalIamAny decodes a persisted IAM record into `item` (the types the stores load).
 pub fn unmarshal_iam_any(data: &[u8], item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     macro_rules! dec {

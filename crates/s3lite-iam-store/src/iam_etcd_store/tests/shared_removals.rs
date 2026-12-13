@@ -4,6 +4,7 @@ use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 
 mod group_cleanup;
+mod record_form;
 
 fn shared_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
     let app = Box::leak(Box::new(AppState::new()));

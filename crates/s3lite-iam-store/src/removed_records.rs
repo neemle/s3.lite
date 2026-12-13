@@ -6,7 +6,7 @@
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;
 use serde_json::{Map, Value};
-use s3lite_types::reloc::iam::{IAM_CONFIG_STS_PREFIX, GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity};
+use s3lite_types::reloc::iam::{IAM_CONFIG_STS_PREFIX, GroupInfo, IamRevision, MappedPolicy, PolicyDoc, UserIdentity, shared_policy_form};
 use std::any::Any;
 
 const RECORDS_PREFIX: &str = "config/iam/";
@@ -44,8 +44,13 @@ pub(crate) fn is_removal(item: &(dyn Any + Send + Sync)) -> bool {
 /// The bytes to store for the record `item`, serialised as `data`, on a shared volume. A removal is kept beside the records and
 /// stays as it is. A live record is written as the original server writes it: without a revocation boundary or an expiry that
 /// was never set, without an empty session token, and without the claims its session token holds (a reader takes them from the
-/// token). What holds a value the original does not have stays; the original ignores it.
-pub(crate) fn shared_form(item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+/// token). What holds a value the original does not have stays; the original ignores it. A built-in policy is written in
+/// the form the original can read.
+pub(crate) fn shared_record_form(path: &str, item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
+    shared_policy_form(path, item, shared_form(item, data)?)
+}
+
+fn shared_form(item: &(dyn Any + Send + Sync), data: Vec<u8>) -> serde_json::Result<Vec<u8>> {
     let identity = item.downcast_ref::<UserIdentity>();
     let group = item.downcast_ref::<GroupInfo>();
     if is_removal(item) || (identity.is_none() && group.is_none()) {

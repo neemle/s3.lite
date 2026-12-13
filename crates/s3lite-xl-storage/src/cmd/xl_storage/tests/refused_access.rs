@@ -100,3 +100,25 @@ async fn a_part_the_file_system_will_not_let_the_drive_read_is_refused_and_count
     assert!(is(&error, StorageError::FileAccessDenied), "a part the user may not read is a refused access: {error:#}");
     assert_eq!(result, s3lite_types::cmd::CHECK_PART_UNKNOWN, "the check cannot tell a good part from a bad one, so it answers unknown");
 }
+
+#[tokio::test]
+async fn a_part_is_reported_absent_only_by_a_drive_that_holds_the_volume() {
+    let (storage, dir) = open_drive("read-parts-absent", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/upload/data")).unwrap();
+    let absent = s3lite_types::cmd::ObjectPartInfo::FILE_ABSENT;
+    let meta = |upload: &str| vec![format!("{upload}/data/part.1.meta")];
+
+    let parts = storage.read_parts(&ctx, "photos", meta("upload")).await.unwrap();
+    assert_eq!(parts[0].as_ref().unwrap().error, absent, "the volume is there and the part is not");
+
+    let parts = storage.read_parts(&ctx, "movies", meta("upload")).await.unwrap();
+    let error = &parts[0].as_ref().unwrap().error;
+    assert!(!error.is_empty() && error != absent, "a drive without the volume cannot tell: {error}");
+
+    // A name the file system cannot hold fails for another reason than a missing file.
+    let parts = storage.read_parts(&ctx, "photos", meta(&"q".repeat(256))).await.unwrap();
+    let error = &parts[0].as_ref().unwrap().error;
+    assert!(!error.is_empty() && error != absent, "an unreadable path is not an absent part: {error}");
+}

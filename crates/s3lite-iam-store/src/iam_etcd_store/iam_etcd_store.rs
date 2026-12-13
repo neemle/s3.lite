@@ -8,8 +8,9 @@ use s3lite_ctx::Ctx;
 use crate::iam_etcd_store::etcd_kvs::extract_path_prefix_and_suffix;
 use crate::iam_etcd_store::user_ref::UserRef;
 use crate::iam_etcd_store::user_key_space::UserKeySpace;
-use crate::removed_records::{is_removal, removals_are_real, shared_form};
-use s3lite_types::reloc::iam::{shared_policy_form, whole_built_in};
+use crate::removed_records::{is_removal, removals_are_real, shared_record_form};
+use crate::iam_store::{SharedForm, record_bytes};
+use s3lite_types::reloc::iam::whole_built_in;
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
@@ -64,11 +65,8 @@ impl IAMEtcdStore {
     }
 
     pub async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), item_path: &str, opts: Vec<Options>) -> Result<()> {
-        let mut data = marshal_iam_any(item)?;
-        if removals_are_real(&self.auth.host.node.sys_dirs()) {
-            data = shared_form(item, data)?;
-            data = shared_policy_form(item_path, item, data)?;
-        }
+        let shared_form = removals_are_real(&self.auth.host.node.sys_dirs()).then_some(shared_record_form as SharedForm);
+        let mut data = record_bytes(item_path, item, shared_form)?;
         let plain = data.clone();
         let gkms = self.auth.kms();
         if let Some(gkms) = gkms {
