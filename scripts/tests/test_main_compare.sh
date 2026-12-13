@@ -140,4 +140,18 @@ test_temp_names_that_differ_beyond_ascii_are_new() {
   eq code 1 "$CODE"; new a::broken s3lite_core "FAILED, not with the same output"
 }
 
+test_a_build_error_behind_a_bare_line_break_is_seen() {
+  local break
+  for break in $'\r' $'\f' $'\xe2\x80\xa8'; do
+    compare "$CORE"$'\nprogress'"$break"$'error: could not compile `other`\n'"$END" "$MAIN"
+    unexplained; has reason "could not compile" "$OUT"
+  done
+}
+# the last list is complete and names what failed: only the count of the earlier line can fail this log
+test_a_count_of_failed_targets_that_does_not_match_fails_on_its_own() {
+  compare "$CORE"$'\n'"$(closing s3lite_core s3lite_store)"$'\n'"$END" "$MAIN"
+  unexplained; pre a::broken s3lite_core
+  has reason "cargo counts 2 failed target(s), 1 have failing tests" "$OUT"
+}
+
 run_tests

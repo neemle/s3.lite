@@ -109,4 +109,39 @@ test_a_baseline_of_two_documents_is_refused() {
   : >"$TMP/root/arch/glob_import_baseline.json"; glob check; eq empty 2 "$CODE"
 }
 
+test_two_directories_of_one_baseline_name_share_its_cap() {
+  tree; glob_base '{"s3lite":{"private":1,"reexport":0}}'
+  file src/x.rs $'use a::*;\n'; file crates/s3lite/src/y.rs $'use a::*;\n'
+  glob check; eq code 1 "$CODE"; has sum "s3lite private: 2 (baseline 1)" "$OUT"
+  glob update; eq refused 1 "$CODE"; has refusal "refusing to raise s3lite private: 2 > 1" "$OUT"
+}
+test_a_newline_in_a_baseline_key_lends_no_cap_to_another_path() {
+  tree; size_base '{"limit":300,"offenders":{"src/old\n400\tsrc/new.rs":400}}'; lines 350 src/new.rs
+  size check; eq code 1 "$CODE"; has message "src/new.rs: 350 lines (limit 300, not in the baseline)" "$OUT"
+}
+test_a_path_with_a_newline_is_judged_by_its_own_cap() {
+  tree; size_base '{"limit":300,"offenders":{"src/a\nb.rs":400}}'; lines 350 $'src/a\nb.rs'
+  size check; eq within 0 "$CODE"
+  lines 401 $'src/a\nb.rs'; size check; eq grown 1 "$CODE"; has message "401 lines (baseline 400)" "$OUT"
+}
+test_a_cap_that_is_not_a_number_is_refused() {
+  tree; size_base '{"limit":300,"offenders":{"src/x.rs":"400"}}'; lines 350 src/x.rs
+  size check; eq size 2 "$CODE"
+  file src/g.rs $'use a::*;\n'; glob_base '{"s3lite":{"private":"9","reexport":0}}'
+  glob check; eq glob 2 "$CODE"
+}
+test_a_backslash_in_a_crate_name_is_part_of_the_name() {
+  tree; glob_base '{"aa":{"private":1,"reexport":0}}'; file 'crates/a\141/src/x.rs' $'use a::*;\n'
+  glob check; eq code 1 "$CODE"; has message 'a\141 private: 1 (baseline 0)' "$OUT"
+}
+test_a_tab_or_a_newline_in_a_crate_name_is_part_of_the_name() {
+  local name
+  for name in $'t\tb' $'n\nl'; do
+    tree; glob_base '{}'; file "crates/$name/src/x.rs" $'use a::*;\n'
+    glob check; eq "check of ${name@Q}" 1 "$CODE"; has message "$name private: 1 (baseline 0)" "$OUT"
+    glob update; eq "update of ${name@Q}" 0 "$CODE"
+    eq "key of ${name@Q}" 1 "$(jq -r --arg name "$name" '.[$name].private' "$TMP/root/arch/glob_import_baseline.json" | tr -d '\r')"
+  done
+}
+
 run_tests
