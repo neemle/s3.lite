@@ -1,0 +1,224 @@
+# The client of the compatibility bed. Sourced, not run.
+#
+# Every S3 operation goes through the AWS CLI of the official image. Only the repeated read-back of objects (head-object and
+# get-object) may go through curl with request signing, and only for a kind of call that the CLI has already made in this
+# layout and answered the same: the first of each kind runs both and compares them. Each call is one line of $CALLS:
+# transport, kind, "ok" or the error. coverage_of_calls prints the counts and fails for a kind the CLI never made.
+#
+# Credentials are "access:secret[:session token]"; "anonymous" signs nothing.
+
+# the options of a call whose value selects another variant of the request
+VARIANT_VALUES=" --server-side-encryption --sse-customer-algorithm --checksum-algorithm --checksum-mode --storage-class \
+--metadata-directive --object-lock-mode --object-lock-legal-hold-status --copy-source-sse-customer-algorithm "
+
+# kind_of <service> <operation> [arguments...]: the operation and the names of its options, without bucket and key
+kind_of() {
+  local service=$1 operation=$2 names=() name
+  shift 2
+  [ "$service" = s3api ] || operation="$service:$operation"
+  while [ $# -gt 0 ]; do
+    name=$1
+    shift
+    case $name in
+      --bucket | --key) ;;
+      --*)
+        case $VARIANT_VALUES in *" $name "*) names+=("${name#--}=${1:-}") ;; *) names+=("${name#--}") ;; esac ;;
+      *) continue ;;
+    esac
+    case ${1:---} in --*) ;; *) shift ;; esac
+  done
+  [ ${#names[@]} = 0 ] || operation="$operation $(printf '%s\n' "${names[@]}" | sort | tr '\n' ' ')"
+  printf '%s\n' "${operation% }"
+}
+
+count() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$CALLS"; }
+
+# cli <endpoint> <credentials> <aws arguments...>: one JSON object, the answer or {"error": "<code>/<status>"}
+cli() {
+  local endpoint=$1 credentials=$2 ak sk token sign=() work code=0 name status said
+  shift 2
+  if [ "$credentials" = anonymous ]; then sign=(--no-sign-request); else IFS=: read -r ak sk token <<<"$credentials"; fi
+  work=$(mktemp -d)
+  AWS_ACCESS_KEY_ID=${ak:-} AWS_SECRET_ACCESS_KEY=${sk:-} AWS_SESSION_TOKEN=${token:-} \
+    aws --endpoint-url "$endpoint" --no-verify-ssl --no-cli-pager --output json --debug "${sign[@]}" "$@" \
+    >"$work/out" 2>"$work/err" || code=$?
+  if [ "$code" = 0 ]; then
+    if [ -s "$work/out" ]; then
+      jq -cS -s 'if length == 1 and (.[0] | type) == "object" then .[0] else error("not one object") end' \
+        "$work/out" 2>/dev/null || { echo "client: the answer of aws $* is not one JSON object" >&2; code=2; }
+    else
+      echo '{}'
+      code=0
+    fi
+    rm -rf "$work"
+    return "$code"
+  fi
+  name=$(sed -n 's/^.*An error occurred (\([^)]*\)) when calling the [A-Za-z0-9]* operation.*$/\1/p' "$work/err" | tail -n 1)
+  # the request line of the HTTP library ends with the status and the length; a path holds no raw quote or space
+  status=$(sed -n 's/^.*"[A-Z]* [^ "]* HTTP\/1\.[01]" \([0-9][0-9][0-9]\) [^ ]*$/\1/p' "$work/err" | tail -n 1)
+  said=$(sed -n 's/^aws: \[ERROR\]: //p' "$work/err" | tail -n 1)
+  rm -rf "$work"
+  if [ -n "$name" ]; then
+    [ -n "$status" ] || { echo "client: a refusal ($name) without an HTTP status: aws $*" >&2; return 2; }
+    jq -cn --arg error "$name/$status" '{$error}'
+  else
+    [ -n "$said" ] || { echo "client: aws ended with $code and said nothing: $*" >&2; return 2; }
+    jq -cn --arg error "transport: ${said:0:160}" '{$error}'
+  fi
+}
+
+# error_of <answer>: "ok", or the error it holds
+error_of() { jq -r 'if type == "object" and has("error") then .error else "ok" end' <<<"$1"; }
+
+# api <endpoint> <credentials> <service> <operation> [arguments...]: a call through the CLI, counted
+api() {
+  local answer
+  answer=$(cli "$@") || return $?
+  count cli "$(kind_of "${@:3}")" "$(error_of "$answer")"
+  printf '%s\n' "$answer"
+}
+
+# url_path <key>: each name of the path percent-encoded
+url_path() { jq -rn --arg key "$1" '$key | split("/") | map(@uri) | join("/")'; }
+
+# fetch <endpoint> <credentials> <method> <path and query> <headers file> <body file> [curl arguments...]: prints the status
+fetch() {
+  local endpoint=$1 credentials=$2 method=$3 path=$4 headers=$5 body=$6 ak sk token sign=()
+  shift 6
+  if [ "$credentials" != anonymous ]; then
+    IFS=: read -r ak sk token <<<"$credentials"
+    sign=(--aws-sigv4 aws:amz:us-east-1:s3 --user "$ak:$sk" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD")
+    [ -z "$token" ] || sign+=(-H "x-amz-security-token: $token")
+  fi
+  if [ "$method" = HEAD ]; then set -- -I "$@"; else set -- -X "$method" "$@"; fi
+  curl -sk --max-time 120 -D "$headers" -o "$body" -w '%{http_code}' "${sign[@]}" "$@" "$endpoint$path"
+}
+
+# the headers of a response as head-object of the CLI shows them; names the CLI does not know are left out
+HEAD_JQ='
+  def time: sub("\r$"; "") | strptime("%a, %d %b %Y %H:%M:%S GMT") | strftime("%Y-%m-%dT%H:%M:%S+00:00");
+  [split("\n")[] | sub("\r$"; "") | select(test("^[^ :]+:")) | capture("^(?<name>[^:]+): ?(?<value>.*)$")
+    | .name |= ascii_downcase] as $h
+  | {"content-length": "ContentLength", "etag": "ETag", "content-type": "ContentType", "content-encoding": "ContentEncoding",
+     "content-disposition": "ContentDisposition", "content-language": "ContentLanguage", "cache-control": "CacheControl",
+     "expires": "ExpiresString", "x-amz-version-id": "VersionId", "last-modified": "LastModified",
+     "x-amz-storage-class": "StorageClass", "x-amz-server-side-encryption": "ServerSideEncryption",
+     "x-amz-server-side-encryption-aws-kms-key-id": "SSEKMSKeyId",
+     "x-amz-server-side-encryption-customer-algorithm": "SSECustomerAlgorithm",
+     "x-amz-server-side-encryption-customer-key-md5": "SSECustomerKeyMD5", "x-amz-mp-parts-count": "PartsCount",
+     "x-amz-object-lock-mode": "ObjectLockMode", "x-amz-object-lock-retain-until-date": "ObjectLockRetainUntilDate",
+     "x-amz-object-lock-legal-hold": "ObjectLockLegalHoldStatus", "x-amz-checksum-crc32": "ChecksumCRC32",
+     "x-amz-checksum-crc32c": "ChecksumCRC32C", "x-amz-checksum-sha1": "ChecksumSHA1",
+     "x-amz-checksum-sha256": "ChecksumSHA256", "x-amz-checksum-crc64nvme": "ChecksumCRC64NVME",
+     "x-amz-checksum-type": "ChecksumType", "x-amz-expiration": "Expiration",
+     "x-amz-replication-status": "ReplicationStatus", "x-amz-delete-marker": "DeleteMarker", "x-amz-restore": "Restore"
+    } as $names
+  | reduce $h[] as $line ({Metadata: {}};
+      if ($line.name | startswith("x-amz-meta-")) then .Metadata[$line.name[11:]] = $line.value
+      elif $names[$line.name] then
+        $names[$line.name] as $k
+        | .[$k] = (if $k == "ContentLength" or $k == "PartsCount" then ($line.value | tonumber)
+                   elif $k == "DeleteMarker" then $line.value == "true"
+                   elif $k == "LastModified" then ($line.value | time)
+                   elif $k == "ObjectLockRetainUntilDate" then ($line.value | sub("Z$"; "+00:00"))
+                   else $line.value end)
+      else . end)'
+
+# only the fields the bed compares, so that both transports say the same
+HEAD_FIELDS='with_entries(select(.key | IN("ContentLength", "ETag", "ContentType", "ContentEncoding", "ContentDisposition",
+  "ContentLanguage", "CacheControl", "ExpiresString", "Metadata", "VersionId", "LastModified", "StorageClass",
+  "ServerSideEncryption", "SSEKMSKeyId", "SSECustomerAlgorithm", "SSECustomerKeyMD5", "PartsCount", "ObjectLockMode",
+  "ObjectLockRetainUntilDate", "ObjectLockLegalHoldStatus", "ChecksumCRC32", "ChecksumCRC32C", "ChecksumSHA1",
+  "ChecksumSHA256", "ChecksumCRC64NVME", "ChecksumType", "Expiration", "ReplicationStatus", "DeleteMarker", "Restore",
+  "error")))'
+
+# read_options <aws options...>: sets QUERY and HEADERS of the curl request that asks the same
+read_options() {
+  QUERY= HEADERS=()
+  local key
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --version-id) QUERY+="&versionId=$(jq -rn --arg v "$2" '$v | @uri')" ;;
+      --part-number) QUERY+="&partNumber=$2" ;;
+      --range) HEADERS+=(-H "range: $2") ;;
+      --checksum-mode) HEADERS+=(-H "x-amz-checksum-mode: $2") ;;
+      --sse-customer-algorithm) HEADERS+=(-H "x-amz-server-side-encryption-customer-algorithm: $2") ;;
+      --sse-customer-key)
+        key=$(printf '%s' "$2" | base64 | tr -d '\n')
+        HEADERS+=(-H "x-amz-server-side-encryption-customer-key: $key")
+        HEADERS+=(-H "x-amz-server-side-encryption-customer-key-md5: $(printf '%s' "$2" | md5sum | cut -c1-32 |
+          sed 's/../\\x&/g' | xargs -0 printf '%b' | base64)") ;;
+      *) echo "client: a read has no curl form of $1" >&2; return 2 ;;
+    esac
+    shift 2
+  done
+  QUERY=${QUERY:+?${QUERY#&}}
+}
+
+# read_curl <head-object|get-object> <endpoint> <credentials> <bucket> <key> <body file> [options...]
+read_curl() {
+  local operation=$1 endpoint=$2 credentials=$3 bucket=$4 key=$5 out=$6 method=GET headers status work
+  shift 6
+  [ "$operation" = head-object ] && method=HEAD
+  read_options "$@" || return
+  work=$(mktemp -d)
+  status=$(fetch "$endpoint" "$credentials" "$method" "/$bucket/$(url_path "$key")$QUERY" "$work/headers" "$out" "${HEADERS[@]}") ||
+    { rm -rf "$work"; jq -cn '{error: "transport: curl"}'; return 0; }
+  case $status in
+    2??) jq -cSR -s "$HEAD_JQ | $HEAD_FIELDS" "$work/headers" ;;
+    *)
+      # a head has no body: the CLI names the error by the status
+      headers=$status
+      [ "$operation" = head-object ] || headers=$(sed -n 's/.*<Code>\([A-Za-z0-9.]*\)<\/Code>.*/\1/p' "$out" | head -n 1)
+      jq -cn --arg error "${headers:-$status}/$status" '{$error}' ;;
+  esac
+  rm -rf "$work"
+}
+
+# cli_saw <kind> <ok or error>
+cli_saw() { [ -f "$CALLS" ] && grep -qxF "cli	$1	$2" "$CALLS"; }
+
+# read_back <head-object|get-object> <endpoint> <credentials> <bucket> <key> <body file> [options...]: curl, and on the
+# first call of its kind (or of its error answer) the CLI as well, which has to say the same
+read_back() {
+  local operation=$1 endpoint=$2 credentials=$3 bucket=$4 key=$5 out=$6 answer seen kind error
+  shift 6
+  answer=$(read_curl "$operation" "$endpoint" "$credentials" "$bucket" "$key" "$out" "$@") || return
+  kind=$(kind_of s3api "$operation" "$@")
+  error=$(error_of "$answer")
+  count curl "$kind" "$error"
+  if ! cli_saw "$kind" "$error"; then
+    local file=()
+    [ "$operation" = get-object ] && file=("$out.cli")
+    seen=$(api "$endpoint" "$credentials" s3api "$operation" --bucket "$bucket" --key "$key" "$@" "${file[@]}") || return
+    seen=$(jq -cS "$HEAD_FIELDS" <<<"$seen")
+    if [ "$seen" != "$answer" ]; then
+      echo "client: curl and the AWS CLI differ for $operation $bucket/$key $*: curl $answer, cli $seen" >&2
+      return 3
+    fi
+    if [ "$operation" = get-object ] && [ "$error" = ok ] && [ "$(sha256sum <"$out")" != "$(sha256sum <"$out.cli")" ]; then
+      echo "client: curl and the AWS CLI differ in the bytes of $bucket/$key $*" >&2
+      return 3
+    fi
+    rm -f "$out.cli"
+  fi
+  printf '%s\n' "$answer"
+}
+
+# head_object <endpoint> <credentials> <bucket> <key> [options...]
+head_object() { read_back head-object "$1" "$2" "$3" "$4" /dev/null "${@:5}"; }
+
+# the calls by kind, and whether the CLI made each kind and saw each error answer
+coverage_of_calls() {
+  [ -s "$CALLS" ] || { echo "no call was made"; return 1; }
+  awk -F'\t' '
+    { kinds[$2] = 1; n[$1, $2]++; answers[$2 "\t" $3] = 1; if ($1 == "cli") seen[$2 "\t" $3] = 1 }
+    END {
+      printf "%-90s%8s%8s\n", "kind of call", "cli", "curl"
+      for (k in kinds) printf "%-90s%8d%8d\n", k, n["cli", k], n["curl", k] | "sort"
+      close("sort")
+      for (k in kinds) if (!n["cli", k]) { print "no AWS CLI call: " k; missing = 1 }
+      for (a in answers) if (!(a in seen)) { split(a, part, "\t"); if (n["cli", part[1]]) { print "no AWS CLI call saw the answer " part[2] " of " part[1]; missing = 1 } }
+      exit missing
+    }' "$CALLS"
+}
