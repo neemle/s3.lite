@@ -63,13 +63,13 @@ test_passing_or_missing_on_main_is_new() {
 test_another_assertion_in_the_same_test_is_new() {
   local message
   for message in $'assertion `left == right` failed\n  left: 1\n right: 2' "boom a::broken and more"; do
-    compare "$(MESSAGE=$message binary s3lite_core a::broken=FAILED)"$'\n'"$END" "$CORE"
+    compare "$(MESSAGE=$message binary s3lite_core a::broken=FAILED)"$'\n'"$END" "$MAIN"
     eq code 1 "$CODE"; new a::broken s3lite_core "FAILED, not with the same output"
   done
 }
 test_a_changed_hex_value_is_new() {
   compare "$(MESSAGE='left: 0xdeadbeef00' binary s3lite_core a::broken=FAILED)"$'\n'"$END" \
-    "$(MESSAGE='left: 0xdeadbeef01' binary s3lite_core a::broken=FAILED)"
+    "$(MESSAGE='left: 0xdeadbeef01' binary s3lite_core a::broken=FAILED)"$'\n'"$END"
   eq code 1 "$CODE"; new a::broken s3lite_core "FAILED, not with the same output"
 }
 test_thread_ids_temp_names_and_times_do_not_make_a_failure_new() {
@@ -78,7 +78,7 @@ test_thread_ids_temp_names_and_times_do_not_make_a_failure_new() {
   eq code 0 "$CODE"
 }
 test_the_same_message_at_another_line_is_new() {
-  compare "${CORE//a.rs:7:5/a.rs:90:5}"$'\n'"$END" "$CORE"; eq code 1 "$CODE"
+  compare "${CORE//a.rs:7:5/a.rs:90:5}"$'\n'"$END" "$MAIN"; new a::broken s3lite_core "FAILED, not with the same output"; eq code 1 "$CODE"
 }
 test_a_failure_without_output_is_not_called_the_same() {
   local bare

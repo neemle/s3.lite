@@ -22,7 +22,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 # the Rust sources below one directory; a source folder called `target` is a source, a cargo build directory is left out
 sources() {
   [ -d "$1" ] || return 0
-  find "$1" -mindepth 1 \
+  find -H "$1" -mindepth 1 \
     \( -type d \( -name node_modules -o -name fixtures -o -name .git \) -prune \) -o \
     \( -type d -name target -exec sh -c 'test -e "${1%/target}/Cargo.toml" || test -e "$1/CACHEDIR.TAG"' sh {} \; -prune \) -o \
     \( \( -type f -o -type l \) -name '*.rs' -print0 \)
@@ -39,13 +39,14 @@ function flush_file(    i, j, statement, end, prefix, first, is_public, is_test,
   for (i = 1; i <= total; i++) if (text[i] ~ /^[ \t]*#\[cfg\(test\)\]/) { cut = i; break }
   private = 0; reexport = 0
   for (i = 1; i <= total; i++) {
-    if (text[i] !~ /^[ \t]*(pub(\([^)]*\))?[ \t]+)?use([ \t]|$)/) continue
-    first = text[i]
+    first = text[i]; j = i
+    # a visibility may span lines: `pub(in` on one line, `crate::x) use` on a later one
+    if (first ~ /^[ \t]*pub\([^)]*$/) while (index(first, ")") == 0 && j < total) first = first "\n" text[++j]
+    if (first !~ /^[ \t]*(pub(\([^)]*\))?[ \t]+)?use([ \t]|$)/) continue
     is_public = first ~ /^[ \t]*pub/
     match(first, /^[ \t]*(pub(\([^)]*\))?[ \t]+)?use/)
     statement = substr(first, RLENGTH + 1) "\n"
     if (statement !~ /^[ \t]/) continue
-    j = i
     while (index(statement, ";") == 0 && j < total) statement = statement text[++j] "\n"
     end = index(statement, ";")
     if (end == 0 || index(substr(statement, 2, end - 2), "::*") == 0) continue
@@ -72,14 +73,21 @@ count_crate() {
 {
   count_crate s3lite src tests
   if [ -d "$ROOT/crates" ]; then
-    for directory in $(cd "$ROOT/crates" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||' | sort); do
-      count_crate "$directory" "crates/$directory"
-    done
+    # listed into a file first: a listing that fails ends the script
+    find -H "$ROOT/crates" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -print0 >"$work/listed"
+    sort -z "$work/listed" >"$work/crates"
+    while IFS= read -r -d '' directory; do
+      name=${directory##*/}
+      case $name in *[$'\t\n']*) echo "glob import ratchet: a crate name holds a tab or a newline" >&2; exit 2 ;; esac
+      count_crate "$name" "crates/$name"
+    done <"$work/crates"
   fi
 } >"$work/now"
 
 total=$(awk -F'\t' '{ private += $2; reexport += $3 } END { printf "{\047private\047: %d, \047reexport\047: %d}", private, reexport }' "$work/now")
 if [ -f "$BASELINE" ]; then base=$(cat "$BASELINE"); else base='{}'; fi
+jq -es 'length == 1 and (.[0] | type) == "object"' <<<"$base" >/dev/null ||
+  { echo "glob import ratchet: $BASELINE is not one JSON object" >&2; exit 2; }
 jq -r 'to_entries[] | "\(.key)\t\(.value.private // "")\t\(.value.reexport // "")"' <<<"$base" | tr -d '\r' >"$work/base"
 
 case $cmd in
