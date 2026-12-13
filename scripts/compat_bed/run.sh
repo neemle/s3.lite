@@ -29,8 +29,7 @@ OUT="${BED_OUT:-$PWD/.check/compat_bed}"; mkdir -p "$OUT"
 IMAGE="${BED_IMAGE:-compat-bed-py}"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "image $IMAGE is missing (see the header of $0)" >&2; exit 2; }
 
-mkdir -p "$OUT/drives"
-MOUNTS=(-v "$(host "$OUT/drives"):/drives" -v "$(host "$PWD/scripts/compat_bed"):/bed:ro" -v "$(host "$PWD/tests/fixtures/vendor_compat.txt"):/profile.txt:ro" -v "$(host "$OUT"):/out")
+MOUNTS=(-v "$(host "$PWD/scripts/compat_bed"):/bed:ro" -v "$(host "$PWD/tests/fixtures/vendor_compat.txt"):/profile.txt:ro" -v "$(host "$OUT"):/out")
 ENVS=(-e "OURS_ADMIN=${OURS_ADMIN:-rest}" -e "BED_LAYOUTS=${BED_LAYOUTS:-single erasure nokms}" -e "BED_FIRST=${BED_FIRST:-original ours}")
 ENVS+=(-e "BED_REPAIR=${BED_REPAIR:-1}")
 [ -n "${OURS_ENV+x}" ] && ENVS+=(-e "OURS_ENV=$OURS_ENV")

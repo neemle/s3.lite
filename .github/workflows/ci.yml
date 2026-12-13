@@ -510,17 +510,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
-      - name: TEMPORARY (DOS-318) the new reader and judgements beside the Python bed, same drives and looks
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p .check/reader
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/.check/reader:/out" -w /src/tools/bed-reader -e CARGO_TARGET_DIR=/tmp/target \
-            rust:1.100.0-bookworm sh -c 'cargo build --locked && cp /tmp/target/debug/bed-reader /out/'
-          set +e
-          scripts/compat_bed/side_by_side/run.sh .check/compat_bed .check/reader/bed-reader
-          code=$?
-          sudo rm -rf .check/compat_bed/drives .check/compat_bed/side
-          exit "$code"
       - name: Report of the bed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
