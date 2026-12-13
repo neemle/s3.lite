@@ -1,8 +1,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::MetadataError;
 
-use super::support::{codec, container, from_hex, journal, marker, TIME};
-
+use super::support::{TIME, codec, container, from_hex, journal, marker};
 
 fn error_of(record: &[u8]) -> MetadataError {
     codec().decode(record).unwrap_err()
@@ -60,7 +59,10 @@ fn metadata_versions_above_and_below_three_are_refused() {
 fn damage_is_detected() {
     let record = codec().encode(&journal(vec![marker(1, TIME)])).unwrap();
     for length in 8..record.len() {
-        assert!(matches!(error_of(&record[..length]), MetadataError::Corrupt(_)), "length {length}");
+        assert!(
+            matches!(error_of(&record[..length]), MetadataError::Corrupt(_)),
+            "length {length}"
+        );
     }
     let mut flipped = record.clone();
     flipped[20] ^= 1;
@@ -73,7 +75,10 @@ fn damage_is_detected() {
 #[test]
 fn impossible_counts_and_leftovers_are_corrupt() {
     for block in [&[3, 3, 5][..], &[3, 3, 0xff], &[3, 3, 0, 0], &[3, 3], &[0xa1, b'x']] {
-        assert!(matches!(error_of(&container(block, &[])), MetadataError::Corrupt(_)), "{block:?}");
+        assert!(
+            matches!(error_of(&container(block, &[])), MetadataError::Corrupt(_)),
+            "{block:?}"
+        );
     }
     let huge = [3, 3, 0xd3, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
     assert!(matches!(error_of(&container(&huge, &[])), MetadataError::Corrupt(_)));

@@ -15,5 +15,10 @@ pub trait MetadataFormat: Send + Sync {
 
     fn set_inline_shard(&self, journal: &mut Journal, id: VersionId, shard: Vec<u8>);
 
-    fn remember_remote(&self, replaced: &Version, free_id: VersionId) -> Result<Option<VersionEntry>, MetadataError>;
+    fn remember_remote(
+        &self,
+        replaced: &Version,
+        free_id: VersionId,
+        writer_stamp: u64,
+    ) -> Result<Option<VersionEntry>, MetadataError>;
 }

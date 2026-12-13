@@ -1,7 +1,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{DataDirId, Journal, MetadataError, Version, VersionId};
 
-use super::support::{codec, internal, journal, marker, object, sealed, wrap, TIME};
+use super::support::{TIME, codec, internal, journal, marker, object, sealed, wrap};
 use crate::{V1MetadataFormat, V1Naming};
 
 fn ids(built: &Journal) -> Vec<u8> {
@@ -66,17 +66,48 @@ fn a_transitioned_version_leaves_a_free_version() {
         internal("transitioned-versionID", ""),
         internal("actual-size", "3"),
     ]);
-    let free = codec().remember_remote(&wrap(moved), VersionId([7; 16])).unwrap().unwrap();
+    let free = codec()
+        .remember_remote(&wrap(moved), VersionId([7; 16]), 7)
+        .unwrap()
+        .unwrap();
     assert!(free.flags.free_version && !free.flags.data_on_drive);
-    assert_eq!((free.version.id(), free.version.modified_ns()), (VersionId([7; 16]), TIME));
+    assert_eq!(
+        (free.version.id(), free.version.modified_ns()),
+        (VersionId([7; 16]), TIME)
+    );
     let names: Vec<_> = free.version.system().iter().map(|(key, _)| key.clone()).collect();
-    let expected = ["free-version", "transition-tier", "transitioned-object", "transitioned-versionID"];
+    let expected = [
+        "free-version",
+        "transition-tier",
+        "transitioned-object",
+        "transitioned-versionID",
+    ];
     assert_eq!(names, expected.map(|name| internal(name, "").0));
 }
 
 #[test]
 fn other_versions_leave_nothing_behind() {
     let free = VersionId([7; 16]);
-    assert_eq!(codec().remember_remote(&wrap(object(1, TIME)), free).unwrap(), None);
-    assert_eq!(codec().remember_remote(&marker(1, TIME), free).unwrap(), None);
+    assert_eq!(codec().remember_remote(&wrap(object(1, TIME)), free, 7).unwrap(), None);
+    assert_eq!(codec().remember_remote(&marker(1, TIME), free, 7).unwrap(), None);
+}
+
+#[test]
+fn replacing_data_drops_its_inline_shard_and_a_metadata_update_keeps_it() {
+    let mut built = journal(vec![wrap(object(1, TIME))]);
+    codec().set_inline_shard(&mut built, VersionId([1; 16]), b"x".to_vec());
+    codec().add(&mut built, sealed(wrap(object(1, TIME)))).unwrap();
+    assert_eq!(built.inline.len(), 1);
+    let mut rewritten = object(1, TIME + 1);
+    rewritten.data_dir = DataDirId([8; 16]);
+    codec().add(&mut built, sealed(wrap(rewritten))).unwrap();
+    assert!(built.inline.is_empty());
+}
+
+#[test]
+fn a_transition_still_under_way_is_not_remembered() {
+    let mut pending = object(1, TIME);
+    pending.system = Some(vec![internal("transition-status", "pending")]);
+    let remembered = codec().remember_remote(&wrap(pending), VersionId([7; 16]), 7).unwrap();
+    assert_eq!(remembered, None);
 }

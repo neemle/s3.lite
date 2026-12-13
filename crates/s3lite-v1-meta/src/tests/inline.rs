@@ -1,7 +1,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{DataDirId, InlineData, Journal, MetadataError, VersionId};
 
-use super::support::{codec, journal, object, wrap, TIME};
+use super::support::{TIME, codec, journal, object, wrap};
 
 const ID_TEXT: &str = "01010101-0101-0101-0101-010101010101";
 
@@ -24,7 +24,13 @@ fn inline_data_follows_the_checksum() {
 fn the_null_version_is_named_null() {
     let mut built = journal(vec![wrap(object(0, TIME))]);
     codec().set_inline_shard(&mut built, VersionId::default(), Vec::new());
-    assert_eq!(built.inline, vec![InlineData { key: b"null".to_vec(), shard: Vec::new() }]);
+    assert_eq!(
+        built.inline,
+        vec![InlineData {
+            key: b"null".to_vec(),
+            shard: Vec::new()
+        }]
+    );
     codec().set_inline_shard(&mut built, VersionId::default(), b"new".to_vec());
     assert_eq!(built.inline.len(), 1);
     assert_eq!(codec().inline_shard(&built, VersionId::default()), Some(&b"new"[..]));
@@ -34,7 +40,10 @@ fn the_null_version_is_named_null() {
 fn a_data_directory_name_is_accepted_as_the_key() {
     let mut built = journal(vec![wrap(object(1, TIME))]);
     let key = b"65656565-6565-6565-6565-656565656565".to_vec();
-    built.inline.push(InlineData { key, shard: b"by dir".to_vec() });
+    built.inline.push(InlineData {
+        key,
+        shard: b"by dir".to_vec(),
+    });
     assert_eq!(built.versions[0].version.data_dir(), Some(DataDirId([101; 16])));
     assert_eq!(codec().inline_shard(&built, VersionId([1; 16])), Some(&b"by dir"[..]));
     assert_eq!(codec().inline_shard(&built, VersionId([9; 16])), None);
@@ -46,7 +55,10 @@ fn a_damaged_section_keeps_the_leading_entries() {
     let decoded = codec().decode(&record[..record.len() - 2]).unwrap();
     assert!(decoded.inline.is_empty());
     let mut two = with_inline();
-    two.inline.push(InlineData { key: b"null".to_vec(), shard: b"second".to_vec() });
+    two.inline.push(InlineData {
+        key: b"null".to_vec(),
+        shard: b"second".to_vec(),
+    });
     let record = codec().encode(&two).unwrap();
     let decoded = codec().decode(&record[..record.len() - 2]).unwrap();
     assert_eq!(decoded.inline, with_inline().inline);
@@ -60,4 +72,13 @@ fn an_unknown_inline_form_is_refused() {
     *record.last_mut().unwrap() = 1;
     record.push(0x90);
     assert!(codec().decode(&record).unwrap().inline.is_empty());
+}
+
+#[test]
+fn a_delete_marker_has_no_inline_shard() {
+    let built = super::support::journal(vec![super::support::marker(3, super::support::TIME)]);
+    assert_eq!(
+        codec().inline_shard(&built, s3lite_stored_model::VersionId([3; 16])),
+        None
+    );
 }

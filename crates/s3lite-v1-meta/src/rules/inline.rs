@@ -1,0 +1,51 @@
+use s3lite_stored_model::{DataDirId, InlineData, Journal, VersionId};
+
+fn uuid_text(bytes: &[u8; 16]) -> Vec<u8> {
+    let mut text = Vec::with_capacity(36);
+    for (at, byte) in bytes.iter().enumerate() {
+        if matches!(at, 4 | 6 | 8 | 10) {
+            text.push(b'-');
+        }
+        text.extend_from_slice(format!("{byte:02x}").as_bytes());
+    }
+    text
+}
+
+pub(super) fn id_key(id: VersionId) -> Vec<u8> {
+    if id == VersionId::default() {
+        b"null".to_vec()
+    } else {
+        uuid_text(&id.0)
+    }
+}
+
+pub(super) fn data_dir_key(data_dir: DataDirId) -> Vec<u8> {
+    uuid_text(&data_dir.0)
+}
+
+pub(super) fn forget(journal: &mut Journal, key: &[u8]) {
+    journal.inline.retain(|item| item.key != key);
+}
+
+fn find<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u8]> {
+    journal
+        .inline
+        .iter()
+        .find(|item| item.key == key)
+        .map(|item| item.shard.as_slice())
+}
+
+pub(crate) fn shard(journal: &Journal, id: VersionId) -> Option<&[u8]> {
+    find(journal, &id_key(id)).or_else(|| {
+        let data_dir = journal.find(id)?.version.data_dir()?;
+        find(journal, &data_dir_key(data_dir))
+    })
+}
+
+pub(crate) fn set_shard(journal: &mut Journal, id: VersionId, shard: Vec<u8>) {
+    let key = id_key(id);
+    match journal.inline.iter_mut().find(|item| item.key == key) {
+        Some(item) => item.shard = shard,
+        None => journal.inline.push(InlineData { key, shard }),
+    }
+}

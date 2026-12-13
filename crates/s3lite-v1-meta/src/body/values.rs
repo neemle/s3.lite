@@ -1,0 +1,61 @@
+use s3lite_msgp as msgp;
+use s3lite_stored_model::{Entries, MetadataError};
+
+use crate::wire::cursor::Cursor;
+
+pub(super) fn list<'record, T>(
+    cursor: &mut Cursor<'record>,
+    item: impl Fn(&mut Cursor<'record>) -> Result<T, MetadataError>,
+) -> Result<Vec<T>, MetadataError> {
+    let count = cursor.array()?;
+    (0..count).map(|_| item(cursor)).collect()
+}
+
+pub(super) fn nullable_list<'record, T>(
+    cursor: &mut Cursor<'record>,
+    item: impl Fn(&mut Cursor<'record>) -> Result<T, MetadataError>,
+) -> Result<Option<Vec<T>>, MetadataError> {
+    if cursor.nil() {
+        Ok(None)
+    } else {
+        list(cursor, item).map(Some)
+    }
+}
+
+pub(super) fn nullable_entries<'record>(
+    cursor: &mut Cursor<'record>,
+    value: impl Fn(&mut Cursor<'record>) -> Result<&'record [u8], MetadataError>,
+) -> Result<Option<Entries>, MetadataError> {
+    if cursor.nil() {
+        return Ok(None);
+    }
+    let count = cursor.map()?;
+    let entry = |_| Ok((cursor.text()?.to_vec(), value(cursor)?.to_vec()));
+    (0..count).map(entry).collect::<Result<_, _>>().map(Some)
+}
+
+pub(super) fn append_list<T>(out: Vec<u8>, items: &[T], item: impl Fn(Vec<u8>, &T) -> Vec<u8>) -> Vec<u8> {
+    let out = msgp::append_array_header(out, items.len() as u32);
+    items.iter().fold(out, item)
+}
+
+pub(super) fn append_nullable_list<T>(
+    out: Vec<u8>,
+    items: Option<&Vec<T>>,
+    item: impl Fn(Vec<u8>, &T) -> Vec<u8>,
+) -> Vec<u8> {
+    match items {
+        Some(items) => append_list(out, items, item),
+        None => msgp::append_nil(out),
+    }
+}
+
+pub(super) fn append_entries(out: Vec<u8>, entries: Option<&Entries>, value: fn(Vec<u8>, &[u8]) -> Vec<u8>) -> Vec<u8> {
+    let Some(entries) = entries else {
+        return msgp::append_nil(out);
+    };
+    let out = msgp::append_map_header(out, entries.len() as u32);
+    entries.iter().fold(out, |out, (key, item)| {
+        value(msgp::append_string_from_bytes(out, key), item)
+    })
+}

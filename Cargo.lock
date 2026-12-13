@@ -6216,6 +6216,7 @@ dependencies = [
  "s3lite-notify",
  "s3lite-policy",
  "s3lite-s3client",
+ "s3lite-stored-model",
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
@@ -7041,6 +7042,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-stored-model"
+version = "0.0.1"
+
+[[package]]
 name = "s3lite-sysio"
 version = "0.0.1"
 dependencies = [
@@ -7206,6 +7211,17 @@ dependencies = [
  "anyhow",
  "percent-encoding",
  "url",
+]
+
+[[package]]
+name = "s3lite-v1-meta"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "s3lite-msgp",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "xxhash-rust",
 ]
 
 [[package]]

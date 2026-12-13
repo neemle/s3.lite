@@ -62,7 +62,11 @@ pub fn object(id: u8, modified_ns: i64) -> ObjectVersion {
 }
 
 pub fn marker(id: u8, modified_ns: i64) -> Version {
-    Version::DeleteMarker(DeleteMarker { id: VersionId([id; 16]), modified_ns, system: None })
+    Version::DeleteMarker(DeleteMarker {
+        id: VersionId([id; 16]),
+        modified_ns,
+        system: None,
+    })
 }
 
 pub fn wrap(object: ObjectVersion) -> Version {
@@ -74,7 +78,10 @@ pub fn sealed(version: Version) -> VersionEntry {
 }
 
 pub fn journal(versions: Vec<Version>) -> Journal {
-    Journal { versions: versions.into_iter().map(sealed).collect(), inline: Vec::new() }
+    Journal {
+        versions: versions.into_iter().map(sealed).collect(),
+        inline: Vec::new(),
+    }
 }
 
 pub fn from_hex(text: &str) -> Vec<u8> {

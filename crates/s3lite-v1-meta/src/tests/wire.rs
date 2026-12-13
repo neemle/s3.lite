@@ -2,7 +2,7 @@ use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{Journal, VersionEntry, VersionFlags};
 use xxhash_rust::xxh64::xxh64;
 
-use super::support::{codec, journal, marker, object, wrap, TIME};
+use super::support::{TIME, codec, journal, marker, object, wrap};
 
 const ID: [u8; 18] = [0xc4, 16, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17];
 
@@ -17,7 +17,10 @@ fn marker_record() -> Journal {
         flags: VersionFlags::default(),
         writer_stamp: 0,
     };
-    Journal { versions: vec![entry], inline: Vec::new() }
+    Journal {
+        versions: vec![entry],
+        inline: Vec::new(),
+    }
 }
 
 fn expected_marker_record() -> Vec<u8> {
@@ -31,7 +34,13 @@ fn expected_marker_record() -> Vec<u8> {
         b"\xa1v\x00",
     ]
     .concat();
-    let block = [&[3, 3, 1, 0xc4, header.len() as u8][..], &header, &[0xc4, body.len() as u8], &body].concat();
+    let block = [
+        &[3, 3, 1, 0xc4, header.len() as u8][..],
+        &header,
+        &[0xc4, body.len() as u8],
+        &body,
+    ]
+    .concat();
     let crc = (xxh64(&block, 0) as u32).to_be_bytes();
     let length = (block.len() as u32).to_be_bytes();
     [&b"XL2 \x01\x00\x03\x00\xc6"[..], &length, &block, &[0xce], &crc].concat()
@@ -56,8 +65,11 @@ fn signed_fields_take_signed_forms_and_keys_keep_their_order() {
     assert!(holds(&record, b"\xa8PartNums\x91\xd1\x00\xc8"));
     assert!(holds(&record, b"\xa4Size\xfb"));
     assert!(holds(&record, b"\xa5V2Obj\xde\x00\x11\xa2ID"));
-    assert!(holds(&record, b"\xa8PartETags\xc0\xa9PartSizes"));
-    assert!(holds(&record, b"\xa7MetaSys\x80\xa7MetaUsr\x81\xa4etag\xa3abc\xa1v\x07"));
+    assert!(holds(&record, b"\xa9PartETags\xc0\xa9PartSizes"));
+    assert!(holds(
+        &record,
+        b"\xa7MetaSys\x80\xa7MetaUsr\x81\xa4etag\xa3abc\xa1v\x07"
+    ));
 }
 
 #[test]

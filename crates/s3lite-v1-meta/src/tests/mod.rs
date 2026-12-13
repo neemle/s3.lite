@@ -1,8 +1,10 @@
 mod container;
 mod corpus;
+mod damage;
 mod decoding;
 mod inline;
 mod journal;
 mod rules;
+mod shapes;
 mod support;
 mod wire;

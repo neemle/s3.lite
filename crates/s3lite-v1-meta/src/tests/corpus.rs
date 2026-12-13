@@ -9,8 +9,14 @@ fn round_trip(text: &str) -> Journal {
     assert_eq!(codec().encode(&journal).unwrap(), record, "written back byte for byte");
     for entry in &journal.versions {
         let resealed = codec().seal(entry.version.clone(), entry.writer_stamp).unwrap();
-        assert_eq!(resealed.fingerprint, entry.fingerprint, "fingerprint of {:?}", entry.version.id());
+        assert_eq!(
+            resealed.fingerprint,
+            entry.fingerprint,
+            "fingerprint of {:?}",
+            entry.version.id()
+        );
         assert_eq!(resealed.flags, entry.flags, "flags of {:?}", entry.version.id());
+        assert_eq!(resealed.version, entry.version);
     }
     journal
 }
@@ -35,7 +41,12 @@ stored!(unfinished_upload, "../../tests/fixtures/unfinished_upload.hex", 1);
 #[test]
 fn versions_with_a_delete_marker() {
     let journal = round_trip(include_str!("../../tests/fixtures/versions_with_delete_marker.hex"));
-    assert!(journal.versions.iter().any(|entry| matches!(entry.version, Version::DeleteMarker(_))));
+    assert!(
+        journal
+            .versions
+            .iter()
+            .any(|entry| matches!(entry.version, Version::DeleteMarker(_)))
+    );
 }
 
 #[test]
