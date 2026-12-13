@@ -123,3 +123,20 @@ async fn a_held_back_reader_ends_when_the_next_connection_is_adopted() {
         .await
         .expect("the old loops ended and the next connection was adopted");
 }
+
+// Held back by the debug hook, a message is given up as soon as either the loops or the connection end.
+#[tokio::test(start_paused = true)]
+async fn a_held_back_message_is_given_up_when_the_loops_or_the_connection_end() {
+    let (_manager, connection) = server_side();
+    let (_release, hold) = tokio::sync::watch::channel(false);
+    connection.debug_msg(DEBUG_BLOCK_INBOUND_MESSAGES, &[DebugArg::Chan(hold)]);
+    let ping = encode_frame(&Message { op: OP_PING, ..Default::default() });
+
+    let cancelled = Ctx::background().child();
+    cancelled.cancel();
+    assert!(!connection.handle_inbound(&cancelled, &ConnHandle::new(), &ping).await, "the loops are cancelled");
+
+    let closed = ConnHandle::new();
+    closed.close();
+    assert!(!connection.handle_inbound(&Ctx::background(), &closed, &ping).await, "the connection is closed");
+}

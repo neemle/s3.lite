@@ -59,6 +59,11 @@ impl IAMObjectStore {
         self.obj_api.as_ref().unwrap().as_ref()
     }
 
+    // The object layer, for a listing that outlives the borrow of the store.
+    pub(super) fn shared_api(&self) -> Arc<dyn ObjectLayer> {
+        self.obj_api.clone().unwrap()
+    }
+
     pub fn revision_index(&self) -> Arc<IamRevisionIndex> { self.index.clone() }
 
     pub fn get_users_sys_type(&self) -> UsersSysType {
@@ -192,7 +197,7 @@ impl IAMObjectStore {
     pub async fn load_policy_docs(&self, ctx: &Ctx, map: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = list_iam_config_items(&ctx, self.obj_api.clone().unwrap(), IAM_CONFIG_POLICIES_PREFIX);
+        let mut items = list_iam_config_items(&ctx, self.shared_api(), IAM_CONFIG_POLICIES_PREFIX);
         while let Some(item) = items.recv().await {
             if let Some(error) = item.err {
                 return Err(error);
