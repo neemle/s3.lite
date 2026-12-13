@@ -1,4 +1,4 @@
-use s3lite_stored_model::{DeleteMarker, ObjectVersion};
+use s3lite_stored_model::{DeleteMarker, LegacyVersion, ObjectVersion, Version};
 use xxhash_rust::xxh3::xxh3_64;
 use xxhash_rust::xxh64::xxh64;
 
@@ -32,18 +32,32 @@ fn shared_between_drives(object: &ObjectVersion) -> ObjectVersion {
     shared
 }
 
-pub(super) fn object(object: &ObjectVersion) -> [u8; 4] {
+fn object(object: &ObjectVersion) -> [u8; 4] {
     let user = entries_digest(TEXT_SEED, object.user.as_ref());
     let entries = user ^ entries_digest(BINARY_SEED, object.system.as_ref());
     let encoded = body::object::append(Vec::new(), &shared_between_drives(object));
     folded(entries ^ xxh64(&encoded, 0))
 }
 
-pub(super) fn marker(marker: &DeleteMarker) -> [u8; 4] {
+fn marker(marker: &DeleteMarker) -> [u8; 4] {
     let entries = entries_digest(BINARY_SEED, marker.system.as_ref());
     let bare = DeleteMarker {
         system: None,
         ..marker.clone()
     };
     folded(entries ^ xxh64(&body::append_marker(Vec::new(), &bare), 0))
+}
+
+fn legacy(legacy: &LegacyVersion) -> [u8; 4] {
+    let entries = entries_digest(TEXT_SEED, Some(&legacy.object.meta));
+    folded(entries ^ xxh64(&body::legacy::shared(&legacy.body), 0))
+}
+
+pub(super) fn of(version: &Version) -> [u8; 4] {
+    match version {
+        Version::Object(found) => object(found),
+        Version::DeleteMarker(found) => marker(found),
+        Version::Legacy(found) => legacy(found),
+        Version::Unreadable(_) => *b"err\0",
+    }
 }

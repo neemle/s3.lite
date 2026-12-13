@@ -19,6 +19,15 @@ pub fn codec() -> V1MetadataFormat {
     V1MetadataFormat::new(V1Naming::new(PREFIX, vec![other_prefix()]), 1000, now)
 }
 
+pub fn writing(record: &[u8]) -> V1MetadataFormat {
+    let lowered = record.to_ascii_lowercase();
+    let other = other_prefix();
+    if !lowered.windows(other.len()).any(|window| window == other.as_bytes()) {
+        return codec();
+    }
+    V1MetadataFormat::new(V1Naming::new(other, vec![PREFIX.to_string()]), 1000, now)
+}
+
 pub fn other_prefix() -> String {
     let profile = include_str!("../../../../tests/fixtures/vendor_compat.txt");
     format!("x-{}-internal-", profile.lines().next().unwrap().trim())

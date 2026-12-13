@@ -130,3 +130,9 @@ fn the_default_codec_leaves_its_own_keys_alone() {
     }));
     assert_eq!(entry.version.system(), system);
 }
+
+#[test]
+fn a_prefix_without_a_name_is_not_internal() {
+    let user = vec![pair("x--internal-crc", "1")];
+    assert_eq!(written(&any_vendor(), Vec::new(), user.clone()).user, Some(user));
+}

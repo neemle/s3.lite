@@ -13,8 +13,8 @@ impl<'record, const COUNT: usize> Fields<'record, COUNT> {
         for _ in 0..cursor.map()? {
             let key = cursor.text()?;
             let at = keys.iter().position(|known| known.as_bytes() == key);
-            let slot = at.ok_or(MetadataError::Corrupt("unknown key"))?;
-            if values[slot].replace(cursor.raw()?).is_some() {
+            let value = cursor.raw()?;
+            if at.is_some_and(|slot| values[slot].replace(value).is_some()) {
                 return Err(MetadataError::Corrupt("duplicate key"));
             }
         }
@@ -26,7 +26,12 @@ impl<'record, const COUNT: usize> Fields<'record, COUNT> {
         self.values[slot].map(Cursor::new)
     }
 
-    pub(crate) fn required(&self, slot: usize) -> Result<Cursor<'record>, MetadataError> {
-        self.optional(slot).ok_or(MetadataError::Corrupt("missing key"))
+    pub(crate) fn read_or_zero<T: Default>(
+        &self,
+        slot: usize,
+        read: impl FnOnce(&mut Cursor<'record>) -> Result<T, MetadataError>,
+    ) -> Result<T, MetadataError> {
+        self.optional(slot)
+            .map_or_else(|| Ok(T::default()), |mut cursor| read(&mut cursor))
     }
 }

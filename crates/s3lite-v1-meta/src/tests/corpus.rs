@@ -1,14 +1,16 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{Journal, Version};
 
-use super::support::{codec, from_hex};
+use super::support::{codec, from_hex, writing};
 
 fn round_trip(text: &str) -> Journal {
     let record = from_hex(text);
     let journal = codec().decode(&record).unwrap();
     assert_eq!(codec().encode(&journal).unwrap(), record, "written back byte for byte");
     for entry in &journal.versions {
-        let resealed = codec().seal(entry.version.clone(), entry.writer_stamp).unwrap();
+        let resealed = writing(&record)
+            .seal(entry.version.clone(), entry.writer_stamp)
+            .unwrap();
         assert_eq!(
             resealed.fingerprint,
             entry.fingerprint,

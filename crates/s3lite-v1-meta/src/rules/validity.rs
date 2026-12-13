@@ -8,12 +8,19 @@ pub(crate) fn modified(modified_ns: i64) -> Result<(), MetadataError> {
     }
 }
 
+pub(crate) fn normalise_etags(parts: &mut Parts) {
+    parts.etags = parts
+        .etags
+        .take()
+        .filter(|etags| etags.iter().any(|etag| !etag.is_empty()));
+}
+
 fn columns(parts: &Parts) -> Result<(), MetadataError> {
     let count = parts.numbers.len();
     let lengths = [
         Some(parts.stored_sizes.len()),
+        parts.client_sizes.as_ref().map(Vec::len).or((count > 0).then_some(0)),
         parts.etags.as_ref().map(Vec::len),
-        parts.client_sizes.as_ref().map(Vec::len),
         parts.indexes.as_ref().map(Vec::len),
     ];
     if lengths.iter().flatten().any(|length| *length != count) {

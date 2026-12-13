@@ -1,29 +1,20 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{MetadataError, Parts};
 
+use super::object::Map;
 use super::values::{append_list, append_nullable_list, list, nullable_list};
 use crate::wire::cursor::Cursor;
 
-pub(super) struct Columns<'record> {
-    pub(super) numbers: Cursor<'record>,
-    pub(super) etags: Cursor<'record>,
-    pub(super) stored_sizes: Cursor<'record>,
-    pub(super) client_sizes: Cursor<'record>,
-    pub(super) indexes: Option<Cursor<'record>>,
-}
-
-pub(super) fn decode(mut columns: Columns<'_>) -> Result<Parts, MetadataError> {
+pub(super) fn decode(map: &Map<'_>) -> Result<Parts, MetadataError> {
     let text = |cursor: &mut Cursor<'_>| cursor.text().map(<[u8]>::to_vec);
     let binary = |cursor: &mut Cursor<'_>| cursor.binary().map(<[u8]>::to_vec);
+    let indexes = map.optional(13).map(|mut cursor| list(&mut cursor, binary));
     Ok(Parts {
-        numbers: list(&mut columns.numbers, Cursor::int)?,
-        etags: nullable_list(&mut columns.etags, text)?,
-        stored_sizes: list(&mut columns.stored_sizes, Cursor::int)?,
-        client_sizes: nullable_list(&mut columns.client_sizes, Cursor::int)?,
-        indexes: columns
-            .indexes
-            .map(|mut cursor| list(&mut cursor, binary))
-            .transpose()?,
+        numbers: map.read_or_zero(9, |cursor| list(cursor, Cursor::int))?,
+        etags: map.read_or_zero(10, |cursor| nullable_list(cursor, text))?,
+        stored_sizes: map.read_or_zero(11, |cursor| list(cursor, Cursor::int))?,
+        client_sizes: map.read_or_zero(12, |cursor| nullable_list(cursor, Cursor::int))?,
+        indexes: indexes.transpose()?,
     })
 }
 

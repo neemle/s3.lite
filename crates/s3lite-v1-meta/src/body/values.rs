@@ -22,16 +22,24 @@ pub(super) fn nullable_list<'record, T>(
     }
 }
 
+pub(super) fn entries<'record>(
+    cursor: &mut Cursor<'record>,
+    value: impl Fn(&mut Cursor<'record>) -> Result<&'record [u8], MetadataError>,
+) -> Result<Entries, MetadataError> {
+    let count = cursor.map()?;
+    let entry = |_| Ok((cursor.text()?.to_vec(), value(cursor)?.to_vec()));
+    (0..count).map(entry).collect()
+}
+
 pub(super) fn nullable_entries<'record>(
     cursor: &mut Cursor<'record>,
     value: impl Fn(&mut Cursor<'record>) -> Result<&'record [u8], MetadataError>,
 ) -> Result<Option<Entries>, MetadataError> {
     if cursor.nil() {
-        return Ok(None);
+        Ok(None)
+    } else {
+        entries(cursor, value).map(Some)
     }
-    let count = cursor.map()?;
-    let entry = |_| Ok((cursor.text()?.to_vec(), value(cursor)?.to_vec()));
-    (0..count).map(entry).collect::<Result<_, _>>().map(Some)
 }
 
 pub(super) fn append_list<T>(out: Vec<u8>, items: &[T], item: impl Fn(Vec<u8>, &T) -> Vec<u8>) -> Vec<u8> {

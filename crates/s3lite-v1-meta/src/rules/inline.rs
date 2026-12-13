@@ -39,10 +39,14 @@ fn find<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u
 }
 
 pub(crate) fn shard(journal: &Journal, id: VersionId) -> Option<&[u8]> {
-    find(journal, &id_key(id)).or_else(|| {
-        let data_dir = journal.find(id)?.version.data_dir()?;
-        find(journal, &data_dir_key(&data_dir))
-    })
+    let by_id = find(journal, &id_key(id));
+    if by_id.is_some_and(|shard| !shard.is_empty()) {
+        return by_id;
+    }
+    match journal.find(id).and_then(|entry| entry.version.data_dir()) {
+        Some(data_dir) => find(journal, &data_dir_key(&data_dir)),
+        None => by_id,
+    }
 }
 
 pub(crate) fn set_shard(journal: &mut Journal, id: VersionId, shard: Vec<u8>) {

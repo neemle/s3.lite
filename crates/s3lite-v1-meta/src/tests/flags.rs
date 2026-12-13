@@ -1,4 +1,3 @@
-use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{DeleteMarker, Version, VersionFlags, VersionId};
 
 use super::support::{TIME, internal, object, other_prefix, pair, sealed, wrap};
@@ -63,4 +62,12 @@ fn only_a_marker_is_a_free_version_and_only_an_object_has_data_flags() {
             ..VersionFlags::default()
         }
     );
+}
+
+#[test]
+fn a_restore_value_that_is_not_text_counts_as_no_copy() {
+    let mut built = object(1, TIME);
+    built.system = Some(vec![internal("transition-status", "complete")]);
+    built.user = Some(vec![(b"x-amz-restore".to_vec(), vec![0xff])]);
+    assert!(!sealed(wrap(built)).flags.data_on_drive);
 }

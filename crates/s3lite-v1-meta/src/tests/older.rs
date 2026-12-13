@@ -76,7 +76,7 @@ fn the_inline_section_of_an_older_container_follows_it() {
     let body = marker_body(include_str!("../../tests/fixtures/marker_body_empty.hex"));
     for minor in [1, 2] {
         let journal = codec()
-            .decode(&older(minor, &[body.clone()], b"\x01\x81\xa1a\xc4\x01b"))
+            .decode(&older(minor, std::slice::from_ref(&body), b"\x01\x81\xa1a\xc4\x01b"))
             .unwrap();
         assert_eq!(journal.inline.len(), 1, "minor {minor}");
     }
@@ -162,4 +162,13 @@ fn short_headers_read_the_missing_fields_as_zero() {
     let read = codec().decode(&file(1, 0, &first)).unwrap();
     assert_eq!(read.versions[0].fingerprint, [0; 4]);
     assert!(readable(&read));
+}
+
+#[test]
+fn a_damaged_body_or_list_refuses_an_older_container() {
+    for minor in [0, 1, 2] {
+        let refused = codec().decode(&older(minor, &[vec![0x80]], &[])).unwrap_err();
+        assert_eq!(refused, MetadataError::Corrupt("type"), "minor {minor}");
+    }
+    assert!(codec().decode(b"XL2 1   \x81\xa8Versions\xc3").is_err());
 }

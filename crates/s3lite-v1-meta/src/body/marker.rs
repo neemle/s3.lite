@@ -1,7 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{DeleteMarker, MetadataError, VersionId};
 
-use super::values::{append_entries, nullable_entries};
+use super::values::{append_entries, entries};
 use crate::rules::validity;
 use crate::wire::cursor::Cursor;
 use crate::wire::fields::Fields;
@@ -10,13 +10,11 @@ const KEYS: [&str; 3] = ["ID", "MTime", "MetaSys"];
 
 pub(super) fn decode(record: &[u8]) -> Result<DeleteMarker, MetadataError> {
     let map = Fields::read(record, &KEYS)?;
-    let system = map
-        .optional(2)
-        .map(|mut cursor| nullable_entries(&mut cursor, Cursor::binary));
+    let system = map.optional(2).map(|mut cursor| entries(&mut cursor, Cursor::binary));
     let marker = DeleteMarker {
-        id: VersionId(map.required(0)?.fixed()?),
-        modified_ns: map.required(1)?.int()?,
-        system: system.transpose()?.flatten(),
+        id: VersionId(map.read_or_zero(0, Cursor::fixed)?),
+        modified_ns: map.read_or_zero(1, Cursor::int)?,
+        system: system.transpose()?,
     };
     validity::modified(marker.modified_ns)?;
     Ok(marker)

@@ -85,3 +85,42 @@ fn other_values_and_later_metadata_stay() {
         );
     }
 }
+
+#[test]
+fn a_time_that_is_not_text_stays() {
+    let value = (internal("replica-timestamp", "").0, vec![0xff, 0xfe]);
+    let marker = DeleteMarker {
+        id: VersionId([1; 16]),
+        modified_ns: TIME,
+        system: Some(vec![value.clone()]),
+    };
+    let stored = record(Version::DeleteMarker(marker), 7, 1);
+    assert_eq!(codec().decode(&stored).unwrap().versions[0].version.system(), [value]);
+}
+
+#[test]
+fn a_small_part_without_an_index_changes_nothing() {
+    let mut built = object(1, TIME);
+    built.parts.client_sizes = Some(vec![1]);
+    built.parts.stored_sizes = vec![1];
+    built.parts.indexes = Some(vec![Vec::new()]);
+    let stored = record(wrap(built), AFFECTED, 2);
+    assert_eq!(indexes(&stored), Some(vec![Vec::new()]));
+}
+
+#[test]
+fn entries_of_an_older_container_are_converted_too() {
+    let system = vec![internal("replica-timestamp", "2023-01-02T03:04:05+02:00")];
+    let marker = DeleteMarker {
+        id: VersionId([1; 16]),
+        modified_ns: TIME,
+        system: Some(system),
+    };
+    let body = pieces(&record(Version::DeleteMarker(marker), 7, 3)).remove(0).1;
+    let older = [&b"XL2 1   \x81\xa8Versions\x91"[..], &body].concat();
+    let read = codec().decode(&older).unwrap();
+    assert_eq!(
+        read.versions[0].version.system()[0],
+        internal("replica-timestamp", "2023-01-02T01:04:05Z")
+    );
+}

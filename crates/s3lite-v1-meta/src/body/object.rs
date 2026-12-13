@@ -1,9 +1,9 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{
-    ChecksumAlgorithm, CodingAlgorithm, DataDirId, Erasure, MetadataError, ObjectVersion, VersionId,
+    ChecksumAlgorithm, CodingAlgorithm, DataDirId, Erasure, MetadataError, ObjectVersion, Parts, VersionId,
 };
 
-use super::columns::{self, Columns};
+use super::columns;
 use super::values::{append_entries, append_list, list, nullable_entries};
 use crate::rules::validity;
 use crate::wire::cursor::Cursor;
@@ -33,51 +33,50 @@ const KEYS: [&str; 18] = [
     "MetaUsr",
 ];
 
-type Map<'record> = Fields<'record, 18>;
+pub(super) type Map<'record> = Fields<'record, 18>;
 
 fn small(cursor: &mut Cursor<'_>) -> Result<u8, MetadataError> {
     u8::try_from(cursor.int()?).map_err(|_| MetadataError::Invalid("shard counts"))
 }
 
 fn erasure(map: &Map<'_>) -> Result<Erasure, MetadataError> {
-    if map.required(2)?.byte()? != REED_SOLOMON {
+    if map.read_or_zero(2, Cursor::byte)? != REED_SOLOMON {
         return Err(MetadataError::Invalid("coding algorithm"));
     }
-    if map.required(8)?.byte()? != HIGHWAY_STREAMING {
+    if map.read_or_zero(8, Cursor::byte)? != HIGHWAY_STREAMING {
         return Err(MetadataError::Invalid("checksum algorithm"));
     }
     Ok(Erasure {
         coding: CodingAlgorithm::ReedSolomon,
         checksum: ChecksumAlgorithm::HighwayStreaming,
-        data_shards: small(&mut map.required(3)?)?,
-        parity_shards: small(&mut map.required(4)?)?,
-        block_size: map.required(5)?.int()?,
-        shard_index: small(&mut map.required(6)?)?,
-        distribution: list(&mut map.required(7)?, Cursor::byte)?,
+        data_shards: map.read_or_zero(3, small)?,
+        parity_shards: map.read_or_zero(4, small)?,
+        block_size: map.read_or_zero(5, Cursor::int)?,
+        shard_index: map.read_or_zero(6, small)?,
+        distribution: map.read_or_zero(7, |cursor| list(cursor, Cursor::byte))?,
     })
 }
 
-fn part_columns<'record>(map: &Map<'record>) -> Result<Columns<'record>, MetadataError> {
-    Ok(Columns {
-        numbers: map.required(9)?,
-        etags: map.required(10)?,
-        stored_sizes: map.required(11)?,
-        client_sizes: map.required(12)?,
-        indexes: map.optional(13),
-    })
+fn parts(map: &Map<'_>) -> Result<Parts, MetadataError> {
+    let mut parts = columns::decode(map)?;
+    let count = parts.numbers.len();
+    validity::normalise_etags(&mut parts);
+    parts.etags = parts.etags.filter(|etags| etags.len() == count);
+    parts.indexes = parts.indexes.filter(|indexes| indexes.len() == count);
+    Ok(parts)
 }
 
 pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
     let map = Fields::read(record, &KEYS)?;
     let object = ObjectVersion {
-        id: VersionId(map.required(0)?.fixed()?),
-        data_dir: DataDirId(map.required(1)?.fixed()?),
+        id: VersionId(map.read_or_zero(0, Cursor::fixed)?),
+        data_dir: DataDirId(map.read_or_zero(1, Cursor::fixed)?),
         erasure: erasure(&map)?,
-        parts: columns::decode(part_columns(&map)?)?,
-        size: map.required(14)?.int()?,
-        modified_ns: map.required(15)?.int()?,
-        system: nullable_entries(&mut map.required(16)?, Cursor::binary)?,
-        user: nullable_entries(&mut map.required(17)?, Cursor::text)?,
+        parts: parts(&map)?,
+        size: map.read_or_zero(14, Cursor::int)?,
+        modified_ns: map.read_or_zero(15, Cursor::int)?,
+        system: map.read_or_zero(16, |cursor| nullable_entries(cursor, Cursor::binary))?,
+        user: map.read_or_zero(17, |cursor| nullable_entries(cursor, Cursor::text))?,
     };
     validity::object(&object)?;
     Ok(object)

@@ -1,7 +1,9 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, MetadataError, VersionId};
+use s3lite_stored_model::{Journal, MetadataError, Version, VersionId};
 
-use super::support::{TIME, codec, file, journal, marker, object, pair, pieces, sealed, unreadable, wrap};
+use super::support::{PREFIX, TIME, codec, file, journal, marker, object, pair, pieces, sealed, unreadable, wrap};
+use crate::V1Naming;
+use crate::rules::seal::Sealer;
 
 fn ids(built: &Journal) -> Vec<u8> {
     built.versions.iter().map(|entry| entry.version.id().0[0]).collect()
@@ -69,4 +71,52 @@ fn a_damaged_version_can_be_overwritten() {
     let mut read = codec().decode(&with_damaged_newest()).unwrap();
     codec().add(&mut read, sealed(wrap(object(2, TIME + 1)))).unwrap();
     assert_eq!(unreadable(&read.versions[0].version), None);
+}
+
+#[test]
+fn an_unreadable_version_has_no_signature() {
+    let mut read = codec().decode(&with_damaged_newest()).unwrap();
+    let version = read.versions.remove(0).version;
+    let naming = V1Naming::new(PREFIX, Vec::new());
+    let entry = Sealer {
+        naming: &naming,
+        now_ns: 0,
+    }
+    .stamped(version, 0);
+    assert_eq!((entry.fingerprint, entry.flags.data_on_drive), (*b"err\0", false));
+}
+
+#[test]
+fn a_changed_stamp_rewrites_a_carried_body() {
+    let mut entries = pieces(&codec().encode(&journal(vec![wrap(object(1, TIME))])).unwrap());
+    entries[0].1[0] += 1;
+    entries[0].1.extend_from_slice(b"\xa2zz\x01");
+    let mut read = codec().decode(&file(3, 3, &entries)).unwrap();
+    assert!(read.versions[0].carried.is_some());
+    read.versions[0].writer_stamp = 9;
+    let written = codec().decode(&codec().encode(&read).unwrap()).unwrap();
+    assert_eq!(
+        (written.versions[0].writer_stamp, written.versions[0].carried.clone()),
+        (9, None)
+    );
+}
+
+#[test]
+fn a_changed_version_rewrites_a_carried_body() {
+    let mut entries = pieces(&codec().encode(&journal(vec![marker(1, TIME)])).unwrap());
+    entries[0].1[0] += 1;
+    entries[0].1.extend_from_slice(b"\xa2zz\x01");
+    let mut read = codec().decode(&file(3, 3, &entries)).unwrap();
+    let Version::DeleteMarker(found) = &mut read.versions[0].version else {
+        panic!("marker")
+    };
+    found.system = Some(vec![pair("note", "new")]);
+    let written = codec().decode(&codec().encode(&read).unwrap()).unwrap();
+    assert_eq!(
+        (
+            written.versions[0].version.system().len(),
+            written.versions[0].carried.clone()
+        ),
+        (1, None)
+    );
 }

@@ -3,99 +3,106 @@ use s3lite_stored_model::{Journal, MetadataError, VersionEntry};
 use xxhash_rust::xxh64::xxh64;
 
 use super::cursor::Cursor;
-use super::header::{self, Header};
-use super::inline;
-use crate::body;
+use super::header;
+use super::{entry, inline, older};
+use crate::rules::rank::Header;
+use crate::rules::seal::Sealer;
 
 const MAGIC: &[u8] = b"XL2 ";
 const FIRST_FORM: &[u8] = b"1   ";
 const MAJOR: u16 = 1;
 const MINOR: u16 = 3;
-const METADATA_VERSION: u64 = 3;
+const CURRENT: u64 = 3;
 const LONG_BINARY: u8 = 0xc6;
 const CHECKSUM: u8 = 0xce;
 
-fn age(found: u64, current: u64) -> Result<(), MetadataError> {
-    match found.cmp(&current) {
-        std::cmp::Ordering::Less => Err(MetadataError::OlderForm),
-        std::cmp::Ordering::Equal => Ok(()),
-        std::cmp::Ordering::Greater => Err(MetadataError::NewerForm),
-    }
-}
-
-fn after_versions(record: &[u8]) -> Result<&[u8], MetadataError> {
+fn minor_form(record: &[u8]) -> Result<(u16, &[u8]), MetadataError> {
     let rest = record.strip_prefix(MAGIC).ok_or(MetadataError::Unrecognized)?;
     let (versions, rest) = rest.split_first_chunk::<4>().ok_or(MetadataError::Unrecognized)?;
     if versions == FIRST_FORM {
-        return Err(MetadataError::OlderForm);
+        return Ok((0, rest));
     }
-    age(u16::from_le_bytes([versions[0], versions[1]]).into(), MAJOR.into())?;
-    age(u16::from_le_bytes([versions[2], versions[3]]).into(), MINOR.into())?;
-    Ok(rest)
+    match u16::from_le_bytes([versions[0], versions[1]]) {
+        MAJOR => Ok((u16::from_le_bytes([versions[2], versions[3]]), rest)),
+        0 => Err(MetadataError::OlderForm),
+        _ => Err(MetadataError::NewerForm),
+    }
 }
 
-fn marked_number<'record>(
-    rest: &'record [u8],
-    marker: u8,
-    what: &'static str,
-) -> Result<(u32, &'record [u8]), MetadataError> {
-    let (found, rest) = rest.split_first_chunk::<5>().ok_or(MetadataError::Corrupt(what))?;
-    if found[0] != marker {
-        return Err(MetadataError::Corrupt(what));
-    }
-    Ok((u32::from_be_bytes([found[1], found[2], found[3], found[4]]), rest))
-}
-
-fn checked_block(rest: &[u8]) -> Result<(&[u8], &[u8]), MetadataError> {
-    let (length, rest) = marked_number(rest, LONG_BINARY, "length")?;
-    let (block, rest) = rest
-        .split_at_checked(length as usize)
-        .ok_or(MetadataError::Corrupt("length"))?;
-    let (expected, tail) = marked_number(rest, CHECKSUM, "checksum")?;
-    if xxh64(block, 0) as u32 != expected {
+fn block<'record>(cursor: &mut Cursor<'record>, checked: bool) -> Result<&'record [u8], MetadataError> {
+    let block = cursor.binary().map_err(|_| MetadataError::Corrupt("length"))?;
+    let expected = if checked {
+        cursor.uint().map_err(|_| MetadataError::Corrupt("checksum"))?
+    } else {
+        0
+    };
+    if checked && u64::from(xxh64(block, 0) as u32) != expected {
         return Err(MetadataError::Corrupt("checksum"));
     }
-    Ok((block, tail))
+    Ok(block)
 }
 
-fn version_entry(cursor: &mut Cursor<'_>) -> Result<VersionEntry, MetadataError> {
-    let header = Header::decode(cursor.binary()?)?;
-    let (version, writer_stamp) = body::decode(cursor.binary()?, &header.id, header.modified_ns)?;
-    header.matches(&version)?;
-    let (fingerprint, flags, shards) = (header.fingerprint, header.flags, header.shards);
-    Ok(VersionEntry { version, fingerprint, flags, shards, writer_stamp, carried: None })
+fn block_versions(cursor: &mut Cursor<'_>) -> Result<(u64, u64), MetadataError> {
+    let (of_headers, of_bodies) = (cursor.uint()?, cursor.uint()?);
+    if of_headers > CURRENT || of_bodies > CURRENT {
+        return Err(MetadataError::NewerForm);
+    }
+    if of_headers == 0 {
+        return Err(MetadataError::OlderForm);
+    }
+    Ok((of_headers, of_bodies))
 }
 
-fn versions(block: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
+fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
     let mut cursor = Cursor::new(block);
-    age(cursor.uint()?, METADATA_VERSION)?;
-    age(cursor.uint()?, METADATA_VERSION)?;
+    let (of_headers, of_bodies) = block_versions(&mut cursor)?;
     let count = usize::try_from(cursor.int()?).map_err(|_| MetadataError::Corrupt("version count"))?;
     if count > cursor.rest().len() {
         return Err(MetadataError::Corrupt("version count"));
     }
-    let entries = (0..count)
-        .map(|_| version_entry(&mut cursor))
-        .collect::<Result<_, _>>()?;
+    let next = |_| {
+        let header = header::decode(cursor.binary()?, of_headers)?;
+        entry::read(sealer, header, cursor.binary()?, of_bodies)
+    };
+    let entries = (0..count).map(next).collect::<Result<_, _>>()?;
     cursor.finish()?;
     Ok(entries)
 }
 
-pub(crate) fn decode(record: &[u8]) -> Result<Journal, MetadataError> {
-    let (block, tail) = checked_block(after_versions(record)?)?;
-    Ok(Journal {
-        versions: versions(block)?,
-        inline: inline::decode(tail)?,
-        inline_tail: Vec::new(),
-    })
+fn journal(versions: Vec<VersionEntry>, section: &[u8]) -> Journal {
+    let (inline, inline_tail) = inline::decode(section);
+    Journal {
+        versions,
+        inline,
+        inline_tail,
+    }
+}
+
+fn framed(sealer: &Sealer<'_>, rest: &[u8], minor: u16) -> Result<Journal, MetadataError> {
+    let mut cursor = Cursor::new(rest);
+    let found = block(&mut cursor, minor >= 2)?;
+    let entries = if minor < MINOR {
+        older::versions(sealer, found)?
+    } else {
+        versions(sealer, found)?
+    };
+    Ok(journal(entries, cursor.rest()))
+}
+
+pub(crate) fn decode(sealer: &Sealer<'_>, record: &[u8]) -> Result<Journal, MetadataError> {
+    let (minor, rest) = minor_form(record)?;
+    if minor == 0 {
+        return Ok(journal(older::versions(sealer, rest)?, &[]));
+    }
+    framed(sealer, rest, minor)
 }
 
 fn block_of(entries: &[VersionEntry]) -> Vec<u8> {
-    let block = msgp::append_uint64(msgp::append_uint64(Vec::new(), METADATA_VERSION), METADATA_VERSION);
+    let block = msgp::append_uint64(msgp::append_uint64(Vec::new(), CURRENT), CURRENT);
     let block = msgp::append_int(block, entries.len() as i64);
-    entries.iter().fold(block, |block, entry| {
-        let block = msgp::append_bytes(block, &header::encode(entry));
-        msgp::append_bytes(block, &body::encode(entry))
+    entries.iter().fold(block, |block, found| {
+        let block = msgp::append_bytes(block, &header::encode(&Header::of(found)));
+        msgp::append_bytes(block, &entry::body_of(found))
     })
 }
 
@@ -109,5 +116,5 @@ pub(crate) fn encode(journal: &Journal) -> Vec<u8> {
     out.extend_from_slice(&block);
     out.push(CHECKSUM);
     out.extend_from_slice(&(xxh64(&block, 0) as u32).to_be_bytes());
-    inline::append(out, &journal.inline)
+    inline::append(out, &journal.inline, &journal.inline_tail)
 }
