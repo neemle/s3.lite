@@ -63,6 +63,7 @@ jobs:
           mkdir -p .check
           scripts/dk.sh cargo clippy --workspace --all-targets --locked --message-format=json > .check/clippy.json
           python3 scripts/clippy_ratchet.py .check/clippy.json
+          scripts/ci/side_by_side_tmp.sh clippy .check/clippy.json
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
@@ -79,7 +80,13 @@ jobs:
         with:
           target: arch
           target-cache: "false"
+      - name: Temporary side by side of the old and new ratchets (DOS-318)
+        run: scripts/ci/side_by_side_tmp.sh sources
+      - name: Shell tests of the scripts
+        if: ${{ !cancelled() }}
+        run: scripts/tests/run.sh
       - name: Python tests of the scripts
+        if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - name: archlint, crate graph
         if: ${{ !cancelled() }}
@@ -211,7 +218,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 180
     env:
-      S3LITE_DEV_IMAGE: silo-dev-base # scripts/dk.sh and scripts/ci/reclaim.sh use this image
+      # a tag of this run: two jobs on one self-hosted daemon must not share the image of a base commit
+      S3LITE_DEV_IMAGE: silo-dev-base:${{ github.run_id }}-${{ github.run_attempt }} # scripts/dk.sh and scripts/ci/reclaim.sh use this image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -234,7 +242,7 @@ jobs:
         with:
           context: main-base/docker
           file: main-base/docker/dev.Dockerfile
-          tags: silo-dev-base
+          tags: ${{ env.S3LITE_DEV_IMAGE }}
           load: true
           push: false
           cache-from: type=gha,scope=silo-dev
@@ -261,6 +269,9 @@ jobs:
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
+      - name: Remove the base dev image of this run
+        if: always()
+        run: docker image rm "$S3LITE_DEV_IMAGE" || true
 
   unit:
     name: unit

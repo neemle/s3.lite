@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# scripts/file_size_ratchet.sh and scripts/glob_import_ratchet.sh over small trees of their own.
+. "$(dirname "$0")/lib.sh"
+
+tree() { rm -rf "$TMP/root"; mkdir -p "$TMP/root/arch" "$TMP/root/crates/a/src" "$TMP/root/src"; export RATCHET_ROOT="$TMP/root"; }
+# lines <count> <file>
+lines() { mkdir -p "$(dirname "$TMP/root/$2")"; awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) print "// x" }' >"$TMP/root/$2"; }
+file() { mkdir -p "$(dirname "$TMP/root/$1")"; printf '%s' "$2" >"$TMP/root/$1"; }
+size_base() { echo "$1" >"$TMP/root/arch/file_size_baseline.json"; }
+size() { run "$SCRIPTS/file_size_ratchet.sh" "$1"; }
+glob_base() { echo "$1" >"$TMP/root/arch/glob_import_baseline.json"; }
+glob() { run "$SCRIPTS/glob_import_ratchet.sh" "$1" "${2:-}"; }
+value() { jq -r "$1" "$TMP/root/arch/$2" | tr -d '\r'; }
+
+test_a_file_over_the_limit_that_is_not_in_the_baseline_fails() {
+  tree; size_base '{"limit":300,"offenders":{}}'; lines 301 crates/a/src/x.rs; lines 300 crates/a/src/y.rs
+  size check
+  eq code 1 "$CODE"
+  eq output "file size ratchet: crates/a/src/x.rs: 301 lines (limit 300, not in the baseline)
+file size ratchet: FAILED - 1 files over 300 (baseline 0, exempt 0)" "$OUT"
+}
+test_a_baseline_file_may_shrink_but_not_grow() {
+  tree; size_base '{"limit":300,"offenders":{"crates/a/src/x.rs":400}}'
+  lines 399 crates/a/src/x.rs; size check; eq shrunk 0 "$CODE"
+  lines 401 crates/a/src/x.rs; size check; eq grown 1 "$CODE"; has message "401 lines (baseline 400)" "$OUT"
+}
+test_exempt_files_are_capped_at_their_recorded_size() {
+  tree; size_base '{"limit":300,"offenders":{},"exempt":{"crates/a/src/db.rs":{"lines":1209,"reason":"data table"}}}'
+  lines 1209 crates/a/src/db.rs; size check; eq capped 0 "$CODE"
+  lines 1210 crates/a/src/db.rs; size check; eq over 1 "$CODE"
+}
+test_a_last_line_without_newline_is_counted() {
+  tree; size_base '{"limit":1,"offenders":{}}'; file src/x.rs $'a\nb'
+  size check; eq code 1 "$CODE"; has message "src/x.rs: 2 lines" "$OUT"
+}
+test_build_output_is_left_out_and_a_source_folder_called_target_is_not() {
+  tree; size_base '{"limit":300,"offenders":{}}'
+  file crates/a/Cargo.toml ''; lines 301 crates/a/target/built.rs; lines 301 crates/a/src/fixtures/f.rs
+  size check; eq left_out 0 "$CODE"
+  lines 301 crates/a/src/target/real.rs; size check; eq source 1 "$CODE"; has message "src/target/real.rs" "$OUT"
+}
+test_update_lowers_and_refuses_to_raise() {
+  tree; size_base '{"limit":300,"offenders":{"crates/a/src/x.rs":400}}'
+  lines 401 crates/a/src/x.rs; size update; eq refused 1 "$CODE"; has message "refusing to raise: crates/a/src/x.rs" "$OUT"
+  lines 350 crates/a/src/x.rs; size update; eq written 0 "$CODE"
+  eq baseline 350 "$(value '.offenders["crates/a/src/x.rs"]' file_size_baseline.json)"
+}
+test_private_and_reexport_globs_are_counted() {
+  tree; file crates/a/src/x.rs $'use crate::prelude::*;\npub use inner::*;\nuse std::io::{self, Read};\n'
+  glob_base '{}'
+  glob check
+  eq code 1 "$CODE"
+  eq output "glob import ratchet: a private: 1 (baseline 0)
+glob import ratchet: a reexport: 1 (baseline 0)
+glob import ratchet: FAILED {'private': 1, 'reexport': 1}" "$OUT"
+  glob_base '{"a":{"private":1,"reexport":1}}'
+  glob check; eq allowed 0 "$CODE"
+}
+# total_of <file> <text>
+total_of() { tree; file "$1" "$2"; glob report; printf '%s\n' "$OUT" | tail -1; }
+test_super_glob_is_allowed_in_test_modules_only() {
+  eq plain "total {'private': 1, 'reexport': 0}" "$(total_of crates/a/src/x.rs $'use super::*;\n')"
+  eq test_file "total {'private': 0, 'reexport': 0}" "$(total_of crates/a/src/x/tests.rs $'use super::*;\n')"
+  eq inline "total {'private': 0, 'reexport': 0}" "$(total_of crates/a/src/x.rs $'fn f() {}\n#[cfg(test)]\nmod tests {\n    use super::*;\n}\n')"
+}
+test_a_glob_in_a_group_or_across_lines_counts() {
+  eq group "total {'private': 1, 'reexport': 0}" "$(total_of crates/a/src/x.rs $'use a::{b, c::*};\n')"
+  eq spread "total {'private': 1, 'reexport': 0}" "$(total_of crates/a/src/x.rs $'use a::{\n    b,\n    c::*,\n};\n')"
+}
+test_glob_update_refuses_to_raise() {
+  tree; file crates/a/src/x.rs $'use a::*;\nuse b::*;\n'; glob_base '{"a":{"private":1,"reexport":0}}'
+  glob update; eq refused 1 "$CODE"; has message "refusing to raise a private: 2 > 1" "$OUT"
+  glob update --force; eq forced 0 "$CODE"
+  eq baseline 2 "$(value .a.private glob_import_baseline.json)"
+}
+
+run_tests
