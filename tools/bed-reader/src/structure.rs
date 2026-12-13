@@ -124,9 +124,14 @@ fn content_shape(data: &[u8]) -> Result<Json, String> {
     if let Some(found) = headed_msgpack(data)? {
         return Ok(found);
     }
+    Ok(opaque(data))
+}
+
+/// what is known of bytes that are no document
+fn opaque(data: &[u8]) -> Json {
     let kind = if data.is_empty() { "empty" } else { "len>0" };
     let first = if data.len() < 8 { hex(&data[..data.len().min(1)]) } else { "-".to_string() };
-    Ok(json!({"opaque": kind, "first byte": first}))
+    json!({"opaque": kind, "first byte": first})
 }
 
 fn number(value: &Value) -> Result<Json, String> {
@@ -179,9 +184,15 @@ fn meta_shape(meta: &XlMeta, relative: &str) -> Result<Json, String> {
     });
     let system = relative.starts_with(".minio.sys/") && !relative.starts_with(".minio.sys/multipart");
     if let Some((_, shard)) = meta.inline.first().filter(|_| system) {
-        // a system record on one drive: the bitrot hash, then the record itself
-        let shard = shard.binary("inline data")?;
-        out["record"] = content_shape(after_hash(shard)?)?;
+        // a system record on one drive: the bitrot hash, then the record itself, or one shard of it
+        let shard = after_hash(shard.binary("inline data")?)?;
+        let newest = meta.versions.first().and_then(|(_, body)| body.get("V2Obj")?.get("EcM")?.int());
+        out["record"] = match content_shape(shard) {
+            Ok(shape) => shape,
+            // one data shard of several is a part of the record and need not read as a whole one
+            Err(_) if newest != Some(1) => opaque(shard),
+            Err(error) => return Err(error),
+        };
     }
     Ok(out)
 }
