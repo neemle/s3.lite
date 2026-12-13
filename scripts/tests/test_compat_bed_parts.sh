@@ -91,4 +91,15 @@ test_a_delete_marker_lists_only_what_sdk_clients_show() {
   eq "a version" '{"Key":"k","ETag":"e","marker":false}' \
     "$(jq -cn -L "$BED" 'include "xml"; {Key: "k", ETag: "e"} | listed_entry(false)')"
 }
+
+test_a_retention_date_reads_as_the_cli_shows_it() {
+  local given shown
+  while read -r given shown; do
+    eq "$given" "\"$shown\"" "$(printf 'x-amz-object-lock-retain-until-date: %s\r\n' "$given" | jq -cRs "$HEAD_JQ | .ObjectLockRetainUntilDate")"
+  done <<'DATES'
+2031-06-01T00:00:00Z 2031-06-01T00:00:00+00:00
+2031-06-01T00:00:00.000Z 2031-06-01T00:00:00+00:00
+2031-06-01T01:02:03.120Z 2031-06-01T01:02:03.120000+00:00
+DATES
+}
 run_tests
