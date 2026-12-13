@@ -52,6 +52,14 @@ while IFS=$'\t' read -r -a line; do
       jq -n -L "$BED" --arg reader "${line[2]}" --arg seen "${line[3]}" --slurpfile a "$OUT/${line[4]}" \
         --slurpfile b "$OUT/${line[5]}" 'include "bed"; [differences($a[0]; $b[0]; "")]
           | {differences: ., unexpected: unexpected($reader; $seen)}' >"$TMP/new" ;;
+    site)
+      mapfile -t list < <(drives "${line[@]:4}")
+      "$READER" record config/site-replication/state.json "$KMS" "${list[@]}" | jq -r .text >"$TMP/state.json"
+      { "$JUDGE" site "$TMP/state.json" "${line[2]}" "${line[3]}" true || true; } | jq length >"$TMP/new" ;;
+    tier)
+      mapfile -t list < <(drives "${line[@]:5}")
+      "$READER" record config/tier-config.bin "$KMS" "${list[@]}" >"$TMP/record"
+      { "$JUDGE" tier "$TMP/record" "${line[2]}" "${line[3]}" "${line[4]}" || true; } | jq length >"$TMP/new" ;;
     judged)
       jq -n -L "$BED" --slurpfile a "$OUT/${line[2]}" --slurpfile b "$OUT/${line[3]}" 'include "bed";
         [structure_differences($a[0]; $b[0]; "")] | {differences: ., unexplained: unexplained}' >"$TMP/new" ;;
@@ -61,7 +69,7 @@ done <"$SIDE/manifest.tsv"
 
 status=0
 echo "=== side by side with the Python bed, same drives and looks"
-for kind in structure record changes damage look judged; do
+for kind in structure record changes damage look judged site tier; do
   echo "$kind: ${SAME[$kind]:-0} same, ${DIFFERENT[$kind]:-0} different"
   [ -z "${DIFFERENT[$kind]:-}" ] || status=1
   [ -n "${SAME[$kind]:-}" ] || { echo "$kind: nothing compared"; status=1; }
@@ -85,10 +93,11 @@ relative=$(grep -F "$(basename "${sealed:-none}")" "$SIDE/manifest.tsv" | cut -f
 
 # a system record stored under another name: its form and the look at the drive differ
 "$READER" structure "$TMP/copy/d1" >"$TMP/whole.json"
+setting=$TMP/copy/d1/.minio.sys/format.json
 format=$TMP/copy/d1/.minio.sys/config/config.json/xl.meta
-sed -i 's/region/regiom/' "$format"
+sed -i 's/"version"/"versiom"/' "$setting"
 "$READER" structure "$TMP/copy/d1" >"$TMP/renamed.json"
-broken "a renamed setting in a stored record" 1 "$JUDGE" structure "$TMP/whole.json" "$TMP/renamed.json"
+broken "a renamed name in a stored document" 1 "$JUDGE" structure "$TMP/whole.json" "$TMP/renamed.json"
 # a cut off xl.meta
 truncate -s 20 "$format"
 "$READER" structure "$TMP/copy/d1" >"$TMP/cut.json"
@@ -102,7 +111,7 @@ if [ -n "$relative" ]; then
 fi
 # the stored tier configuration against an account that was never set
 "$READER" record config/tier-config.bin "$KMS" "$root"/d[0-9]* >"$TMP/tier.json"
-broken "a tier account that is not stored" 1 "$JUDGE" tier "$TMP/tier.json" true BEDTIERKEYZ999
+broken "a tier account that is not stored" 1 "$JUDGE" tier "$TMP/tier.json" "$(jq .sealed "$TMP/tier.json")" BEDTIERKEYZ999
 # a look in which one body changed
 look=$case_dir/1-write.json
 jq '(.buckets.plain.versions | keys[0]) as $k | .buckets.plain.versions[$k].body = [0, "0"]' "$look" >"$TMP/look.json"

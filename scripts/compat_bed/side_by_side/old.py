@@ -11,6 +11,8 @@ import known  # noqa: E402
 import observe  # noqa: E402
 import records  # noqa: E402
 import structure  # noqa: E402
+import sites  # noqa: E402
+import tier  # noqa: E402
 from server import KMS_KEY  # noqa: E402
 
 OUT, DRIVES, SIDE = "/out", "/out/drives", "/out/side"
@@ -62,6 +64,27 @@ def stored(drives, relative):
     return {"comparable": seen, "document": records.document(record, SITE_IDS)}
 
 
+def verdicts(manifest):
+    """the number of findings of the site state and tier checks, on the drives as they are and against wrong expectations"""
+    for name, drives in sorted(drive_sets().items()):
+        rel = [os.path.relpath(d, DRIVES) for d in drives]
+        if name.startswith("site-"):
+            # the directory of a site is <root>/<site>/d<n>
+            case, site = os.path.dirname(os.path.dirname(drives[0])), name.rsplit("_", 1)[1]
+            real = {s: sites.deployment_id(os.path.join(case, s, "d1")) for s in sites.SITES}
+            data = records.read(drives, records.SITE_STATE)["data"]
+            for tag, ids in (("good", real), ("swapped", {"siteA": real["siteB"], "siteB": real["siteA"]})):
+                out = "site-%s-%s.json" % (name, tag)
+                save(out, len(sites.stored_problems(data, ids, site, True)))
+                manifest.append(["site", out, json.dumps(ids), site] + rel)
+        elif records.read(drives, records.TIER_CONFIG) is not None:
+            kms = KMS_KEY if records.sealed(records.read(drives, records.TIER_CONFIG)) else None
+            for tag, account in tier.ACCOUNTS.items():
+                out = "tier-%s-%s.json" % (name, tag)
+                save(out, len(tier.stored(drives, account, kms)[1]))
+                manifest.append(["tier", out, "true" if kms else "false", account[0], account[1]] + rel)
+
+
 def main():
     os.makedirs(SIDE, exist_ok=True)
     manifest = []
@@ -79,6 +102,7 @@ def main():
         manifest.append(["changes", "changes-%s.json" % name] + [os.path.relpath(d, DRIVES) for d in drives])
         save("damage-%s.json" % name, disk.planted_damage(drives))
         manifest.append(["damage", "damage-%s.json" % name] + [os.path.relpath(d, DRIVES) for d in drives])
+    verdicts(manifest)
     for case in sorted(glob.glob(OUT + "/*-first")):
         kind = case.rsplit("-", 2)[1]
         for older, newer, second in PAIRS:
