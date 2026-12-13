@@ -1,0 +1,59 @@
+# TEMPORARY (DOS-315): coverage of the whole workspace on the pull request of fix/DOS-315-coverage-gaps, with line-level
+# data. ci.yml runs coverage only on a push to main. Removed before the branch is offered for merge.
+name: coverage-pr-tmp
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-pr-tmp-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: coverage-pr-tmp / workspace
+    if: ${{ github.head_ref == 'fix/DOS-315-coverage-gaps' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: cov-workspace
+          target-cache: "false"
+      - name: Instrumented unit run with the full export
+        run: |
+          mkdir -p .check/cov
+          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-workspace CARGO_BUILD_JOBS="$(nproc)" \
+            cargo llvm-cov --branch --ignore-run-fail --workspace --lib --json --output-path /work/.check/cov/full.json \
+            --ignore-filename-regex '(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+      - name: Ratchet check of every crate against its baseline
+        if: ${{ !cancelled() }}
+        run: |
+          python3 scripts/ci/cov_check.py .check/cov/full.json || status=$?
+          gzip -9 .check/cov/full.json
+          exit "${status:-0}"
+      - name: Coverage export
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-full
+          path: .check/cov/full.json.gz
+          include-hidden-files: true
+          retention-days: 3
