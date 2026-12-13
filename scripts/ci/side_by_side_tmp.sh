@@ -78,8 +78,8 @@ case $1 in
         printf '{"reason":"compiler-message","message":{"code":{"code":"clippy::too_many_lines"},"spans":[{"is_primary":true,"file_name":"src/zz/a.rs","line_start":%s,"column_start":1}]}}\n' "$i"
       done; } >"$work/broken.json"
     same "clippy, BROKEN input" 1 "python3 scripts/clippy_ratchet.py '$work/broken.json'" "scripts/clippy_ratchet.sh '$work/broken.json'"
-    same "clippy, BROKEN input, baseline refused" 1 "python3 scripts/clippy_ratchet.py '$work/broken.json' --write-baseline | head -1" \
-      "scripts/clippy_ratchet.sh '$work/broken.json' --write-baseline | head -1"
+    same "clippy, BROKEN input, baseline refused" 1 "python3 scripts/clippy_ratchet.py '$work/broken.json' --write-baseline" \
+      "scripts/clippy_ratchet.sh '$work/broken.json' --write-baseline"
     ;;
 esac
 exit $status
