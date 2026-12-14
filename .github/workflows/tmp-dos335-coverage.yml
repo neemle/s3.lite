@@ -35,11 +35,11 @@ jobs:
           ignore='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
           for c in $CRATES; do
             p=s3lite-$c
-            if ! ls crates/$p/tests/*.rs crates/$p/tests/*/main.rs >/dev/null 2>&1; then echo "$c: no integration test target"; continue; fi
+            if ! ls crates/$p/tests/*.rs crates/$p/tests/*/main.rs 2>/dev/null | grep -q .; then echo "$c: no integration test target"; continue; fi
             echo "::group::$c"
             cargo llvm-cov --branch -p $p --test '*' --locked --no-fail-fast --no-report || echo "$c: TEST FAILURE"
             cargo llvm-cov report --branch -p $p --ignore-filename-regex "$ignore" --json --summary-only --output-path .check/cov/$c.json
-            cargo llvm-cov report --branch -p $p --ignore-filename-regex "$ignore" --text --output-path .check/cov/$c.txt
+            cargo llvm-cov report --branch -p $p --ignore-filename-regex "$ignore" --json --output-path .check/cov/$c.full.json
             cargo llvm-cov report --branch -p $p --ignore-filename-regex "$ignore" > .check/cov/$c.table
             cargo llvm-cov clean --profraw-only
             echo "::endgroup::"
