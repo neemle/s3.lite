@@ -20,14 +20,28 @@ async fn a_name_that_does_not_exist_is_an_error() {
     assert!(cache.lookup_host("no-such-host.invalid").await.is_err());
 }
 
-#[tokio::test]
-async fn a_refresh_keeps_the_known_addresses_whether_or_not_the_new_lookup_succeeds() {
-    for timeout in [Duration::from_secs(5), Duration::ZERO] {
-        let cache = DnsCache::new(timeout);
+#[test]
+fn a_lookup_that_misses_its_deadline_fails_and_a_refresh_keeps_the_known_addresses() {
+    // one blocking thread: while it is held, no lookup can run and the deadline is what ends it
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(1).build().unwrap();
+    runtime.block_on(async {
+        let cache = DnsCache::new(Duration::from_millis(20));
         let first = cache.lookup_host_within("localhost", Duration::from_secs(5)).await.unwrap();
         cache.refresh().await;
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let holder = tokio::task::spawn_blocking(move || held.recv());
+        cache.refresh().await;
+        assert!(cache.lookup_host("localhost.localdomain").await.is_err());
         assert_eq!(cache.lookup_host("localhost").await.unwrap(), first);
-    }
+        release.send(()).unwrap();
+        holder.await.unwrap().unwrap();
+    });
+}
+
+#[test]
+fn a_failed_lookup_without_a_reactor_is_reported() {
+    let cache = DnsCache::new(Duration::from_secs(5));
+    assert!(futures::executor::block_on(cache.lookup_host("no-such-host.invalid")).is_err());
 }
 
 #[test]

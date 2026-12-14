@@ -111,6 +111,7 @@ fn a_legacy_name_hidden_by_the_primary_one_is_reported_as_ignored_only() {
     // The scan covers the whole environment, so it runs in a process with a clean one.
     let result = std::process::Command::new(std::env::current_exe().unwrap())
         .env_clear()
+        .envs(std::env::vars_os().filter(|(name, _)| name.to_string_lossy().starts_with("LLVM_")))
         .env(CHILD, "1")
         .env("S3LITE_KERNEL_TEST_SHADOWED", "new")
         .env("SILO_KERNEL_TEST_SHADOWED", "old")

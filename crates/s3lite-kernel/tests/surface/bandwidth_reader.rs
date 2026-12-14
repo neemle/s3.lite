@@ -120,3 +120,14 @@ async fn a_source_that_is_not_ready_is_polled_again_without_asking_for_more_toke
     assert_eq!(reader.read(&mut buffer).await.unwrap(), 1);
     assert_eq!(buffer[0], 7);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_reader_in_flight_counts_its_bytes_again_after_the_bucket_was_deleted() {
+    let ctx = CancellationToken::new();
+    let mut reader = throttled(Box::new(b"jpeg".as_slice()), 100, 0, &ctx);
+    let bucket = reader.opts.bucket_options.clone();
+    reader.monitor.delete_bucket("photos");
+    assert!(!reader.monitor.buckets_measurement.read().contains_key(&bucket));
+    assert_eq!(reader.read(&mut [0; 4]).await.unwrap(), 4);
+    assert!(reader.monitor.buckets_measurement.read().contains_key(&bucket));
+}
