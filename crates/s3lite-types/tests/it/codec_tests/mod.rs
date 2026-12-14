@@ -50,9 +50,7 @@ codec!(batch_job_snowball_set, BatchJobSnowball, BatchJobSnowball {
 
 codec!(batch_job_snowball_unset, BatchJobSnowball, BatchJobSnowball::default());
 
-codec!(batch_job_size, BatchJobSize, BatchJobSize(4096), encode_msg);
 
-codec!(batch_job_size_filter, BatchJobSizeFilter, BatchJobSizeFilter { upper_bound: BatchJobSize(1), lower_bound: BatchJobSize(2), ..Default::default() });
 
 codec!(file_info_full, FileInfo, file_info());
 

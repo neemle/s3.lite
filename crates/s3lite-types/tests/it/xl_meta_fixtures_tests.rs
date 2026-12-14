@@ -152,6 +152,13 @@ pub(crate) fn with_meta_version(buffer: &[u8], meta_version: u8) -> Vec<u8> {
     patched
 }
 
+/// The version stored at `index`, decoded.
+pub(crate) fn stored_version(meta: &XlMetaV2, index: usize) -> XlMetaV2Version {
+    let mut version = XlMetaV2Version::default();
+    version.unmarshal_v(meta.meta_v, &meta.versions[index].meta).unwrap();
+    version
+}
+
 /// Two object versions of which the older one is tiered, and the free version that tracks its remote content between
 /// them: the newest object, the free version, the tiered object.
 pub(crate) fn with_free_version() -> XlMetaV2 {

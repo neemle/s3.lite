@@ -26,6 +26,23 @@ fn a_cache_file_reads_back_the_cache_it_was_written_from() {
     assert_eq!(keys(&newer), keys(&cache), "version 9 differs only by an ignored key");
 }
 
+/// The payload of a cache file of an older version, compressed. A decoder of a version the crate exports must refuse
+/// every strict prefix of it.
+pub(super) fn compressed(version: u8, payload: Vec<u8>) -> Vec<u8> {
+    for length in 0..payload.len() {
+        let prefix = &payload[..length];
+        let accepted = match version {
+            2 => DataUsageCacheV2::default().unmarshal_msg(prefix).is_ok(),
+            7 => DataUsageCacheV7::default().unmarshal_msg(prefix).is_ok(),
+            _ => false,
+        };
+        assert!(!accepted, "version {version}: a prefix of {length} bytes must not decode");
+    }
+    let mut file = vec![version];
+    file.extend(zstd::stream::encode_all(&payload[..], 1).unwrap());
+    file
+}
+
 fn info_bytes(name: &str) -> Vec<u8> {
     DataUsageCacheInfo { name: name.into(), next_cycle: 3, ..Default::default() }.marshal_msg(Vec::new())
 }

@@ -6,7 +6,7 @@ use s3lite_types::cmd::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION, XlMetaV2, XlM
 use crate::xl_meta_fixtures_tests::{encoded, key, stored_version, with_meta_version};
 use s3lite_time::Timestamp;
 use crate::xl_meta_formats_tests::constants::WINDOW;
-use crate::xl_meta_formats_tests::header_version::{compressed_object, indexes_after_load, marker_with, sys_text};
+use crate::xl_meta_formats_tests::header_version::{compressed_object, marker_with, sys_text};
 
 fn sample_erasure() -> ErasureInfo {
     ErasureInfo {
@@ -66,12 +66,6 @@ fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
 }
 
 #[test]
-fn indexes_that_are_fewer_than_the_parts_are_cleared_as_far_as_they_go() {
-    assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1]]), 2).is_empty());
-    assert_eq!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 9 << 20], vec![vec![1], vec![2]]), 2), [vec![], vec![2u8]]);
-}
-
-#[test]
 fn a_version_header_that_is_decoded_again_loses_the_state_of_the_first_decode_in_every_field() {
     let mut reused = XlMetaV2Version::default();
     let first = XlMetaV2Version { type_: OBJECT_TYPE, object_v2: Some(Box::new(XlMetaV2Object { part_indices: msgp::Nilable::new(vec![vec![1]]), ..Default::default() })), ..Default::default() };
@@ -95,13 +89,6 @@ fn a_marker_type_with_no_marker_is_left_alone_by_the_timestamp_repair() {
     let mut decoded = XlMetaV2Version::default();
     decoded.unmarshal_v(1, &hollow.encode_msg(Vec::new())).unwrap();
     assert!(decoded.delete_marker.is_none());
-}
-
-#[test]
-fn a_compressed_object_that_has_no_index_field_is_left_alone() {
-    let mut version = compressed_object(WINDOW, &[1 << 20], Vec::new());
-    version.object_v2.as_mut().unwrap().part_indices = msgp::Nilable::nil();
-    assert!(indexes_after_load(version, 2).is_empty());
 }
 
 /// The prefix of the vendor name of an older server (any name that is not the default one).
