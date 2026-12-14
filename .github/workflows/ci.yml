@@ -298,8 +298,9 @@ jobs:
     timeout-minutes: 350
     env:
       # scripts/dk.sh: /tmp of the container as its own mount. On the root mount it counts as the root drive, which the drive
-      # tests of s3lite-xl-storage are refused on.
-      S3LITE_TMPFS_SIZE: 2g
+      # tests of s3lite-xl-storage are refused on. The in-process server tests of s3lite-s3-api keep the drives of every server
+      # they start: 2g filled up and they waited for drives until the job limit.
+      S3LITE_TMPFS_SIZE: 10g
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

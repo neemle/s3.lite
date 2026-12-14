@@ -9,14 +9,15 @@
 # <dir> defaults to arch/coverage_integration, one <crate>.json per crate. Lines, functions, regions and branches are each a
 # regression when the covered share drops or the number of uncovered items rises (the two rules of the unit ratchet). A crate
 # below 100% does not fail by itself. `run` exits with the verdict of the tests and writes the summary also when tests fail.
-# `check` and `update` need jq. Environment of `run`: that of scripts/dk.sh.
+# `check` and `update` need jq. Environment of `run`: that of scripts/dk.sh, and S3LITE_TEST_LIMIT, the seconds one test
+# binary may take (default 2700). A binary over the limit is stopped and fails; its coverage is lost, the others still run.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SUMMARY=.check/cov/integration.summary.json
 # test code is not measured (the same expression as scripts/cov_run.sh)
 IGNORE='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
 
-usage() { sed -n '2,13p' "$0" >&2; exit 2; }
+usage() { sed -n '2,15p' "$0" >&2; exit 2; }
 
 # every package of the workspace: the root package and crates/*
 packages() {
@@ -34,7 +35,8 @@ run() {
   while read -r name; do select+=(-p "$name"); done < <(packages)
   # stable rustc has branch coverage behind -Zcoverage-options=branch, which RUSTC_BOOTSTRAP=1 unlocks
   # shellcheck disable=SC2016 # expanded by the shell of the container
-  MSYS_NO_PATHCONV=1 scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TERM_COLOR=never sh -c '
+  MSYS_NO_PATHCONV=1 scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TERM_COLOR=never \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="timeout -k 30 ${S3LITE_TEST_LIMIT:-2700}" sh -c '
     summary=$1; ignore=$2; shift 2
     cargo llvm-cov --branch --no-report --workspace --test "*" --locked --no-fail-fast 2>&1; tests=$?
     cargo llvm-cov --branch report "$@" --json --summary-only --output-path "/work/$summary" --ignore-filename-regex "$ignore" 2>&1; report=$?
