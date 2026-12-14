@@ -4,5 +4,29 @@
 //!
 //! Calls block. Deadlines, the expected drive identity and health belong to a guard around the drive.
 
+mod commit;
+mod counters;
+mod delete;
+mod drive;
+mod errors;
+mod files;
+mod identity;
+mod local;
+mod parts;
+mod paths;
+mod plain;
+mod port;
+mod records;
+mod rename;
+mod stat;
+mod trash;
+mod unreferenced;
+mod versions;
+mod volumes;
+mod walk;
+mod write;
+
+pub use drive::{DriveSettings, Formats, V1Drive};
+
 #[cfg(test)]
 mod tests;

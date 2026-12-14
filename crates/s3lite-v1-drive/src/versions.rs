@@ -1,0 +1,135 @@
+//! Reading a record and one version of it.
+
+use crate::drive::V1Drive;
+use crate::errors::{found, from_metadata, from_shards};
+use crate::records::Object;
+use s3lite_stored_model::{
+    DriveError, Journal, Location, ObjectFile, ObjectVersion, PartHome, ReadVersion, ShardGeometry, Version,
+    VersionEntry, VersionId,
+};
+
+/// One inline block: the largest data that comes with a record.
+const INLINE_BLOCK: u64 = 128 * 1024;
+
+pub(crate) fn geometry(version: &ObjectVersion) -> ShardGeometry {
+    ShardGeometry {
+        data_shards: version.erasure.data_shards,
+        parity_shards: version.erasure.parity_shards,
+        block_size: version.erasure.block_size,
+    }
+}
+
+/// The version asked for, or the first that is not a free version.
+fn select(journal: &Journal, id: Option<VersionId>) -> Result<&VersionEntry, DriveError> {
+    match id {
+        Some(id) => journal.find(id).ok_or(DriveError::VersionNotFound),
+        None => {
+            let visible = journal.versions.iter().find(|entry| !entry.flags.free_version);
+            visible.ok_or(DriveError::FileNotFound)
+        }
+    }
+}
+
+/// The version with its place among the versions that are not free versions.
+fn placed(journal: &Journal, entry: &VersionEntry) -> Result<ReadVersion, DriveError> {
+    if let Version::Unreadable(unreadable) = &entry.version {
+        return Err(from_metadata(unreadable.reason));
+    }
+    let visible: Vec<&VersionEntry> = journal.versions.iter().filter(|entry| !entry.flags.free_version).collect();
+    let place = visible.iter().position(|other| other.listed.id == entry.listed.id);
+    let newer = place.and_then(|place| place.checked_sub(1));
+    Ok(ReadVersion {
+        version: entry.version.clone(),
+        data: None,
+        latest: place == Some(0),
+        versions: visible.len(),
+        successor_modified_ns: newer.map(|newer| visible[newer].listed.modified_ns),
+    })
+}
+
+impl V1Drive {
+    fn moved_away(&self, version: &ObjectVersion) -> bool {
+        let system = version.system.as_deref().unwrap_or_default();
+        system.iter().any(|(key, value)| {
+            let key = std::str::from_utf8(key).unwrap_or_default();
+            self.formats.layout.internal_name(key) == Some("transition-status") && value == b"complete"
+        })
+    }
+
+    /// The single part a small version has on this drive, `None` when it has no such file.
+    fn small_part(&self, object: &Object<'_>, version: &ObjectVersion) -> Result<Option<Vec<u8>>, DriveError> {
+        let [number] = version.parts.numbers[..] else {
+            return Ok(None);
+        };
+        let client = version.parts.client_sizes.as_ref().and_then(|sizes| sizes.first().copied());
+        let size = u64::try_from(client.unwrap_or(version.size)).unwrap_or(u64::MAX);
+        let coder = self.formats.shards.coder(geometry(version)).map_err(from_shards)?;
+        let length = coder.data_length(Some(size)).map_err(from_shards)?;
+        if length.is_none_or(|length| length > INLINE_BLOCK) || self.moved_away(version) {
+            return Ok(None);
+        }
+        let number = u32::try_from(number).map_err(|_| DriveError::FileCorrupt)?;
+        let home = PartHome::DataDirectory(version.data_dir);
+        let part = self.file_of(&object.volume, object.at.path, ObjectFile::Part(home, number))?;
+        found(self.files.read(&part))
+    }
+
+    /// Where the inline entry and a part file disagree, the part file wins.
+    fn data_of(
+        &self,
+        object: &Object<'_>,
+        journal: &Journal,
+        entry: &VersionEntry,
+    ) -> Result<Option<Vec<u8>>, DriveError> {
+        let Version::Object(version) = &entry.version else {
+            return Ok(None);
+        };
+        if let Some(part) = self.small_part(object, version)? {
+            return Ok(Some(part));
+        }
+        let inline = self.formats.metadata.inline_shard(journal, entry.listed.id);
+        Ok(inline.map(<[u8]>::to_vec))
+    }
+
+    pub(crate) fn version(
+        &self,
+        at: Location<'_>,
+        id: Option<VersionId>,
+        with_data: bool,
+    ) -> Result<ReadVersion, DriveError> {
+        let object = self.object(at)?;
+        let journal = self.journal(&self.record_of(&object)?)?;
+        let journal = journal.ok_or(match id {
+            Some(_) => DriveError::VersionNotFound,
+            None => DriveError::FileNotFound,
+        })?;
+        let entry = select(&journal, id)?;
+        let mut read = placed(&journal, entry)?;
+        if with_data {
+            read.data = self.data_of(&object, &journal, entry)?;
+        }
+        Ok(read)
+    }
+
+    /// The record, without its inline data unless asked; one that cannot be read is given as it is.
+    pub(crate) fn without_data(&self, bytes: Vec<u8>) -> Result<Vec<u8>, DriveError> {
+        let Ok(mut journal) = self.formats.metadata.decode(&bytes) else {
+            return Ok(bytes);
+        };
+        if journal.inline.is_empty() && journal.inline_tail.is_empty() {
+            return Ok(bytes);
+        }
+        journal.inline.clear();
+        journal.inline_tail.clear();
+        self.encode(&journal)
+    }
+
+    pub(crate) fn record(&self, at: Location<'_>, with_data: bool) -> Result<Vec<u8>, DriveError> {
+        let object = self.object(at)?;
+        let bytes = self.load(&self.record_of(&object)?)?.ok_or(DriveError::FileNotFound)?;
+        if with_data {
+            return Ok(bytes);
+        }
+        self.without_data(bytes)
+    }
+}

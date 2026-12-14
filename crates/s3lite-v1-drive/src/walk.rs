@@ -1,0 +1,182 @@
+//! The walk of one drive (node 4C section 1): entries ascending by the bytes of their reported names.
+
+use crate::drive::V1Drive;
+use crate::errors::{found, from_layout};
+use crate::files::Entry;
+use crate::paths::check_path;
+use s3lite_stored_model::{DriveError, ObjectFile, StoredEntry, WalkEntry, WalkKind, WalkRequest};
+use std::path::{Path, PathBuf};
+
+type Emit<'emit> = dyn FnMut(WalkEntry) -> Result<(), DriveError> + 'emit;
+
+struct Walk<'walk, 'emit> {
+    volume: PathBuf,
+    request: &'walk WalkRequest,
+    emit: &'walk mut Emit<'emit>,
+    objects: usize,
+}
+
+impl Walk<'_, '_> {
+    fn full(&self) -> bool {
+        self.request.limit > 0 && self.objects >= self.request.limit
+    }
+
+    /// The name of this level the walk starts from, when the marker lies below `above`.
+    fn start(&self, above: &str) -> &str {
+        let below = self.request.forward_to.strip_prefix(above).unwrap_or_default();
+        below.split('/').next().unwrap_or_default()
+    }
+
+    fn wanted(&self, above: &str, first: bool, entry: &Entry) -> bool {
+        let filtered = first && !entry.name.starts_with(&self.request.filter_prefix);
+        entry.directory && !filtered && entry.name.as_str() >= self.start(above)
+    }
+}
+
+/// A directory below the one being walked.
+struct Child {
+    /// The name it is reported under, relative to its directory.
+    name: String,
+    stored: String,
+    kind: WalkKind,
+}
+
+impl V1Drive {
+    /// Whether a tree can hold a key: anything but data files in data directories.
+    fn can_hold_key(&self, directory: &Path, in_data: bool) -> bool {
+        let Ok(entries) = self.files.entries(directory) else {
+            return true;
+        };
+        entries.iter().any(|entry| match self.formats.layout.entry(&entry.name) {
+            StoredEntry::Record | StoredEntry::OldestRecord => true,
+            kind if entry.directory => {
+                let data = matches!(kind, StoredEntry::DataDirectory(_) | StoredEntry::ConvertedData);
+                self.can_hold_key(&directory.join(&entry.name), data)
+            }
+            kind => !(in_data && kind == StoredEntry::DataFile),
+        })
+    }
+
+    /// Reports an object unless its record cannot be read.
+    fn report(&self, walk: &mut Walk<'_, '_>, directory: &str, name: String, kind: WalkKind) -> Result<(), DriveError> {
+        let record = self.file_of(&walk.volume, directory, ObjectFile::Record)?;
+        let Ok(Some(bytes)) = self.load(&record) else {
+            return Ok(());
+        };
+        let decoded = self.formats.metadata.decode(&bytes);
+        let visible = decoded.is_ok_and(|journal| journal.versions.iter().any(|entry| !entry.flags.free_version));
+        walk.objects += usize::from(visible);
+        let record = self.without_data(bytes)?;
+        (walk.emit)(WalkEntry { name, kind, record })
+    }
+
+    fn child(&self, walk: &Walk<'_, '_>, above: &str, stored: String) -> Result<Option<Child>, DriveError> {
+        let record = self.file_of(&walk.volume, &format!("{above}{stored}"), ObjectFile::Record)?;
+        let Ok(present) = found(self.files.info(&record)) else {
+            return Ok(None);
+        };
+        if present.is_none() {
+            let name = format!("{stored}/");
+            let kind = WalkKind::Prefix;
+            return Ok(Some(Child { name, stored, kind }));
+        }
+        let name = self.formats.layout.object_key(&stored);
+        let kind = if name.ends_with('/') {
+            WalkKind::FolderObject
+        } else {
+            WalkKind::Object
+        };
+        Ok(Some(Child { name, stored, kind }))
+    }
+
+    fn children(
+        &self,
+        walk: &Walk<'_, '_>,
+        above: &str,
+        first: bool,
+        entries: Vec<Entry>,
+    ) -> Result<Vec<Child>, DriveError> {
+        let mut children = Vec::new();
+        for entry in entries {
+            if walk.wanted(above, first, &entry) {
+                children.extend(self.child(walk, above, entry.name)?);
+            }
+        }
+        children.sort_by(|one, other| one.name.cmp(&other.name));
+        Ok(children)
+    }
+
+    fn visit(&self, walk: &mut Walk<'_, '_>, above: &str, child: Child) -> Result<(), DriveError> {
+        let directory = format!("{above}{}", child.stored);
+        let name = format!("{above}{}", child.name);
+        if child.kind != WalkKind::Prefix {
+            return self.report(walk, &directory, name, child.kind);
+        }
+        if !self.can_hold_key(&walk.volume.join(&directory), false) {
+            return Ok(());
+        }
+        (walk.emit)(WalkEntry {
+            name,
+            kind: WalkKind::Prefix,
+            record: Vec::new(),
+        })?;
+        if walk.request.recursive {
+            self.walk_directory(walk, &format!("{directory}/"), false)?;
+        }
+        Ok(())
+    }
+
+    /// Walks one directory; `above` is empty or ends in `/`.
+    fn walk_directory(&self, walk: &mut Walk<'_, '_>, above: &str, first: bool) -> Result<(), DriveError> {
+        let Some(entries) = found(self.files.entries(&walk.volume.join(above)))? else {
+            return Ok(());
+        };
+        let is_object = entries.iter().any(|entry| !entry.directory && self.is_record(&entry.name));
+        if let Some(directory) = above.strip_suffix('/').filter(|_| is_object) {
+            let name = self.formats.layout.object_key(directory);
+            return self.report(walk, directory, name, WalkKind::Object);
+        }
+        for child in self.children(walk, above, first, entries)? {
+            if walk.full() {
+                break;
+            }
+            self.visit(walk, above, child)?;
+        }
+        Ok(())
+    }
+
+    fn is_record(&self, name: &str) -> bool {
+        self.formats.layout.entry(name) == StoredEntry::Record
+    }
+
+    /// The directory to walk, ending in `/` unless it is the volume.
+    fn base_of(&self, walk: &mut Walk<'_, '_>) -> Result<String, DriveError> {
+        let request = walk.request;
+        let base = request.base.as_str();
+        let directory = base.strip_suffix('/').unwrap_or(base);
+        if directory.is_empty() {
+            return Ok(String::new());
+        }
+        check_path(directory)?;
+        if base.ends_with('/') {
+            let stored = self.formats.layout.stored_name(base).map_err(from_layout)?;
+            self.report(walk, &stored, base.to_string(), WalkKind::FolderObject)?;
+        }
+        let listed = found(self.files.info(&walk.volume.join(directory)))?;
+        if listed.is_none() && request.report_not_found {
+            return Err(DriveError::FileNotFound);
+        }
+        Ok(format!("{directory}/"))
+    }
+
+    pub(crate) fn walk_volume(&self, request: &WalkRequest, emit: &mut Emit<'_>) -> Result<(), DriveError> {
+        let mut walk = Walk {
+            volume: self.volume(&request.volume)?,
+            request,
+            emit,
+            objects: 0,
+        };
+        let above = self.base_of(&mut walk)?;
+        self.walk_directory(&mut walk, &above, true)
+    }
+}

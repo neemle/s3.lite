@@ -1,0 +1,53 @@
+use crate::drive::V1Drive;
+use crate::errors::{found, from_io};
+use crate::files::Mode;
+use s3lite_stored_model::{DriveError, Location};
+use std::path::{Path, PathBuf};
+
+const PART_RECORD_SUFFIX: &str = ".meta";
+
+fn part_record(part: PathBuf) -> PathBuf {
+    let mut name = part.into_os_string();
+    name.push(PART_RECORD_SUFFIX);
+    PathBuf::from(name)
+}
+
+impl V1Drive {
+    pub(crate) fn move_file(&self, from: Location<'_>, to: Location<'_>) -> Result<(), DriveError> {
+        let (source, target) = (self.locate(from)?, self.locate(to)?);
+        if from.path.ends_with('/') != to.path.ends_with('/') {
+            return Err(DriveError::FileAccessDenied);
+        }
+        if to.path.ends_with('/') {
+            self.clear_destination(&target)?;
+        }
+        self.move_into(&source, &target)?;
+        self.prune_above(&source, &self.volume_path(from.volume)?);
+        Ok(())
+    }
+
+    fn move_into(&self, source: &Path, target: &Path) -> Result<(), DriveError> {
+        self.make_parent(target)?;
+        self.files.rename(source, target).map_err(|error| from_io(&error))
+    }
+
+    /// A directory can only take the place of an absent or empty one.
+    fn clear_destination(&self, target: &Path) -> Result<(), DriveError> {
+        let entries = found(self.files.entries(target))?;
+        if entries.is_some_and(|entries| !entries.is_empty()) {
+            return Err(DriveError::FileAccessDenied);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn move_part(&self, from: Location<'_>, to: Location<'_>, mut record: &[u8]) -> Result<(), DriveError> {
+        let (source, target) = (self.locate(from)?, self.locate(to)?);
+        found(self.files.info(&source))?.ok_or(DriveError::UploadNotFound)?;
+        self.move_into(&source, &target)?;
+        let record_path = part_record(target);
+        self.put(&record_path, &mut record, Mode::Replace)?;
+        self.flush(&record_path)?;
+        self.prune_above(&source, &self.volume_path(from.volume)?);
+        Ok(())
+    }
+}

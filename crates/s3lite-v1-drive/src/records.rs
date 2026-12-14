@@ -1,0 +1,149 @@
+//! The version record of an object: where it lies, how it is loaded and how it is changed.
+
+use crate::drive::V1Drive;
+use crate::errors::{found, from_layout, from_metadata};
+use s3lite_stored_model::{
+    DataDirectory, DriveError, Journal, Location, MetadataError, ObjectFile, PartHome, Version, VersionId,
+};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use uuid::Uuid;
+
+/// A call abandoned at its deadline does not rename what it staged.
+pub(crate) fn alive(cancel: &AtomicBool) -> Result<(), DriveError> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(DriveError::Canceled);
+    }
+    Ok(())
+}
+
+/// The data directories the versions of a journal refer to.
+pub(crate) fn directories(journal: &Journal) -> Vec<DataDirectory> {
+    journal.versions.iter().filter_map(|entry| entry.version.data_dir()).collect()
+}
+
+/// Those of `before` that no version of the journal refers to any more.
+pub(crate) fn dropped(before: Vec<DataDirectory>, journal: &Journal) -> Vec<DataDirectory> {
+    let after = directories(journal);
+    before.into_iter().filter(|directory| !after.contains(directory)).collect()
+}
+
+/// An object directory of a volume that exists.
+pub(crate) struct Object<'name> {
+    pub at: Location<'name>,
+    pub volume: PathBuf,
+}
+
+impl Object<'_> {
+    pub(crate) fn directory(&self) -> PathBuf {
+        self.volume.join(self.at.path)
+    }
+}
+
+impl V1Drive {
+    pub(crate) fn object<'name>(&self, at: Location<'name>) -> Result<Object<'name>, DriveError> {
+        self.locate(at)?;
+        let volume = self.volume_path(at.volume)?;
+        Ok(Object { at, volume })
+    }
+
+    /// A file of the object or staging directory `path` of a volume.
+    pub(crate) fn file_of(&self, volume: &Path, path: &str, file: ObjectFile) -> Result<PathBuf, DriveError> {
+        let relative = self.formats.layout.file_path(path, file).map_err(from_layout)?;
+        Ok(volume.join(relative))
+    }
+
+    pub(crate) fn record_of(&self, object: &Object<'_>) -> Result<PathBuf, DriveError> {
+        self.file_of(&object.volume, object.at.path, ObjectFile::Record)
+    }
+
+    /// The bytes of a record; an empty file is no record.
+    pub(crate) fn load(&self, record: &Path) -> Result<Option<Vec<u8>>, DriveError> {
+        let bytes = found(self.files.read(record))?;
+        Ok(bytes.filter(|bytes| !bytes.is_empty()))
+    }
+
+    pub(crate) fn decode(&self, bytes: &[u8]) -> Result<Journal, DriveError> {
+        self.formats.metadata.decode(bytes).map_err(from_metadata)
+    }
+
+    pub(crate) fn encode(&self, journal: &Journal) -> Result<Vec<u8>, DriveError> {
+        self.formats.metadata.encode(journal).map_err(from_metadata)
+    }
+
+    pub(crate) fn journal(&self, record: &Path) -> Result<Option<Journal>, DriveError> {
+        self.load(record)?.map(|bytes| self.decode(&bytes)).transpose()
+    }
+
+    /// The record a new version joins: a damaged one is replaced by a new one, one of another form is left alone.
+    pub(crate) fn current(&self, record: &Path) -> Result<(Option<Vec<u8>>, Journal), DriveError> {
+        let Some(bytes) = self.load(record)? else {
+            return Ok((None, Journal::default()));
+        };
+        let journal = match self.formats.metadata.decode(&bytes) {
+            Ok(journal) => journal,
+            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => Journal::default(),
+            Err(error) => return Err(from_metadata(error)),
+        };
+        Ok((Some(bytes), journal))
+    }
+
+    /// Keeps the remote object of a version that is replaced or removed.
+    pub(crate) fn remember(&self, journal: &mut Journal, old: &Version) -> Result<(), DriveError> {
+        let free = VersionId(Uuid::new_v4().into_bytes());
+        let format = &self.formats.metadata;
+        let marker = format.remember_remote(old, free, self.settings.writer_stamp);
+        let Some(marker) = marker.map_err(from_metadata)? else {
+            return Ok(());
+        };
+        format.add(journal, marker).map_err(from_metadata)
+    }
+
+    /// Adds a version, or replaces the one of its identity, with its inline shard.
+    pub(crate) fn apply(
+        &self,
+        journal: &mut Journal,
+        version: Version,
+        inline: Option<Vec<u8>>,
+    ) -> Result<(), DriveError> {
+        let format = &self.formats.metadata;
+        let id = version.id();
+        if let Some(old) = journal.find(id).map(|entry| entry.version.clone()) {
+            self.remember(journal, &old)?;
+        }
+        let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
+        format.add(journal, entry).map_err(from_metadata)?;
+        if let Some(shard) = inline {
+            format.set_inline_shard(journal, id, shard);
+        }
+        Ok(())
+    }
+
+    /// The directory of a data directory; `None` for a name that is not one plain segment.
+    pub(crate) fn data_directory(
+        &self,
+        volume: &Path,
+        path: &str,
+        data: &DataDirectory,
+    ) -> Result<Option<PathBuf>, DriveError> {
+        match data {
+            DataDirectory::Id(data) => {
+                let first = self.file_of(volume, path, ObjectFile::Part(PartHome::DataDirectory(*data), 1))?;
+                Ok(first.parent().map(Path::to_path_buf))
+            }
+            DataDirectory::Named(name) => {
+                let name = std::str::from_utf8(name).ok().filter(|name| !name.contains(['/', '.', '\0']));
+                Ok(name.filter(|name| !name.is_empty()).map(|name| volume.join(path).join(name)))
+            }
+        }
+    }
+
+    /// Moves data no version needs to the trash. The record no longer names it, so what cannot be moved is left.
+    pub(crate) fn discard_data(&self, object: &Object<'_>, unused: &[DataDirectory]) {
+        for data in unused {
+            if let Ok(Some(directory)) = self.data_directory(&object.volume, object.at.path, data) {
+                let _ = self.discard(&directory, false);
+            }
+        }
+    }
+}
