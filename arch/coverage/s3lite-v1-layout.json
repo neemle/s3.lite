@@ -1,0 +1,79 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-v1-layout",
+ "gate": 100,
+ "lines": {
+  "covered": 411,
+  "total": 411,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 94,
+  "total": 94,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 540,
+  "total": 540,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 80,
+  "total": 80,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-v1-layout/src/keys.rs": {
+   "lines": [33, 33],
+   "functions": [5, 5],
+   "regions": [45, 45],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-v1-layout/src/layout.rs": {
+   "lines": [64, 64],
+   "functions": [21, 21],
+   "regions": [74, 74],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-v1-layout/src/naming.rs": {
+   "lines": [102, 102],
+   "functions": [23, 23],
+   "regions": [135, 135],
+   "branches": [38, 38]
+  },
+  "crates/s3lite-v1-layout/src/places.rs": {
+   "lines": [63, 63],
+   "functions": [11, 11],
+   "regions": [93, 93],
+   "branches": [12, 12]
+  },
+  "crates/s3lite-v1-layout/src/record.rs": {
+   "lines": [102, 102],
+   "functions": [24, 24],
+   "regions": [126, 126],
+   "branches": [14, 14]
+  },
+  "crates/s3lite-v1-layout/src/uploads.rs": {
+   "lines": [37, 37],
+   "functions": [7, 7],
+   "regions": [56, 56],
+   "branches": [4, 4]
+  },
+  "crates/s3lite-v1-layout/src/uuid_text.rs": {
+   "lines": [10, 10],
+   "functions": [3, 3],
+   "regions": [11, 11],
+   "branches": [4, 4]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-14"
+}

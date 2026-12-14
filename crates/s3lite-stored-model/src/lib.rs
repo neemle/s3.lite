@@ -1,5 +1,6 @@
 mod error;
 mod journal;
+mod layout;
 mod legacy;
 mod merge;
 mod object;
@@ -9,6 +10,10 @@ mod version;
 
 pub use error::MetadataError;
 pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
+pub use layout::{
+    DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, PoolKind,
+    StoredEntry, StoredNames, SystemPlace,
+};
 pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime};
 pub use merge::MergeRule;
 pub use object::{ChecksumAlgorithm, CodingAlgorithm, Erasure, ObjectVersion};
@@ -21,6 +26,8 @@ pub use version::{
     VersionKind,
 };
 
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod shards_tests;
 #[cfg(test)]
