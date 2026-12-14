@@ -38,12 +38,9 @@ fn overwritten(commit: &UploadCommit<'_>) -> Option<VersionId> {
 
 /// The data directory a commit moves: that of a version with data of its own on this drive.
 fn arriving(journal: &Journal, id: VersionId) -> Option<DataDirectory> {
-    let entry = journal.find(id)?;
-    let empty = matches!(&entry.version, Version::Object(object) if object.size == 0);
-    if empty || entry.flags.inline_data || !entry.flags.data_on_drive {
-        return None;
-    }
-    entry.version.data_dir()
+    let held = journal.find(id).filter(|entry| !entry.flags.inline_data && entry.flags.data_on_drive);
+    let held = held.filter(|entry| !matches!(&entry.version, Version::Object(object) if object.size == 0));
+    held.and_then(|entry| entry.version.data_dir())
 }
 
 impl V1Drive {

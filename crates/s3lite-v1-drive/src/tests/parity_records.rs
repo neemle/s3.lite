@@ -132,3 +132,20 @@ fn a_failed_commit_is_followed_by_the_global_sync_too() {
     assert!(rig.logged().iter().any(|call| call == "sync_file_systems"));
     assert!(read(&rig, "k", 1).is_err());
 }
+
+#[test]
+fn an_object_is_not_updated_into_a_delete_marker() {
+    let rig = Rig::new();
+    rig.write("k", version(1, 10));
+    let mut update = marker(1, 20);
+    update.system = Some(vec![(b"k".to_vec(), b"v".to_vec())]);
+    let answer = rig.drive.update_version(at("k"), Version::DeleteMarker(update), true, &live());
+    assert_eq!(answer, Err(DriveError::FileCorrupt));
+    let request = ObjectDeletions {
+        path: "k".to_string(),
+        deletions: vec![remove(2)],
+    };
+    let before = rig.drive.read_record(at("k"), true).unwrap();
+    assert_eq!(rig.drive.delete_versions("bucket", vec![request], &live()), [Ok(())]);
+    assert_eq!(rig.drive.read_record(at("k"), true).unwrap(), before);
+}

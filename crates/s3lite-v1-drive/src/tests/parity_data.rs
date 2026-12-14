@@ -100,3 +100,14 @@ fn a_finished_upload_goes_to_the_trash_with_its_empty_parent() {
     assert!(rig.exists(&uploads));
     assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 1);
 }
+
+#[test]
+fn a_version_without_parts_or_with_a_foreign_key_is_read() {
+    let rig = Rig::new();
+    let mut none = object(1, 10, 10);
+    none.parts.numbers = Vec::new();
+    assert_eq!(held(&rig, "none", none).as_deref(), Some(&b"inline"[..]));
+    let mut foreign = object(1, 10, 10);
+    foreign.system = Some(vec![(vec![0xff], b"v".to_vec())]);
+    assert_eq!(held(&rig, "foreign", foreign).as_deref(), Some(&b"12345"[..]));
+}

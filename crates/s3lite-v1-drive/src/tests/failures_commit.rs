@@ -1,10 +1,12 @@
 //! The sweeps of the commit, the part checks and the walk.
 
 use super::failures::{nothing, sweep};
-use super::fakes::{SYSTEM, data_dir_name, object, version};
+use super::fakes::{SYSTEM, data_dir_name, marker, moved_version, object, version};
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{DataDirId, Deletion, Location, UploadCommit, Version, VersionId, WalkRequest};
+use s3lite_stored_model::{
+    DataDirId, Deletion, Location, ObjectDeletions, UploadCommit, Version, VersionId, WalkRequest,
+};
 
 fn staged_commit(rig: &Rig) {
     let mut next = object(0, 40, 10);
@@ -106,4 +108,41 @@ fn committing_a_new_object() {
         rig.put(&format!("{SYSTEM}/tmp/u/{}/part.1", data_dir_name(7)), b"new");
     };
     sweep(setup, staged_commit, nothing);
+}
+
+#[test]
+fn healing_and_overwriting_a_moved_version() {
+    let setup: fn(&Rig) = |rig| {
+        for key in ["a/k", "m", "n"] {
+            rig.write(key, moved_version(0, 10));
+        }
+        rig.put("bucket/a/k/legacy/part.1", b"old");
+        let dd = data_dir_name(100);
+        rig.put(&format!("bucket/a/k/{dd}/part.1"), b"damaged");
+        rig.put(&format!("{SYSTEM}/tmp/u/{dd}/part.1"), b"new");
+    };
+    let act: fn(&Rig) = |rig| {
+        let volume = format!("{SYSTEM}/tmp");
+        let request = UploadCommit {
+            staged: Location::new(&volume, "u"),
+            object: at("a/k"),
+            version: version(0, 20),
+            inline: None,
+            healing: true,
+            free_version: None,
+        };
+        let _ = rig.drive.commit_upload(request, &live());
+        let over = || Deletion::Mark {
+            marker: marker(0, 30),
+            create: false,
+            free_version: Some(VersionId([77; 16])),
+        };
+        let _ = rig.drive.delete_version(at("m"), over(), &live());
+        let request = ObjectDeletions {
+            path: "n".to_string(),
+            deletions: vec![over()],
+        };
+        let _ = rig.drive.delete_versions("bucket", vec![request], &live());
+    };
+    sweep(setup, act, |_| {});
 }
