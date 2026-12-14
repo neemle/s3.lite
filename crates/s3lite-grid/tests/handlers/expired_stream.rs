@@ -1,7 +1,7 @@
 //! A caller whose deadline has passed opens nothing through a subroute.
 use crate::subroute_assert::two_nodes;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::*;
+use s3lite_grid::internal::grid::{StreamHandler, StreamHandlerFn, HANDLER_TEST2};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
