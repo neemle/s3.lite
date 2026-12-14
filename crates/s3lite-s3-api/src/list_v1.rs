@@ -1,6 +1,6 @@
 //! ListObjects (version 1): the marker pages the listing, the owner is always shown, `NextMarker` is always returned.
 use crate::ctx::Cx;
-use crate::list_common::{named, object_of, owner, reveal_etags, View};
+use crate::list_common::{document_of, named, object_of, owner, reveal_etags, with_every_tag, View};
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListObjectsArgs;
 use s3lite_types::cmd::ListObjectsInfo;
@@ -18,7 +18,11 @@ pub(crate) async fn list_objects(request: S3Request<ListObjectsInput>) -> S3Resu
     context.objects.get_bucket_info(&context.ctx, &i.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let mut info = context.objects.list_objects(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
-    Ok(S3Response::new(output(&context, (&i.bucket, &marker), &view, &info)))
+    let mut response = S3Response::new(output(&context, (&i.bucket, &marker), &view, &info));
+    if let Some(contents) = with_every_tag(response.output.contents.as_deref()) {
+        response.extensions.insert(document_of(&ListObjectsOutput { contents: Some(contents), ..response.output.clone() }));
+    }
+    Ok(response)
 }
 
 fn output(context: &Cx, page: (&str, &str), view: &View, info: &ListObjectsInfo) -> ListObjectsOutput {
