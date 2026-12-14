@@ -52,20 +52,24 @@ async fn accepted_reads(drive: &Drive, volume: &str, path: &str) -> Vec<&'static
     outcomes.into_iter().filter(|(_, ok)| *ok).map(|(name, _)| name).collect()
 }
 
+/// The operations that accept a volume and a path, described; nothing when every operation refuses them.
+async fn taken(drive: &Drive, volume: &str, path: &str) -> Option<String> {
+    let mut names = accepted_writes(drive, volume, path).await;
+    names.extend(accepted_reads(drive, volume, path).await);
+    let described = || format!("volume of {} and path of {} characters ({volume:.8}): {names:?}", volume.len(), path.len());
+    (!names.is_empty()).then(described)
+}
+
 #[tokio::test]
 async fn names_no_drive_holds_are_refused_by_every_operation() {
     let drive = committed(FaultyHost::new(false)).await;
     let before = observe(&drive).await;
     let long = "n".repeat(256);
-    let mut taken = Vec::new();
+    let mut accepted = Vec::new();
     for (volume, path) in [("", "notes"), (".", "notes"), ("..", "notes"), (long.as_str(), "notes"), (BUCKET, long.as_str())] {
-        let mut names = accepted_writes(&drive, volume, path).await;
-        names.extend(accepted_reads(&drive, volume, path).await);
-        if !names.is_empty() {
-            taken.push(format!("volume of {} and path of {} characters ({volume:.8}): {names:?}", volume.len(), path.len()));
-        }
+        accepted.extend(taken(&drive, volume, path).await);
     }
-    assert!(taken.is_empty(), "{}", taken.join("\n"));
+    assert_eq!(accepted, Vec::<String>::new());
     assert_eq!(observe(&drive).await, before, "nothing was written, moved or removed");
 }
 

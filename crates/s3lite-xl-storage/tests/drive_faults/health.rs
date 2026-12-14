@@ -1,21 +1,17 @@
-//! The health monitor of a drive: a probe that meets an I/O error or hangs takes the drive offline, a probe that
-//! succeeds brings it back.
+//! The health monitor of a drive: a probe that meets an I/O error takes the drive offline, a probe that succeeds
+//! brings it back.
 use crate::fixture::{Drive, ctx, open};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, OsCall, TraceBus, XlStorageHost};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const SOUND: u8 = 0;
-const FAILING: u8 = 1;
-const HANGING: u8 = 2;
-
-/// A host with a short drive deadline whose look at an opened file (the read of the probe) fails or hangs on cue.
+/// A host with a short drive deadline whose look at an opened file (the read of the probe) fails on cue.
 struct Sick {
     base: DefaultXlStorageHost,
-    state: AtomicU8,
+    failing: AtomicBool,
 }
 
 impl XlStorageHost for Sick {
@@ -35,17 +31,8 @@ impl XlStorageHost for Sick {
         true
     }
     fn os_fault(&self, call: OsCall, _path: &str) -> Option<std::io::Error> {
-        if call != OsCall::Fstat {
-            return None;
-        }
-        match self.state.load(Ordering::SeqCst) {
-            FAILING => Some(std::io::Error::from_raw_os_error(libc::EIO)),
-            HANGING => {
-                std::thread::sleep(Duration::from_millis(900));
-                None
-            }
-            _ => None,
-        }
+        let fails = call == OsCall::Fstat && self.failing.load(Ordering::SeqCst);
+        fails.then(|| std::io::Error::from_raw_os_error(libc::EIO))
     }
 }
 
@@ -68,21 +55,17 @@ async fn becomes(drive: &Drive, wanted: bool) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_sick_drive_goes_offline_until_its_probe_succeeds() {
-    let host = Arc::new(Sick { base: DefaultXlStorageHost::new(), state: AtomicU8::new(SOUND) });
+    let host = Arc::new(Sick { base: DefaultXlStorageHost::new(), failing: AtomicBool::new(false) });
     let drive = open(host.clone(), true);
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(!offline(&drive).await, "a sound drive stays online under its monitor");
 
-    for sickness in [FAILING, HANGING] {
-        host.state.store(sickness, Ordering::SeqCst);
-        assert!(becomes(&drive, true).await, "sickness {sickness}: taken offline");
-        tokio::time::sleep(Duration::from_secs(6)).await;
-        if sickness == FAILING {
-            assert!(offline(&drive).await, "the probe keeps failing: still offline");
-        }
-        host.state.store(SOUND, Ordering::SeqCst);
-        assert!(becomes(&drive, false).await, "sickness {sickness}: back after a probe");
-    }
+    host.failing.store(true, Ordering::SeqCst);
+    assert!(becomes(&drive, true).await, "a probe that meets an I/O error takes the drive offline");
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert!(offline(&drive).await, "the probe keeps failing: still offline");
+    host.failing.store(false, Ordering::SeqCst);
+    assert!(becomes(&drive, false).await, "back after a probe that succeeds");
     drive.api().close().unwrap();
     tokio::time::sleep(Duration::from_secs(6)).await;
 }

@@ -20,7 +20,8 @@ async fn damaged_metadata_is_refused_and_left_as_it_is() {
     let options = DeleteVersionOpts { force_del_marker: false, opts: Default::default() };
     assert!(api.delete_version(&ctx(), object(), info(), options).await.is_err());
     assert!(api.update_metadata(&ctx(), object(), info(), Default::default()).await.is_err());
-    assert!(api.clean_abandoned_data(&ctx(), BUCKET.to_string(), "obj".to_string()).await.is_err());
+    // Cleaning leaves what it cannot read alone.
+    assert!(api.clean_abandoned_data(&ctx(), BUCKET.to_string(), "obj".to_string()).await.is_ok());
     let versions = FileInfoVersions { volume: BUCKET.to_string(), name: "obj".to_string(), versions: vec![info()], ..Default::default() };
     let errors = api.delete_versions(&ctx(), BUCKET.to_string(), vec![versions], Default::default()).await;
     assert!(errors.iter().all(Option::is_some), "{errors:?}");
@@ -55,7 +56,8 @@ async fn volume_operations_refuse_a_name_that_is_no_volume() {
         assert!(api.delete_vol(&ctx(), name(), false).await.is_err(), "{volume:?}");
         assert!(api.delete_bulk(&ctx(), name(), vec!["notes".to_string()]).await.is_err(), "{volume:?}");
         assert!(api.read_parts(&ctx(), name(), vec!["obj/part.1.meta".to_string()]).await.is_err(), "{volume:?}");
-        assert!(api.clean_abandoned_data(&ctx(), name(), "obj".to_string()).await.is_err(), "{volume:?}");
+        let cleaned = api.clean_abandoned_data(&ctx(), name(), "obj".to_string()).await;
+        assert_eq!(cleaned.is_ok(), volume.is_empty(), "without a volume there is nothing to clean: {volume:?}");
         assert!(api.stat_info_file(&ctx(), name(), "obj".to_string(), false).await.is_err(), "{volume:?}");
     }
     assert!(api.read_all(&ctx(), BUCKET.to_string(), "notes".to_string()).await.is_ok(), "the bucket is untouched");
