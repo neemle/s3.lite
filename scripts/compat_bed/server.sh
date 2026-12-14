@@ -81,8 +81,28 @@ server_stop() {
   SERVER_PIDS=("${left[@]}")
 }
 
+# stop_writers: kills what is still running beside the case, with everything it started, and waits until it is gone. A job
+# that leads a process group of its own is such a writer; a server leads none and is stopped by its pid. Nothing of a case
+# may still write when the next one serves the same port
+stop_writers() {
+  local listed pid i
+  listed=$(jobs -p)
+  for pid in $listed; do
+    kill -KILL -- "-$pid" 2>/dev/null || continue
+    wait "$pid" 2>/dev/null || true
+    for ((i = 0; i < 100; i++)); do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+  done
+}
+
+# the end of a case, after a failure too
 stop_leftovers() {
   local pid
+  # a second writer that fails now must not end the clean-up
+  trap '' TERM
+  stop_writers
   for pid in "${SERVER_PIDS[@]}"; do
     kill -KILL "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
