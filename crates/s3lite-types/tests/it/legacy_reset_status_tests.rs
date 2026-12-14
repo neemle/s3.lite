@@ -1,5 +1,5 @@
 use s3lite_kernel::domain::kernel::vendor::Vendor;
-use s3lite_types::reloc::legacy_reset_status::*;
+use s3lite_types::reloc::legacy_reset_status::{is_legacy_reset_status_key, legacy_reset_status, legacy_reset_status_key};
 use std::collections::HashMap;
 
 fn compat() -> Vendor {

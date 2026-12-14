@@ -165,7 +165,7 @@ fn the_header_of_a_reset_names_the_target() {
 
 #[test]
 fn the_reserved_prefixes_are_case_variants_of_each_other() {
-    use s3lite_types::reloc::reserved::*;
+    use s3lite_types::reloc::reserved::{ACCESS_DIRECTIVE, RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER, SYS_RESERVED_BUCKET, SYS_RESERVED_BUCKET_PATH, has_internal_prefix};
     assert_eq!(RESERVED_METADATA_PREFIX.to_lowercase(), RESERVED_METADATA_PREFIX_LOWER);
     assert!(RESERVED_METADATA_PREFIX.ends_with('-') && RESERVED_METADATA_PREFIX_LOWER.starts_with("x-s3lite-internal-"));
     assert!(has_internal_prefix(RESERVED_METADATA_PREFIX) && has_internal_prefix(RESERVED_METADATA_PREFIX_LOWER));
