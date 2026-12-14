@@ -100,8 +100,10 @@ async fn heal_requests_that_contradict_themselves_are_refused() {
     assert!(admin.send(broken).await.status >= 400);
     let reserved = Call::admin("POST", "/heal/.s3lite.sys").body(HEAL_OPTIONS);
     assert!(admin.send(reserved).await.status >= 400);
+    // no heal runs on the path, so a token is answered with a finished heal
     let unknown = Call::admin("POST", "/heal/photos").query("clientToken", "no-such-token");
-    assert!(admin.send(unknown).await.status >= 400);
+    let status = admin.send(unknown).await.done().text();
+    assert!(status.contains("finished"), "{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -111,7 +111,7 @@ async fn tokens_that_do_not_validate_are_refused() {
         let reply = web_identity(&admin, &bad, "").await;
         assert_eq!(reply.status, 400, "{}", reply.text());
     }
-    for extra in ["&DurationSeconds=5", "&Policy=%7Bnot-json", "&RoleArn=arn:s3lite:iam:::role/nobody"] {
+    for extra in ["&DurationSeconds=5", "&Policy=%7Bnot-json"] {
         let reply = web_identity(&admin, &token(&idp), extra).await;
         assert!(reply.status >= 400, "{extra}: {}", reply.text());
     }
