@@ -55,7 +55,7 @@ jobs:
         if: always()
         run: |
           scripts/dk.sh sh -c "cargo clippy -p s3lite-xl-storage --test drive_faults --test left_over_data --locked --message-format=json -- -A clippy::all -W clippy::too_many_arguments -W clippy::cognitive_complexity -W clippy::too_many_lines -W clippy::excessive_nesting -W clippy::min_ident_chars -W clippy::many_single_char_names > .check/cov/clippy.json"
-          jq -r 'select(.reason=="compiler-message") | .message | select(.spans[0].file_name // "" | contains("tests/it")) | "LINT \(.code.code) \(.spans[0].file_name):\(.spans[0].line_start)"' .check/cov/clippy.json
+          jq -r 'select(.reason=="compiler-message") | .message | select(.spans[0].file_name // "" | contains("s3lite-xl-storage/tests/")) | "LINT \(.code.code) \(.spans[0].file_name):\(.spans[0].line_start)"' .check/cov/clippy.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
