@@ -3,35 +3,35 @@
  "crate": "s3lite-v1-transform",
  "gate": 100,
  "lines": {
-  "covered": 654,
-  "total": 654,
+  "covered": 693,
+  "total": 693,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 128,
-  "total": 128,
+  "covered": 140,
+  "total": 140,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 813,
-  "total": 813,
+  "covered": 858,
+  "total": 858,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 98,
-  "total": 98,
+  "covered": 108,
+  "total": 108,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-v1-transform/src/compression.rs": {
-   "lines": [97, 97],
-   "functions": [17, 17],
-   "regions": [123, 123],
-   "branches": [24, 24]
+   "lines": [115, 115],
+   "functions": [20, 20],
+   "regions": [143, 143],
+   "branches": [32, 32]
   },
   "crates/s3lite-v1-transform/src/context.rs": {
    "lines": [65, 65],
@@ -40,9 +40,9 @@
    "branches": [6, 6]
   },
   "crates/s3lite-v1-transform/src/encryption.rs": {
-   "lines": [93, 93],
-   "functions": [14, 14],
-   "regions": [135, 135],
+   "lines": [100, 100],
+   "functions": [16, 16],
+   "regions": [145, 145],
    "branches": [24, 24]
   },
   "crates/s3lite-v1-transform/src/entries.rs": {
@@ -52,10 +52,10 @@
    "branches": [6, 6]
   },
   "crates/s3lite-v1-transform/src/etags.rs": {
-   "lines": [25, 25],
-   "functions": [5, 5],
-   "regions": [36, 36],
-   "branches": [6, 6]
+   "lines": [29, 29],
+   "functions": [7, 7],
+   "regions": [39, 39],
+   "branches": [8, 8]
   },
   "crates/s3lite-v1-transform/src/keys.rs": {
    "lines": [96, 96],
@@ -70,10 +70,10 @@
    "branches": [0, 0]
   },
   "crates/s3lite-v1-transform/src/ranges.rs": {
-   "lines": [67, 67],
-   "functions": [12, 12],
-   "regions": [74, 74],
-   "branches": [16, 16]
+   "lines": [76, 76],
+   "functions": [17, 17],
+   "regions": [85, 85],
+   "branches": [14, 14]
   },
   "crates/s3lite-v1-transform/src/restore.rs": {
    "lines": [38, 38],
@@ -82,10 +82,10 @@
    "branches": [8, 8]
   },
   "crates/s3lite-v1-transform/src/tiering.rs": {
-   "lines": [29, 29],
+   "lines": [30, 30],
    "functions": [6, 6],
-   "regions": [50, 50],
-   "branches": [2, 2]
+   "regions": [51, 51],
+   "branches": [4, 4]
   }
  },
  "exempt": [],
