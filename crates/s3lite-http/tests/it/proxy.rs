@@ -73,19 +73,25 @@ async fn through_the_proxy(heads: mpsc::Receiver<String>) {
     assert!(head.starts_with("GET http://plain.test/object HTTP/1.1\r\n"), "{head}");
     assert!(head.to_ascii_lowercase().contains("proxy-authorization: basic dXNlcjpwdw==".to_ascii_lowercase().as_str()), "{head}");
 
-    let tunnel = failure(&transport, "https://forbidden.test/").await;
+    tunnels_are_refused_or_broken(&transport, &heads).await;
+}
+
+async fn tunnels_are_refused_or_broken(transport: &Transport, heads: &mpsc::Receiver<String>) {
+    let tunnel = failure(transport, "https://forbidden.test/").await;
     assert!(tunnel.contains("proxy CONNECT to forbidden.test:443 failed: HTTP/1.1 403 Forbidden"), "{tunnel}");
     let head = heads.recv().unwrap();
     assert!(head.starts_with("CONNECT forbidden.test:443 HTTP/1.1\r\nHost: forbidden.test:443\r\n"), "{head}");
     assert!(head.contains("Proxy-Authorization: Basic dXNlcjpwdw=="), "{head}");
 
-    let silent = failure(&transport, "https://silent.test/").await;
+    let silent = failure(transport, "https://silent.test/").await;
     assert!(silent.contains("unexpected EOF reading proxy CONNECT response"), "{silent}");
-    let endless = failure(&transport, "https://endless.test/").await;
+    let endless = failure(transport, "https://endless.test/").await;
     assert!(endless.contains("proxy CONNECT response too large"), "{endless}");
-    let closed = failure(&transport, "https://closed.test/").await;
+    let closed = failure(transport, "https://closed.test/").await;
     assert!(!closed.contains("CONNECT"), "the tunnel opened and the handshake failed: {closed}");
+}
 
+async fn a_handshake_behind_the_tunnel_is_bounded() {
     let mut impatient = proxied();
     impatient.tls_handshake_timeout = Duration::from_millis(200);
     let stalled = failure(&impatient, "https://stalled.test/").await;
@@ -108,6 +114,7 @@ async fn proxy_child() {
         assert!(error.contains("proxy scheme \"https\" is not supported"), "{error}");
     } else {
         through_the_proxy(heads).await;
+        a_handshake_behind_the_tunnel_is_bounded().await;
     }
     println!("checked {case}");
 }

@@ -6,23 +6,32 @@ use tokio_util::sync::CancellationToken;
 
 const CHILD: &str = "S3LITE_HTTP_TEST_ACCEPT_CHILD";
 
+fn descriptor_limit() -> libc::rlimit {
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: a plain read of this process's own limit.
+    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) }, 0);
+    limit
+}
+
+fn limit_descriptors(limit: libc::rlimit) {
+    // SAFETY: a plain write of this process's own limit.
+    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+}
+
 async fn accept_without_descriptors() {
     let (listener, errors) = x::new_http_listener(CancellationToken::new(), &["127.0.0.1:0".to_string()], TCPOptions::default()).await;
     assert!(errors.iter().all(Option::is_none));
     let listener = listener.unwrap();
     let address: std::net::SocketAddr = listener.addrs()[0];
     let client = tokio::net::TcpSocket::new_v4().unwrap();
-    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    // SAFETY: plain reads and writes of this process's own limit.
-    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) }, 0);
-    let none_left = libc::rlimit { rlim_cur: 0, rlim_max: limit.rlim_max };
-    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &none_left) }, 0);
+    let limit = descriptor_limit();
+    limit_descriptors(libc::rlimit { rlim_cur: 0, ..limit });
     listener.start();
     let _connection = client.connect(address).await.unwrap();
     let error = listener.accept_conn().await.err().unwrap();
     let dial = x::new_internode_dial_context(Duration::from_secs(5), TCPOptions::default());
     let undialed = dial(CancellationToken::new(), "tcp".to_string(), address.to_string()).await.err().unwrap();
-    assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
+    limit_descriptors(limit);
     let cause = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error);
     assert_eq!(cause, Some(libc::EMFILE), "{error}");
     assert!(format!("{undialed:#}").contains("Too many open files"), "{undialed:#}");
