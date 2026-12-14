@@ -1,5 +1,5 @@
 //! The names in the IAM items that a peer sends become folders and files of IAM records.
-use super::world_tests::*;
+use super::world_tests::{reader_policy, world_with_peer};
 use crate::{REG_USER, admin_types};
 use s3lite_time::Timestamp;
 
