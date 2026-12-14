@@ -122,6 +122,7 @@ fn a_limit_counts_objects_with_a_visible_version() {
     let gone = Deletion::Remove {
         id: VersionId([1; 16]),
         restore: None,
+        free_version: Some(VersionId([77; 16])),
     };
     rig.drive.delete_version(at("a"), gone, &live()).unwrap();
     for key in ["b", "c"] {

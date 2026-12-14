@@ -1,6 +1,6 @@
 //! What is asked of one drive and what it answers, as values no on-disk format owns.
 
-use crate::version::{DataDirId, DeleteMarker, Version, VersionId};
+use crate::version::{DataDirId, DeleteMarker, Entries, Version, VersionId};
 use std::time::SystemTime;
 
 /// A volume and a `/`-separated path inside it.
@@ -71,15 +71,33 @@ pub struct UploadCommit<'name> {
     pub object: Location<'name>,
     pub version: Version,
     pub inline: Option<Vec<u8>>,
+    /// The commit repairs this drive: it takes the place of the data that is there and keeps no copy of it.
+    pub healing: bool,
+    /// The identity of the free version of an overwritten remote object, the same on all drives; `None` asks to keep
+    /// none.
+    pub free_version: Option<VersionId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Deletion {
     /// Removes a version. `restore` names a replaced data directory whose record copy comes back when nothing else
     /// remains, which takes an upload commit back.
-    Remove { id: VersionId, restore: Option<DataDirId> },
-    /// Adds a delete marker; `create` allows it for an object without a record.
-    Mark { marker: DeleteMarker, create: bool },
+    /// `free_version` is the identity of the free version kept of a remote object; `None` asks to keep none.
+    Remove {
+        id: VersionId,
+        restore: Option<DataDirId>,
+        free_version: Option<VersionId>,
+    },
+    /// Adds a delete marker; `create` allows it for an object without a record. A marker that replaces a version is
+    /// its removal, and `free_version` serves as for one.
+    Mark {
+        marker: DeleteMarker,
+        create: bool,
+        free_version: Option<VersionId>,
+    },
+    /// Records that the data of an object version was moved to a tier: `system` carries the transition status and
+    /// the tier fields, its local data goes, the version stays.
+    Transition { id: VersionId, system: Entries },
     /// Ends the restored copy of a version whose data was moved to a tier: its restore headers and its local data go,
     /// the version stays.
     ExpireRestored { id: VersionId },

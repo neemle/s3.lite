@@ -3,9 +3,10 @@
 use crate::drive::V1Drive;
 use crate::errors::{from_io, from_metadata};
 use crate::files::Mode;
-use crate::records::{Object, alive, directories, dropped};
+use crate::records::{Object, absent, alive, directories, dropped};
 use s3lite_stored_model::{
-    DataDirectory, DriveError, Journal, Location, NewVersion, ObjectFile, SystemPlace, Version, VersionEntry, VersionKind,
+    DataDirectory, DriveError, Journal, Location, MetadataError, NewVersion, ObjectFile, SystemPlace, Version,
+    VersionEntry, VersionId,
 };
 use std::io::ErrorKind;
 use std::path::Path;
@@ -20,6 +21,15 @@ pub(crate) struct Flush {
     pub directory: bool,
 }
 
+/// The inline shard a record write leaves alone: one that brings none replaces it only for an empty object.
+fn kept_shard(version: &Version, held: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let Version::Object(object) = version else {
+        return None;
+    };
+    let empty = object.size == 0;
+    held.map(|held| if empty { Vec::new() } else { held })
+}
+
 /// A metadata update names what it changes.
 fn names_metadata(version: &Version) -> bool {
     match version {
@@ -31,7 +41,7 @@ fn names_metadata(version: &Version) -> bool {
 
 fn updatable(old: Option<&VersionEntry>) -> Result<&VersionEntry, DriveError> {
     let old = old.ok_or(DriveError::VersionNotFound)?;
-    if old.listed.kind == VersionKind::Legacy {
+    if matches!(old.version, Version::Legacy(_) | Version::DeleteMarker(_)) {
         return Err(DriveError::MethodNotAllowed);
     }
     Ok(old)
@@ -94,11 +104,16 @@ impl V1Drive {
         &self,
         object: &Object<'_>,
         write: NewVersion,
+        free: Option<VersionId>,
         cancel: &AtomicBool,
     ) -> Result<Vec<DataDirectory>, DriveError> {
         let (_, mut journal) = self.current(&self.record_of(object)?)?;
         let before = directories(&journal);
-        self.apply(&mut journal, write.version, write.inline)?;
+        let id = write.version.id();
+        let held = self.formats.metadata.inline_shard(&journal, id).map(<[u8]>::to_vec);
+        let inline = write.inline.or_else(|| kept_shard(&write.version, held));
+        self.keep_remote(&mut journal, id, free)?;
+        self.apply(&mut journal, write.version, inline)?;
         let flush = Flush {
             contents: true,
             directory: true,
@@ -111,6 +126,7 @@ impl V1Drive {
         &self,
         at: Location<'_>,
         write: NewVersion,
+        free: Option<VersionId>,
         cancel: &AtomicBool,
     ) -> Result<Vec<DataDirectory>, DriveError> {
         let object = self.object(at)?;
@@ -118,7 +134,7 @@ impl V1Drive {
         let unused = if write.first {
             self.write_first(&object, write, cancel).map(|()| Vec::new())?
         } else {
-            self.write_next(&object, write, cancel)?
+            self.write_next(&object, write, free, cancel)?
         };
         self.count_writes(at.volume, u64::from(marker));
         Ok(unused)
@@ -135,8 +151,13 @@ impl V1Drive {
             return Err(DriveError::InvalidArgument);
         }
         let object = self.object(at)?;
-        let journal = self.journal(&self.record_of(&object)?)?;
-        let mut journal = journal.ok_or(DriveError::FileNotFound)?;
+        let id = version.id();
+        let bytes = self.load(&self.record_of(&object)?)?.ok_or_else(|| absent(id))?;
+        let mut journal = match self.formats.metadata.decode(&bytes) {
+            Ok(journal) => journal,
+            Err(MetadataError::Unrecognized) => return Err(DriveError::VersionNotFound),
+            Err(error) => return Err(from_metadata(error)),
+        };
         let version = self.merged(&updatable(journal.find(version.id()))?.version, version)?;
         let format = &self.formats.metadata;
         let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;

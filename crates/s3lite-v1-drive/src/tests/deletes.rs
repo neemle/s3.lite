@@ -12,6 +12,7 @@ fn a_marker_over_the_null_version_takes_its_data() {
     let over = Deletion::Mark {
         marker: marker(0, 20),
         create: false,
+        free_version: None,
     };
     rig.drive.delete_version(at("k"), over, &live()).unwrap();
     assert!(!rig.exists(&directory));
@@ -22,7 +23,7 @@ fn a_marker_over_the_null_version_takes_its_data() {
 fn a_marker_creates_a_record_only_when_allowed() {
     let rig = Rig::new();
     let refused = rig.drive.delete_version(at("k"), mark(2, false), &live());
-    assert_eq!(refused, Err(DriveError::FileNotFound));
+    assert_eq!(refused, Err(DriveError::VersionNotFound));
     rig.drive.delete_version(at("k"), mark(2, true), &live()).unwrap();
     assert!(read(&rig, "k", 2).is_ok());
 }
@@ -46,7 +47,7 @@ fn deleting_a_version_moves_its_data_after_the_record() {
 fn a_version_that_is_not_there_is_not_deleted() {
     let rig = Rig::new();
     let none = rig.drive.delete_version(at("k"), remove(1), &live());
-    assert_eq!(none, Err(DriveError::FileNotFound));
+    assert_eq!(none, Err(DriveError::VersionNotFound));
     rig.write("k", version(1, 10));
     let other = rig.drive.delete_version(at("k"), remove(2), &live());
     assert_eq!(other, Err(DriveError::VersionNotFound));
@@ -76,7 +77,8 @@ fn several_objects_are_deleted_with_one_outcome_each() {
     let outcomes = rig.drive.delete_versions("bucket", objects, &live());
     let refused = Err(DriveError::FileNotFound);
     let climbing = Err(DriveError::FileAccessDenied);
-    assert_eq!(outcomes, [Ok(()), Ok(()), Ok(()), Ok(()), refused, climbing]);
+    let absent = refused.clone();
+    assert_eq!(outcomes, [Ok(()), Ok(()), absent, Ok(()), refused, climbing]);
     assert!(!rig.exists("bucket/one"));
     assert_eq!(rig.drive.counters().deletes, 2);
     assert_eq!(rig.drive.counters().writes, 2);

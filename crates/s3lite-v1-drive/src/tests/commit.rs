@@ -18,6 +18,8 @@ fn commit(rig: &Rig, key: &str, version: Version) -> Result<Option<DataDirectory
         object: at(key),
         version,
         inline: None,
+        healing: false,
+        free_version: Some(VersionId([77; 16])),
     };
     rig.drive.commit_upload(request, &live())
 }
@@ -71,6 +73,7 @@ fn a_commit_is_taken_back() {
     let undo = Deletion::Remove {
         id: VersionId([0; 16]),
         restore: Some(DataDirId([100; 16])),
+        free_version: None,
     };
     rig.drive.delete_version(at("k"), undo, &live()).unwrap();
     let back = rig.drive.read_version(at("k"), None, false).unwrap();
@@ -105,6 +108,8 @@ fn an_inline_commit_has_no_data_to_rename() {
         object: at("k"),
         version: version(1, 10),
         inline: Some(b"shard".to_vec()),
+        healing: false,
+        free_version: None,
     };
     assert_eq!(rig.drive.commit_upload(request.clone(), &live()), Ok(None));
     let read = rig.drive.read_version(at("k"), None, true).unwrap();

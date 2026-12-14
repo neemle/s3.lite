@@ -95,7 +95,7 @@ impl V1Drive {
             let part = found(self.files.info(&volume.join(part)))?;
             part.filter(|info| !info.directory).ok_or(DriveError::PartFileNotFound)?;
         }
-        found(self.files.read(&volume.join(path)))?.ok_or(DriveError::PartFileNotFound)
+        found(self.files.read(&volume.join(path)))?.ok_or(DriveError::FileNotFound)
     }
 
     pub(crate) fn part_records(

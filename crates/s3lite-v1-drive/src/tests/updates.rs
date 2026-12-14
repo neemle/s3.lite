@@ -17,7 +17,7 @@ fn an_update_changes_a_version_that_exists() {
     let other = rig.drive.update_version(at("k"), version(2, 10), true, &live());
     assert_eq!(other, Err(DriveError::VersionNotFound));
     let none = rig.drive.update_version(at("n"), version(2, 10), true, &live());
-    assert_eq!(none, Err(DriveError::FileNotFound));
+    assert_eq!(none, Err(DriveError::VersionNotFound));
 }
 
 #[test]
@@ -40,13 +40,14 @@ fn an_update_without_metadata_is_refused() {
 }
 
 #[test]
-fn a_marker_is_updated_and_the_oldest_form_is_not() {
+fn a_marker_and_the_oldest_form_are_not_updated() {
     let rig = Rig::new();
     let mut gone = marker(2, 10);
     gone.system = Some(Vec::new());
     rig.write("k", Version::DeleteMarker(gone.clone()));
     let update = Version::DeleteMarker(gone);
-    rig.drive.update_version(at("k"), update, true, &live()).unwrap();
+    let marked = rig.drive.update_version(at("k"), update, true, &live());
+    assert_eq!(marked, Err(DriveError::MethodNotAllowed));
     rig.write("old", old_form(1, b"legacy"));
     let over = rig.drive.update_version(at("old"), version(1, 10), true, &live());
     assert_eq!(over, Err(DriveError::MethodNotAllowed));

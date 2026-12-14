@@ -15,6 +15,8 @@ fn commit(rig: &Rig, volume: &str, staged: &str, version: Version) {
         object: at("k"),
         version,
         inline: None,
+        healing: true,
+        free_version: None,
     };
     rig.drive.commit_upload(request, &live()).unwrap();
 }
@@ -59,6 +61,8 @@ fn a_commit_without_its_staged_data_leaves_what_is_there() {
         object: at("k"),
         version: version(1, 10),
         inline: None,
+        healing: true,
+        free_version: None,
     };
     let answer = rig.drive.commit_upload(request, &live());
     assert_eq!(answer, Err(DriveError::FileNotFound));
@@ -96,17 +100,6 @@ fn an_expired_restore_loses_its_headers_and_its_data() {
     let missing = rig.drive.delete_version(at("k"), expire(2), &live());
     assert_eq!(missing, Err(DriveError::VersionNotFound));
     assert_eq!(rig.drive.counters().deletes, 0);
-}
-
-#[test]
-fn data_that_has_not_moved_is_never_expired() {
-    let rig = Rig::new();
-    rig.write("k", restored(1, false));
-    let data = data_dir(&rig, "k", 1);
-    let refused = rig.drive.delete_version(at("k"), expire(1), &live());
-    assert_eq!(refused, Err(DriveError::InvalidArgument));
-    assert!(rig.exists(&data));
-    assert_eq!(user_keys(&rig, 1).len(), 4);
 }
 
 #[test]

@@ -5,7 +5,7 @@ use crate::errors::from_metadata;
 use s3lite_stored_model::{DriveError, Entries, Version};
 
 /// Gives the entries of `held` the values of `more`; a key that is not there is added.
-fn add_entries(held: &mut Option<Entries>, more: Option<Entries>, same: impl Fn(&[u8], &[u8]) -> bool) {
+pub(crate) fn add_entries(held: &mut Option<Entries>, more: Option<Entries>, same: impl Fn(&[u8], &[u8]) -> bool) {
     let Some(more) = more else {
         return;
     };
@@ -20,7 +20,7 @@ fn add_entries(held: &mut Option<Entries>, more: Option<Entries>, same: impl Fn(
 
 impl V1Drive {
     /// Internal keys are the same when the rest of them is, under whatever spelling.
-    fn same_system_key(&self, stored: &[u8], new: &[u8]) -> bool {
+    pub(crate) fn same_system_key(&self, stored: &[u8], new: &[u8]) -> bool {
         let layout = &self.formats.layout;
         let rest = |key| std::str::from_utf8(key).ok().and_then(|key| layout.internal_name(key));
         match (rest(stored), rest(new)) {
@@ -40,13 +40,6 @@ impl V1Drive {
                     held.modified_ns = update.modified_ns;
                 }
                 Ok(Version::Object(held))
-            }
-            (Version::DeleteMarker(mut held), Version::DeleteMarker(update)) => {
-                add_entries(&mut held.system, update.system, same);
-                if update.modified_ns > 0 {
-                    held.modified_ns = update.modified_ns;
-                }
-                Ok(Version::DeleteMarker(held))
             }
             (Version::Unreadable(held), _) => Err(from_metadata(held.reason)),
             _ => Err(DriveError::FileCorrupt),

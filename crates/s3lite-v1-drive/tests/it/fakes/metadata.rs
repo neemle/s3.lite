@@ -1,6 +1,7 @@
 use super::Fuse;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{
+    DataDirectory,
     DeleteMarker, InlineData, Journal, Listed, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionFlags,
     VersionId,
 };
@@ -9,6 +10,16 @@ use std::sync::Mutex;
 pub const TRANSITION: &[u8] = b"x-test-internal-transition-status";
 pub const MOST_VERSIONS: usize = 8;
 
+/// As the real codec flags it: data moved away is on the drive only while a restored copy is.
+fn on_drive(version: &Version) -> bool {
+    let moved = version.system().iter().any(|(key, value)| key == TRANSITION && value == b"complete");
+    let restored = match version {
+        Version::Object(object) => object.user.iter().flatten().any(|(key, _)| key == b"x-amz-restore"),
+        _ => false,
+    };
+    !moved || restored
+}
+
 fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
     let free = version.system().iter().any(|(key, _)| key == b"free");
     VersionEntry {
@@ -16,8 +27,8 @@ fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
         fingerprint: [0; 4],
         flags: VersionFlags {
             free_version: free,
-            data_on_drive: true,
-            inline_data: false,
+            data_on_drive: on_drive(&version),
+            inline_data: version.system().iter().any(|(key, _)| key.ends_with(b"inline-data")),
         },
         shards: Default::default(),
         writer_stamp,
@@ -51,7 +62,10 @@ impl FakeMetadata {
 impl MetadataFormat for FakeMetadata {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError> {
         self.check(MetadataError::OlderForm)?;
-        let number = std::str::from_utf8(record).ok().and_then(|text| text.strip_prefix("XL"));
+        let Some(rest) = record.strip_prefix(b"XL") else {
+            return Err(MetadataError::Unrecognized);
+        };
+        let number = std::str::from_utf8(rest).ok();
         let number = number.and_then(|number| number.parse::<usize>().ok());
         let records = self.records.lock().unwrap();
         let journal = number.and_then(|number| records.get(number).cloned());
@@ -107,7 +121,11 @@ impl MetadataFormat for FakeMetadata {
     }
 
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]> {
-        let item = journal.inline.iter().find(|item| item.key == id.0);
+        let under = |key: [u8; 16]| journal.inline.iter().find(|item| item.key == key);
+        let item = under(id.0).or_else(|| match journal.find(id)?.version.data_dir()? {
+            DataDirectory::Id(data) => under(data.0),
+            DataDirectory::Named(_) => None,
+        });
         item.map(|item| item.shard.as_slice())
     }
 

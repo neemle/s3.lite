@@ -2,7 +2,7 @@ use crate::drive::V1Drive;
 use crate::errors::{found, from_io};
 use crate::files::Mode;
 use s3lite_stored_model::{DriveError, Location};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 pub(crate) const PART_RECORD_SUFFIX: &str = ".meta";
@@ -11,6 +11,17 @@ fn part_record(part: PathBuf) -> PathBuf {
     let mut name = part.into_os_string();
     name.push(PART_RECORD_SUFFIX);
     PathBuf::from(name)
+}
+
+/// A destination that is taken by a directory, or lies below a file, is refused as access denied.
+fn occupied(error: &io::Error) -> DriveError {
+    match error.kind() {
+        ErrorKind::NotADirectory
+        | ErrorKind::AlreadyExists
+        | ErrorKind::IsADirectory
+        | ErrorKind::DirectoryNotEmpty => DriveError::FileAccessDenied,
+        _ => from_io(error),
+    }
 }
 
 impl V1Drive {
@@ -43,11 +54,16 @@ impl V1Drive {
 
     pub(crate) fn move_part(&self, from: Location<'_>, to: Location<'_>, mut record: &[u8]) -> Result<(), DriveError> {
         let (source, target) = (self.locate(from)?, self.locate(to)?);
-        found(self.files.info(&source))?.ok_or(DriveError::UploadNotFound)?;
-        self.make_parent(&target)?;
+        match found(self.files.info(&source)) {
+            Ok(Some(_)) => {}
+            Ok(None) | Err(DriveError::FileAccessDenied) => return Err(DriveError::UploadNotFound),
+            Err(error) => return Err(error),
+        }
+        let parent = target.parent().unwrap_or(&target);
+        self.files.make_dirs(parent).map_err(|error| occupied(&error))?;
         self.files.rename(&source, &target).map_err(|error| match error.kind() {
-            ErrorKind::NotFound => DriveError::UploadNotFound,
-            _ => from_io(&error),
+            ErrorKind::NotFound | ErrorKind::PermissionDenied => DriveError::UploadNotFound,
+            _ => occupied(&error),
         })?;
         let record_path = part_record(target);
         self.put(&record_path, &mut record, Mode::Replace)?;
