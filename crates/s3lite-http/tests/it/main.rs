@@ -3,10 +3,12 @@
 //! connections, the certificate manager and the panic paths of every callback the crate runs.
 #![allow(dead_code)]
 
+mod certificate_texts;
 mod certs_more;
 mod certs_tls;
 mod common;
 mod fallback;
+mod forwarding;
 mod front;
 mod gaps_misc;
 mod gaps_more;
@@ -18,7 +20,9 @@ mod headers;
 mod listener_dial;
 mod panics;
 mod panics_callbacks;
+mod proxy;
 mod recorders;
+mod reload_signal;
 mod rest_client;
 mod rest_more;
 mod server;
