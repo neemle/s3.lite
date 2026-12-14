@@ -7,6 +7,7 @@ use s3lite_stored_model::{
     DriveError, Journal, Location, ObjectFile, ObjectVersion, PartHome, ReadVersion, ShardGeometry, Version,
     VersionEntry, VersionId,
 };
+use std::path::PathBuf;
 
 /// One inline block: the largest data that comes with a record.
 const INLINE_BLOCK: u64 = 128 * 1024;
@@ -48,19 +49,34 @@ fn placed(journal: &Journal, entry: &VersionEntry) -> Result<ReadVersion, DriveE
 }
 
 impl V1Drive {
+    pub(crate) fn internal<'key>(&self, key: &'key [u8]) -> Option<&'key str> {
+        let key = std::str::from_utf8(key).ok()?;
+        self.formats.layout.internal_name(key)
+    }
+
+    pub(crate) fn has_system(&self, system: &[(Vec<u8>, Vec<u8>)], name: &str, wanted: &[u8]) -> bool {
+        system.iter().any(|(key, value)| self.internal(key) == Some(name) && value == wanted)
+    }
+
     pub(crate) fn moved_away(&self, version: &ObjectVersion) -> bool {
-        self.system_is(version, "transition-status", b"complete")
+        self.has_system(version.system.as_deref().unwrap_or_default(), "transition-status", b"complete")
     }
 
-    fn system_is(&self, version: &ObjectVersion, name: &str, wanted: &[u8]) -> bool {
-        let system = version.system.as_deref().unwrap_or_default();
-        system.iter().any(|(key, value)| {
-            let key = std::str::from_utf8(key).unwrap_or_default();
-            self.formats.layout.internal_name(key) == Some(name) && value == wanted
-        })
+    fn first_part(&self, object: &Object<'_>, version: &ObjectVersion, number: i64) -> Result<PathBuf, DriveError> {
+        let number = u32::try_from(number).map_err(|_| DriveError::FileCorrupt)?;
+        let home = PartHome::DataDirectory(version.data_dir);
+        self.file_of(&object.volume, object.at.path, ObjectFile::Part(home, number))
     }
 
-    /// The single part a small version has on this drive, `None` when it has no such file.
+    fn has_first_part(&self, object: &Object<'_>, version: &ObjectVersion) -> Result<bool, DriveError> {
+        let Some(number) = version.parts.numbers.first() else {
+            return Ok(false);
+        };
+        let part = self.first_part(object, version, *number)?;
+        Ok(found(self.files.info(&part))?.is_some_and(|info| !info.directory))
+    }
+
+    /// The single part of a small version that has no transition status at all; `None` for any other.
     fn small_part(&self, object: &Object<'_>, version: &ObjectVersion) -> Result<Option<Vec<u8>>, DriveError> {
         let [number] = version.parts.numbers[..] else {
             return Ok(None);
@@ -69,17 +85,16 @@ impl V1Drive {
         let size = u64::try_from(client.unwrap_or(version.size)).unwrap_or(u64::MAX);
         let coder = self.formats.shards.coder(geometry(version)).map_err(from_shards)?;
         let length = coder.data_length(Some(size)).map_err(from_shards)?;
-        if length.is_none_or(|length| length > INLINE_BLOCK) || self.moved_away(version) {
+        let mut system = version.system.iter().flatten();
+        let transition = system.any(|(key, _)| self.internal(key) == Some("transition-status"));
+        if length.is_none_or(|length| length > INLINE_BLOCK) || transition {
             return Ok(None);
         }
-        let number = u32::try_from(number).map_err(|_| DriveError::FileCorrupt)?;
-        let home = PartHome::DataDirectory(version.data_dir);
-        let part = self.file_of(&object.volume, object.at.path, ObjectFile::Part(home, number))?;
-        found(self.files.read(&part))
+        found(self.files.read(&self.first_part(object, version, number)?))
     }
 
-    /// The inline entry of a version marked as held with the record is its data. For any other version a part file
-    /// wins over an inline entry.
+    /// The inline entry is the data of a version marked as held with the record, while its data is here, and of an
+    /// empty object or the null version also without the mark. Of another version a part file wins over it.
     fn data_of(
         &self,
         object: &Object<'_>,
@@ -90,10 +105,15 @@ impl V1Drive {
             return Ok(None);
         };
         let inline = self.formats.metadata.inline_shard(journal, entry.listed.id).map(<[u8]>::to_vec);
-        if inline.is_some() && self.system_is(version, "inline-data", b"true") {
+        let taken = if entry.flags.inline_data {
+            entry.flags.data_on_drive
+        } else {
+            version.size == 0 || entry.listed.id.0 == [0; 16] || !self.has_first_part(object, version)?
+        };
+        if taken && inline.is_some() {
             return Ok(inline);
         }
-        Ok(self.small_part(object, version)?.or(inline))
+        self.small_part(object, version)
     }
 
     pub(crate) fn version(

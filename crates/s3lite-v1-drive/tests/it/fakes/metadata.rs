@@ -1,6 +1,7 @@
 use super::Fuse;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{
+    DataDirectory,
     DeleteMarker, InlineData, Journal, Listed, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionFlags,
     VersionId,
 };
@@ -27,7 +28,7 @@ fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
         flags: VersionFlags {
             free_version: free,
             data_on_drive: on_drive(&version),
-            inline_data: false,
+            inline_data: version.system().iter().any(|(key, _)| key.ends_with(b"inline-data")),
         },
         shards: Default::default(),
         writer_stamp,
@@ -120,7 +121,11 @@ impl MetadataFormat for FakeMetadata {
     }
 
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]> {
-        let item = journal.inline.iter().find(|item| item.key == id.0);
+        let under = |key: [u8; 16]| journal.inline.iter().find(|item| item.key == key);
+        let item = under(id.0).or_else(|| match journal.find(id)?.version.data_dir()? {
+            DataDirectory::Id(data) => under(data.0),
+            DataDirectory::Named(_) => None,
+        });
         item.map(|item| item.shard.as_slice())
     }
 

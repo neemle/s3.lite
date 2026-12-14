@@ -2,11 +2,12 @@
 
 use crate::drive::V1Drive;
 use crate::errors::{from_io, from_metadata};
-use crate::records::{Object, alive, directories, dropped};
+use crate::records::{Object, absent, alive, directories, dropped, oldest_form};
+use crate::tier::Tiered;
 use crate::write::Flush;
 use s3lite_stored_model::{
-    DataDirId, DataDirectory, Deletion, DriveError, Journal, Location, NewVersion, ObjectDeletions, ObjectFile,
-    Version, VersionId,
+    DataDirId, DataDirectory, DeleteMarker, Deletion, DriveError, Journal, Location, NewVersion, ObjectDeletions,
+    ObjectFile, Version, VersionId,
 };
 use std::sync::atomic::AtomicBool;
 
@@ -26,18 +27,20 @@ struct Change {
 struct Done {
     removed: u64,
     marked: u64,
-    restores: u64,
+    tiered: u64,
     expired: Vec<DataDirectory>,
 }
 
 impl V1Drive {
     /// Removes a version; `false` when the journal has none of that identity.
-    fn take(&self, journal: &mut Journal, id: VersionId) -> Result<bool, DriveError> {
+    fn take(&self, journal: &mut Journal, id: VersionId, free: Option<VersionId>) -> Result<bool, DriveError> {
         let Some(old) = journal.find(id).map(|entry| entry.version.clone()) else {
             return Ok(false);
         };
         self.formats.metadata.remove(journal, id).map_err(from_metadata)?;
-        self.remember(journal, &old)?;
+        if let Some(free) = free {
+            self.remember(journal, &old, free)?;
+        }
         Ok(true)
     }
 
@@ -74,13 +77,14 @@ impl V1Drive {
         at: Location<'_>,
         id: VersionId,
         restore: Option<DataDirId>,
+        free: Option<VersionId>,
         cancel: &AtomicBool,
     ) -> Result<(), DriveError> {
         let object = self.object(at)?;
         let journal = self.journal(&self.record_of(&object)?)?;
-        let mut journal = journal.ok_or(DriveError::FileNotFound)?;
+        let mut journal = journal.ok_or_else(|| absent(id))?;
         let before = directories(&journal);
-        if !self.take(&mut journal, id)? {
+        if !self.take(&mut journal, id, free)? {
             return Err(DriveError::VersionNotFound);
         }
         let restored = journal.versions.is_empty() && restore.is_some();
@@ -104,12 +108,46 @@ impl V1Drive {
         Ok(())
     }
 
-    fn expire_one(&self, at: Location<'_>, id: VersionId, cancel: &AtomicBool) -> Result<(), DriveError> {
+    fn mark_one(
+        &self,
+        at: Location<'_>,
+        marker: DeleteMarker,
+        create: bool,
+        free: Option<VersionId>,
+        cancel: &AtomicBool,
+    ) -> Result<(), DriveError> {
+        let object = self.object(at)?;
+        // A record that cannot be read is not replaced by a deletion.
+        if self.journal(&self.record_of(&object)?)?.is_none() && !create {
+            return Err(absent(marker.id));
+        }
+        let write = NewVersion {
+            version: Version::DeleteMarker(marker),
+            inline: None,
+            first: false,
+        };
+        let unused = self.add_version(at, write, free, cancel)?;
+        self.discard_data(&object, &unused);
+        Ok(())
+    }
+
+    /// Changes one version whose data is on a tier.
+    fn tier_one(
+        &self,
+        at: Location<'_>,
+        id: VersionId,
+        change: impl FnOnce(&mut Journal) -> Result<Tiered, DriveError>,
+        cancel: &AtomicBool,
+    ) -> Result<(), DriveError> {
         let object = self.object(at)?;
         let journal = self.journal(&self.record_of(&object)?)?;
-        let mut journal = journal.ok_or(DriveError::FileNotFound)?;
+        let mut journal = journal.ok_or_else(|| absent(id))?;
         let before = directories(&journal);
-        let expired = self.expire(&mut journal, id)?.ok_or(DriveError::VersionNotFound)?;
+        let expired = match change(&mut journal)? {
+            Tiered::Missing => return Err(DriveError::VersionNotFound),
+            Tiered::Unchanged => return Ok(()),
+            Tiered::Changed(expired) => expired,
+        };
         let flush = Flush {
             contents: true,
             directory: false,
@@ -124,6 +162,15 @@ impl V1Drive {
         self.settle(&object, change, cancel)
     }
 
+    /// Whether the object is known only by a record of another form, which holds no restored copy.
+    fn older_form(&self, at: Location<'_>) -> Result<bool, DriveError> {
+        let object = self.object(at)?;
+        let Some(bytes) = self.load(&self.record_of(&object)?)? else {
+            return self.has_oldest(&object);
+        };
+        Ok(oldest_form(&bytes))
+    }
+
     pub(crate) fn remove_version(
         &self,
         at: Location<'_>,
@@ -131,46 +178,49 @@ impl V1Drive {
         cancel: &AtomicBool,
     ) -> Result<(), DriveError> {
         match deletion {
-            Deletion::Remove { id, restore } => self.remove_one(at, id, restore, cancel),
-            Deletion::Mark { marker, create } => {
-                let object = self.object(at)?;
-                if !create && self.load(&self.record_of(&object)?)?.is_none() {
-                    return Err(DriveError::FileNotFound);
-                }
-                let write = NewVersion {
-                    version: Version::DeleteMarker(marker),
-                    inline: None,
-                    first: false,
-                };
-                let unused = self.add_version(at, write, cancel)?;
-                self.discard_data(&object, &unused);
-                Ok(())
+            Deletion::Remove {
+                id,
+                restore,
+                free_version,
+            } => self.remove_one(at, id, restore, free_version, cancel),
+            Deletion::Mark {
+                marker,
+                create,
+                free_version,
+            } => self.mark_one(at, marker, create, free_version, cancel),
+            Deletion::Transition { id, system } => {
+                self.tier_one(at, id, |journal| self.transit(journal, id, system), cancel)
             }
-            Deletion::ExpireRestored { id } => self.expire_one(at, id, cancel),
+            Deletion::ExpireRestored { id } => {
+                if self.older_form(at)? {
+                    return Ok(());
+                }
+                self.tier_one(at, id, |journal| self.expire(journal, id), cancel)
+            }
         }
     }
 
     /// Applies one deletion to a journal; a missing version is ignored unless a marker is added.
-    fn delete_from(
-        &self,
-        journal: &mut Journal,
-        deletion: Deletion,
-        exists: bool,
-        done: &mut Done,
-    ) -> Result<(), DriveError> {
-        match deletion {
-            Deletion::Remove { id, .. } => done.removed += u64::from(self.take(journal, id)?),
-            Deletion::Mark { marker, create } if exists || create => {
+    fn delete_from(&self, journal: &mut Journal, deletion: Deletion, done: &mut Done) -> Result<(), DriveError> {
+        let tiered = match deletion {
+            Deletion::Remove { id, free_version, .. } => {
+                done.removed += u64::from(self.take(journal, id, free_version)?);
+                return Ok(());
+            }
+            Deletion::Mark {
+                marker, free_version, ..
+            } => {
+                self.keep_remote(journal, marker.id, free_version)?;
                 self.apply(journal, Version::DeleteMarker(marker), None)?;
                 done.marked += 1;
+                return Ok(());
             }
-            Deletion::Mark { .. } => return Err(DriveError::FileNotFound),
-            Deletion::ExpireRestored { id } => {
-                if let Some(unused) = self.expire(journal, id)? {
-                    done.restores += 1;
-                    done.expired.extend(unused);
-                }
-            }
+            Deletion::Transition { id, system } => self.transit(journal, id, system)?,
+            Deletion::ExpireRestored { id } => self.expire(journal, id)?,
+        };
+        if let Tiered::Changed(unused) = tiered {
+            done.tiered += 1;
+            done.expired.extend(unused);
         }
         Ok(())
     }
@@ -179,14 +229,17 @@ impl V1Drive {
         let at = Location::new(volume, &request.path);
         let object = self.object(at)?;
         let stored = self.journal(&self.record_of(&object)?)?;
-        let exists = stored.is_some();
+        let creates = |deletion: &Deletion| matches!(deletion, Deletion::Mark { create: true, .. });
+        if stored.is_none() && !request.deletions.iter().any(creates) {
+            return Err(DriveError::FileNotFound);
+        }
         let mut journal = stored.unwrap_or_default();
         let before = directories(&journal);
         let mut done = Done::default();
         for deletion in request.deletions {
-            self.delete_from(&mut journal, deletion, exists, &mut done)?;
+            self.delete_from(&mut journal, deletion, &mut done)?;
         }
-        if done.removed + done.marked + done.restores == 0 {
+        if done.removed + done.marked + done.tiered == 0 {
             return Ok(());
         }
         let flush = Flush {

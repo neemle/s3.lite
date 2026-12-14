@@ -3,11 +3,11 @@
 use crate::drive::V1Drive;
 use crate::errors::{found, from_layout, from_metadata};
 use s3lite_stored_model::{
-    DataDirectory, DriveError, Journal, Location, MetadataError, ObjectFile, PartHome, Version, VersionId,
+    DataDirectory, DriveError, InlineData, Journal, Location, MetadataError, ObjectFile, PartHome, Version,
+    VersionId,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use uuid::Uuid;
 
 /// A call abandoned at its deadline does not rename what it staged.
 pub(crate) fn alive(cancel: &AtomicBool) -> Result<(), DriveError> {
@@ -28,8 +28,16 @@ pub(crate) fn dropped(before: Vec<DataDirectory>, journal: &Journal) -> Vec<Data
     before.into_iter().filter(|directory| !after.contains(directory)).collect()
 }
 
-/// Whether a record is text of the oldest form, which only the reader of that form may replace.
-fn oldest_form(record: &[u8]) -> bool {
+/// What a call answers for an object without a record.
+pub(crate) fn absent(id: VersionId) -> DriveError {
+    if id.0 == [0; 16] {
+        return DriveError::FileNotFound;
+    }
+    DriveError::VersionNotFound
+}
+
+/// Whether a record is text of the oldest form.
+pub(crate) fn oldest_form(record: &[u8]) -> bool {
     record.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'{')
 }
 
@@ -80,33 +88,41 @@ impl V1Drive {
         self.load(record)?.map(|bytes| self.decode(&bytes)).transpose()
     }
 
-    /// The record a new version joins: a damaged one is replaced by a new one, one of another form is left alone.
+    /// The record a new version joins: one that cannot be read is replaced by a new one.
     pub(crate) fn current(&self, record: &Path) -> Result<(Option<Vec<u8>>, Journal), DriveError> {
         let Some(bytes) = self.load(record)? else {
             return Ok((None, Journal::default()));
         };
         let journal = match self.formats.metadata.decode(&bytes) {
             Ok(journal) => journal,
-            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => {
-                if oldest_form(&bytes) {
-                    return Err(DriveError::OlderForm);
-                }
-                Journal::default()
-            }
+            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => Journal::default(),
             Err(error) => return Err(from_metadata(error)),
         };
         Ok((Some(bytes), journal))
     }
 
     /// Keeps the remote object of a version that is replaced or removed.
-    pub(crate) fn remember(&self, journal: &mut Journal, old: &Version) -> Result<(), DriveError> {
-        let free = VersionId(Uuid::new_v4().into_bytes());
+    pub(crate) fn remember(&self, journal: &mut Journal, old: &Version, free: VersionId) -> Result<(), DriveError> {
         let format = &self.formats.metadata;
         let marker = format.remember_remote(old, free, self.settings.writer_stamp);
         let Some(marker) = marker.map_err(from_metadata)? else {
             return Ok(());
         };
         format.add(journal, marker).map_err(from_metadata)
+    }
+
+    /// Keeps the remote object of the version of this identity, when there is one and a free version is asked for.
+    pub(crate) fn keep_remote(
+        &self,
+        journal: &mut Journal,
+        id: VersionId,
+        free: Option<VersionId>,
+    ) -> Result<(), DriveError> {
+        let old = journal.find(id).map(|entry| entry.version.clone());
+        match old.zip(free) {
+            Some((old, free)) => self.remember(journal, &old, free),
+            None => Ok(()),
+        }
     }
 
     /// Adds a version, or replaces the one of its identity, with its inline shard.
@@ -118,15 +134,32 @@ impl V1Drive {
     ) -> Result<(), DriveError> {
         let format = &self.formats.metadata;
         let id = version.id();
-        if let Some(old) = journal.find(id).map(|entry| entry.version.clone()) {
-            self.remember(journal, &old)?;
-        }
         let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
         format.add(journal, entry).map_err(from_metadata)?;
         if let Some(shard) = inline {
             format.set_inline_shard(journal, id, shard);
         }
         Ok(())
+    }
+
+    /// Keeps, or with `keep` false removes, the inline entries that are under a name of one of these versions;
+    /// `true` when any entry went.
+    pub(crate) fn retain_inline(&self, journal: &mut Journal, ids: &[VersionId], keep: bool) -> bool {
+        let mut probe = Journal {
+            versions: journal.versions.clone(),
+            ..Journal::default()
+        };
+        let held = journal.inline.len();
+        journal.inline.retain(|item| {
+            // The codec knows the names; asked with one entry of this name, it tells whether a version reads it.
+            probe.inline = vec![InlineData {
+                key: item.key.clone(),
+                shard: vec![0],
+            }];
+            let format = &self.formats.metadata;
+            ids.iter().any(|id| format.inline_shard(&probe, *id).is_some()) == keep
+        });
+        journal.inline.len() < held
     }
 
     /// The directory of a data directory; `None` for a name that is not one plain segment.
