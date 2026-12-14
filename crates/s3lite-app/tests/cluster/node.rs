@@ -24,6 +24,18 @@ impl Cluster {
         Cluster { addresses, nodes }
     }
 
+    /// Two deployments of one node each, with four drives of their own.
+    pub fn sites(directory: &TempDir) -> Cluster {
+        let addresses = [format!("127.0.0.1:{}", free_port()), format!("127.0.0.1:{}", free_port())];
+        let nodes = (0..2)
+            .map(|index| {
+                let drives: Vec<String> = (0..4).map(|drive| directory.join(&format!("site{index}-{drive}"))).collect();
+                spawn(directory, &addresses[index], index, &drives)
+            })
+            .collect();
+        Cluster { addresses, nodes }
+    }
+
     /// Ends the input of the nodes, on which each stops itself, and checks their status.
     pub fn stop(mut self) {
         for node in self.nodes.iter_mut() {
@@ -56,6 +68,7 @@ fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) ->
         .env("S3LITE_ROOT_USER", ROOT_USER)
         .env("S3LITE_ROOT_PASSWORD", ROOT_PASSWORD)
         .env("S3LITE_PROMETHEUS_AUTH_TYPE", "public")
+        .env("S3LITE_KMS_SECRET_KEY", "test-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
         .env("S3LITE_FS_OSYNC", "off")
         .env("S3LITE_CI_CD", "on")
         .stdin(Stdio::piped())

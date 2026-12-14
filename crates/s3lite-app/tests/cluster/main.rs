@@ -1,5 +1,5 @@
-//! Two nodes of one distributed setup, each a process of this test binary: the storage, peer, lock and grid calls between
-//! them answer S3 requests and the admin API of one node, and both stop on SIGTERM with status 0.
+//! Servers in processes of this test binary: two nodes of one distributed setup, whose storage, peer, lock and grid calls
+//! answer S3 requests and the admin API, and two sites that replicate each other. All stop on SIGTERM with status 0.
 #[path = "../common/server.rs"]
 mod server;
 
@@ -9,6 +9,7 @@ mod probe;
 mod admin;
 mod node;
 mod calls;
+mod sites;
 
 use node::Cluster;
 use server::TempDir;
@@ -19,6 +20,15 @@ fn two_nodes_serve_objects_and_the_admin_api_together() {
     let cluster = Cluster::start(&directory);
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     runtime.block_on(calls::exercise(&cluster));
+    cluster.stop();
+}
+
+#[test]
+fn two_sites_replicate_and_report_it() {
+    let directory = TempDir::new("sites");
+    let cluster = Cluster::sites(&directory);
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    runtime.block_on(sites::exercise(&cluster));
     cluster.stop();
 }
 
