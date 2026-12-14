@@ -14,6 +14,7 @@ pub async fn exercise(cluster: &Cluster) {
     alive(cluster).await;
     let (node, peer) = (Node { address: first }, Node { address: second });
     join(&node, cluster).await;
+    accounts(&node, &peer).await;
     replicate(&node, &peer, cluster).await;
     bucket_reports(&node).await;
     site_reports(&node).await;
@@ -43,11 +44,22 @@ async fn join(node: &Node<'_>, cluster: &Cluster) {
     assert!(added.contains("success"), "{added}");
 }
 
+/// Both sites hold the account they replicate with; a bucket made before that reaches the other site only when the
+/// sites are healed.
+async fn accounts(node: &Node<'_>, peer: &Node<'_>) {
+    for site in [node, peer] {
+        let held = || async { site.call("GET", "/service-accounts/site-replicator-0", "").await.0 == 200 };
+        wait_until("the site holds the replication account", Duration::from_secs(120), held).await;
+    }
+}
+
 /// A bucket, an object and a user of one site appear on the other.
 async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
     let [first, second] = &cluster.addresses;
     let (writer, reader) = (client(first), client(second));
     assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
+    let mirrored = || async { peer.s3("HEAD", "/shared", "").await == 200 };
+    wait_until("the bucket is made on the other site", Duration::from_secs(120), mirrored).await;
     let content = b"replicated".to_vec();
     let upload = s3c::ObjectUpload::new(
         "shared",
