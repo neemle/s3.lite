@@ -46,6 +46,22 @@ pub trait ShardCoder: Send + Sync {
         shards: &[ShardSource<'_>],
     ) -> Result<DecodedShards, ShardError>;
 
+    /// [`ShardCoder::decode_range`] asking the flagged shards before the others, as a server does for the shards of
+    /// its own drives; flags of another length than the shards are ignored.
+    fn decode_range_preferring(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+        prefer: &[bool],
+    ) -> Result<DecodedShards, ShardError>;
+
+    /// All chunks of a block, the lost ones among them, from the chunks at hand: what a heal writes back.
+    fn rebuild_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<Vec<Vec<u8>>, ShardError> {
+        let block = self.decode_block(block_length, chunks);
+        block.and_then(|block| self.encode_block(&block.data))
+    }
+
     /// The whole part, as `decode_range` reads it.
     fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError>;
 

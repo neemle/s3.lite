@@ -2,6 +2,7 @@ mod format;
 mod format_damage;
 mod keys;
 mod naming;
+mod parity;
 mod paths;
 mod samples;
 mod support;
