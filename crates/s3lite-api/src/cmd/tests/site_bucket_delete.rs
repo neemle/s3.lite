@@ -2,9 +2,10 @@
 //! because a peer names a bucket, and nothing but empty directories on the site itself.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::SiteRpc;
-use crate::cmd::*;
 use s3lite_ctx::Ctx;
+use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectOptions};
 use s3lite_sitepb::{SiteBackend, pb};
+use s3lite_types::cmd::BucketNotEmpty;
 use std::path::PathBuf;
 
 const BUCKET: &str = "records";
