@@ -53,4 +53,29 @@ test_a_missing_summary_fails() {
   eq failed 1 "$((CODE != 0))"
 }
 
+# points_of <count of the second region>: the list of a full export with one file of s3lite-hash, whose branch is in two
+# instantiations, in $FIXTURE/points.gz
+points_of() {
+  FIXTURE=$(mktemp -d "$TMP/points.XXXXXX")
+  cat >"$FIXTURE/full.json" <<EOF
+{"data":[{"files":[{"filename":"/work/crates/s3lite-hash/src/a.rs",
+ "segments":[[1,1,3,true,true,false],[2,5,$1,true,true,false],[3,1,0,false,false,false],[4,1,7,true,true,true]],
+ "branches":[[2,8,2,9,1,0,0,0,4],[2,8,2,9,0,0,0,0,4]]}]}]}
+EOF
+  run "$SCRIPT" points "$FIXTURE/full.json"
+  printf '%s\n' "$OUT" | gzip >"$FIXTURE/points.gz"
+}
+test_points_names_each_region_and_branch_side_once() {
+  points_of 0; eq ran 0 "$CODE"
+  eq "the regions that start a count, and each side over the instantiations" \
+    "$(printf 'crates/s3lite-hash/src/a.rs\t%s\t%s\t%s\n' 1:1 region 1 2:5 region 0 2:8 false 0 2:8 true 1)" "$OUT"
+}
+test_flips_names_what_two_runs_do_not_agree_on() {
+  points_of 0; local first="$FIXTURE/points.gz"
+  points_of 2
+  run "$SCRIPT" flips "$first" "$FIXTURE/points.gz"
+  eq ran 0 "$CODE"
+  eq "one region" "crates/s3lite-hash/src/a.rs:2:5 region 0>1" "$OUT"
+}
+
 run_tests

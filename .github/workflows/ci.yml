@@ -331,7 +331,7 @@ jobs:
           path: |
             .check/integration.log
             .check/cov/integration.summary.json
-            .check/cov/integration.lcov
+            .check/cov/integration.points.tsv.gz
             .check/coverage_integration
           include-hidden-files: true
           if-no-files-found: warn

@@ -3,9 +3,11 @@
 # results, with baselines of its own that only go up.
 #
 #   scripts/cov_integration.sh run                        instrumented run in the dev container; writes .check/cov/integration.summary.json
-#                                                         and integration.lcov, which names the lines and branches
+#                                                         and integration.points.tsv.gz, every region and branch
 #   scripts/cov_integration.sh check  <summary> [<dir>]   per-crate table (markdown); exit 1 on a regression or a crate without a baseline
 #   scripts/cov_integration.sh update <summary> [<dir>]   write new and raised baselines to <dir>; a baseline is never lowered
+#   scripts/cov_integration.sh points <export.json>       one line per region and branch side of a full export, and whether covered
+#   scripts/cov_integration.sh flips  <a.gz> <b.gz>       the regions and branch sides that two runs do not agree on
 #
 # <dir> defaults to arch/coverage_integration, one <crate>.json per crate. Lines, functions, regions and branches are each a
 # regression when the covered share drops or the number of uncovered items rises (the two rules of the unit ratchet). A crate
@@ -18,7 +20,7 @@ SUMMARY=.check/cov/integration.summary.json
 # test code is not measured (the same expression as scripts/cov_run.sh)
 IGNORE='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
 
-usage() { sed -n '2,16p' "$0" >&2; exit 2; }
+usage() { sed -n '2,18p' "$0" >&2; exit 2; }
 
 # every package of the workspace: the root package and crates/*
 packages() {
@@ -31,7 +33,7 @@ run() {
   cd "$ROOT"
   mkdir -p .check/cov
   rm -f "$SUMMARY"
-  local name select=()
+  local name select=() verdict=0
   # `report` without -p leaves out every crate but the root package
   while read -r name; do select+=(-p "$name"); done < <(packages)
   # stable rustc has branch coverage behind -Zcoverage-options=branch, which RUSTC_BOOTSTRAP=1 unlocks
@@ -41,11 +43,33 @@ run() {
     summary=$1; ignore=$2; shift 2
     cargo llvm-cov --branch --no-report --workspace --test "*" --locked --no-fail-fast 2>&1; tests=$?
     cargo llvm-cov --branch report "$@" --json --summary-only --output-path "/work/$summary" --ignore-filename-regex "$ignore" 2>&1; report=$?
-    # line by line, to tell what differs between two runs
-    cargo llvm-cov --branch report "$@" --lcov --output-path "/work/${summary%.summary.json}.lcov" --ignore-filename-regex "$ignore" 2>&1 || report=$?
+    # every region and branch, to tell what differs between two runs (llvm-cov crashes on the lcov form of this
+    # workspace); diagnostic output only: its failure changes no verdict
+    LLVM_COV_FLAGS="-skip-functions -skip-expansions" cargo llvm-cov --branch report "$@" --json --output-path "/work/${summary%.summary.json}.full.json" --ignore-filename-regex "$ignore" 2>&1 || echo "cov_integration: no full export"
     [ "$tests" = 0 ] || exit "$tests"
     exit "$report"
-  ' sh "$SUMMARY" "$IGNORE" "${select[@]}"
+  ' sh "$SUMMARY" "$IGNORE" "${select[@]}" || verdict=$?
+  local full=${SUMMARY%.summary.json}.full.json
+  points "$full" | gzip >"${SUMMARY%.summary.json}.points.tsv.gz" || echo "cov_integration: no list of regions and branches" >&2
+  rm -f "$full"
+  return "$verdict"
+}
+
+# $1 a full llvm-cov JSON export. A region or a branch side that several instantiations share is covered when one covers it.
+points() {
+  jq -r '.data[].files[] | (.filename | sub("^/work/"; "")) as $f
+    | (.segments[] | select(.[3] and .[4] and (.[5] | not)) | [$f, "\(.[0]):\(.[1])", "region", .[2]]),
+      (.branches[]? | [$f, "\(.[0]):\(.[1])", "true", .[4]], [$f, "\(.[0]):\(.[1])", "false", .[5]])
+    | @tsv' "$1" |
+    awk -F'\t' '{ sub(/\r$/, ""); key = $1 FS $2 FS $3; hit[key] += ($4 > 0) } END { for (key in hit) print key FS (hit[key] > 0) }' |
+    LC_ALL=C sort
+}
+
+# $1 and $2 gzipped outputs of `points`. What both runs measured and only one covered.
+flips() {
+  awk -F'\t' 'NR == FNR { first[$1 FS $2 FS $3] = $4; next }
+    { key = $1 FS $2 FS $3; if (key in first && first[key] != $4) print $1 ":" $2 " " $3 " " first[key] ">" $4 }' \
+    <(gzip -dc "$1") <(gzip -dc "$2")
 }
 
 # one JSON object per crate measured by the export: {"crate": .., "lines": {"covered": .., "total": ..}, ..}
@@ -141,6 +165,8 @@ update() {
 
 case "${1:-}" in
   run) [ $# = 1 ] || usage; run ;;
+  points) [ $# = 2 ] || usage; points "$2" ;;
+  flips) [ $# = 3 ] || usage; flips "$2" "$3" ;;
   check | update)
     [ $# = 2 ] || [ $# = 3 ] || usage
     "$1" "$2" "${3:-$ROOT/arch/coverage_integration}" ;;
