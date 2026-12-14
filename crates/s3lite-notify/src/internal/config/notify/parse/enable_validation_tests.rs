@@ -113,11 +113,16 @@ fn a_kafka_batch_commit_timeout_that_is_not_a_duration_is_refused() {
 async fn a_fetch_without_a_transport_builds_the_amqp_elasticsearch_and_mysql_targets() {
     let _guard = env::lock_set_env();
 
-    for (subsystem, defaults, settings) in [
+    // a kind that the build leaves out refuses its targets (tests/it/disabled_kinds.rs)
+    let kinds: &[(&str, &config::KVS, &[(&str, &str)])] = &[
+        #[cfg(feature = "amqp")]
         (config::NOTIFY_AMQP_SUB_SYS, &*DEFAULT_AMQPKVS, &[(target::AMQP_URL, "amqp://rabbit.example:5672/events")][..]),
+        #[cfg(feature = "elasticsearch")]
         (config::NOTIFY_ES_SUB_SYS, &*DEFAULT_ESKVS, &[(target::ELASTIC_URL, "https://index.example:9200"), (target::ELASTIC_INDEX, "event_journal")][..]),
+        #[cfg(feature = "mysql")]
         (config::NOTIFY_MY_SQL_SUB_SYS, &*DEFAULT_MY_SQLKVS, &[(target::MY_SQLDSN_STRING, "archive@tcp(mysql.example:3306)/events"), (target::MY_SQL_TABLE, "object_log")][..]),
-    ] {
+    ];
+    for &(subsystem, defaults, settings) in kinds {
         let mut entry = defaults.clone();
         entry.set(config::ENABLE, config::ENABLE_ON);
         for &(key, value) in settings {

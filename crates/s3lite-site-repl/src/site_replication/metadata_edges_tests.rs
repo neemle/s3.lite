@@ -171,11 +171,15 @@ async fn this_site_is_healed_through_its_own_bucket_metadata_when_a_peer_holds_t
 
 #[test]
 fn the_latest_state_is_chosen_whatever_order_the_sites_are_met_in() {
-    // the sites are kept in a map that is iterated in another order each time it is built
-    for _ in 0..64 {
-        let info = info_of(&["a", "b"], vec![("a", tagged(1, encoded(BLUE), 5)), ("b", tagged(1, encoded(RED), 9))]);
+    // the older state has the greater payload, so that only its time can put the newer one first
+    let mut info = info_of(&["a", "b"], vec![("a", tagged(1, encoded(RED), 5)), ("b", tagged(1, encoded(BLUE), 9))]);
+    // the sites are met in an order the test does not choose: exchanging what they hold gives both orders
+    for _ in 0..2 {
         let (latest, found) = latest_bucket_config(BUCKET, BUCKET_TAGGING_CONFIG, &info);
         assert!(found);
-        assert_eq!((latest.data.as_slice(), latest.at), (RED.as_bytes(), at(9)));
+        assert_eq!((latest.data.as_slice(), latest.at), (BLUE.as_bytes(), at(9)));
+
+        let mut held = info.bucket_stats.get_mut(BUCKET).unwrap().values_mut();
+        std::mem::swap(held.next().unwrap(), held.next().unwrap());
     }
 }

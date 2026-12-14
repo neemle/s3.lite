@@ -102,5 +102,7 @@ async fn a_shared_volume_document_keeps_the_cors_rules_of_a_bucket_that_has_them
     metadata.save(s3lite_host_ports::HostBed::new().ports(), &Ctx::background(), &volume).await.unwrap();
 
     let bytes = volume.written.lock().unwrap().clone();
-    assert!(bytes.windows(rules.len()).any(|window| window == rules), "the rules are in the stored document");
+    let mut stored = crate::BucketMetadata::default();
+    stored.unmarshal_msg(&bytes[4..]).unwrap();
+    assert_eq!(stored.cors_config_xml, rules, "the rules are read back from the stored document");
 }

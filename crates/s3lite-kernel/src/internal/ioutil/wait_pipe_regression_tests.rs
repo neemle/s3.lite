@@ -73,14 +73,21 @@ fn a_wait_group_holds_its_waiter_until_the_last_entry_is_done() {
     let group = super::SyncWaitGroup::default();
     group.add_entry(1);
     let held = group.clone();
-    let waiter = std::thread::spawn(move || held.wait());
-    // a notification wakes someone only when the waiter is parked on the group, and leaves its count as it was
-    while group.inner.1.notify_all() == 0 {
-        std::thread::yield_now();
+    let (returned, waiter) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        held.wait();
+        returned.send(()).unwrap();
+    });
+    // A notification wakes someone only when the waiter is parked on the group, and leaves its count as it was. The second
+    // one that finds it parked proves that a woken waiter looks at the count again and goes back to wait.
+    for _ in 0..2 {
+        while group.inner.1.notify_all() == 0 {
+            assert_eq!(waiter.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty), "an entry is still outstanding");
+            std::thread::yield_now();
+        }
     }
-    assert!(!waiter.is_finished(), "an entry is still outstanding");
 
     group.done();
 
-    waiter.join().unwrap();
+    waiter.recv_timeout(Duration::from_secs(60)).expect("the last entry releases the waiter");
 }
