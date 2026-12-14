@@ -130,8 +130,9 @@ async fn an_expiring_account_with_a_session_policy_cannot_create_more() {
     let admin = started("svc-limited").await;
     let statement = json!({"Effect": "Allow", "Action": ["admin:CreateServiceAccount"]});
     let policy = json!({"Version": "2012-10-17", "Statement": [statement]});
+    let expiration = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339();
     let body = json!({"accessKey": "limited1", "secretKey": "service-secret-key-1", "policy": policy,
-        "expiration": "2099-01-01T00:00:00Z"});
+        "expiration": expiration});
     admin.send_as(&alice(), create(&body)).await.done();
     let limited = Keys::new("limited1", "service-secret-key-1");
     let more = json!({"accessKey": "limited2", "secretKey": "service-secret-key-1"});
