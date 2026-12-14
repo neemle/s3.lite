@@ -3,35 +3,35 @@
  "crate": "s3lite-v1-drive",
  "gate": 100,
  "lines": {
-  "covered": 1720,
-  "total": 1720,
+  "covered": 1911,
+  "total": 1911,
   "percent": 100.0,
   "uncovered": 0
  },
  "functions": {
-  "covered": 309,
-  "total": 309,
+  "covered": 350,
+  "total": 350,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 2305,
-  "total": 2305,
+  "covered": 2559,
+  "total": 2559,
   "percent": 100.0,
   "uncovered": 0
  },
  "branches": {
-  "covered": 306,
-  "total": 306,
+  "covered": 342,
+  "total": 342,
   "percent": 100.0,
   "uncovered": 0
  },
  "files": {
   "crates/s3lite-v1-drive/src/commit.rs": {
-   "lines": [71, 71],
-   "functions": [7, 7],
-   "regions": [126, 126],
-   "branches": [14, 14]
+   "lines": [128, 128],
+   "functions": [21, 21],
+   "regions": [206, 206],
+   "branches": [32, 32]
   },
   "crates/s3lite-v1-drive/src/counters.rs": {
    "lines": [36, 36],
@@ -40,10 +40,10 @@
    "branches": [8, 8]
   },
   "crates/s3lite-v1-drive/src/delete.rs": {
-   "lines": [160, 160],
-   "functions": [12, 12],
-   "regions": [206, 206],
-   "branches": [22, 22]
+   "lines": [196, 196],
+   "functions": [19, 19],
+   "regions": [262, 262],
+   "branches": [28, 28]
   },
   "crates/s3lite-v1-drive/src/drive.rs": {
    "lines": [24, 24],
@@ -56,12 +56,6 @@
    "functions": [7, 7],
    "regions": [50, 50],
    "branches": [2, 2]
-  },
-  "crates/s3lite-v1-drive/src/expiry.rs": {
-   "lines": [24, 24],
-   "functions": [6, 6],
-   "regions": [34, 34],
-   "branches": [10, 10]
   },
   "crates/s3lite-v1-drive/src/identity.rs": {
    "lines": [117, 117],
@@ -76,10 +70,10 @@
    "branches": [4, 4]
   },
   "crates/s3lite-v1-drive/src/merge.rs": {
-   "lines": [36, 36],
+   "lines": [31, 31],
    "functions": [8, 8],
-   "regions": [50, 50],
-   "branches": [6, 6]
+   "regions": [43, 43],
+   "branches": [4, 4]
   },
   "crates/s3lite-v1-drive/src/parts.rs": {
    "lines": [81, 81],
@@ -102,19 +96,19 @@
   "crates/s3lite-v1-drive/src/port.rs": {
    "lines": [142, 142],
    "functions": [33, 33],
-   "regions": [137, 137],
+   "regions": [138, 138],
    "branches": [0, 0]
   },
   "crates/s3lite-v1-drive/src/records.rs": {
-   "lines": [109, 109],
-   "functions": [26, 26],
-   "regions": [132, 132],
-   "branches": [14, 14]
+   "lines": [137, 137],
+   "functions": [31, 31],
+   "regions": [154, 154],
+   "branches": [12, 12]
   },
   "crates/s3lite-v1-drive/src/rename.rs": {
-   "lines": [46, 46],
-   "functions": [8, 8],
-   "regions": [75, 75],
+   "lines": [56, 56],
+   "functions": [10, 10],
+   "regions": [83, 83],
    "branches": [6, 6]
   },
   "crates/s3lite-v1-drive/src/stat.rs": {
@@ -122,6 +116,12 @@
    "functions": [15, 15],
    "regions": [131, 131],
    "branches": [26, 26]
+  },
+  "crates/s3lite-v1-drive/src/tier.rs": {
+   "lines": [55, 55],
+   "functions": [11, 11],
+   "regions": [71, 71],
+   "branches": [16, 16]
   },
   "crates/s3lite-v1-drive/src/trash.rs": {
    "lines": [67, 67],
@@ -131,15 +131,15 @@
   },
   "crates/s3lite-v1-drive/src/unreferenced.rs": {
    "lines": [50, 50],
-   "functions": [10, 10],
-   "regions": [68, 68],
+   "functions": [9, 9],
+   "regions": [71, 71],
    "branches": [10, 10]
   },
   "crates/s3lite-v1-drive/src/versions.rs": {
-   "lines": [110, 110],
-   "functions": [18, 18],
-   "regions": [141, 141],
-   "branches": [26, 26]
+   "lines": [125, 125],
+   "functions": [23, 23],
+   "regions": [166, 166],
+   "branches": [34, 34]
   },
   "crates/s3lite-v1-drive/src/volumes.rs": {
    "lines": [45, 45],
@@ -154,10 +154,10 @@
    "branches": [46, 46]
   },
   "crates/s3lite-v1-drive/src/write.rs": {
-   "lines": [113, 113],
-   "functions": [12, 12],
-   "regions": [153, 153],
-   "branches": [12, 12]
+   "lines": [132, 132],
+   "functions": [16, 16],
+   "regions": [182, 182],
+   "branches": [14, 14]
   }
  },
  "exempt": [],

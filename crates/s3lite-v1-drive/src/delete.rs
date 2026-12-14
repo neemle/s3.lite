@@ -11,6 +11,30 @@ use s3lite_stored_model::{
 };
 use std::sync::atomic::AtomicBool;
 
+const RECORD: Flush = Flush {
+    contents: true,
+    directory: false,
+};
+
+const RECORD_AND_DIRECTORY: Flush = Flush {
+    contents: true,
+    directory: true,
+};
+
+/// A version to remove by itself.
+struct Unwanted {
+    id: VersionId,
+    restore: Option<DataDirId>,
+    free: Option<VersionId>,
+}
+
+/// A delete marker to add.
+struct Marking {
+    marker: DeleteMarker,
+    create: bool,
+    free: Option<VersionId>,
+}
+
 /// The changed journal of an object and how it is to be stored.
 struct Change {
     journal: Journal,
@@ -72,14 +96,8 @@ impl V1Drive {
         Ok(())
     }
 
-    fn remove_one(
-        &self,
-        at: Location<'_>,
-        id: VersionId,
-        restore: Option<DataDirId>,
-        free: Option<VersionId>,
-        cancel: &AtomicBool,
-    ) -> Result<(), DriveError> {
+    fn remove_one(&self, at: Location<'_>, unwanted: Unwanted, cancel: &AtomicBool) -> Result<(), DriveError> {
+        let Unwanted { id, restore, free } = unwanted;
         let object = self.object(at)?;
         let journal = self.journal(&self.record_of(&object)?)?;
         let mut journal = journal.ok_or_else(|| absent(id))?;
@@ -88,16 +106,12 @@ impl V1Drive {
             return Err(DriveError::VersionNotFound);
         }
         let restored = journal.versions.is_empty() && restore.is_some();
-        let flush = Flush {
-            contents: true,
-            directory: false,
-        };
         let change = Change {
             journal,
             before,
             restore,
             expired: Vec::new(),
-            flush,
+            flush: RECORD,
         };
         self.settle(&object, change, cancel)?;
         if restored {
@@ -108,14 +122,8 @@ impl V1Drive {
         Ok(())
     }
 
-    fn mark_one(
-        &self,
-        at: Location<'_>,
-        marker: DeleteMarker,
-        create: bool,
-        free: Option<VersionId>,
-        cancel: &AtomicBool,
-    ) -> Result<(), DriveError> {
+    fn mark_one(&self, at: Location<'_>, marking: Marking, cancel: &AtomicBool) -> Result<(), DriveError> {
+        let Marking { marker, create, free } = marking;
         let object = self.object(at)?;
         // A record that cannot be read is not replaced by a deletion.
         if self.journal(&self.record_of(&object)?)?.is_none() && !create {
@@ -148,16 +156,12 @@ impl V1Drive {
             Tiered::Unchanged => return Ok(()),
             Tiered::Changed(expired) => expired,
         };
-        let flush = Flush {
-            contents: true,
-            directory: false,
-        };
         let change = Change {
             journal,
             before,
             restore: None,
             expired,
-            flush,
+            flush: RECORD,
         };
         self.settle(&object, change, cancel)
     }
@@ -181,13 +185,13 @@ impl V1Drive {
             Deletion::Remove {
                 id,
                 restore,
-                free_version,
-            } => self.remove_one(at, id, restore, free_version, cancel),
+                free_version: free,
+            } => self.remove_one(at, Unwanted { id, restore, free }, cancel),
             Deletion::Mark {
                 marker,
                 create,
-                free_version,
-            } => self.mark_one(at, marker, create, free_version, cancel),
+                free_version: free,
+            } => self.mark_one(at, Marking { marker, create, free }, cancel),
             Deletion::Transition { id, system } => {
                 self.tier_one(at, id, |journal| self.transit(journal, id, system), cancel)
             }
@@ -242,16 +246,12 @@ impl V1Drive {
         if done.removed + done.marked + done.tiered == 0 {
             return Ok(());
         }
-        let flush = Flush {
-            contents: true,
-            directory: true,
-        };
         let change = Change {
             journal,
             before,
             restore: None,
             expired: done.expired,
-            flush,
+            flush: RECORD_AND_DIRECTORY,
         };
         self.settle(&object, change, cancel)?;
         self.count_deletes(done.removed);
