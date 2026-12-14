@@ -137,10 +137,11 @@ impl CompressionFormat for V1Transform {
         entry(prefix, compression::ACTUAL_SIZE, &size.to_string())
     }
 
-    fn actual_size(&self, version: &ObjectVersion) -> Result<u64, TransformError> {
+    fn actual_size(&self, version: &ObjectVersion) -> Result<i64, TransformError> {
         let system = version.system.as_deref().unwrap_or_default();
         let encrypted = || self.read_encryption(system).map(|record| record.is_some());
-        compression::actual_size(&self.capitalised(system), version, encrypted)
+        let size = compression::actual_size(&self.capitalised(system), version, encrypted)?;
+        i64::try_from(size).map_err(|_| TransformError::Damaged("size"))
     }
 
     fn stored_index(&self, actual_size: u64, index_chunk: &[u8]) -> Option<Vec<u8>> {

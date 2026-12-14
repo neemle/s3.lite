@@ -78,8 +78,8 @@ pub trait CompressionFormat: Send + Sync {
 
     fn actual_size_entry(&self, size: u64) -> (Vec<u8>, Vec<u8>);
 
-    /// The size of the client's bytes of a version.
-    fn actual_size(&self, version: &ObjectVersion) -> Result<u64, TransformError>;
+    /// The size of the client's bytes of a version. A recorded size is returned as it is, a negative one included.
+    fn actual_size(&self, version: &ObjectVersion) -> Result<i64, TransformError>;
 
     /// The index a part record keeps, from the index chunk the stream writer made; `None` where none is kept.
     fn stored_index(&self, actual_size: u64, index_chunk: &[u8]) -> Option<Vec<u8>>;
