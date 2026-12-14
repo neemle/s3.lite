@@ -77,7 +77,7 @@ fn retention_is_conservative_when_configured_clock_address_cannot_be_parsed() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "object_lock_put_tests::retention_is_conservative_when_configured_clock_address_cannot_be_parsed",
+                "lock_put::retention_is_conservative_when_configured_clock_address_cannot_be_parsed",
                 "--nocapture",
             ])
             .env(CHILD, "1")

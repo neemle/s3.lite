@@ -65,6 +65,11 @@ impl ConfigObjects {
     }
 }
 
+/// An operation that no configuration path performs.
+fn unused() -> ! {
+    unreachable!("unexpected object-layer operation in a configuration test")
+}
+
 #[async_trait]
 impl ObjectLayer for ConfigObjects {
     fn as_any(&self) -> &dyn std::any::Any {
@@ -75,71 +80,24 @@ impl ObjectLayer for ConfigObjects {
         &self.sys
     }
 
-    fn new_ns_lock(&self, _bucket: &str, _objects: &[&str]) -> Arc<dyn RWLocker> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    fn new_object_ns_lock(&self, _bucket: &str, _object: &str) -> Arc<dyn RWLocker> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn lock_objects(
-        &self,
-        _ctx: &Ctx,
-        _reqs: &[ObjectLockRequest],
-    ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn prepare_copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn shutdown(&self, _ctx: &Ctx) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn ns_scanner(
-        &self,
-        _ctx: &Ctx,
-        _updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
-        _want_cycle: u32,
-        _scan_mode: admin_types::HealScanMode,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    fn backend_info(&self) -> admin_types::BackendInfo {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    fn new_ns_lock(&self, _bucket: &str, _objects: &[&str]) -> Arc<dyn RWLocker> { unused() }
+    fn new_object_ns_lock(&self, _bucket: &str, _object: &str) -> Arc<dyn RWLocker> { unused() }
+    async fn lock_objects(&self, _ctx: &Ctx, _reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> { unused() }
+    async fn prepare_copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<CopyObjectPlan> { unused() }
+    async fn shutdown(&self, _ctx: &Ctx) -> Result<()> { unused() }
+    async fn ns_scanner(&self, _ctx: &Ctx, _updates: tokio::sync::mpsc::Sender<DataUsageInfo>, _want_cycle: u32, _scan_mode: admin_types::HealScanMode) -> Result<()> { unused() }
+    fn backend_info(&self) -> admin_types::BackendInfo { unused() }
 
     fn legacy(&self) -> bool {
         false
     }
 
-    async fn storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn local_storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn make_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: MakeBucketOptions) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn get_bucket_info(&self, _ctx: &Ctx, _bucket: &str, _options: BucketOptions) -> Result<BucketInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn list_buckets(&self, _ctx: &Ctx, _options: BucketOptions) -> Result<Vec<BucketInfo>> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn delete_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: DeleteBucketOptions) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo { unused() }
+    async fn local_storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo { unused() }
+    async fn make_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: MakeBucketOptions) -> Result<()> { unused() }
+    async fn get_bucket_info(&self, _ctx: &Ctx, _bucket: &str, _options: BucketOptions) -> Result<BucketInfo> { unused() }
+    async fn list_buckets(&self, _ctx: &Ctx, _options: BucketOptions) -> Result<Vec<BucketInfo>> { unused() }
+    async fn delete_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: DeleteBucketOptions) -> Result<()> { unused() }
 
     async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         assert_eq!(args.bucket, self.sys.meta());
@@ -162,23 +120,9 @@ impl ObjectLayer for ConfigObjects {
         })
     }
 
-    async fn list_objects_v2(&self, _ctx: &Ctx, _args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn list_object_versions(&self, _ctx: &Ctx, _args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn walk(
-        &self,
-        _ctx: &Ctx,
-        _scope: BucketPrefix<'_>,
-        _results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
-        _options: WalkOptions,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn list_objects_v2(&self, _ctx: &Ctx, _args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> { unused() }
+    async fn list_object_versions(&self, _ctx: &Ctx, _args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> { unused() }
+    async fn walk(&self, _ctx: &Ctx, _scope: BucketPrefix<'_>, _results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, _options: WalkOptions) -> Result<()> { unused() }
 
     async fn get_object_n_info(
         &self,
@@ -202,10 +146,7 @@ impl ObjectLayer for ConfigObjects {
         })
     }
 
-    async fn get_object_info(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions)
-        -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn get_object_info(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 
     async fn put_object(
         &self,
@@ -224,9 +165,7 @@ impl ObjectLayer for ConfigObjects {
         self.put_checked(object.object, bytes, &options).await
     }
 
-    async fn copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<ObjectInfo> { unused() }
 
     async fn delete_object(&self, _ctx: &Ctx, bucket: &str, object: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         assert_eq!(bucket, self.sys.meta());
@@ -238,198 +177,33 @@ impl ObjectLayer for ConfigObjects {
         Ok(removed.map_or_else(ObjectInfo::default, |(metadata, _)| metadata))
     }
 
-    async fn delete_objects(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _objects: Vec<ObjectToDelete>,
-        _options: ObjectOptions,
-    ) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn transition_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn restore_transitioned_object(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn restore_request(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _options: ObjectOptions,
-        _target: ObjectInfo,
-    ) -> Result<RestoreRequestStatus> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn list_multipart_uploads(&self, _ctx: &Ctx, _args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn new_multipart_upload(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<NewMultipartUploadResult> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn copy_object_part(&self, _ctx: &Ctx, _spec: CopyPartSpec<'_>) -> Result<PartInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn put_object_part(
-        &self,
-        _ctx: &Ctx,
-        _part: PartRef<'_>,
-        _data: PutObjReader,
-        _options: ObjectOptions,
-    ) -> Result<PartInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn get_multipart_info(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _options: ObjectOptions,
-    ) -> Result<MultipartInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn list_object_parts(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _page: PartsPage,
-        _options: ObjectOptions,
-    ) -> Result<ListPartsInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn abort_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn complete_multipart_upload(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _uploaded_parts: Vec<CompletePart>,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    fn get_disks(&self, _pool_idx: i32, _set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn delete_objects(&self, _ctx: &Ctx, _bucket: &str, _objects: Vec<ObjectToDelete>, _options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) { unused() }
+    async fn transition_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> { unused() }
+    async fn restore_transitioned_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> { unused() }
+    async fn restore_request(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _options: ObjectOptions, _target: ObjectInfo) -> Result<RestoreRequestStatus> { unused() }
+    async fn list_multipart_uploads(&self, _ctx: &Ctx, _args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> { unused() }
+    async fn new_multipart_upload(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<NewMultipartUploadResult> { unused() }
+    async fn copy_object_part(&self, _ctx: &Ctx, _spec: CopyPartSpec<'_>) -> Result<PartInfo> { unused() }
+    async fn put_object_part(&self, _ctx: &Ctx, _part: PartRef<'_>, _data: PutObjReader, _options: ObjectOptions) -> Result<PartInfo> { unused() }
+    async fn get_multipart_info(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<MultipartInfo> { unused() }
+    async fn list_object_parts(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _page: PartsPage, _options: ObjectOptions) -> Result<ListPartsInfo> { unused() }
+    async fn abort_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> { unused() }
+    async fn complete_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _uploaded_parts: Vec<CompletePart>, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
+    fn get_disks(&self, _pool_idx: i32, _set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> { unused() }
 
     fn set_drive_counts(&self) -> Vec<i32> {
         vec![4, 8]
     }
 
-    async fn heal_format(&self, _ctx: &Ctx, _dry_run: bool) -> Result<admin_types::HealResultItem> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn heal_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn heal_object(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _version_id: &str,
-        _options: admin_types::HealOpts,
-    ) -> (admin_types::HealResultItem, Option<Error>) {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn heal_objects(
-        &self,
-        _ctx: &Ctx,
-        _scope: BucketPrefix<'_>,
-        _options: admin_types::HealOpts,
-        _f: HealObjectFn,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn check_abandoned_parts(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: admin_types::HealOpts,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn health(&self, _ctx: &Ctx, _options: HealthOptions) -> HealthResult {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn put_object_metadata(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn decom_tiered_object(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _file_info: FileInfo,
-        _options: ObjectOptions,
-    ) -> Result<()> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn put_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _tags: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn get_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<Option<tags::Tags>> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
-
-    async fn delete_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        unreachable!("unexpected object-layer operation in a configuration unit test")
-    }
+    async fn heal_format(&self, _ctx: &Ctx, _dry_run: bool) -> Result<admin_types::HealResultItem> { unused() }
+    async fn heal_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: admin_types::HealOpts) -> Result<admin_types::HealResultItem> { unused() }
+    async fn heal_object(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _version_id: &str, _options: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) { unused() }
+    async fn heal_objects(&self, _ctx: &Ctx, _scope: BucketPrefix<'_>, _options: admin_types::HealOpts, _f: HealObjectFn) -> Result<()> { unused() }
+    async fn check_abandoned_parts(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: admin_types::HealOpts) -> Result<()> { unused() }
+    async fn health(&self, _ctx: &Ctx, _options: HealthOptions) -> HealthResult { unused() }
+    async fn put_object_metadata(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
+    async fn decom_tiered_object(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _file_info: FileInfo, _options: ObjectOptions) -> Result<()> { unused() }
+    async fn put_object_tags(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _tags: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
+    async fn get_object_tags(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<Option<tags::Tags>> { unused() }
+    async fn delete_object_tags(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 }

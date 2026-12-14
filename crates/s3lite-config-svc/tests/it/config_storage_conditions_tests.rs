@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::time::UNIX_EPOCH;
 
 #[path = "../../../../tests/vendor_fixture/mod.rs"]
-mod vendor_fixture;
+pub(super) mod vendor_fixture;
 
 /// A stand-in for the checksum of a document: equal documents have the same one.
 pub(super) fn etag_of(data: &[u8]) -> String {

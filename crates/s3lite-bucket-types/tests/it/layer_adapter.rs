@@ -44,6 +44,11 @@ struct MetadataStore {
     calls: Mutex<Vec<&'static str>>,
 }
 
+/// An operation that reading and writing bucket documents does not perform.
+fn unused() -> ! {
+    panic!("unexpected object-layer operation")
+}
+
 #[async_trait]
 impl ObjectLayer for MetadataStore {
     fn as_any(&self) -> &dyn std::any::Any {
@@ -54,86 +59,32 @@ impl ObjectLayer for MetadataStore {
         &self.dirs
     }
 
-    async fn list_buckets(&self, _: &Ctx, _: BucketOptions) -> Result<Vec<BucketInfo>> {
-        panic!("unexpected list");
-    }
-    async fn heal_bucket(&self, _: &Ctx, _: &str, _: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        panic!("unexpected heal");
-    }
-    async fn heal_format(&self, _: &Ctx, _: bool) -> Result<admin_types::HealResultItem> {
-        panic!("unexpected heal");
-    }
-    async fn heal_object(
-        &self,
-        _: &Ctx,
-        _: ObjectRef<'_>,
-        _: &str,
-        _: admin_types::HealOpts,
-    ) -> (admin_types::HealResultItem, Option<Error>) {
-        panic!("unexpected heal");
-    }
-    async fn heal_objects(
-        &self,
-        _: &Ctx,
-        _: BucketPrefix<'_>,
-        _: admin_types::HealOpts,
-        _: HealObjectFn,
-    ) -> Result<()> {
-        panic!("unexpected heal");
-    }
-    fn new_ns_lock(&self, _: &str, _: &[&str]) -> Arc<dyn RWLocker> {
-        panic!("unexpected lock");
-    }
+    async fn list_buckets(&self, _: &Ctx, _: BucketOptions) -> Result<Vec<BucketInfo>> { unused() }
+    async fn heal_bucket(&self, _: &Ctx, _: &str, _: admin_types::HealOpts) -> Result<admin_types::HealResultItem> { unused() }
+    async fn heal_format(&self, _: &Ctx, _: bool) -> Result<admin_types::HealResultItem> { unused() }
+    async fn heal_object(&self, _: &Ctx, _: ObjectRef<'_>, _: &str, _: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) { unused() }
+    async fn heal_objects(&self, _: &Ctx, _: BucketPrefix<'_>, _: admin_types::HealOpts, _: HealObjectFn) -> Result<()> { unused() }
+    fn new_ns_lock(&self, _: &str, _: &[&str]) -> Arc<dyn RWLocker> { unused() }
 
-    fn new_object_ns_lock(&self, _bucket: &str, _object: &str) -> Arc<dyn RWLocker> {
-        panic!("unexpected metadata object layer call: new_object_ns_lock");
-    }
+    fn new_object_ns_lock(&self, _bucket: &str, _object: &str) -> Arc<dyn RWLocker> { unused() }
 
-    async fn lock_objects(
-        &self,
-        _ctx: &Ctx,
-        _reqs: &[ObjectLockRequest],
-    ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-        panic!("unexpected metadata object layer call: lock_objects");
-    }
+    async fn lock_objects(&self, _ctx: &Ctx, _reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> { unused() }
 
-    async fn prepare_copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
-        panic!("unexpected metadata object layer call: prepare_copy_object");
-    }
+    async fn prepare_copy_object(&self, _ctx: &Ctx, _spec: CopySpec<'_>) -> Result<CopyObjectPlan> { unused() }
 
-    async fn shutdown(&self, _ctx: &Ctx) -> Result<()> {
-        panic!("unexpected metadata object layer call: shutdown");
-    }
+    async fn shutdown(&self, _ctx: &Ctx) -> Result<()> { unused() }
 
-    async fn ns_scanner(
-        &self,
-        _ctx: &Ctx,
-        _updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
-        _want_cycle: u32,
-        _scan_mode: admin_types::HealScanMode,
-    ) -> Result<()> {
-        panic!("unexpected metadata object layer call: ns_scanner");
-    }
+    async fn ns_scanner(&self, _ctx: &Ctx, _updates: tokio::sync::mpsc::Sender<DataUsageInfo>, _want_cycle: u32, _scan_mode: admin_types::HealScanMode) -> Result<()> { unused() }
 
-    fn backend_info(&self) -> admin_types::BackendInfo {
-        panic!("unexpected metadata object layer call: backend_info");
-    }
+    fn backend_info(&self) -> admin_types::BackendInfo { unused() }
 
-    fn legacy(&self) -> bool {
-        panic!("unexpected metadata object layer call: legacy");
-    }
+    fn legacy(&self) -> bool { unused() }
 
-    async fn storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo {
-        panic!("unexpected metadata object layer call: storage_info");
-    }
+    async fn storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo { unused() }
 
-    async fn local_storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo {
-        panic!("unexpected metadata object layer call: local_storage_info");
-    }
+    async fn local_storage_info(&self, _ctx: &Ctx, _metrics: bool) -> StorageInfo { unused() }
 
-    async fn make_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: MakeBucketOptions) -> Result<()> {
-        panic!("unexpected metadata object layer call: make_bucket");
-    }
+    async fn make_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: MakeBucketOptions) -> Result<()> { unused() }
 
     async fn get_bucket_info(&self, _: &Ctx, bucket: &str, options: BucketOptions) -> Result<BucketInfo> {
         assert!(options.no_metadata);
@@ -145,31 +96,15 @@ impl ObjectLayer for MetadataStore {
         })
     }
 
-    async fn delete_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: DeleteBucketOptions) -> Result<()> {
-        panic!("unexpected metadata object layer call: delete_bucket");
-    }
+    async fn delete_bucket(&self, _ctx: &Ctx, _bucket: &str, _options: DeleteBucketOptions) -> Result<()> { unused() }
 
-    async fn list_objects(&self, _ctx: &Ctx, _args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
-        panic!("unexpected metadata object layer call: list_objects");
-    }
+    async fn list_objects(&self, _ctx: &Ctx, _args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> { unused() }
 
-    async fn list_objects_v2(&self, _ctx: &Ctx, _args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
-        panic!("unexpected metadata object layer call: list_objects_v2");
-    }
+    async fn list_objects_v2(&self, _ctx: &Ctx, _args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> { unused() }
 
-    async fn list_object_versions(&self, _ctx: &Ctx, _args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
-        panic!("unexpected metadata object layer call: list_object_versions");
-    }
+    async fn list_object_versions(&self, _ctx: &Ctx, _args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> { unused() }
 
-    async fn walk(
-        &self,
-        _ctx: &Ctx,
-        _scope: BucketPrefix<'_>,
-        _results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,
-        _options: WalkOptions,
-    ) -> Result<()> {
-        panic!("unexpected metadata object layer call: walk");
-    }
+    async fn walk(&self, _ctx: &Ctx, _scope: BucketPrefix<'_>, _results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, _options: WalkOptions) -> Result<()> { unused() }
 
     async fn get_object_n_info(
         &self,
@@ -220,9 +155,7 @@ impl ObjectLayer for MetadataStore {
         Ok(ObjectInfo::default())
     }
 
-    async fn copy_object(&self, _: &Ctx, _: CopySpec<'_>) -> Result<ObjectInfo> {
-        panic!("unexpected copy");
-    }
+    async fn copy_object(&self, _: &Ctx, _: CopySpec<'_>) -> Result<ObjectInfo> { unused() }
 
     async fn delete_object(&self, _: &Ctx, bucket: &str, key: &str, options: ObjectOptions) -> Result<ObjectInfo> {
         assert_eq!(bucket, self.dirs.meta());
@@ -233,172 +166,47 @@ impl ObjectLayer for MetadataStore {
         Ok(ObjectInfo::default())
     }
 
-    async fn delete_objects(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _objects: Vec<ObjectToDelete>,
-        _options: ObjectOptions,
-    ) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        panic!("unexpected metadata object layer call: delete_objects");
-    }
+    async fn delete_objects(&self, _ctx: &Ctx, _bucket: &str, _objects: Vec<ObjectToDelete>, _options: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) { unused() }
 
-    async fn transition_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> {
-        panic!("unexpected metadata object layer call: transition_object");
-    }
+    async fn transition_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> { unused() }
 
-    async fn restore_transitioned_object(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<()> {
-        panic!("unexpected metadata object layer call: restore_transitioned_object");
-    }
+    async fn restore_transitioned_object(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<()> { unused() }
 
-    async fn restore_request(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _options: ObjectOptions,
-        _target: ObjectInfo,
-    ) -> Result<RestoreRequestStatus> {
-        panic!("unexpected metadata object layer call: restore_request");
-    }
+    async fn restore_request(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _options: ObjectOptions, _target: ObjectInfo) -> Result<RestoreRequestStatus> { unused() }
 
-    async fn list_multipart_uploads(&self, _ctx: &Ctx, _args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        panic!("unexpected metadata object layer call: list_multipart_uploads");
-    }
+    async fn list_multipart_uploads(&self, _ctx: &Ctx, _args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> { unused() }
 
-    async fn new_multipart_upload(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<NewMultipartUploadResult> {
-        panic!("unexpected metadata object layer call: new_multipart_upload");
-    }
+    async fn new_multipart_upload(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<NewMultipartUploadResult> { unused() }
 
-    async fn copy_object_part(&self, _ctx: &Ctx, _spec: CopyPartSpec<'_>) -> Result<PartInfo> {
-        panic!("unexpected metadata object layer call: copy_object_part");
-    }
+    async fn copy_object_part(&self, _ctx: &Ctx, _spec: CopyPartSpec<'_>) -> Result<PartInfo> { unused() }
 
-    async fn put_object_part(
-        &self,
-        _ctx: &Ctx,
-        _part: PartRef<'_>,
-        _data: PutObjReader,
-        _options: ObjectOptions,
-    ) -> Result<PartInfo> {
-        panic!("unexpected metadata object layer call: put_object_part");
-    }
+    async fn put_object_part(&self, _ctx: &Ctx, _part: PartRef<'_>, _data: PutObjReader, _options: ObjectOptions) -> Result<PartInfo> { unused() }
 
-    async fn get_multipart_info(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _options: ObjectOptions,
-    ) -> Result<MultipartInfo> {
-        panic!("unexpected metadata object layer call: get_multipart_info");
-    }
+    async fn get_multipart_info(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<MultipartInfo> { unused() }
 
-    async fn list_object_parts(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _page: PartsPage,
-        _options: ObjectOptions,
-    ) -> Result<ListPartsInfo> {
-        panic!("unexpected metadata object layer call: list_object_parts");
-    }
+    async fn list_object_parts(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _page: PartsPage, _options: ObjectOptions) -> Result<ListPartsInfo> { unused() }
 
-    async fn abort_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> {
-        panic!("unexpected metadata object layer call: abort_multipart_upload");
-    }
+    async fn abort_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _options: ObjectOptions) -> Result<()> { unused() }
 
-    async fn complete_multipart_upload(
-        &self,
-        _ctx: &Ctx,
-        _upload: UploadRef<'_>,
-        _uploaded_parts: Vec<CompletePart>,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        panic!("unexpected metadata object layer call: complete_multipart_upload");
-    }
+    async fn complete_multipart_upload(&self, _ctx: &Ctx, _upload: UploadRef<'_>, _uploaded_parts: Vec<CompletePart>, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 
-    fn get_disks(&self, _pool_idx: i32, _set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
-        panic!("unexpected metadata object layer call: get_disks");
-    }
+    fn get_disks(&self, _pool_idx: i32, _set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> { unused() }
 
-    fn set_drive_counts(&self) -> Vec<i32> {
-        panic!("unexpected metadata object layer call: set_drive_counts");
-    }
+    fn set_drive_counts(&self) -> Vec<i32> { unused() }
 
-    async fn check_abandoned_parts(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: admin_types::HealOpts,
-    ) -> Result<()> {
-        panic!("unexpected metadata object layer call: check_abandoned_parts");
-    }
+    async fn check_abandoned_parts(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: admin_types::HealOpts) -> Result<()> { unused() }
 
-    async fn health(&self, _ctx: &Ctx, _options: HealthOptions) -> HealthResult {
-        panic!("unexpected metadata object layer call: health");
-    }
+    async fn health(&self, _ctx: &Ctx, _options: HealthOptions) -> HealthResult { unused() }
 
-    async fn put_object_metadata(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        panic!("unexpected metadata object layer call: put_object_metadata");
-    }
+    async fn put_object_metadata(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 
-    async fn decom_tiered_object(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _file_info: FileInfo,
-        _options: ObjectOptions,
-    ) -> Result<()> {
-        panic!("unexpected metadata object layer call: decom_tiered_object");
-    }
+    async fn decom_tiered_object(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _file_info: FileInfo, _options: ObjectOptions) -> Result<()> { unused() }
 
-    async fn put_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _object: ObjectRef<'_>,
-        _tags: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        panic!("unexpected metadata object layer call: put_object_tags");
-    }
+    async fn put_object_tags(&self, _ctx: &Ctx, _object: ObjectRef<'_>, _tags: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 
-    async fn get_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<Option<tags::Tags>> {
-        panic!("unexpected metadata object layer call: get_object_tags");
-    }
+    async fn get_object_tags(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<Option<tags::Tags>> { unused() }
 
-    async fn delete_object_tags(
-        &self,
-        _ctx: &Ctx,
-        _bucket: &str,
-        _object: &str,
-        _options: ObjectOptions,
-    ) -> Result<ObjectInfo> {
-        panic!("unexpected metadata object layer call: delete_object_tags");
-    }
+    async fn delete_object_tags(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 }
 
 #[tokio::test]
