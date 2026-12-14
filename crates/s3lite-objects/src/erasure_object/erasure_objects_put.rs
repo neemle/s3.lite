@@ -40,6 +40,7 @@ pub async fn put_metacache_object(&self, key: &str, reader: &mut PutObjReader, o
         }
 
         let mut file_info = new_file_info(&path_join(&[self.sys().meta(), key]), data_drives, parity_drives);
+        self.deps.place_shards(&mut file_info, self.sys().meta(), key);
         file_info.data_dir = must_get_uuid();
 
         // Initialize erasure metadata and order disks according to erasure distribution
