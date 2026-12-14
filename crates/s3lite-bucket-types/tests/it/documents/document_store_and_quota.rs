@@ -111,9 +111,10 @@ fn rebasing_bucket_creation_preserves_a_real_source_timestamp() {
     );
 }
 
+
 #[test]
 fn configuration_revisions_are_strictly_newer_than_creation_and_the_selected_document() {
-    use s3lite_bucket_types::{BUCKET_POLICY_CONFIG, BucketConfigChange, local_bucket_config_updated_at, rebase_bucket_config_defaults};
+    use s3lite_bucket_types::{BUCKET_POLICY_CONFIG, local_bucket_config_updated_at, rebase_bucket_config_defaults};
 
     let created = Timestamp::from_secs_nanos(10, 0);
     let saved = Timestamp::from_secs_nanos(20, 0);
@@ -124,50 +125,61 @@ fn configuration_revisions_are_strictly_newer_than_creation_and_the_selected_doc
     rebase_bucket_config_defaults(&mut metadata, created);
     assert!(metadata.quota_config_updated_at.is_zero());
     assert_eq!(metadata.policy_config_updated_at, saved);
-    assert_eq!(local_bucket_config_updated_at(&metadata, BUCKET_POLICY_CONFIG, saved), Timestamp::from_secs_nanos(20, 1));
-    assert_eq!(local_bucket_config_updated_at(&metadata, BUCKET_POLICY_CONFIG, later), later);
-    assert_eq!(local_bucket_config_updated_at(&metadata, BUCKET_QUOTA_CONFIG_FILE, created), Timestamp::from_secs_nanos(10, 1));
-
-    let document = br#"{"size":7,"quotatype":"hard"}"#;
-    let change = BucketConfigChange::new("reports", BUCKET_QUOTA_CONFIG_FILE, document.to_vec());
-    assert!(change.parse);
-    assert!(change.source_time.is_none());
-    let change = change.unparsed().at_source_time(later);
-    assert_eq!((change.bucket, change.file, change.source_time), ("reports", BUCKET_QUOTA_CONFIG_FILE, Some(later)));
-    assert!(!change.parse && !change.lifecycle_delete);
-    assert!(apply_bucket_config(&mut metadata, change.file, &change.data, change.source_time.unwrap()).unwrap());
-    assert_eq!(metadata.quota_config_json, document);
-    assert_eq!(metadata.quota_config_updated_at, later);
-    assert_eq!(metadata.policy_config_updated_at, saved);
+    let next = |file, at| local_bucket_config_updated_at(&metadata, file, at);
+    assert_eq!(next(BUCKET_POLICY_CONFIG, saved), Timestamp::from_secs_nanos(20, 1));
+    assert_eq!(next(BUCKET_POLICY_CONFIG, later), later);
+    assert_eq!(next(BUCKET_QUOTA_CONFIG_FILE, created), Timestamp::from_secs_nanos(10, 1));
 }
 
 #[test]
+fn a_configuration_change_applies_its_document_at_the_source_time() {
+    use s3lite_bucket_types::BucketConfigChange;
+
+    let later = Timestamp::from_secs_nanos(30, 0);
+    let mut metadata = new_bucket_metadata("reports");
+    let document = br#"{"size":7,"quotatype":"hard"}"#;
+    let change = BucketConfigChange::new("reports", BUCKET_QUOTA_CONFIG_FILE, document.to_vec());
+    assert!(change.parse && change.source_time.is_none());
+    let change = change.unparsed().at_source_time(later);
+    assert_eq!((change.bucket, change.file, change.source_time), ("reports", BUCKET_QUOTA_CONFIG_FILE, Some(later)));
+    assert!(!change.parse && !change.lifecycle_delete);
+    assert!(apply_bucket_config(&mut metadata, change.file, &change.data, later).unwrap());
+    assert_eq!(metadata.quota_config_json, document);
+    assert_eq!(metadata.quota_config_updated_at, later);
+    assert!(metadata.policy_config_updated_at.is_zero());
+}
+
+
+#[test]
 fn replicated_config_paths_access_their_own_document_and_revision() {
-    use s3lite_bucket_types::{BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, OBJECT_LOCK_CONFIG, is_replicated_bucket_config};
+    use s3lite_bucket_types::{
+        BUCKET_LIFECYCLE_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, OBJECT_LOCK_CONFIG,
+        is_replicated_bucket_config,
+    };
 
     let mut metadata = new_bucket_metadata("reports");
     let version = Timestamp::from_secs_nanos(20, 0);
-    let files = [OBJECT_LOCK_CONFIG, BUCKET_VERSIONING_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_TAGGING_CONFIG, BUCKET_SSE_CONFIG, BUCKET_QUOTA_CONFIG_FILE];
-    for (index, file) in files.into_iter().enumerate() {
+    let files = [OBJECT_LOCK_CONFIG, BUCKET_VERSIONING_CONFIG, BUCKET_POLICY_CONFIG, BUCKET_TAGGING_CONFIG];
+    for (index, file) in files.into_iter().chain([BUCKET_SSE_CONFIG, BUCKET_QUOTA_CONFIG_FILE]).enumerate() {
         assert!(is_replicated_bucket_config(file));
         let (document, updated_at) = replicated_bucket_config(&mut metadata, file);
         document.unwrap().push(index as u8);
         *updated_at.unwrap() = version + std::time::Duration::from_secs(index as u64);
     }
-    assert_eq!(metadata.object_lock_config_xml, [0]);
-    assert_eq!(metadata.versioning_config_xml, [1]);
-    assert_eq!(metadata.policy_config_json, [2]);
-    assert_eq!(metadata.tagging_config_xml, [3]);
-    assert_eq!(metadata.encryption_config_xml, [4]);
-    assert_eq!(metadata.quota_config_json, [5]);
-    assert_eq!(metadata.object_lock_config_updated_at.unix(), 20);
-    assert_eq!(metadata.versioning_config_updated_at.unix(), 21);
-    assert_eq!(metadata.policy_config_updated_at.unix(), 22);
-    assert_eq!(metadata.tagging_config_updated_at.unix(), 23);
-    assert_eq!(metadata.encryption_config_updated_at.unix(), 24);
-    assert_eq!(metadata.quota_config_updated_at.unix(), 25);
     assert!(!is_replicated_bucket_config(BUCKET_LIFECYCLE_CONFIG));
     assert_eq!(replicated_bucket_config(&mut metadata, BUCKET_LIFECYCLE_CONFIG), (None, None));
+
+    let documents = [
+        (&metadata.object_lock_config_xml, metadata.object_lock_config_updated_at),
+        (&metadata.versioning_config_xml, metadata.versioning_config_updated_at),
+        (&metadata.policy_config_json, metadata.policy_config_updated_at),
+        (&metadata.tagging_config_xml, metadata.tagging_config_updated_at),
+        (&metadata.encryption_config_xml, metadata.encryption_config_updated_at),
+        (&metadata.quota_config_json, metadata.quota_config_updated_at),
+    ];
+    let stored: Vec<_> = documents.into_iter().map(|(document, at)| (document.clone(), at.unix())).collect();
+    let expected: Vec<_> = (0..6u8).map(|index| (vec![index], 20 + i64::from(index))).collect();
+    assert_eq!(stored, expected);
 }
 
 #[test]

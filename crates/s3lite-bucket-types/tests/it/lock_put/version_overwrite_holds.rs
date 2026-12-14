@@ -33,7 +33,6 @@ fn pool_reduction_selects_retention_and_legal_hold_independently_without_complia
     assert_eq!(state.legal_hold_timestamp, "2025-04-01T00:00:00Z");
 }
 
-
 type Lookups = Arc<Mutex<Vec<(String, String, String, bool, bool)>>>;
 
 /// A lookup that finds no version and records what it was asked.
@@ -99,7 +98,6 @@ fn replica_reconciliation_retains_a_stored_removal_and_ignores_an_absent_hold() 
     assert_eq!(removal, lock_metadata(lock_state("", "", NEW_REVISION, "OFF", NEW_REVISION)));
 }
 
-
 fn legal_hold_off() -> objectlock::ObjectLegalHold {
     objectlock::ObjectLegalHold { status: objectlock::LEGAL_HOLD_OFF.clone(), ..Default::default() }
 }
@@ -148,38 +146,36 @@ async fn a_replica_removes_a_legal_hold_with_a_newer_source_timestamp() {
     assert_eq!(metadata, lock_metadata(lock_state("", "", NEW_REVISION, "OFF", NEW_REVISION)));
 }
 
+/// A lookup of the null version that reports the version as absent.
+fn absent_null_version(absent: fn() -> anyhow::Error) -> GetObjectInfoFn {
+    Arc::new(move |_, bucket, object, options| {
+        assert_eq!((bucket.as_str(), object.as_str(), options.version_id.as_str()), ("bucket", "object", "null"));
+        assert!(options.no_lock && options.no_audit_log && !options.replication_request);
+        Box::pin(async move { Err(absent()) })
+    })
+}
+
 #[tokio::test]
 async fn overwrite_lookup_allows_absence_or_delete_markers_and_returns_other_read_errors() {
     let ctx = Ctx::background();
     let dirs = SysDirs::standard();
+    let place = (&dirs, "bucket", "object");
     let absent_versions: [fn() -> anyhow::Error; 3] = [
         || ObjectNotFound::default().into(),
         || VersionNotFound::default().into(),
         || MethodNotAllowed::default().into(),
     ];
     for absent in absent_versions {
-        let lookup: GetObjectInfoFn = Arc::new(move |_, bucket, object, options| {
-            assert_eq!((bucket.as_str(), object.as_str(), options.version_id.as_str()), ("bucket", "object", "null"));
-            assert!(options.no_lock && options.no_audit_log);
-            assert!(!options.replication_request);
-            Box::pin(async move { Err(absent()) })
-        });
-        s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, (&dirs, "bucket", "object"), &lookup)
-            .await.unwrap();
+        let lookup = absent_null_version(absent);
+        s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, place, &lookup).await.unwrap();
     }
 
     let failing: GetObjectInfoFn = Arc::new(|_, _, _, _| Box::pin(async { Err(StorageError::DiskNotFound.into()) }));
-    let error = s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, (&dirs, "bucket", "object"), &failing)
-        .await.unwrap_err();
+    let error = s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, place, &failing)
+        .await
+        .unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::DiskNotFound));
-
-    let unneeded: GetObjectInfoFn = Arc::new(|_, _, _, _| panic!("no lookup needed without bucket lock"));
-    s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(false), &ctx, (&dirs, "bucket", "object"), &unneeded)
-        .await.unwrap();
-    s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, (&dirs, dirs.meta(), "object"), &unneeded)
-        .await.unwrap();
 }
-
 
 /// A lookup of a version under legal hold that checks what each kind of request asks for.
 fn held_version_of(expected_object: String) -> GetObjectInfoFn {

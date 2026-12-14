@@ -34,8 +34,6 @@ jobs:
           ignore='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
           out=/work/.check/itcov
           mkdir -p "$out"
-          echo "clippy findings in integration tests:"
-          cargo clippy --locked -p s3lite-bucket-types -p s3lite-config-svc -p s3lite-iam-store --tests --message-format=short 2>&1 | grep -E "^(crates/[^:]+/tests/|error)" | sort -u | head -120
           for c in "$@"; do
             if [ ! -d "crates/$c/tests" ]; then echo "$c: no tests directory" | tee "$out/$c.none"; continue; fi
             cargo llvm-cov clean --workspace
