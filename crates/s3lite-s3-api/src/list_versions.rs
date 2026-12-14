@@ -4,14 +4,14 @@ use crate::convert::{etag, non_empty, ts};
 use crate::ctx::Cx;
 use crate::list_common::{named, owner, reveal_etags, storage_class, View};
 use crate::reply::XmlDocument;
-use crate::sure::sure;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListVersionsArgs;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_types::cmd::{ListObjectVersionsInfo, ObjectInfo};
 use s3s::dto::{DeleteMarkerEntry, ListObjectVersionsInput, ListObjectVersionsOutput, ObjectVersion};
-use s3s::xml::{Serialize, Serializer};
 use s3s::{S3Request, S3Response, S3Result};
+
+mod document;
 
 /// The paging of one listing: what the view holds and the two markers.
 struct Page {
@@ -46,27 +46,9 @@ pub(crate) async fn list_object_versions(
     reveal_etags(&context, &mut info.objects).await?;
     let mut response = S3Response::new(output(&context, &i.bucket, &page, &info));
     if response.output.delete_markers.as_ref().is_some_and(|markers| !markers.is_empty()) {
-        response.extensions.insert(XmlDocument(document(&response.output)));
+        response.extensions.insert(XmlDocument(document::write(&context, &response.output, &info.objects)));
     }
     Ok(response)
-}
-
-/// The document of a listing with delete markers: as s3s writes it, with the empty `ETag` element the original server
-/// puts into every delete marker entry and the entry type of s3s has no field for.
-fn document(output: &ListObjectVersionsOutput) -> Vec<u8> {
-    let mut written = Vec::new();
-    let mut serializer = Serializer::new(&mut written);
-    // the document is written to memory: nothing can fail
-    sure(serializer.decl().and_then(|()| Serialize::serialize(output, &mut serializer)));
-    let written = sure(String::from_utf8(written));
-    // values are written escaped, so these texts occur as tags only
-    let mut parts = written.split("<DeleteMarker>");
-    let mut marked = parts.next().unwrap_or_default().to_string();
-    for entry in parts {
-        marked.push_str("<DeleteMarker>");
-        marked.push_str(&entry.replacen("</LastModified>", "</LastModified><ETag></ETag>", 1));
-    }
-    marked.into_bytes()
 }
 
 fn output(context: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
