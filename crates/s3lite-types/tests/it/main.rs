@@ -5,6 +5,7 @@ mod bucket_vocab_tests;
 mod codec_check_tests;
 mod codec_tests;
 mod datatype_tests;
+mod delete_marker_state_tests;
 mod domain_types_tests;
 mod ellipses_tests;
 mod endpoint_pool_tests;
