@@ -43,7 +43,7 @@ fn mapping_item() -> admin_types::SRIAMItem {
 // The reply a peer gets: an invalid argument, under the code that every failure to apply an IAM item has.
 fn refused_as_invalid(error: &anyhow::Error) -> bool {
     match error.downcast_ref::<crate::SRError>() {
-        Some(reply) => reply.code == ERR_INTERNAL_ERROR && s3lite_errkit::has(&reply.cause, &RequestError::InvalidArgument),
+        Some(reply) => reply.code == ERR_INTERNAL_ERROR && s3lite_errkit::has(reply.cause.as_ref(), &RequestError::InvalidArgument),
         None => s3lite_errkit::has(error, &RequestError::InvalidArgument),
     }
 }
