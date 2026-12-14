@@ -40,7 +40,7 @@ pub(crate) fn write(prefix: &str, transition: &Transition) -> Entries {
 }
 
 pub(crate) fn remote_object_name(deployment: &str, bucket: &str, id: [u8; 16]) -> String {
-    let hashed = context::path(deployment, bucket).unwrap_or_default();
+    let hashed = context::path(deployment, bucket);
     let id = Uuid::from_bytes(id).hyphenated().to_string();
     format!("{:x}/{}/{}/{id}", xxh3_64(hashed.as_bytes()), &id[..2], &id[2..4])
 }

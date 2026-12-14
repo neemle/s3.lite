@@ -32,12 +32,12 @@ impl V1Transform {
         Self { keys }
     }
 
-    /// The entries as their encryption and compression writers spell them: with the capitalised prefix.
+    /// The entries of encryption and compression, which carry the capitalised prefix.
     fn capitalised<'call>(&'call self, system: &'call [(Vec<u8>, Vec<u8>)]) -> Internal<'call> {
         Internal {
             keys: self.keys.as_ref(),
             system,
-            written: &self.keys.names().internal_prefix_capitalised,
+            capitalised: true,
         }
     }
 }
@@ -162,7 +162,7 @@ impl TierFormat for V1Transform {
         tiering::read(&Internal {
             keys: self.keys.as_ref(),
             system,
-            written: &self.keys.names().internal_prefix,
+            capitalised: false,
         })
     }
 

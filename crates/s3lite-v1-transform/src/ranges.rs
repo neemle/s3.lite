@@ -25,6 +25,18 @@ pub(crate) fn is_multipart(record: &EncryptionRecord, version: &ObjectVersion) -
         && !version.user.as_deref().unwrap_or_default().iter().any(single_etag)
 }
 
+/// The read of an empty object.
+pub(crate) fn nothing() -> ReadPlan {
+    ReadPlan {
+        first_part: 0,
+        stored_offset: 0,
+        stored_length: 0,
+        sequence: 0,
+        skip_stream: 0,
+        skip_content: 0,
+    }
+}
+
 /// Where a client byte lives.
 struct Place {
     part: usize,
@@ -58,6 +70,9 @@ pub(crate) fn plan(stored: &[u64], wanted: Range<u64>) -> Result<ReadPlan, Trans
         .iter()
         .try_fold(0u64, |sum, size| sum.checked_add(*size))
         .ok_or(DAMAGED)?;
+    if total == 0 && wanted == (0..0) {
+        return Ok(nothing());
+    }
     if wanted.start >= wanted.end || wanted.end > total {
         return Err(TransformError::OutOfRange);
     }

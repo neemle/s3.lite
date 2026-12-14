@@ -5,29 +5,51 @@ use base64::engine::general_purpose::STANDARD;
 use s3lite_stored_model::{KmsContext, ObjectAddress, SseKind, TransformError};
 use std::fmt::Write;
 
-/// The bucket and object name as one cleaned path; `None` where `..` climbs above the start.
-pub(crate) fn path(bucket: &str, object: &str) -> Option<String> {
+/// The bucket and object name, those that are not empty, as one lexically cleaned path.
+pub(crate) fn path(bucket: &str, object: &str) -> String {
+    let given: Vec<&str> = [bucket, object].into_iter().filter(|name| !name.is_empty()).collect();
+    if given.is_empty() {
+        return String::new();
+    }
+    cleaned(&given.join("/"))
+}
+
+/// Empty and `.` elements go, `..` takes the element before it; one with nothing before it stays unless the path
+/// starts at the root. A path that cleans to nothing is `.`.
+fn cleaned(path: &str) -> String {
+    let rooted = path.starts_with('/');
     let mut kept: Vec<&str> = Vec::new();
-    for element in bucket.split('/').chain(object.split('/')) {
+    for element in path.split('/') {
         match element {
             "" | "." => {}
-            ".." => {
-                kept.pop()?;
-            }
+            ".." => climb(&mut kept, rooted),
             name => kept.push(name),
         }
     }
-    Some(kept.join("/"))
+    let joined = kept.join("/");
+    match (rooted, joined.is_empty()) {
+        (true, _) => format!("/{joined}"),
+        (false, true) => ".".to_string(),
+        (false, false) => joined,
+    }
 }
 
-/// `None` where the service is not asked, or where no key can be sealed to the address.
+fn climb(kept: &mut Vec<&str>, rooted: bool) {
+    if kept.last().is_some_and(|last| *last != "..") {
+        kept.pop();
+    } else if !rooted {
+        kept.push("..");
+    }
+}
+
+/// `None` where the service is not asked.
 pub(crate) fn asked(kind: SseKind, client: &KmsContext, address: ObjectAddress<'_>) -> Option<KmsContext> {
     let mut context = match kind {
         SseKind::Customer => return None,
         SseKind::Managed => KmsContext::new(),
         SseKind::Kms => client.clone(),
     };
-    let path = path(address.bucket, address.object)?;
+    let path = path(address.bucket, address.object);
     context.entry(address.bucket.to_string()).or_insert(path);
     Some(context)
 }

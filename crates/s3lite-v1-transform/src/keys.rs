@@ -49,7 +49,7 @@ fn sealing_key(binding: &KeyBinding<'_>, algorithm: SealAlgorithm, iv: &[u8; 32]
         SseKind::Kms => b"SSE-KMS",
     };
     let address = binding.address;
-    let path = context::path(address.bucket, address.object).ok_or(TransformError::Invalid("object path"))?;
+    let path = context::path(address.bucket, address.object);
     Ok(mac(
         binding.external,
         &[iv, domain, CURRENT_SEAL.as_bytes(), path.as_bytes()],
@@ -114,5 +114,5 @@ pub(crate) fn open_value(object_key: &SecretKey, field: SealedField, sealed: &[u
     if sealed.is_empty() {
         return Ok(Vec::new());
     }
-    opened_stream(&field_key(object_key, field), sealed, VERSION20)
+    opened_stream(&field_key(object_key, field), sealed, VERSION10)
 }

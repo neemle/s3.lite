@@ -96,7 +96,11 @@ fn indexed(part: &CompressedPart<'_>, encrypted: bool, skip: u64) -> Option<Star
 
 pub(crate) fn plan(parts: &[CompressedPart<'_>], encrypted: bool, offset: u64) -> Result<ReadPlan, TransformError> {
     let stored_total = total(parts.iter().map(|part| Ok(part.stored_size)))?;
-    if offset >= total(parts.iter().map(|part| Ok(part.actual_size)))? {
+    let actual_total = total(parts.iter().map(|part| Ok(part.actual_size)))?;
+    if actual_total == 0 && offset == 0 {
+        return Ok(ranges::nothing());
+    }
+    if offset >= actual_total {
         return Err(TransformError::OutOfRange);
     }
     let (mut first_part, mut skip, mut before) = (0, offset, 0);
@@ -105,7 +109,8 @@ pub(crate) fn plan(parts: &[CompressedPart<'_>], encrypted: bool, offset: u64) -
         before += parts[first_part].stored_size;
         first_part += 1;
     }
-    let start = indexed(&parts[first_part], encrypted, skip).unwrap_or(Start {
+    let found = (skip > 0).then(|| indexed(&parts[first_part], encrypted, skip));
+    let start = found.flatten().unwrap_or(Start {
         stored: 0,
         sequence: 0,
         skip_stream: 0,
