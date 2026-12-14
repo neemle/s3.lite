@@ -39,6 +39,11 @@ impl Prepared {
     pub(crate) fn of(extensions: &http::Extensions) -> &Prepared {
         extensions.get::<Prepared>().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Prepared>()))
     }
+
+    /// The object layer of the server; a server that is still starting has none yet.
+    pub(crate) fn object_layer(&self) -> Option<Arc<dyn ObjectLayer>> {
+        self.state.infra.object_layer()
+    }
 }
 
 pub(crate) struct Cx {
@@ -55,7 +60,7 @@ impl Cx {
     /// did, is answered as a service that is not installed yet (see `stack::panicked`).
     pub(crate) fn of<T>(request: &S3Request<T>) -> Cx {
         let prepared = Prepared::of(&request.extensions);
-        let objects = prepared.state.infra.object_layer().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Arc<dyn ObjectLayer>>()));
+        let objects = prepared.object_layer().unwrap_or_else(|| std::panic::panic_any(NotInitialized::of::<Arc<dyn ObjectLayer>>()));
         Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state, host: prepared.host }
     }
 

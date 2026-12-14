@@ -89,7 +89,7 @@ impl S3Access for IamAccess {
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
         if needs_storage(&op) {
-            require_storage(self.state)?;
+            require_storage(&prepared)?;
         }
         check_region(self.state.host_ports(), &prepared.head, &op)?;
         let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
@@ -114,8 +114,8 @@ fn needs_storage(op: &str) -> bool {
 
 /// The server listens before it has its object layer: until then an operation is refused ahead of authorization, as the
 /// original does. An operation that got further would find no object layer and panic (`Cx::of`).
-pub(crate) fn require_storage(state: &AppState) -> S3Result<()> {
-    state.infra.object_layer().map(|_| ()).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))
+pub(crate) fn require_storage(prepared: &Prepared) -> S3Result<()> {
+    prepared.object_layer().map(|_| ()).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))
 }
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.

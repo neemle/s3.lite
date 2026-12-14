@@ -155,7 +155,7 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let access_key = request.credentials.as_ref().map(|credentials| credentials.access_key.clone());
     let prepared = Prepared { ctx, head: Arc::new(head), state, host: state.host_ports() };
     call.identify(&prepared, Origin::POST.api, &request.input.bucket);
-    require_storage(state)?;
+    require_storage(&prepared)?;
     if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state.host_ports(), credential)?; // the form is signed for the region of the site
     }
