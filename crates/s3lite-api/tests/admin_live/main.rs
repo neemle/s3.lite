@@ -14,3 +14,4 @@ mod pools;
 mod ldap_identity;
 mod openid_identity;
 mod server_calls;
+mod plugin_identity;
