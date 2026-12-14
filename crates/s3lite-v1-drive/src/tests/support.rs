@@ -3,7 +3,7 @@ use crate::files::{Entry, Files, Info, Mode};
 use crate::local::LocalFiles;
 use crate::{DriveSettings, Formats, V1Drive};
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{DrivePosition, Location, NewVersion, Version};
+use s3lite_stored_model::{DrivePosition, InlineData, Journal, Location, NewVersion, Version};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -41,7 +41,10 @@ impl Files for FaultyFiles {
     }
 
     fn open(&self, path: &Path, offset: u64) -> io::Result<Box<dyn Read + Send>> {
-        self.call("open", path).and_then(|()| LocalFiles.open(path, offset))
+        self.call("open", path)?;
+        let inner = LocalFiles.open(path, offset)?;
+        let fuse = self.fuse.clone();
+        Ok(Box::new(FaultyReader { inner, fuse }))
     }
 
     fn write(&self, path: &Path, source: &mut dyn Read, mode: Mode) -> io::Result<u64> {
@@ -82,6 +85,21 @@ impl Files for FaultyFiles {
 
     fn set_attribute(&self, path: &Path, name: &str, value: &[u8]) -> io::Result<()> {
         self.call("set_attribute", path).and_then(|()| LocalFiles.set_attribute(path, name, value))
+    }
+}
+
+/// A file whose reads can be made to fail.
+pub struct FaultyReader {
+    pub inner: Box<dyn Read + Send>,
+    pub fuse: Fuse,
+}
+
+impl Read for FaultyReader {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.fuse.blows() {
+            return Err(io::Error::other("fuse"));
+        }
+        self.inner.read(buffer)
     }
 }
 
@@ -189,4 +207,25 @@ pub fn live() -> AtomicBool {
 
 pub fn abandoned() -> AtomicBool {
     AtomicBool::new(true)
+}
+
+impl Rig {
+    /// Changes the record of `key` behind the back of the drive.
+    pub fn doctor(&self, key: &str, change: impl FnOnce(&mut Journal)) {
+        let format = &self.drive.formats.metadata;
+        let record = format!("bucket/{key}/xl.meta");
+        let mut journal = format.decode(&std::fs::read(self.path(&record)).unwrap()).unwrap();
+        change(&mut journal);
+        self.put(&record, &format.encode(&journal).unwrap());
+    }
+
+    /// Leaves an inline entry that no version of `key` reads.
+    pub fn orphan_inline(&self, key: &str) {
+        self.doctor(key, |journal| {
+            journal.inline.push(InlineData {
+                key: vec![9; 16],
+                shard: b"orphan".to_vec(),
+            });
+        });
+    }
 }

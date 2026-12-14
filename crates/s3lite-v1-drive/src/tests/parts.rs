@@ -75,3 +75,11 @@ fn part_records_answer_one_by_one() {
     let elsewhere = rig.drive.read_part_records("nowhere", &paths);
     assert_eq!(elsewhere, Err(DriveError::VolumeNotFound));
 }
+
+#[test]
+fn a_shard_the_coder_finds_missing_is_not_found() {
+    let rig = Rig::new();
+    put_part(&rig, 1, b"");
+    let states = rig.drive.verify_parts(at("k"), &object(1, 10, 10), None);
+    assert_eq!(states, Ok(vec![PartState::FileNotFound]));
+}
