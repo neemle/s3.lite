@@ -2,7 +2,7 @@
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::shards::ShardFormat;
-use s3lite_sets::{crc_hash_mod, sip_hash_mod};
+use s3lite_sets::{crc_hash_mod, hash_key, set_index, sip_hash_mod};
 use s3lite_stored_model::{SetHash, SetPlacement};
 use s3lite_types::cmd::new_file_info;
 use s3lite_v1_shards::V1Shards;
@@ -46,6 +46,18 @@ fn both_put_every_name_into_the_same_set() {
         for sets in (1..=16).chain([1000]) {
             let (old, new) = sets_of(name, sets);
             assert_eq!(new, old, "{name:?} {sets}");
+        }
+    }
+}
+
+/// What the running server calls: the algorithm name of the format record, answered by the crate.
+#[test]
+fn the_wired_set_computation_answers_like_the_one_it_replaces() {
+    for algo in ["CRCMOD", "SIPMOD", "SIPMOD+PARITY", "XXHASH", ""] {
+        for (name, sets) in NAMES.into_iter().flat_map(|name| [0, 1, 7, 16].map(|sets| (name, sets))) {
+            let expected = hash_key(algo, name, sets, DEPLOYMENT);
+            let wired = set_index(&V1Shards, algo, name, sets, DEPLOYMENT);
+            assert_eq!(wired, expected, "{algo} {name:?} {sets}");
         }
     }
 }
