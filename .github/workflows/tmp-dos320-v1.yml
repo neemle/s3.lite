@@ -1,0 +1,24 @@
+# Throwaway measuring run for DOS-320; this branch is never merged.
+name: tmp-dos320-v1
+on:
+  push:
+    branches: [tmp-dos320-v1-measure]
+permissions:
+  contents: read
+jobs:
+  lib-tests:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: ${{ vars.CI_TARGET_CACHE != 'off' }}
+      - name: Unit tests of the workspace
+        run: scripts/dk.sh sh -c 'exec cargo test --workspace --lib --locked --no-fail-fast 2>&1'
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
