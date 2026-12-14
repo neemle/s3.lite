@@ -8,7 +8,7 @@ const BAD: &str = "../spare/zz";
 
 fn user_request() -> admin_types::AddOrUpdateUserReq {
     admin_types::AddOrUpdateUserReq {
-        secret_key: "unit-test-reader-secret".into(),
+        secret_key: auth::generate_credentials().1,
         status: admin_types::ACCOUNT_ENABLED,
         ..Default::default()
     }

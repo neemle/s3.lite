@@ -43,8 +43,9 @@ async fn a_replicated_item_stores_no_record_under_a_name_with_a_dot_segment() {
     let (world, _peer) = world_with_peer().await;
     world.seed_iam().await;
 
-    for sent in [policy_item(), user_item(), group_item(), account_item(), mapping_item()] {
-        let kind = sent.type_.clone();
+    let items = [("policy", policy_item()), ("user", user_item()), ("group", group_item()), ("service account", account_item()), ("mapping", mapping_item())];
+
+    for (kind, sent) in items {
         let applied = world.site.peer_replicate_iam_item(sent).await;
 
         let outside: Vec<String> = world.objects.files.lock().unwrap().keys().filter(|path| path.contains("zz")).cloned().collect();
