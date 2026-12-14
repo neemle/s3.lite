@@ -18,31 +18,58 @@ fn unknown<T>(result: &crate::prelude::Result<T>) -> bool {
     result.as_ref().err().is_some_and(|error| s3lite_errkit::find::<_, InvalidUploadID>(error).is_some())
 }
 
+/// Written past the capture of the test harness, so a run that never ends still shows where it stands.
+fn mark(step: &str) {
+    use std::io::Write as _;
+    let test = std::thread::current().name().unwrap_or_default().to_string();
+    let _ = writeln!(std::io::stderr(), "TRACE {test}: {step}");
+}
+
+/// The name, state and kernel wait point of every thread of this process.
+fn threads() -> String {
+    let read = |task: &Path, file: &str| std::fs::read_to_string(task.join(file)).unwrap_or_default();
+    let tasks = std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten();
+    let line = |task: PathBuf| format!("{} | {} | {}", read(&task, "comm").trim(), read(&task, "stat"), read(&task, "wchan"));
+    tasks.map(|task| line(task.path())).collect::<Vec<_>>().join("\n")
+}
+
+fn watchdog() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(150));
+        mark(&format!("watchdog\n{}", threads()));
+        std::process::abort();
+    });
+}
+
 /// An operation that does not come back has not answered that there is no such upload either.
-async fn bounded<T>(operation: impl std::future::Future<Output = crate::prelude::Result<T>>) -> crate::prelude::Result<T> {
+async fn bounded<T>(step: &str, operation: impl std::future::Future<Output = crate::prelude::Result<T>>) -> crate::prelude::Result<T> {
     let limit = std::time::Duration::from_secs(10);
-    tokio::time::timeout(limit, operation).await.unwrap_or_else(|elapsed| Err(elapsed.into()))
+    mark(&format!("{step} begins"));
+    let result = tokio::time::timeout(limit, operation).await.unwrap_or_else(|elapsed| Err(elapsed.into()));
+    mark(&format!("{step} ends: {:?}", result.as_ref().err().map(ToString::to_string)));
+    result
 }
 
 /// The operations that did not answer the id with "no such upload".
 async fn accepted_by(set: &ErasureObjects, upload_id: &str) -> Vec<&'static str> {
     let upload = UploadRef::new(BUCKET, OBJECT, upload_id);
     let page = PartsPage { max_parts: 10, part_number_marker: 0 };
-    let info = unknown(&bounded(set.get_multipart_info(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
-    let listed = unknown(&bounded(set.list_object_parts(upload, page, ObjectOptions::default())).await);
+    let info = unknown(&bounded("info", set.get_multipart_info(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
+    let listed = unknown(&bounded("list parts", set.list_object_parts(upload, page, ObjectOptions::default())).await);
     let part = PartRef { upload, part_id: 1 };
-    let stored = bounded(set.put_object_part(part, &mut upload_body(b"photo"), ObjectOptions::default())).await;
+    let stored = bounded("put part", set.put_object_part(part, &mut upload_body(b"photo"), ObjectOptions::default())).await;
     let put = unknown(&stored);
     let e_tag = stored.map(|part| part.e_tag).unwrap_or_default();
     let parts = [CompletePart { part_number: 1, e_tag, ..Default::default() }];
-    let completed = unknown(&bounded(set.complete_multipart_upload(upload, &parts, ObjectOptions::default())).await);
-    let aborted = unknown(&bounded(set.abort_multipart_upload(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
+    let completed = unknown(&bounded("complete", set.complete_multipart_upload(upload, &parts, ObjectOptions::default())).await);
+    let aborted = unknown(&bounded("abort", set.abort_multipart_upload(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
     let refused = [("info", info), ("list parts", listed), ("put part", put), ("complete", completed), ("abort", aborted)];
     refused.into_iter().filter(|(_, refused)| !refused).map(|(operation, _)| operation).collect()
 }
 
 /// What accepts the id of `name` when upload metadata waits where the name leads, so only the check of the id can refuse.
 async fn accepted_with_metadata_at(name: &str) -> Vec<&'static str> {
+    mark(&format!("name {name:?}"));
     let ctx = Ctx::background();
     let (set, drives) = erasure_set();
     let started = set.new_multipart_upload(BUCKET, OBJECT, ObjectOptions::default()).await.unwrap();
@@ -58,10 +85,12 @@ async fn accepted_with_metadata_at(name: &str) -> Vec<&'static str> {
 
 #[tokio::test]
 async fn an_upload_id_names_one_plain_segment() {
+    watchdog();
     let mut accepted = Vec::new();
     for name in ["", ".", "..", "../sibling", "../../elsewhere", "nested/name", "./name", "nested\\name", "nul\0name"] {
         accepted.push((name, accepted_with_metadata_at(name).await));
     }
+    mark("all names done");
     accepted.retain(|(_, operations)| !operations.is_empty());
     assert!(accepted.is_empty(), "accepted: {accepted:?}");
 }
