@@ -171,3 +171,14 @@ async fn native_fallback_config_save_skips_the_read() {
     let config = json!({"site": {"_": [{"key": "name", "value": "fixture"}]}});
     save_compat(&state, &store, &config).await.expect("saving to the native volume must skip the read");
 }
+
+#[tokio::test]
+async fn a_document_that_is_no_object_is_written_as_given_over_an_object() {
+    let state = AppState::new();
+    let store = compat_store();
+    let config_file = format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}");
+    store.insert(&config_file, b"{}".to_vec(), std::time::UNIX_EPOCH);
+
+    save_compat(&state, &store, &json!(["kept", "as", "given"])).await.unwrap();
+    assert_eq!(store.bytes(&config_file), Some(br#"["kept","as","given"]"#.to_vec()));
+}

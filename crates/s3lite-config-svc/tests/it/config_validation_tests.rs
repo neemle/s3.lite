@@ -114,3 +114,19 @@ async fn validating_all_subsystems_requires_the_storage_layer_and_accepts_defaul
     state.infra.objects.svc_set(Some(Arc::new(ConfigObjects::default())));
     s3lite_config_svc::validate_config(&state, &ctx, &settings, "").await.unwrap();
 }
+
+#[tokio::test]
+async fn one_named_sub_system_is_validated_alone_and_incomplete_directory_settings_are_refused() {
+    let _help = crate::HELP_LOCK.lock().unwrap();
+    let state = AppState::new();
+    s3lite_config_svc::init_help(state.host_ports());
+    let ctx = Ctx::background();
+
+    let mut settings = s3lite_config_svc::new_server_config();
+    s3lite_config_svc::validate_config(&state, &ctx, &settings, config::SITE_SUB_SYS).await.unwrap();
+
+    let directory = settings.entry(config::IDENTITY_LDAP_SUB_SYS.into()).or_default().entry(config::DEFAULT.into()).or_default();
+    directory.set("server_addr", "127.0.0.1:1");
+    let outcome = s3lite_config_svc::validate_config(&state, &ctx, &settings, config::IDENTITY_LDAP_SUB_SYS).await;
+    assert!(outcome.is_err(), "a directory server without the settings to search it is refused");
+}
