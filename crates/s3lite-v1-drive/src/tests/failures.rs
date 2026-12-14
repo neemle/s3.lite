@@ -40,6 +40,7 @@ fn removal(byte: u8) -> Deletion {
     Deletion::Remove {
         id: VersionId([byte; 16]),
         restore: None,
+        free_version: Some(VersionId([77; 16])),
     }
 }
 
@@ -174,6 +175,7 @@ fn deleting_versions() {
         let mark = Deletion::Mark {
             marker: marker(3, 30),
             create: false,
+            free_version: None,
         };
         let _ = rig.drive.delete_version(at("a/k"), mark, &live());
         let objects = vec![ObjectDeletions {
@@ -185,6 +187,7 @@ fn deleting_versions() {
             deletions: vec![Deletion::Mark {
                 marker: marker(4, 40),
                 create: false,
+                free_version: None,
             }],
         }];
         let _ = rig.drive.delete_versions("bucket", marked, &live());

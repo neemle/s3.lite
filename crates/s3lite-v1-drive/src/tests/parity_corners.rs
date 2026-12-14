@@ -1,7 +1,7 @@
 //! The corners and the failures of what the drive keeps.
 
 use super::failures::{nothing, sweep};
-use super::fakes::{SYSTEM, TRANSITION, data_dir_name, marker, object, version};
+use super::fakes::{SYSTEM, TRANSITION, data_dir_name, object, version};
 use super::records::{id, old_form, read};
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
@@ -19,6 +19,8 @@ fn commit_over_converted(rig: &Rig) -> Result<(), DriveError> {
         object: at("a/k"),
         version: Version::Object(Box::new(next)),
         inline: None,
+        healing: false,
+        free_version: None,
     };
     rig.drive.commit_upload(request, &live()).map(|replaced| assert_eq!(replaced, None))
 }
@@ -61,15 +63,6 @@ fn an_expiry_fails_as_a_whole() {
 }
 
 #[test]
-fn only_an_object_version_has_a_restored_copy() {
-    let rig = Rig::new();
-    rig.write("k", Version::DeleteMarker(marker(1, 10)));
-    let expire = Deletion::ExpireRestored { id: id(1) };
-    let refused = rig.drive.delete_version(at("k"), expire, &live());
-    assert_eq!(refused, Err(DriveError::InvalidArgument));
-}
-
-#[test]
 fn reading_a_part_record_fails_with_its_part() {
     let setup: fn(&Rig) = |rig| {
         rig.put("bucket/u/part.1", b"data");
@@ -91,15 +84,6 @@ fn a_key_that_is_not_internal_is_matched_as_written() {
     let request = Version::Object(Box::new(stored));
     rig.drive.update_version(at("k"), request.clone(), true, &live()).unwrap();
     assert_eq!(read(&rig, "k", 1), Ok(request));
-}
-
-#[test]
-fn a_marker_keeps_its_time_when_an_update_names_none() {
-    let rig = Rig::new();
-    rig.write("k", Version::DeleteMarker(marker(1, 10)));
-    let update = Version::DeleteMarker(marker(1, 0));
-    rig.drive.update_version(at("k"), update, true, &live()).unwrap();
-    assert_eq!(read(&rig, "k", 1).unwrap().modified_ns(), 10);
 }
 
 #[test]

@@ -34,6 +34,8 @@ fn commit(rig: &Rig, staged: &str, version: Version) -> Result<Option<DataDirect
         object: at("k"),
         version,
         inline: None,
+        healing: false,
+        free_version: None,
     };
     rig.drive.commit_upload(request, &live())
 }
@@ -42,6 +44,7 @@ fn restore(byte: u8) -> Deletion {
     Deletion::Remove {
         id: VersionId([0; 16]),
         restore: Some(DataDirId([byte; 16])),
+        free_version: None,
     }
 }
 
@@ -92,6 +95,7 @@ fn nothing_is_counted_below_the_system_directory() {
     let mark = Deletion::Mark {
         marker: marker(1, 10),
         create: true,
+        free_version: None,
     };
     rig.drive.delete_version(upload, mark, &live()).unwrap();
     let other = Location::new(&volume, "h/v");
@@ -132,7 +136,8 @@ fn a_version_that_cannot_be_read_is_reported_and_cleans_nothing() {
     assert_eq!(read.err(), Some(DriveError::FileCorrupt));
     let orphan = format!("bucket/k/{}", data_dir_name(9));
     std::fs::create_dir(rig.path(&orphan)).unwrap();
-    rig.drive.remove_unreferenced(at("k"), &live()).unwrap();
+    let cleaned = rig.drive.remove_unreferenced(at("k"), &live());
+    assert_eq!(cleaned, Err(DriveError::FileCorrupt));
     assert!(rig.exists(&orphan));
 }
 
@@ -185,7 +190,7 @@ fn a_file_that_cannot_be_opened_or_positioned_fails() {
 }
 
 #[test]
-fn a_transition_that_is_not_complete_keeps_the_data_here() {
+fn a_version_with_any_transition_status_brings_no_part() {
     let rig = Rig::new();
     let mut pending = object(1, 10, 10);
     let other = (b"x-test-internal-other".to_vec(), Vec::new());
@@ -193,7 +198,7 @@ fn a_transition_that_is_not_complete_keeps_the_data_here() {
     rig.write("k", Version::Object(Box::new(pending)));
     rig.put(&format!("bucket/k/{}/part.1", data_dir_name(101)), b"12345");
     let read = rig.drive.read_version(at("k"), None, true).unwrap();
-    assert_eq!(read.data.as_deref(), Some(&b"12345"[..]));
+    assert_eq!(read.data, None);
 }
 
 #[test]

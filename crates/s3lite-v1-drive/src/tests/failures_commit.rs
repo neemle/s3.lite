@@ -15,6 +15,8 @@ fn staged_commit(rig: &Rig) {
         object: at("a/k"),
         version: Version::Object(Box::new(next)),
         inline: None,
+        healing: false,
+        free_version: Some(VersionId([77; 16])),
     };
     let _ = rig.drive.commit_upload(request, &live());
 }
@@ -48,6 +50,7 @@ fn taking_a_commit_back() {
         let undo = Deletion::Remove {
             id: VersionId([0; 16]),
             restore: Some(DataDirId([9; 16])),
+            free_version: None,
         };
         let _ = rig.drive.delete_version(at("a/k"), undo, &live());
     };

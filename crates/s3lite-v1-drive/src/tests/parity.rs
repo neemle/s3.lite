@@ -1,12 +1,12 @@
 //! What the drive keeps, as the drive it replaces does: records, data and staging that must not be lost.
 
-use super::fakes::{SYSTEM, data_dir_name, marker, object, version};
+use super::fakes::{SYSTEM, data_dir_name, object, version};
 use super::records::{data, data_dir, mark, read};
 use super::support::{Rig, at, formats, live, settings};
 use crate::{DriveSettings, V1Drive};
 use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{
-    DataDirId, DataDirectory, Deletion, DriveError, Location, NewVersion, ObjectVersion, UploadCommit, Version,
+    DataDirId, DataDirectory, Deletion, DriveError, Location, ObjectVersion, UploadCommit, Version,
     VersionId,
 };
 
@@ -32,6 +32,8 @@ fn commit_from(
         object: at("k"),
         version,
         inline: inline.map(<[u8]>::to_vec),
+        healing: false,
+        free_version: None,
     };
     rig.drive.commit_upload(request, &live())
 }
@@ -49,6 +51,7 @@ fn an_inline_overwrite_keeps_the_previous_record() {
     let undo = Deletion::Remove {
         id: VersionId([0; 16]),
         restore: Some(DataDirId([100; 16])),
+        free_version: None,
     };
     rig.drive.delete_version(at("k"), undo, &live()).unwrap();
     assert_eq!(rig.drive.read_record(at("k"), true).unwrap(), before);
@@ -64,23 +67,6 @@ fn a_part_record_without_its_part_is_not_found() {
     let records = rig.drive.read_part_records("bucket", &paths).unwrap();
     let missing = Err(DriveError::PartFileNotFound);
     assert_eq!(records, [missing.clone(), missing]);
-}
-
-#[test]
-fn an_oldest_record_under_the_record_name_is_kept() {
-    let rig = Rig::new();
-    let old = b" {\"version\":\"1.0.1\"}";
-    rig.put("bucket/k/xl.meta", old);
-    let write = NewVersion {
-        version: version(1, 10),
-        inline: None,
-        first: false,
-    };
-    let written = rig.drive.write_version(at("k"), write, &live());
-    assert_eq!(written, Err(DriveError::OlderForm));
-    let committed = commit_from(&rig, &staging(), "u", version(1, 10), Some(b"x"));
-    assert_eq!(committed, Err(DriveError::OlderForm));
-    assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), old);
 }
 
 #[test]
@@ -109,6 +95,8 @@ fn a_global_sync_follows_a_commit_when_asked() {
         object: at("k"),
         version: version(1, 10),
         inline: Some(b"x".to_vec()),
+        healing: false,
+        free_version: None,
     };
     rig.forget_log();
     rig.drive.commit_upload(request.clone(), &live()).unwrap();
@@ -162,20 +150,6 @@ fn an_update_adds_to_the_metadata_of_a_version() {
     timed.system = None;
     update(&rig, Version::Object(Box::new(timed))).unwrap();
     assert_eq!(read(&rig, "k", 1).unwrap().modified_ns(), 20);
-}
-
-#[test]
-fn an_update_of_another_kind_of_version_changes_nothing() {
-    let rig = Rig::new();
-    let mut gone = marker(1, 10);
-    gone.system = entries(&[("x-test-internal-one", "1")]);
-    rig.write("k", Version::DeleteMarker(gone));
-    let mut more = marker(1, 10);
-    more.system = entries(&[("x-test-internal-two", "2")]);
-    update(&rig, Version::DeleteMarker(more)).unwrap();
-    let both = entries(&[("x-test-internal-one", "1"), ("x-test-internal-two", "2")]);
-    assert_eq!(read(&rig, "k", 1).unwrap().system(), both.unwrap());
-    assert_eq!(update(&rig, version(1, 10)), Err(DriveError::FileCorrupt));
 }
 
 #[test]

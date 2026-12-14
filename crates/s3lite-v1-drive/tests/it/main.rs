@@ -39,6 +39,8 @@ fn upload(drive: &V1Drive, key: &str, content: &[u8]) {
         object: Location::new("bucket", key),
         version: version(1, 10),
         inline: None,
+        healing: false,
+        free_version: None,
     };
     drive.commit_upload(commit, &AtomicBool::new(false)).unwrap();
 }

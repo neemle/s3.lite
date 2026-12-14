@@ -9,6 +9,16 @@ use std::sync::Mutex;
 pub const TRANSITION: &[u8] = b"x-test-internal-transition-status";
 pub const MOST_VERSIONS: usize = 8;
 
+/// As the real codec flags it: data moved away is on the drive only while a restored copy is.
+fn on_drive(version: &Version) -> bool {
+    let moved = version.system().iter().any(|(key, value)| key == TRANSITION && value == b"complete");
+    let restored = match version {
+        Version::Object(object) => object.user.iter().flatten().any(|(key, _)| key == b"x-amz-restore"),
+        _ => false,
+    };
+    !moved || restored
+}
+
 fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
     let free = version.system().iter().any(|(key, _)| key == b"free");
     VersionEntry {
@@ -16,7 +26,7 @@ fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
         fingerprint: [0; 4],
         flags: VersionFlags {
             free_version: free,
-            data_on_drive: true,
+            data_on_drive: on_drive(&version),
             inline_data: false,
         },
         shards: Default::default(),
@@ -51,7 +61,10 @@ impl FakeMetadata {
 impl MetadataFormat for FakeMetadata {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError> {
         self.check(MetadataError::OlderForm)?;
-        let number = std::str::from_utf8(record).ok().and_then(|text| text.strip_prefix("XL"));
+        let Some(rest) = record.strip_prefix(b"XL") else {
+            return Err(MetadataError::Unrecognized);
+        };
+        let number = std::str::from_utf8(rest).ok();
         let number = number.and_then(|number| number.parse::<usize>().ok());
         let records = self.records.lock().unwrap();
         let journal = number.and_then(|number| records.get(number).cloned());

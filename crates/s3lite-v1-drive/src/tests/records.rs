@@ -13,6 +13,7 @@ pub fn remove(byte: u8) -> Deletion {
     Deletion::Remove {
         id: id(byte),
         restore: None,
+        free_version: Some(id(77)),
     }
 }
 
@@ -20,6 +21,7 @@ pub fn mark(byte: u8, create: bool) -> Deletion {
     Deletion::Mark {
         marker: marker(byte, 50),
         create,
+        free_version: None,
     }
 }
 
