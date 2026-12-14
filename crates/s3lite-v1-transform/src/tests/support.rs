@@ -2,7 +2,7 @@
 
 use crate::V1Transform;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use s3lite_ports::ports::transform::InternalKeys;
 use s3lite_stored_model::{
     ChecksumAlgorithm, CodingAlgorithm, DataDirId, Entries, Erasure, ObjectAddress, ObjectVersion, Parts, SecretKey,

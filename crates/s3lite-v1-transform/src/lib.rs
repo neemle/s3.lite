@@ -1,5 +1,18 @@
-//! The transformations of stored data as the current on-disk format records them. Not implemented yet.
+//! Encryption, compression and tiering of stored data as the current on-disk format records them: the metadata
+//! entries, the sealed keys and values, the size and range arithmetic. Written from the specification nodes of
+//! section 3; the data streams themselves are made by the leaf libraries.
 
+mod compression;
+mod context;
+mod encryption;
+mod entries;
+mod etags;
+mod keys;
+mod ranges;
+mod restore;
+mod tiering;
+
+use crate::entries::{entry, Internal};
 use s3lite_ports::ports::transform::{
     CompressionFormat, EncryptionFormat, InternalKeys, ObjectTransform, TierFormat,
 };
@@ -10,16 +23,7 @@ use s3lite_stored_model::{
 use std::ops::Range;
 use std::sync::Arc;
 
-const MISSING: TransformError = TransformError::Unsupported("not implemented");
-const NO_PLAN: ReadPlan = ReadPlan {
-    first_part: 0,
-    stored_offset: 0,
-    stored_length: 0,
-    sequence: 0,
-    skip_stream: 0,
-    skip_content: 0,
-};
-
+/// The transformations of the current format under one naming.
 pub struct V1Transform {
     keys: Arc<dyn InternalKeys>,
 }
@@ -29,127 +33,164 @@ impl V1Transform {
     pub fn new(keys: Arc<dyn InternalKeys>) -> Self {
         Self { keys }
     }
+
+    /// The entries as their encryption and compression writers spell them: with the capitalised prefix.
+    fn capitalised<'call>(&'call self, system: &'call [(Vec<u8>, Vec<u8>)]) -> Internal<'call> {
+        Internal {
+            keys: self.keys.as_ref(),
+            system,
+            written: &self.keys.names().internal_prefix_capitalised,
+        }
+    }
 }
 
 impl EncryptionFormat for V1Transform {
-    fn read_encryption(&self, _: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<EncryptionRecord>, TransformError> {
-        Err(MISSING)
+    fn read_encryption(&self, system: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<EncryptionRecord>, TransformError> {
+        encryption::read(&self.capitalised(system))
     }
 
-    fn encryption_entries(&self, _: &EncryptionRecord) -> Result<Entries, TransformError> {
-        Err(MISSING)
+    fn encryption_entries(&self, record: &EncryptionRecord) -> Result<Entries, TransformError> {
+        encryption::write(&self.keys.names().internal_prefix_capitalised, record)
     }
 
-    fn derive_object_key(&self, _: &SecretKey, _: &[u8; 32]) -> SecretKey {
-        SecretKey([0; 32])
+    fn derive_object_key(&self, external: &SecretKey, random: &[u8; 32]) -> SecretKey {
+        keys::object_key(external, random)
     }
 
-    fn seal_object_key(&self, _: &KeyBinding<'_>, _: &SecretKey, _: [u8; 32]) -> Result<SealedKey, TransformError> {
-        Err(MISSING)
+    fn seal_object_key(
+        &self,
+        binding: &KeyBinding<'_>,
+        object_key: &SecretKey,
+        iv: [u8; 32],
+    ) -> Result<SealedKey, TransformError> {
+        keys::seal_object_key(binding, object_key, iv)
     }
 
-    fn open_object_key(&self, _: &KeyBinding<'_>, _: &SealedKey) -> Result<SecretKey, TransformError> {
-        Err(MISSING)
+    fn open_object_key(&self, binding: &KeyBinding<'_>, sealed: &SealedKey) -> Result<SecretKey, TransformError> {
+        keys::open_object_key(binding, sealed)
     }
 
-    fn part_key(&self, _: &SecretKey, _: u32) -> SecretKey {
-        SecretKey([0; 32])
+    fn part_key(&self, object_key: &SecretKey, part_number: u32) -> SecretKey {
+        keys::part_key(object_key, part_number)
     }
 
-    fn seal_value(&self, _: &SecretKey, _: SealedField, _: &[u8]) -> Result<Vec<u8>, TransformError> {
-        Err(MISSING)
+    fn seal_value(&self, object_key: &SecretKey, field: SealedField, value: &[u8]) -> Result<Vec<u8>, TransformError> {
+        Ok(keys::seal_value(object_key, field, value))
     }
 
-    fn open_value(&self, _: &SecretKey, _: SealedField, _: &[u8]) -> Result<Vec<u8>, TransformError> {
-        Err(MISSING)
+    fn open_value(
+        &self,
+        object_key: &SecretKey,
+        field: SealedField,
+        sealed: &[u8],
+    ) -> Result<Vec<u8>, TransformError> {
+        keys::open_value(object_key, field, sealed)
     }
 
-    fn stored_etag(&self, _: &SecretKey, _: &[u8]) -> Result<String, TransformError> {
-        Err(MISSING)
+    fn stored_etag(&self, object_key: &SecretKey, source: &[u8]) -> Result<String, TransformError> {
+        Ok(etags::stored(object_key, source))
     }
 
-    fn client_etag(&self, _: SseKind, _: Option<&SecretKey>, _: &str) -> Result<String, TransformError> {
-        Err(MISSING)
+    fn client_etag(
+        &self,
+        kind: SseKind,
+        object_key: Option<&SecretKey>,
+        stored: &str,
+    ) -> Result<String, TransformError> {
+        etags::shown(kind, object_key, stored)
     }
 
-    fn multipart_etag(&self, _: &[&str]) -> String {
-        String::new()
+    fn multipart_etag(&self, part_etags: &[&str]) -> String {
+        etags::multipart(part_etags)
     }
 
-    fn kms_context(&self, _: SseKind, _: &KmsContext, _: ObjectAddress<'_>) -> Option<KmsContext> {
-        None
+    fn kms_context(&self, kind: SseKind, client: &KmsContext, address: ObjectAddress<'_>) -> Option<KmsContext> {
+        context::asked(kind, client, address)
     }
 
-    fn context_bytes(&self, _: &KmsContext) -> Vec<u8> {
-        Vec::new()
+    fn context_bytes(&self, context: &KmsContext) -> Vec<u8> {
+        context::bytes(context)
     }
 
-    fn encrypted_size(&self, _: u64) -> Result<u64, TransformError> {
-        Err(MISSING)
+    fn encrypted_size(&self, plain_size: u64) -> Result<u64, TransformError> {
+        ranges::encrypted_size(plain_size)
     }
 
-    fn decrypted_size(&self, _: u64) -> Result<u64, TransformError> {
-        Err(MISSING)
+    fn decrypted_size(&self, stored_size: u64) -> Result<u64, TransformError> {
+        ranges::decrypted_size(stored_size)
     }
 
-    fn is_multipart(&self, _: &EncryptionRecord, _: &ObjectVersion) -> bool {
-        false
+    fn is_multipart(&self, record: &EncryptionRecord, version: &ObjectVersion) -> bool {
+        ranges::is_multipart(record, version)
     }
 
-    fn plan_encrypted_read(&self, _: &[u64], _: Range<u64>) -> Result<ReadPlan, TransformError> {
-        Ok(NO_PLAN)
+    fn plan_encrypted_read(&self, stored_sizes: &[u64], wanted: Range<u64>) -> Result<ReadPlan, TransformError> {
+        ranges::plan(stored_sizes, wanted)
     }
 }
 
 impl CompressionFormat for V1Transform {
-    fn read_compression(&self, _: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<Compression>, TransformError> {
-        Err(MISSING)
+    fn read_compression(&self, system: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<Compression>, TransformError> {
+        compression::scheme(&self.capitalised(system))
     }
 
     fn compression_entry(&self) -> (Vec<u8>, Vec<u8>) {
-        (self.keys.names().internal_prefix_capitalised.clone().into_bytes(), Vec::new())
+        let prefix = &self.keys.names().internal_prefix_capitalised;
+        entry(prefix, compression::SCHEME, compression::S2_SCHEME)
     }
 
-    fn actual_size_entry(&self, _: u64) -> (Vec<u8>, Vec<u8>) {
-        (Vec::new(), Vec::new())
+    fn actual_size_entry(&self, size: u64) -> (Vec<u8>, Vec<u8>) {
+        let prefix = &self.keys.names().internal_prefix_capitalised;
+        entry(prefix, compression::ACTUAL_SIZE, &size.to_string())
     }
 
-    fn actual_size(&self, _: &ObjectVersion) -> Result<u64, TransformError> {
-        Err(MISSING)
+    fn actual_size(&self, version: &ObjectVersion) -> Result<u64, TransformError> {
+        let system = version.system.as_deref().unwrap_or_default();
+        let encrypted = || self.read_encryption(system).map(|record| record.is_some());
+        compression::actual_size(&self.capitalised(system), version, encrypted)
     }
 
-    fn stored_index(&self, _: u64, _: &[u8]) -> Option<Vec<u8>> {
-        None
+    fn stored_index(&self, actual_size: u64, index_chunk: &[u8]) -> Option<Vec<u8>> {
+        compression::stored_index(actual_size, index_chunk)
     }
 
-    fn plan_compressed_read(&self, _: &[CompressedPart<'_>], _: bool, _: u64) -> Result<ReadPlan, TransformError> {
-        Err(MISSING)
+    fn plan_compressed_read(
+        &self,
+        parts: &[CompressedPart<'_>],
+        encrypted: bool,
+        offset: u64,
+    ) -> Result<ReadPlan, TransformError> {
+        compression::plan(parts, encrypted, offset)
     }
 }
 
 impl TierFormat for V1Transform {
-    fn read_transition(&self, _: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<Transition>, TransformError> {
-        Err(MISSING)
+    fn read_transition(&self, system: &[(Vec<u8>, Vec<u8>)]) -> Result<Option<Transition>, TransformError> {
+        tiering::read(&Internal {
+            keys: self.keys.as_ref(),
+            system,
+            written: &self.keys.names().internal_prefix,
+        })
     }
 
-    fn transition_entries(&self, _: &Transition) -> Entries {
-        Entries::new()
+    fn transition_entries(&self, transition: &Transition) -> Entries {
+        tiering::write(&self.keys.names().internal_prefix, transition)
     }
 
-    fn remote_object_name(&self, _: &str, _: &str, _: [u8; 16]) -> String {
-        String::new()
+    fn remote_object_name(&self, deployment: &str, bucket: &str, id: [u8; 16]) -> String {
+        tiering::remote_object_name(deployment, bucket, id)
     }
 
-    fn remote_key(&self, _: &str, _: &str) -> String {
-        String::new()
+    fn remote_key(&self, tier_prefix: &str, name: &str) -> String {
+        tiering::remote_key(tier_prefix, name)
     }
 
-    fn read_restore(&self, _: &str) -> Option<RestoreState> {
-        None
+    fn read_restore(&self, value: &str) -> Option<RestoreState> {
+        restore::read(value)
     }
 
-    fn restore_value(&self, _: RestoreState) -> Result<String, TransformError> {
-        Err(MISSING)
+    fn restore_value(&self, state: RestoreState) -> Result<String, TransformError> {
+        restore::write(state)
     }
 }
 

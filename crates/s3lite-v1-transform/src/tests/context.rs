@@ -1,6 +1,6 @@
-use super::support::*;
+use super::support::{transform, HERE};
 use s3lite_ports::ports::transform::EncryptionFormat;
-use s3lite_stored_model::{KmsContext, SseKind};
+use s3lite_stored_model::{KmsContext, ObjectAddress, SseKind};
 
 fn context(pairs: &[(&str, &str)]) -> KmsContext {
     let owned = |(name, value): &(&str, &str)| ((*name).to_string(), (*value).to_string());
@@ -41,6 +41,15 @@ fn a_named_key_is_asked_with_the_client_entries_and_the_object_path() {
     assert_eq!(asked, Some(context(&[("team", "a"), ("photos", "photos/2026/cat.txt")])));
     let given = context(&[("photos", "mine")]);
     assert_eq!(transform().kms_context(SseKind::Kms, &given, HERE), Some(given.clone()));
+}
+
+#[test]
+fn an_address_no_key_can_be_sealed_to_is_not_asked_about() {
+    let climbing = ObjectAddress {
+        bucket: "photos",
+        object: "../../other",
+    };
+    assert_eq!(transform().kms_context(SseKind::Kms, &KmsContext::new(), climbing), None);
 }
 
 #[test]

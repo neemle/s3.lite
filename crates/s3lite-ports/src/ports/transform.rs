@@ -52,7 +52,8 @@ pub trait EncryptionFormat: Send + Sync {
     /// The ETag of a multipart object from the part ETags as the client sent them.
     fn multipart_etag(&self, part_etags: &[&str]) -> String;
 
-    /// The context the key management service is asked with; `None` where it is not asked.
+    /// The context the key management service is asked with; `None` where it is not asked, or where no key can be
+    /// sealed to the address.
     fn kms_context(&self, kind: SseKind, client: &KmsContext, address: ObjectAddress<'_>) -> Option<KmsContext>;
 
     /// The exact bytes of a context.

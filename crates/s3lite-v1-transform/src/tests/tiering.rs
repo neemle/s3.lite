@@ -1,4 +1,4 @@
-use super::support::*;
+use super::support::{entries, transform};
 use s3lite_ports::ports::transform::TierFormat;
 use s3lite_stored_model::{RestoreState, TransformError, Transition};
 use xxhash_rust::xxh3::xxh3_64;
@@ -115,4 +115,13 @@ fn a_restore_state_is_written_in_the_usual_form() {
         expires_unix: i64::MAX,
     });
     assert_eq!(never, Err(TransformError::Invalid("expiry date")));
+}
+
+#[test]
+fn a_time_after_the_year_9999_has_no_restore_form() {
+    let state = RestoreState::Restored {
+        expires_unix: 253_402_300_800,
+    };
+    let written = transform().restore_value(state);
+    assert_eq!(written, Err(TransformError::Invalid("expiry date")));
 }
