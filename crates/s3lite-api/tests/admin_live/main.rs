@@ -11,3 +11,5 @@ mod config;
 mod bucket_settings;
 mod tiers_and_jobs;
 mod pools;
+mod ldap_identity;
+mod openid_identity;
