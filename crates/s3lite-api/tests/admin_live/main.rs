@@ -7,3 +7,7 @@ mod policies;
 mod service_accounts;
 mod access_keys;
 mod iam_transfer;
+mod config;
+mod bucket_settings;
+mod tiers_and_jobs;
+mod pools;

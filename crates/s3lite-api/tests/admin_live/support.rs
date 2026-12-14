@@ -144,6 +144,11 @@ impl Admin {
         Admin { server: TestServer::start(tag).await }
     }
 
+    /// A server with two pools, on which decommission and rebalance are served.
+    pub async fn start_pools(tag: &str) -> Admin {
+        Admin { server: TestServer::start_pools(tag, 2).await }
+    }
+
     pub fn app(&self) -> &'static AppState {
         self.server.app
     }
