@@ -35,7 +35,7 @@ jobs:
           scripts/glob_import_ratchet.sh check || true
       - name: Coverage of the integration tests
         env:
-          PACKAGES: -p s3lite-api -p s3lite-app -p s3lite-s3client
+          PACKAGES: --workspace
         run: |
           mkdir -p .check/covint
           scripts/dk.sh env "PACKAGES_IN=$PACKAGES" RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4 CARGO_TERM_COLOR=never sh -c '
