@@ -111,10 +111,12 @@ impl BatchJobReplicateV1 {
         Ok(())
     }
 
-/// A side without an endpoint is a bucket of this server; the name of the other one is for its own server to judge.
+/// The side the run takes from this server, and a side without an endpoint, name a bucket of this server; the name of the
+    /// other one is for its own server to judge.
     pub(crate) fn ensure_local_bucket_names(&self) -> Result<()> {
-        let sides = [(&self.source.endpoint, &self.source.bucket), (&self.target.endpoint, &self.target.bucket)];
-        sides.into_iter().filter(|(endpoint, _)| endpoint.is_empty()).try_for_each(|(_, bucket)| ensure_local_bucket_name(bucket))
+        let pulls = self.remote_to_local();
+        let sides = [(&self.source.endpoint, &self.source.bucket, !pulls), (&self.target.endpoint, &self.target.bucket, pulls)];
+        sides.into_iter().filter(|(endpoint, _, local)| *local || endpoint.is_empty()).try_for_each(|(_, bucket, _)| ensure_local_bucket_name(bucket))
     }
 
 // The API version, the endpoints, the credentials and the bucket names of the job make sense together.
