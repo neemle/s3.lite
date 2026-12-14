@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use s3lite_kernel::domain::kernel::units::{GIB, KIB, MIB, TIB, duration_text, ibytes, ordinal, parse_bytes};
 
 #[test]

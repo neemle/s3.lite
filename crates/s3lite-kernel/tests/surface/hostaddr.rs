@@ -1,5 +1,4 @@
 use std::net::{IpAddr};
-use std::sync::Arc;
 use std::time::Duration;
 use s3lite_kernel::domain::kernel::hostaddr::{DnsCache, is_host_ip, sort_i_ps};
 

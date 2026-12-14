@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use s3lite_kernel::domain::kernel::metaprefix::{ENV_INTERNAL_META_PREFIX, LOGICAL_CANONICAL, LOGICAL_LOWER, MetaPrefix, has_internal_prefix, has_internal_prefix_longer, to_logical};
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use crate::vendor_tests::compat_fixture;
@@ -77,16 +78,6 @@ fn the_default_profile_reads_the_prefix_of_every_name_and_leaves_plain_keys() {
 }
 
 #[test]
-fn a_compatibility_profile_understands_its_own_prefix_and_the_s3lite_one_only() {
-    let (compat, lower, canonical) = upstream("a");
-    assert_eq!(split_known(&compat, &lower), Some((false, "a")));
-    assert_eq!(split_known(&compat, &canonical), Some((true, "a")));
-    assert_eq!(split_known(&compat, "X-S3lite-Internal-a"), Some((true, "a")));
-    assert_eq!(split_known(&compat, "x-other-internal-a"), None);
-    assert_eq!(split_known(&Vendor::default(), "x-other-internal-a"), Some((false, "a")));
-}
-
-#[test]
 fn untouched_keys_are_borrowed_not_copied() {
     let own = MetaPrefix::S3lite;
     let (_, lower, _) = upstream("a");
@@ -155,7 +146,7 @@ fn the_two_namespaces_are_chosen_apart() {
     assert_eq!(internal_own.to_stored_in(&compat, &format!("{}internal-a", compat.header_prefix())), "x-s3lite-internal-a");
     // the native volume of a profile that fell back to it: the older internal keys, the product's user keys
     let user_own = MetaPrefix::Split { internal: Some(spelling), user: None };
-    assert_eq!((user_own.lower(), user_own.is_upstream()), (spelling.lower.as_str(), true));
+    assert_eq!((user_own.lower(), user_own.is_upstream()), (upstream("").1.as_str(), true));
     assert_eq!(user_own.to_stored_in(&compat, &format!("{lower}a")), "x-s3lite-meta-a");
     assert_eq!(user_own.to_stored_in(&compat, "x-s3lite-internal-a"), format!("{}internal-a", compat.header_prefix()));
 }

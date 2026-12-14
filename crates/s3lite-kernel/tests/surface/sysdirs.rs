@@ -1,3 +1,6 @@
+use std::path::Path;
+
+use s3lite_kernel::domain::kernel::vendor::Vendor;
 use s3lite_kernel::domain::kernel::sysdirs::{SysDirError, SysDirs, foreign_sys_dir, foreign_sys_dir_message, sys_dirs_of_drives};
 use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use crate::vendor_tests::compat_fixture;
