@@ -97,7 +97,6 @@ async fn keys_of_role_logins_are_listed_by_provider_and_user() {
     admin
         .send_as(&keys, Call::admin("PUT", "/service-accounts").json(&body))
         .await;
-    let list = |kind: &'static str| Call::admin("GET", "/openid/access-keys").query("listType", kind);
     let corp = admin
         .send(list("all").query("configName", "corp").query("all", "true"))
         .await
@@ -113,6 +112,15 @@ async fn keys_of_role_logins_are_listed_by_provider_and_user() {
         .await
         .done();
     admin.send_as(&keys, list("all")).await;
+    refused_listings(&admin).await;
+}
+
+/// The list of the access keys of the logins of one kind.
+fn list(kind: &'static str) -> Call<'static> {
+    Call::admin("GET", "/openid/access-keys").query("listType", kind)
+}
+
+async fn refused_listings(admin: &Admin) {
     admin
         .send(list("all").query("all", "true").query("users", "a"))
         .await
