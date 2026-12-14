@@ -12,9 +12,9 @@ noise() {
     LC_ALL=C awk -v n="$head" -v seed="$seed" 'BEGIN {
       x = (seed * 2654435 + 12345) % 2147483647
       for (i = 0; i < n; i++) { x = (x * 48271) % 2147483647; printf "%c", int(x / 8388608) }
-    }' >"$file.part"
-    head -c $((n - head)) /dev/zero >>"$file.part"
-    mv "$file.part" "$file"
+    }' >"$file.$BASHPID"
+    head -c $((n - head)) /dev/zero >>"$file.$BASHPID"
+    mv "$file.$BASHPID" "$file"
   fi
   printf '%s\n' "$file"
 }
@@ -29,8 +29,8 @@ text() {
         printf "%s", substr(line, 1, n)
         n -= length(line)
       }
-    }' >"$file.part"
-    mv "$file.part" "$file"
+    }' >"$file.$BASHPID"
+    mv "$file.$BASHPID" "$file"
   fi
   printf '%s\n' "$file"
 }

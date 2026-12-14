@@ -67,7 +67,7 @@ test_a_view_that_cannot_be_put_together_fails() {
 test_a_range_is_not_ok_when_its_digests_cannot_be_taken() {
   reset
   broken sha256sum
-  strict 'read_back() { printf 0123456789012345678901234567890 >"$6"; echo "{}"; }
+  strict 'reading() { printf 0123456789012345678901234567890 >"$6"; READ="{}"; }
     PATH="'"$TMP"'/fake:$PATH"
     body "$(mktemp -d)" a:b bucket key 31'
   fails "both digests failed"
@@ -76,7 +76,7 @@ test_a_range_is_not_ok_when_its_digests_cannot_be_taken() {
 
 test_a_wrong_range_is_named() {
   reset
-  strict 'read_back() { if [ "${7:-}" = --range ]; then printf wrong >"$6"; else printf 0123456789012345678901234567890 >"$6"; fi; echo "{}"; }
+  strict 'reading() { if [ "${7:-}" = --range ]; then printf wrong >"$6"; else printf 0123456789012345678901234567890 >"$6"; fi; READ="{}"; }
     body "$(mktemp -d)" a:b bucket key 31'
   has "named" '"bytes=5-15":"WRONG BYTES"' "$OUT"
 }

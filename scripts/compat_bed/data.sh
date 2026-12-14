@@ -260,14 +260,28 @@ data_settings() {
 
 DATA_GROUPS=(plain versions locking encrypted compressed settings)
 
+# data_group <name>: one group of the data set, its operations in a list of their own
+data_group() {
+  local since=${EPOCHREALTIME/./} OPS="$OPS.$1"
+  : >"$OPS"
+  "data_$1"
+  took "${TURN:-} data group: $1" "$since"
+}
+
+# the groups write to buckets of their own, so they run side by side; their operations are listed in the order of the
+# groups, whatever order they ran in
 write_initial() {
-  local group since
+  local group pids=()
   mkdir -p "$CTX/pending" "$CTX/versions"
   : >"$CTX/open"
   for group in "${DATA_GROUPS[@]}"; do
-    since=${EPOCHREALTIME/./}
-    "data_$group"
-    took "${TURN:-} data group: $group" "$since"
+    data_group "$group" </dev/null &
+    pids+=($!)
+  done
+  wait_all "${pids[@]}"
+  for group in "${DATA_GROUPS[@]}"; do
+    cat "$OPS.$group" >>"$OPS"
+    rm "$OPS.$group"
   done
 }
 
