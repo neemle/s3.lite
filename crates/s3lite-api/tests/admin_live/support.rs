@@ -23,7 +23,11 @@ pub struct Keys {
 
 impl Keys {
     pub fn new(access: &str, secret: &str) -> Keys {
-        Keys { access: access.to_string(), secret: secret.to_string(), token: String::new() }
+        Keys {
+            access: access.to_string(),
+            secret: secret.to_string(),
+            token: String::new(),
+        }
     }
 
     pub fn root() -> Keys {
@@ -74,7 +78,13 @@ impl<'a> Call<'a> {
     /// A call of the admin API: `path` is below `/api/v1`.
     pub fn admin(method: &'a str, path: &str) -> Call<'a> {
         let path = format!("/api/v1{path}");
-        Call { method, path, query: Vec::new(), body: Vec::new(), content_type: "application/json" }
+        Call {
+            method,
+            path,
+            query: Vec::new(),
+            body: Vec::new(),
+            content_type: "application/json",
+        }
     }
 
     pub fn query(mut self, key: &'a str, value: &'a str) -> Call<'a> {
@@ -95,7 +105,11 @@ impl<'a> Call<'a> {
     fn uri(&self) -> String {
         let pair = |(key, value): &(&str, &str)| format!("{key}={}", utf8_percent_encode(value, QUERY));
         let query = self.query.iter().map(pair).collect::<Vec<_>>().join("&");
-        if query.is_empty() { self.path.clone() } else { format!("{}?{query}", self.path) }
+        if query.is_empty() {
+            self.path.clone()
+        } else {
+            format!("{}?{query}", self.path)
+        }
     }
 
     /// The request signed with the keys for the service (`s3` for the admin API, `sts`).
@@ -120,8 +134,13 @@ impl<'a> Call<'a> {
     }
 
     pub fn unsigned(&self) -> http::Request<Body> {
-        let builder = http::Request::builder().method(self.method).uri(self.uri()).header("host", HOST);
-        let builder = builder.header("content-type", self.content_type).header("content-length", self.body.len());
+        let builder = http::Request::builder()
+            .method(self.method)
+            .uri(self.uri())
+            .header("host", HOST);
+        let builder = builder
+            .header("content-type", self.content_type)
+            .header("content-length", self.body.len());
         builder.body(Body::from(self.body.clone())).expect("request")
     }
 }
@@ -130,7 +149,10 @@ impl<'a> Call<'a> {
 pub async fn reply_of(router: axum::Router, request: http::Request<Body>) -> Reply {
     let response = router.oneshot(request).await.expect("a router never fails");
     let status = response.status().as_u16();
-    let body = axum::body::to_bytes(response.into_body(), 64 << 20).await.expect("body").to_vec();
+    let body = axum::body::to_bytes(response.into_body(), 64 << 20)
+        .await
+        .expect("body")
+        .to_vec();
     Reply { status, body }
 }
 
@@ -141,13 +163,16 @@ pub struct Admin {
 
 impl Admin {
     pub async fn start(tag: &str) -> Admin {
-        Admin { server: TestServer::start(tag).await }
+        Admin {
+            server: TestServer::start(tag).await,
+        }
     }
 
     /// A user whose policy reaches no bucket of the tests. The IAM answers a user without any policy with a refusal,
     /// even for what concerns only itself.
     pub async fn add_plain_user(&self, name: &str, secret: &str) {
-        let statement = json!({"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::elsewhere/*"]});
+        let statement =
+            json!({"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::elsewhere/*"]});
         let policy = json!({"Version": "2012-10-17", "Statement": [statement]}).to_string();
         self.server.add_user(name, secret, Some(&policy)).await;
     }
@@ -175,12 +200,21 @@ impl Admin {
         let mut call = Call::admin("POST", "").body(form);
         call.path = "/".to_string();
         call.content_type = "application/x-www-form-urlencoded";
-        let reply = reply_of(sts_routes(self.app()).0, call.signed(keys, "sts")).await.done();
+        let reply = reply_of(sts_routes(self.app()).0, call.signed(keys, "sts"))
+            .await
+            .done();
         let text = reply.text();
         let element = |name: &str| {
-            let rest = text.split(&format!("<{name}>")).nth(1).unwrap_or_else(|| panic!("{name} in {text}"));
+            let rest = text
+                .split(&format!("<{name}>"))
+                .nth(1)
+                .unwrap_or_else(|| panic!("{name} in {text}"));
             rest.split('<').next().unwrap_or_default().to_string()
         };
-        Keys { access: element("AccessKeyId"), secret: element("SecretAccessKey"), token: element("SessionToken") }
+        Keys {
+            access: element("AccessKeyId"),
+            secret: element("SecretAccessKey"),
+            token: element("SessionToken"),
+        }
     }
 }
