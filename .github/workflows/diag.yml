@@ -1,0 +1,27 @@
+name: diag DOS-334 (temporary, never merged)
+on:
+  push:
+    branches: ['diag/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Lines and branches covered in one of the two runs only
+        run: |
+          for run in 49388380983 49404802356; do
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n integration -D "r$run"
+            awk -F'[:,]' '
+              /^SF:/ { file = substr($0, 4); sub("^/work/", "", file) }
+              /^DA:/ { key = file ":" $2 " line"; hit[key] += ($3 > 0) }
+              /^BRDA:/ { key = file ":" $2 " branch " $3 "." $4; hit[key] += ($5 != "-" && $5 > 0) }
+              END { for (k in hit) print k "\t" (hit[k] > 0) }
+            ' "$(find "r$run" -name integration.lcov)" | sort > "$run.tsv"
+            wc -l "$run.tsv"
+          done
+          join -t "$(printf '\t')" 49388380983.tsv 49404802356.tsv | awk -F'\t' '$2 != $3 { print "FLIP " $1 " " $2 ">" $3 }'
