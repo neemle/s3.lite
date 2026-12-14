@@ -30,7 +30,7 @@ jobs:
           target-cache: "false"
       - name: Format and lints of the tests
         run: |
-          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-api -p s3lite-app --tests --locked --message-format=short 2>&1 | grep -E '^crates/[^/]+/tests/|^error' | head -80 || true
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-api -p s3lite-app --tests --locked --message-format=short 2>&1 | grep -E '^crates/(s3lite-api/tests/admin_live|s3lite-app/tests/cluster)|^error' | head -80 || true
           scripts/file_size_ratchet.sh check || true
           scripts/glob_import_ratchet.sh check || true
       - name: Coverage of the integration tests
