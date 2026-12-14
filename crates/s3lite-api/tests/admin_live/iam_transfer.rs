@@ -45,7 +45,7 @@ async fn an_export_imported_on_an_empty_server_brings_the_users_and_accounts() {
     let listed = target.get("/users").await.done().json();
     assert_eq!(listed["alice"]["status"], "enabled", "{listed}");
     let job = Keys::new("alicejob1", "service-secret-key-1");
-    target.send_as(&job, Call::admin("GET", "/users/alice")).await.done();
+    target.send_as(&job, Call::admin("GET", "/account")).await.done();
 }
 
 #[tokio::test(flavor = "multi_thread")]
