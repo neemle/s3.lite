@@ -105,7 +105,34 @@ test_the_data_groups_of_the_first_write_run_side_by_side() {
     write_initial
     cut -f1 "$OPS" | tr "\n" " "'
   eq "operations in the order of the groups" "0 plain versions locking encrypted compressed settings " "$CODE $OUT"
-  eq "each group timed" 6 "$(grep -c 'data group: ' "$TMP/ctx/phases")"
+  eq "timed in the order of the groups, whichever ended first" "plain versions locking encrypted compressed settings " \
+    "$(sed -n 's/^.*data group: \([a-z]*\)\t.*$/\1/p' "$TMP/ctx/phases" | tr '\n' ' ')"
+}
+
+test_a_failed_data_group_leaves_no_writer_behind() {
+  # a group whose writing is a program of its own, as the AWS CLI is
+  cat >"$TMP/writer" <<'EOW'
+: >"$1/started"
+sleep 2
+: >"$1/late"
+EOW
+  strict "$GROUPS_STUBS"'
+    SERVER_PIDS=()
+    trap stop_leftovers EXIT
+    data_plain() { bash "${ONLY%/only}/writer" "$CTX"; result plain ok; }
+    data_versions() {
+      local i
+      for ((i = 0; i < 200; i++)); do [ ! -f "$CTX/started" ] || break; sleep 0.05; done
+      false
+    }
+    write_initial'
+  CHECKS=$((CHECKS + 1))
+  [ "$CODE" != 0 ] || fail "a failed group went unnoticed: $OUT"
+  sleep 3
+  CHECKS=$((CHECKS + 1))
+  [ -f "$TMP/ctx/started" ] || fail "the writer never started"
+  CHECKS=$((CHECKS + 1))
+  [ ! -f "$TMP/ctx/late" ] || fail "the writer of another group wrote after the case had ended"
 }
 
 test_a_data_group_that_fails_stops_the_bed() {
