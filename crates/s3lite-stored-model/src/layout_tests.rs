@@ -1,0 +1,47 @@
+use crate::layout::{Distribution, DriveId, LayoutError, SystemPlace};
+use crate::shards::SetHash;
+
+#[test]
+fn each_distribution_names_its_set_hash() {
+    assert_eq!(Distribution::SipHashParity.set_hash(), SetHash::SipHash);
+    assert_eq!(Distribution::SipHash.set_hash(), SetHash::SipHash);
+    assert_eq!(Distribution::Crc32.set_hash(), SetHash::Crc32);
+}
+
+#[test]
+fn the_offline_identity_is_all_ones() {
+    assert_eq!(DriveId::OFFLINE, DriveId([0xff; 16]));
+}
+
+#[test]
+fn a_new_drive_gets_the_trash_the_uploads_the_buckets_and_the_configuration() {
+    let wanted = [
+        SystemPlace::Trash,
+        SystemPlace::Multipart,
+        SystemPlace::Buckets,
+        SystemPlace::Config,
+    ];
+    assert_eq!(SystemPlace::NEW_DRIVE, wanted);
+}
+
+#[test]
+fn the_errors_of_drive_operations_read_as_the_drive_contract_writes_them() {
+    let cases = [
+        (LayoutError::InvalidVolume, "volume not found"),
+        (LayoutError::InvalidPath, "file access denied"),
+        (LayoutError::NameTooLong, "file name too long"),
+        (LayoutError::InvalidPartNumber, "invalid part number"),
+        (LayoutError::InvalidVendorName, "invalid vendor name"),
+        (LayoutError::InvalidSystemDirectory, "invalid system directory name"),
+        (LayoutError::InvalidInternalPrefix, "invalid internal metadata prefix"),
+        (LayoutError::ForeignSystemDirectory, "a drive holds the system directory of another product"),
+        (LayoutError::TwoSystemDirectories, "drives hold two system directories"),
+        (LayoutError::CorruptedFormat("sets"), "corrupted format: sets"),
+        (LayoutError::OlderFormat, "drive format record of an older form"),
+        (LayoutError::UnknownFormat, "drive format record of an unknown form"),
+        (LayoutError::InconsistentDrive, "inconsistent drive found"),
+    ];
+    for (error, text) in cases {
+        assert_eq!(error.to_string(), text);
+    }
+}
