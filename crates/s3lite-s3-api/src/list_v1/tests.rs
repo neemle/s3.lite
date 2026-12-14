@@ -1,6 +1,7 @@
 //! ListObjects (version 1) driven through the handler: the marker pages the listing, every entry carries the owner,
 //! a url listing encodes every name it shows, and a failure of the object layer is answered as an S3 error.
 use super::*;
+use crate::reply::XmlDocument;
 use crate::s3::Adapter;
 use s3s::S3 as _;
 use crate::doubles_tests::{ScriptedObjects, headers, request};
@@ -153,4 +154,27 @@ fn a_listing_of_a_bucket_that_is_not_there_answers_no_such_bucket() {
     let error = answer.expect_err("a bucket that is not there is not an empty page");
     assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
     assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the keys of a bucket that is not there were never asked for");
+}
+
+/// The document an answer carries in place of the one s3s writes, when it does.
+fn own_document(script: ScriptedObjects) -> Option<String> {
+    let (request, _) = request("ListObjects", ("bucket", ""), http::Method::GET, "/bucket?list-type=1", headers(&[]), input(None, None, None, None), script);
+    let response = s3lite_rt::block_on(Adapter.list_objects(request)).expect("a bare listing is a valid request");
+    response.extensions.get::<XmlDocument>().map(|XmlDocument(document)| String::from_utf8(document.clone()).expect("the document is UTF-8"))
+}
+
+#[test]
+fn an_entry_with_no_entity_tag_carries_an_empty_element() {
+    let mut script = scripted();
+    script.listing.objects[0].e_tag = String::new();
+
+    let document = own_document(script).expect("s3s would leave the element out");
+
+    assert!(document.contains("<ETag></ETag>"), "{document}");
+    assert!(!document.contains("<ETag>\""), "an object with no tag has no quotes either: {document}");
+}
+
+#[test]
+fn a_listing_whose_entries_all_have_a_tag_is_written_by_s3s() {
+    assert_eq!(own_document(scripted()), None);
 }

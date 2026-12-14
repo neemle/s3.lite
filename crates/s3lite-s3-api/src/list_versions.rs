@@ -1,6 +1,6 @@
 //! ListObjectVersions: versions and delete markers in key order, `null` for the version of an unversioned write, the
 //! key marker and the version-id marker page the listing.
-use crate::convert::{etag, non_empty, ts};
+use crate::convert::{etag, ts};
 use crate::ctx::Cx;
 use crate::list_common::{named, owner, reveal_etags, storage_class, View};
 use crate::reply::XmlDocument;
@@ -45,7 +45,9 @@ pub(crate) async fn list_object_versions(
     let mut info = context.objects.list_object_versions(&context.ctx, args).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
     let mut response = S3Response::new(output(&context, &i.bucket, &page, &info));
-    if response.output.delete_markers.as_ref().is_some_and(|markers| !markers.is_empty()) {
+    // s3s lists the two kinds of entry apart and leaves out the tag of a version that has none
+    let marked = response.output.delete_markers.iter().flatten().next().is_some();
+    if marked || response.output.versions.iter().flatten().any(|version| version.e_tag.is_none()) {
         response.extensions.insert(XmlDocument(document::write(&context, &response.output, &info.objects)));
     }
     Ok(response)
@@ -60,7 +62,7 @@ fn output(context: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo
         key_marker: Some(view.enc(&page.key_marker)),
         version_id_marker: Some(page.version_marker.clone()),
         next_key_marker: view.encoded(&info.next_marker),
-        next_version_id_marker: non_empty(&info.next_version_id_marker),
+        next_version_id_marker: Some(info.next_version_id_marker.clone()),
         delimiter: view.encoded(&view.delimiter),
         encoding_type: view.encoding_type(),
         max_keys: Some(view.max_keys),
