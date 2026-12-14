@@ -27,6 +27,8 @@ enum After {
     AskForScram,
     /// Run a session.
     Serve,
+    /// Turn the SSL request down and refuse the startup that follows in plain text.
+    Decline,
 }
 
 fn server_config(version: &'static SupportedProtocolVersion) -> Arc<ServerConfig> {
@@ -63,9 +65,21 @@ fn run_session(stream: &mut Secured) -> Option<()> {
     Some(())
 }
 
+fn decline(mut connection: TcpStream) -> Option<()> {
+    connection.write_all(b"N").ok()?;
+    let mut length = [0u8; 4];
+    connection.read_exact(&mut length).ok()?;
+    let mut startup = vec![0u8; (i32::from_be_bytes(length) as usize).checked_sub(4)?];
+    connection.read_exact(&mut startup).ok()?;
+    connection.write_all(&error_response("28000", "reached the server")).ok()
+}
+
 fn serve(mut connection: TcpStream, config: Arc<ServerConfig>, after: After) -> Option<()> {
     let mut request = [0u8; 8];
     connection.read_exact(&mut request).ok()?;
+    if let After::Decline = after {
+        return decline(connection);
+    }
     connection.write_all(b"S").ok()?;
     let mut stream = StreamOwned::new(ServerConnection::new(config).ok()?, connection);
     read_message(&mut stream, false)?;
@@ -80,6 +94,7 @@ fn serve(mut connection: TcpStream, config: Arc<ServerConfig>, after: After) -> 
             stream.write_all(&refusal).ok()?;
         }
         After::Serve => run_session(&mut stream)?,
+        After::Decline => return None,
     }
     stream.flush().ok()
 }
@@ -169,4 +184,13 @@ async fn a_session_runs_over_tls_from_a_url_as_well() {
     assert_eq!(outcome(url), Ok(true));
     let url = format!("postgresql://events@localhost:{port}/events?sslmode=require");
     assert_eq!(outcome(url), Ok(true));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_server_without_tls_is_used_in_plain_text_only_when_tls_is_preferred() {
+    let _e = clean();
+    let port = start(After::Decline, &rustls::version::TLS13);
+    let base = format!("host=localhost port={port} user=events");
+    reaches_the_server(format!("{base} sslmode=prefer"));
+    fails_with(format!("{base} sslmode=require"), "TLS");
 }

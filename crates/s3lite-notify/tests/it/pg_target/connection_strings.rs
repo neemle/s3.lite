@@ -18,7 +18,7 @@ async fn quoted_and_escaped_values_and_url_queries_reach_the_server() {
     let (_, port) = postgres.address.rsplit_once(':').unwrap();
     for connection_string in [
         format!("host = 127.0.0.1 port={port} user='events user' application_name=a\\ b sslmode=disable"),
-        format!("hostaddr=127.0.0.1 port={port} user='it\\'s' dbname='' sslmode=prefer sslrootcert=''"),
+        format!("hostaddr=127.0.0.1 port={port} user='it\\'s' dbname='' sslmode=disable sslrootcert=''"),
         format!("postgres://events@127.0.0.1:{port}/events?sslmode=disable"),
         format!("postgres://events:pa%3Fss@127.0.0.1:{port}/events?application_name=x&sslmode=disable"),
     ] {
