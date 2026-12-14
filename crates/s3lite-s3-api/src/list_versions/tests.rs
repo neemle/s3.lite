@@ -252,3 +252,35 @@ fn versions_and_delete_markers_follow_each_other_in_the_order_of_the_listing() {
     }
     assert!(document.ends_with("</Version></ListVersionsResult>"), "{document}");
 }
+
+#[test]
+fn a_listing_with_delete_markers_writes_its_elements_in_the_order_of_the_original() {
+    let mut script = scripted();
+    script.versions.objects[1].e_tag = "0c1d9e4".to_string();
+    let asked = ListObjectVersionsInput {
+        delimiter: Some("/".to_string()),
+        encoding_type: Some(EncodingType::from("url".to_string())),
+        ..input(None, None, None, None)
+    };
+    let (request, _) = request("ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]), asked, script);
+    let response = s3lite_rt::block_on(Adapter.list_object_versions(request)).expect("a version listing is a valid request");
+    let XmlDocument(document) = response.extensions.get::<XmlDocument>().expect("a listing with a marker is its own document");
+    let document = String::from_utf8(document.clone()).expect("the document is UTF-8");
+
+    let opened: Vec<&str> = document
+        .split('<')
+        .filter(|tag| !tag.starts_with(['/', '?']))
+        .filter_map(|tag| tag.split(['>', ' ']).next())
+        .filter(|name| !name.is_empty())
+        .collect();
+
+    let around = ["ListVersionsResult", "Name", "Prefix", "KeyMarker", "NextKeyMarker", "NextVersionIdMarker", "VersionIdMarker", "MaxKeys", "Delimiter", "IsTruncated", "CommonPrefixes", "Prefix"];
+    let entry = ["Key", "LastModified", "ETag", "Size", "Owner", "ID", "DisplayName", "StorageClass", "IsLatest", "VersionId"];
+    let mut expected: Vec<&str> = around.to_vec();
+    for name in ["Version", "Version", "DeleteMarker"] {
+        expected.push(name);
+        expected.extend(entry);
+    }
+    expected.push("EncodingType");
+    assert_eq!(opened, expected, "{document}");
+}
