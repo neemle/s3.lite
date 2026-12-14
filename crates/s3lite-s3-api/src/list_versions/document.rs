@@ -1,6 +1,7 @@
-//! The document of a version listing with delete markers. The types of s3s list the two kinds of entry apart, give a
-//! delete marker no ETag, size or storage class and write their elements by name; the original server writes one list in
-//! the order of the listing, all three elements in every marker, and every element in the order of its own structures.
+//! The document of a version listing with delete markers or a version with no ETag. The types of s3s list the two
+//! kinds of entry apart, give a delete marker no ETag, size or storage class, leave out an ETag with no value and write
+//! their elements by name; the original server writes one list in the order of the listing, all three elements in every
+//! marker, and every element in the order of its own structures.
 use crate::ctx::Cx;
 use crate::list_common::{named, storage_class};
 use crate::sure::sure;
@@ -97,7 +98,10 @@ impl SerializeContent for Shown<'_> {
         let version = self.0;
         put(s, "Key", version.key.as_ref())?;
         put_instant(s, version.last_modified.as_ref())?;
-        put(s, "ETag", version.e_tag.as_ref())?;
+        match &version.e_tag {
+            Some(tag) => s.content("ETag", tag)?,
+            None => s.content("ETag", "")?,
+        }
         put(s, "Size", version.size.as_ref())?;
         put(s, "Owner", version.owner.as_ref().map(Holder).as_ref())?;
         put(s, "StorageClass", version.storage_class.as_ref())?;
