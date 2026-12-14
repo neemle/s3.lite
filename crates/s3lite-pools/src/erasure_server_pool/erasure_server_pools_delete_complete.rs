@@ -163,13 +163,15 @@ impl ErasureServerPools {
 
 // The bucket is empty only when the walk ran to its end and sent nothing.
     pub(super) async fn walk_verdict(&self, ctx: &Ctx, bucket: &str, mut results_rx: tokio::sync::mpsc::Receiver<ItemOrErr<ObjectInfo>>) -> Result<()> {
-        tokio::select! {
-            _ = ctx.cancelled() => Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled)),
-            found = results_rx.recv() => match found {
-                Some(found) => Err(self.bucket_not_empty_error(ctx, bucket, found)),
-                None => Ok(()),
-            },
+        let found = tokio::select! {
+            _ = ctx.cancelled() => None,
+            found = results_rx.recv() => found,
+        };
+        // A walk that its context cut short closes the results just as a completed one does.
+        if let Some(ended) = ctx.err() {
+            return Err(anyhow::Error::from(ended));
         }
+        found.map_or(Ok(()), |found| Err(self.bucket_not_empty_error(ctx, bucket, found)))
     }
 
 // The error of a bucket in which the walk found an object, or failed to look.
