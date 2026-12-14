@@ -7214,6 +7214,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-layout"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "hex",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "uuid",
+]
+
+[[package]]
 name = "s3lite-v1-meta"
 version = "0.0.1"
 dependencies = [
