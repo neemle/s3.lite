@@ -258,3 +258,22 @@ fn a_transition_that_is_refused_fails_the_whole_object() {
     let answers = rig.drive.delete_versions("bucket", vec![request], &live());
     assert_eq!(answers, [Err(DriveError::InvalidArgument)]);
 }
+
+#[test]
+fn only_a_restore_header_that_says_it_ended_marks_a_copy_back() {
+    let headers: [(&str, &str, bool); 3] = [
+        ("other", "ongoing-request=false", true),
+        ("x-amz-restore", "expiry-date=\"never\"", true),
+        ("X-Amz-Restore", "ongoing-request=false", false),
+    ];
+    for (key, value, expected) in headers {
+        let rig = Rig::new();
+        rig.write("k", moved_version(0, 10));
+        stage(&rig, 100);
+        let mut next = object(0, 20, 10);
+        next.data_dir = DataDirId([100; 16]);
+        next.user = Some(vec![(key.as_bytes().to_vec(), value.as_bytes().to_vec())]);
+        commit(&rig, Version::Object(Box::new(next)), PLAIN).unwrap();
+        assert_eq!(freed(&rig), expected, "{key}: {value}");
+    }
+}
