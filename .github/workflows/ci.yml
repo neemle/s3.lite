@@ -293,7 +293,8 @@ jobs:
   # The stage hangs off unit beside build, so a failure here does not stop the build, smoke and compat stages from reporting.
   integration-rust:
     name: integration / tests and coverage
-    needs: unit
+    # TEMPORARY (DOS-334): no `needs: unit` until the first table is in. The audit of the static stage fails on an advisory
+    # (DOS-349) that this branch does not own. Restore `needs: unit` before the merge.
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 350
     env:
