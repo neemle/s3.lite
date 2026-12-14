@@ -76,13 +76,10 @@ impl ErasureServerPools {
     }
 
     async fn holds_volume(&self, ctx: &Ctx, bucket: &str) -> bool {
-        for pool in self.server_pools.iter() {
-            for set in pool.sets.iter() {
-                for disk in set.get_disks().into_iter().flatten() {
-                    if disk.stat_vol(ctx, bucket.to_string()).await.is_ok() {
-                        return true;
-                    }
-                }
+        let sets = self.server_pools.iter().flat_map(|pool| pool.sets.iter());
+        for disk in sets.flat_map(|set| set.get_disks().into_iter().flatten()) {
+            if disk.stat_vol(ctx, bucket.to_string()).await.is_ok() {
+                return true;
             }
         }
         false
