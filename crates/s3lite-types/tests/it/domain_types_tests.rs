@@ -4,9 +4,7 @@ use s3lite_types::cmd::{BackendType, GetObjectAttributesResponse};
 use s3lite_types::cmd::{backend_type_marshal_msg, backend_type_unmarshal_msg};
 use s3lite_types::cmd::{DiskInfo, FileInfo, FileInfoVersions, VolInfo};
 use s3lite_types::cmd::vols_info_unmarshal_msg;
-use s3lite_types::domain::types::batch_job_common_types::{
-    BatchJobKV, BatchJobRetry, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
-};
+use s3lite_types::domain::types::batch_job_common_types::{BatchJobKV, BatchJobRetry, BatchJobSnowball, BatchJobYamlErr};
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
 use s3lite_msgp as msgp;

@@ -1,9 +1,6 @@
-use s3lite_types::cmd::NoDecrypter;
 use s3lite_types::cmd::{ObjectInfo, ReplicateObjectInfo, TransitionedObject};
 use s3lite_bucket_rules::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
-use s3lite_crypto::internal::crypto;
-use std::collections::HashMap;
-use crate::object_info_tests::object_an::{base64_of, checksum_blob, metadata, moment, part, sealed_user_defined, with_checksum};
+use crate::object_info_tests::object_an::{metadata, moment, part};
 
 // ---- copies ----
 

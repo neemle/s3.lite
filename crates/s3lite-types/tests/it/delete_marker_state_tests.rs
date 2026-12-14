@@ -1,10 +1,10 @@
 //! What a new delete marker stores: its own metadata without the keys of the running operation, or, for a creation writer
 //! that brings none, the typed replication state.
 
-use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker, stored_version};
+use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker};
 use s3lite_bucket_rules::internal::bucket::replication::REPLICA;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{FileInfo, XlMetaV2};
+use s3lite_types::cmd::{FileInfo, XL_META_VERSION, XlMetaV2, XlMetaV2Version};
 use s3lite_types::reloc::erasure::{VERSION_PURGE_STATUS_KEY, X_SRV_DATA_MOV, X_SRV_HEALING};
 use s3lite_types::reloc::replication::target_reset_header;
 use std::collections::HashMap;
@@ -13,7 +13,9 @@ use std::collections::HashMap;
 fn stored_state(file_info: FileInfo) -> HashMap<String, String> {
     let mut meta = XlMetaV2::default();
     meta.add_version(file_info).unwrap();
-    let marker = stored_version(&meta, 0).delete_marker.expect("a delete marker");
+    let mut version = XlMetaV2Version::default();
+    version.unmarshal_v(XL_META_VERSION, &meta.versions[0].meta).unwrap();
+    let marker = version.delete_marker.expect("a delete marker");
     marker.meta_sys.iter().map(|(name, value)| (name.clone(), String::from_utf8_lossy(value).to_string())).collect()
 }
 

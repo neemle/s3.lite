@@ -5,15 +5,11 @@ use s3lite_types::cmd::{
     FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
 };
 use s3lite_types::cmd::XlMetaV1Object;
-use s3lite_types::cmd::{LEGACY_TYPE, META_DATA_READ_DEFAULT, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2Version, decode_xl_headers, read_xl_meta_no_data};
+use s3lite_types::cmd::{LEGACY_TYPE, META_DATA_READ_DEFAULT, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2Version, read_xl_meta_no_data};
 use crate::stored_constants::{XL_HEADER_VERSION};
 use s3lite_types::cmd::XlMetaSettings;
 use s3lite_bucket_rules::internal::bucket::replication;
-use crate::xl_meta_fixtures_tests::{
-    FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, Faulty, MARKER_VERSION, SECOND_DIR, SECOND_VERSION,
-    encoded, file_around, indexed, legacy_layout, legacy_object, legacy_payload, marker, meta_of,
-    object, request, transitioned, version_bytes,
-};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, Faulty, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, encoded, file_around, indexed, legacy_layout, legacy_object, legacy_payload, marker, meta_of, object, request, transitioned};
 
 fn is(error: &anyhow::Error, wanted: &StorageError) -> bool {
     s3lite_errkit::has(error, wanted)

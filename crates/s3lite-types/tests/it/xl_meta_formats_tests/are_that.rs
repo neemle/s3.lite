@@ -2,11 +2,8 @@ use s3lite_msgp as msgp;
 use s3lite_types::cmd::HIGHWAY_HASH256_S;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, XlMetaV1Object};
-use s3lite_types::cmd::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION, XlMetaV2, XlMetaV2Object, XlMetaV2Version};
-use crate::xl_meta_fixtures_tests::{encoded, key, stored_version, with_meta_version};
+use s3lite_types::cmd::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION, XlMetaV2Object, XlMetaV2Version};
 use s3lite_time::Timestamp;
-use crate::xl_meta_formats_tests::constants::WINDOW;
-use crate::xl_meta_formats_tests::header_version::{compressed_object, marker_with, sys_text};
 
 fn sample_erasure() -> ErasureInfo {
     ErasureInfo {
@@ -89,9 +86,4 @@ fn a_marker_type_with_no_marker_is_left_alone_by_the_timestamp_repair() {
     let mut decoded = XlMetaV2Version::default();
     decoded.unmarshal_v(1, &hollow.encode_msg(Vec::new())).unwrap();
     assert!(decoded.delete_marker.is_none());
-}
-
-/// The prefix of the vendor name of an older server (any name that is not the default one).
-fn upstream() -> s3lite_kernel::domain::kernel::metaprefix::MetaPrefix {
-    s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::upstream_of(&s3lite_kernel::domain::kernel::vendor::Vendor::new("older").expect("a vendor name"))
 }

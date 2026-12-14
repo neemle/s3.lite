@@ -1,5 +1,4 @@
 //! The JSON form of the object layer data types and the byte buffer pool of the storage format code.
-use s3lite_types::cmd::byte_pool::{BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE, get_byte_buffer, put_byte_buffer};
 use s3lite_types::cmd::{BucketInfo, ObjectInfo};
 
 #[test]
