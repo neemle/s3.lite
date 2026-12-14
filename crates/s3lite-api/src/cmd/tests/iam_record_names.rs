@@ -28,7 +28,7 @@ async fn an_access_key_with_a_dot_segment_is_refused() {
     let server = start_with_users("record-name-account").await;
     let body = r#"{"accessKey":"../spare/zz","secretKey":"spare-key-secret-1"}"#;
 
-    let reply = send_as(&server, &Who::user("bob"), "PUT", "/api/v1/service-accounts", body).await;
+    let reply = send_as(&server, &Who::user("alice"), "PUT", "/api/v1/service-accounts", body).await;
 
     assert!(!stored(&server, "iam/spare/zz/identity.json"), "stored outside the folder: {}", reply.text());
     assert_eq!(reply.status, 400, "{}", reply.text());
@@ -62,7 +62,7 @@ async fn an_access_key_with_a_slash_is_still_accepted() {
     let server = start_with_users("record-name-slash").await;
     let body = r#"{"accessKey":"team/key01","secretKey":"team-key-secret-1"}"#;
 
-    let reply = send_as(&server, &Who::user("bob"), "PUT", "/api/v1/service-accounts", body).await;
+    let reply = send_as(&server, &Who::user("alice"), "PUT", "/api/v1/service-accounts", body).await;
 
     assert_eq!(reply.status, 200, "{}", reply.text());
     assert!(stored(&server, "iam/service-accounts/team/key01/identity.json"));
