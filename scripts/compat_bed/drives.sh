@@ -7,6 +7,7 @@
 #   drives.sh plant <drive>...                 writes the planted records
 #   drives.sh damage <drive>...                lists planted records that are gone or changed; exit 1 when any
 set -euo pipefail
+shopt -s inherit_errexit
 export LC_ALL=C
 PLANTED=(.minio.sys/config/bed-feature/state.json .minio.sys/buckets/plain/bed-feature.bin .minio.sys/bed-feature/records.msgp)
 
@@ -14,13 +15,13 @@ die() { echo "drives.sh: $1" >&2; exit 2; }
 content() { printf '{"feature":"unknown to both","drive":%d}' "$1"; }
 
 files() {
-  local n=0 drive
+  local n=0 drive odd
   for drive; do
     n=$((n + 1))
     [ -d "$drive" ] || die "no drive $drive"
     # a listing is lines of "name<TAB>digest": a name it cannot hold would hide a change of its file
-    [ -z "$(cd "$drive" && find . -name $'*[\t\n\\\\]*' -print -quit)" ] ||
-      die "a name with a tab, a line break or a backslash under $drive"
+    odd=$(cd "$drive" && find . -name $'*[\t\n\\\\]*' -print -quit) || die "cannot search $drive"
+    [ -z "$odd" ] || die "a name with a tab, a line break or a backslash under $drive"
     (cd "$drive" && find . -print0) | iconv -f utf-8 -t utf-8 >/dev/null 2>&1 || die "a name that is not UTF-8 under $drive"
     (cd "$drive" && find . -type f -print0 | xargs -0 -r sha256sum) | awk -v n="$n" \
       '{ path = substr($0, 67); sub(/^\.\//, "", path); printf "d%d/%s\t%s\n", n, path, substr($1, 1, 16) }'
@@ -56,11 +57,17 @@ plant() {
 }
 
 damage() {
-  local n=0 drive path found=0
+  local n=0 drive path found=0 planted there
   for drive; do
     n=$((n + 1))
     for path in "${PLANTED[@]}"; do
-      if ! content "$n" | cmp -s - "$drive/$path"; then
+      # digests, not cmp: the image of the bed has none. Exit 1 means damage, so a digest that fails ends with 2
+      planted=$(content "$n" | sha256sum) || die "cannot take a digest"
+      there=gone
+      if [ -f "$drive/$path" ]; then
+        there=$(sha256sum <"$drive/$path") || die "cannot take the digest of $drive/$path"
+      fi
+      if [ "$planted" != "$there" ]; then
         echo "d$n/$path"
         found=1
       fi

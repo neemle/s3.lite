@@ -9,6 +9,7 @@
 #   judge.sh site <state JSON> <{"siteA":id,"siteB":id}> <site> <true|false: edited>   what is wrong with a site's state
 #   judge.sh document <record> [<{deployment id: name}>]                  the comparable form of a JSON record
 set -euo pipefail
+shopt -s inherit_errexit
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 die() { echo "judge.sh: $1" >&2; exit 2; }
@@ -16,8 +17,17 @@ die() { echo "judge.sh: $1" >&2; exit 2; }
 bed() { jq -c -L "$HERE" "$@"; }
 # input files must exist and hold exactly one JSON value
 one() {
+  local values
   [ -f "$1" ] || die "no file $1"
-  [ "$(jq -s length "$1" 2>/dev/null)" = 1 ] || die "$1 is not one JSON value"
+  values=$(jq -s length "$1" 2>/dev/null) || values=
+  [ "$values" = 1 ] || die "$1 is not one JSON value"
+}
+# an observation that saw nothing is equal to any other that saw nothing
+observed() {
+  local seen
+  one "$1"
+  seen=$(jq 'type == "object" and any(.[]; . != {}) and .buckets != {} and .identities != {}' "$1") || seen=
+  [ "$seen" = true ] || die "$1 holds no observation"
 }
 # prints the list of findings; empty passes
 verdict() {
@@ -37,7 +47,7 @@ case $command in
       'include "bed"; [structure_differences($a[0]; $b[0]; "")] | unexplained' ;;
   look)
     [ $# = 4 ] || die "look <reader> <label> <older> <look>"
-    one "$3"; one "$4"
+    observed "$3"; observed "$4"
     verdict -n --arg reader "$1" --arg seen "$2" --slurpfile a "$3" --slurpfile b "$4" \
       'include "bed"; [differences($a[0]; $b[0]; "")] | unexpected($reader; $seen)' ;;
   writers)
