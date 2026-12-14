@@ -5,11 +5,12 @@ use crate::access_table::PLAIN_ACTIONS;
 use crate::stack::{self, Stack};
 use axum::body::Body;
 use http::StatusCode;
+use s3lite_services::cmd::{new_bucket_metadata_sys, new_iam_handle, new_policy_sys_over};
 use s3lite_services::s3_client::signer::{SignParams, SignRequest, sign_v4};
 use s3lite_time::Timestamp;
 use std::cell::Cell;
 use std::collections::BTreeSet;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 use tower::ServiceExt as _;
 
 const HOST: &str = "s3.example";
@@ -105,11 +106,15 @@ struct Answer {
     panics: usize,
 }
 
-/// A server that listens and has no object layer yet.
+/// A server that listens and has no object layer yet: the services that authorize a request are installed before the
+/// listener starts.
 fn starting_server() -> (&'static AppState, Stack) {
     count_panics();
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
     *state.iam.active_cred.write() = auth::create_credentials("test-root", "test-root-secret").unwrap();
+    state.iam.iam_sys.svc_set(Some(new_iam_handle(AuthCtx::of(state))));
+    *state.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(state)));
+    *state.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&state.buckets.bucket_metadata_sys)));
     (state, stack::build(state, crate::front::service(state)))
 }
 
