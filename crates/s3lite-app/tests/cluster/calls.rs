@@ -13,7 +13,12 @@ const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"A
 
 pub fn client(address: &str) -> s3c::Client {
     let creds = credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, "");
-    let options = s3c::Options { creds, region: "us-east-1".to_string(), transport: (), ..Default::default() };
+    let options = s3c::Options {
+        creds,
+        region: "us-east-1".to_string(),
+        transport: (),
+        ..Default::default()
+    };
     s3c::new(address, options).expect("a client")
 }
 
@@ -46,7 +51,9 @@ pub async fn ready(cluster: &Cluster) {
         let healthy = || async { status_of(&http, &url).await == Some(200) };
         wait_until("the node sees the cluster", Duration::from_secs(180), healthy).await;
     }
-    let node = Node { address: &cluster.addresses[0] };
+    let node = Node {
+        address: &cluster.addresses[0],
+    };
     let made = || async { node.s3("PUT", "/photos", "").await == 200 };
     wait_until("the first bucket is made", Duration::from_secs(120), made).await;
 }
@@ -58,13 +65,21 @@ async fn objects(first: &str, second: &str) {
     for name in ["album/one", "album/two"] {
         let cursor = std::io::Cursor::new(content.clone());
         let upload = s3c::ObjectUpload::new("photos", name, cursor, content.len() as i64);
-        writer.put_object(&(), upload, s3c::PutObjectOptions::default()).await.expect("stored");
+        writer
+            .put_object(&(), upload, s3c::PutObjectOptions::default())
+            .await
+            .expect("stored");
     }
-    let stat = reader.stat_object(&(), "photos", "album/one", s3c::StatObjectOptions::default()).await;
+    let stat = reader
+        .stat_object(&(), "photos", "album/one", s3c::StatObjectOptions::default())
+        .await;
     assert_eq!(stat.expect("read through the peer").size, content.len() as i64);
     let buckets = reader.list_buckets(&()).await.expect("listed");
     assert!(buckets.iter().any(|bucket| bucket.name == "photos"));
-    reader.remove_object(&(), "photos", "album/two", s3c::RemoveObjectOptions::default()).await.expect("removed");
+    reader
+        .remove_object(&(), "photos", "album/two", s3c::RemoveObjectOptions::default())
+        .await
+        .expect("removed");
 }
 
 async fn information(node: &Node<'_>) {
@@ -89,8 +104,18 @@ async fn identities(node: &Node<'_>, peer: &Node<'_>) {
     let user = "{\"secretKey\":\"alice-secret-key-1\",\"status\":\"enabled\"}";
     node.done("PUT", "/users/alice", user).await;
     node.done("PUT", "/policies/viewer", POLICY).await;
-    node.done("PUT", "/policy-mappings?policyName=viewer&userOrGroup=alice&isGroup=false", "").await;
-    node.done("PUT", "/groups/crew/members", "{\"group\":\"crew\",\"members\":[\"alice\"]}").await;
+    node.done(
+        "PUT",
+        "/policy-mappings?policyName=viewer&userOrGroup=alice&isGroup=false",
+        "",
+    )
+    .await;
+    node.done(
+        "PUT",
+        "/groups/crew/members",
+        "{\"group\":\"crew\",\"members\":[\"alice\"]}",
+    )
+    .await;
     node.done("PUT", "/groups/crew/status?status=disabled", "").await;
     let account = "{\"accessKey\":\"alicejob1\",\"secretKey\":\"service-secret-key-1\",\"targetUser\":\"alice\"}";
     node.done("PUT", "/service-accounts", account).await;
@@ -102,7 +127,12 @@ async fn identities(node: &Node<'_>, peer: &Node<'_>) {
 async fn remove_identities(node: &Node<'_>) {
     node.done("DELETE", "/service-accounts/alicejob1", "").await;
     node.done("PUT", "/users/alice/status?status=disabled", "").await;
-    node.done("PUT", "/groups/crew/members", "{\"group\":\"crew\",\"members\":[\"alice\"],\"isRemove\":true}").await;
+    node.done(
+        "PUT",
+        "/groups/crew/members",
+        "{\"group\":\"crew\",\"members\":[\"alice\"],\"isRemove\":true}",
+    )
+    .await;
     node.done("DELETE", "/users/alice", "").await;
     node.done("DELETE", "/policies/viewer", "").await;
 }
@@ -175,7 +205,12 @@ async fn rules(node: &Node<'_>) {
     let encryption = "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256\
         </SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>";
     node.s3("PUT", "/vault?encryption", encryption).await;
-    node.s3("PUT", "/vault?notification", "<NotificationConfiguration></NotificationConfiguration>").await;
+    node.s3(
+        "PUT",
+        "/vault?notification",
+        "<NotificationConfiguration></NotificationConfiguration>",
+    )
+    .await;
     let quota = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
     node.done("PUT", "/buckets/vault/quota", quota).await;
 }
