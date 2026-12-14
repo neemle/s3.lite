@@ -81,3 +81,19 @@ async fn a_consumer_that_ends_its_stream_with_the_eof_cause_still_gets_every_lat
     drop(tx);
     assert_eq!(reader.await.unwrap().unwrap(), vec![vec![1u8], vec![2u8]]);
 }
+
+#[tokio::test]
+async fn a_client_that_was_closed_with_nothing_left_to_tell_says_nothing_when_its_stream_is_cancelled() {
+    let (manager, connection) = server_side();
+    let client = connection.new_mux_client(Ctx::background()).unwrap();
+    let (tx, mut responses) = mpsc::channel(1);
+    let handler = ChanTx::new(tx);
+    client.close_locked(&mut client.resp_mu.lock());
+    client.cancel_fn.cancel();
+
+    client.on_stream_cancelled(&handler);
+
+    assert!(responses.try_recv().is_err(), "no error is made up for a call that was closed in order");
+    assert!(client.resp_err.lock().is_none());
+    manager.debug_msg(DEBUG_SHUTDOWN, &[]);
+}

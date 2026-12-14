@@ -43,7 +43,12 @@ pub(super) async fn run(mut self) {
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
             let message = format!("listPathRaw returned {err}: opts(<listPathRawOptions>)");
-            self.cancel.cancel(Some(err.context(message)));
+            // A listing that its cancelled request ended answers that cancellation. Any other failure keeps its own type, as
+            // the reference's wrapping does: a missing volume is a missing bucket to the callers.
+            self.cancel.cancel(Some(match self.cancel.ctx.err() {
+                Some(s3lite_ctx::CtxError::Canceled) => anyhow::Error::from(s3lite_ctx::CtxError::Canceled).context(message),
+                _ => err.context(message),
+            }));
         }
         unfinished.0 = None;
     }
@@ -139,3 +144,7 @@ fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Ar
         (ask_disks, fallback_disks)
     }
 }
+
+#[cfg(test)]
+#[path = "set_listing_tests.rs"]
+mod set_listing_tests;
