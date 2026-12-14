@@ -70,9 +70,8 @@ impl V1Drive {
             return Err(DriveError::MethodNotAllowed);
         };
         add_entries(&mut object.system, Some(system), |stored, new| self.same_system_key(stored, new));
-        if let Some(held) = object.system.as_mut() {
-            held.retain(|(key, _)| self.internal(key) != Some("inline-data"));
-        }
+        let held = object.system.get_or_insert_default();
+        held.retain(|(key, _)| self.internal(key) != Some("inline-data"));
         let data = object.data_dir;
         self.keep_without_data(journal, id, Version::Object(object), data).map(Tiered::Changed)
     }

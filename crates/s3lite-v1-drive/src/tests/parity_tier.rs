@@ -246,3 +246,15 @@ fn an_expired_copy_takes_its_inline_data_along() {
     rig.drive.delete_version(at("k"), expire(0), &live()).unwrap();
     rig.doctor("k", |journal| assert!(journal.inline.is_empty()));
 }
+
+#[test]
+fn a_transition_that_is_refused_fails_the_whole_object() {
+    let rig = Rig::new();
+    rig.write("k", version(1, 10));
+    let request = ObjectDeletions {
+        path: "k".to_string(),
+        deletions: vec![transition(1, b"pending")],
+    };
+    let answers = rig.drive.delete_versions("bucket", vec![request], &live());
+    assert_eq!(answers, [Err(DriveError::InvalidArgument)]);
+}
