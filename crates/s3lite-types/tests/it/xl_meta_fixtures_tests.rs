@@ -140,18 +140,6 @@ pub(crate) fn legacy_layout(meta: &XlMetaV2, minor: u8) -> Vec<u8> {
     buffer
 }
 
-/// The encoded xl.meta as an older release wrote it: the metadata version stored in the metadata is replaced and the CRC
-/// that follows the metadata is computed again.
-pub(crate) fn with_meta_version(buffer: &[u8], meta_version: u8) -> Vec<u8> {
-    let mut patched = buffer.to_vec();
-    // The header (4 bytes), the file version (4) and the bin 32 header (5) come first, then the header version and the metadata version.
-    patched[14] = meta_version;
-    let length = u32::from_be_bytes([patched[9], patched[10], patched[11], patched[12]]) as usize;
-    let crc = xxhash_rust::xxh64::xxh64(&patched[13..13 + length], 0) as u32;
-    patched[14 + length..18 + length].copy_from_slice(&crc.to_be_bytes());
-    patched
-}
-
 /// The version stored at `index`, decoded.
 pub(crate) fn stored_version(meta: &XlMetaV2, index: usize) -> XlMetaV2Version {
     let mut version = XlMetaV2Version::default();

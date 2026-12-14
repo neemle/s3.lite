@@ -1,6 +1,6 @@
 use s3lite_msgp as msgp;
-use s3lite_types::reloc::usage_cache::{DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_VERSION_LEN, DataUsageCache, DataUsageCacheInfo, DataUsageCacheV2, DataUsageCacheV7};
-use crate::stored_constants::{DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V1, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V5, DATA_USAGE_CACHE_VER_V6, DATA_USAGE_CACHE_VER_V7, DATA_USAGE_CACHE_VER_V9};
+use s3lite_types::reloc::usage_cache::{DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_VERSION_LEN, DataUsageCache, DataUsageCacheInfo, DataUsageCacheV2, DataUsageCacheV7};
+use crate::stored_constants::{DATA_USAGE_CACHE_VER_CURRENT, DATA_USAGE_CACHE_VER_V9};
 use crate::usage_cache_tests::entry_its::keys;
 use crate::usage_cache_tests::that_cache::{bytes_of, full_cache};
 
@@ -85,38 +85,6 @@ pub(super) fn histogram(counts_from_first: &[u64], length: usize) -> Vec<u8> {
 
 pub(super) fn tuple_header(fields: u32) -> Vec<u8> {
     msgp::append_array_header(Vec::new(), fields)
-}
-
-/// A legacy V2/V3 entry: size, objects, histogram, children.
-fn size_first(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
-    let mut bytes = tuple_header(4);
-    bytes = msgp::append_int64(bytes, 11);
-    bytes = msgp::append_uint64(bytes, 2);
-    bytes.extend(sizes);
-    bytes.extend(kids);
-    bytes
-}
-
-/// A legacy V4 entry: children, size, objects, histogram.
-fn kids_first(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
-    let mut bytes = tuple_header(4);
-    bytes.extend(kids);
-    bytes = msgp::append_int64(bytes, 11);
-    bytes = msgp::append_uint64(bytes, 2);
-    bytes.extend(sizes);
-    bytes
-}
-
-/// A legacy V5 entry: children, size, objects, versions, histogram, compacted.
-fn with_versions(sizes: &[u8], kids: &[u8]) -> Vec<u8> {
-    let mut bytes = tuple_header(6);
-    bytes.extend(kids);
-    bytes = msgp::append_int64(bytes, 11);
-    bytes = msgp::append_uint64(bytes, 2);
-    bytes = msgp::append_uint64(bytes, 4);
-    bytes.extend(sizes);
-    bytes = msgp::append_bool(bytes, false);
-    bytes
 }
 
 /// The root entry of a version 7 cache file: a map with the size histogram of the old intervals and a tier statistics field.

@@ -238,20 +238,3 @@ fn a_tiered_version_that_is_not_a_free_version_refuses_a_purge_of_its_key() {
 }
 
 // ---- the sealed part checksums ----
-
-/// Two part checksums (CRC32 of a composite upload) serialized the way CompleteMultipartUpload stores them.
-pub(super) fn checksum_blob() -> (Vec<u8>, [[u8; 4]; 2]) {
-    let raw = [[1u8, 2, 3, 4], [5u8, 6, 7, 8]];
-    let combined = raw.concat();
-    let checksum_type = hash::CHECKSUM_CRC32 | hash::CHECKSUM_MULTIPART | hash::CHECKSUM_INCLUDES_MULTIPART;
-    let blob = hash::new_checksum_from_data(checksum_type, &combined).unwrap().append_to(Vec::new(), Some(&combined));
-    (blob, raw)
-}
-
-pub(super) fn base64_of(bytes: &[u8]) -> String {
-    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)
-}
-
-pub(super) fn with_checksum(user_defined: HashMap<String, String>, checksum: Vec<u8>, part_count: usize) -> ObjectInfo {
-    ObjectInfo { user_defined, checksum, parts: (1..=part_count).map(|number| part(number, 10, 10)).collect(), ..Default::default() }
-}

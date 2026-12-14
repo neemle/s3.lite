@@ -1,43 +1,15 @@
 //! The metadata of delete markers, the prefix of internal keys at the xl.meta boundary, the decrypter port and the pool of
 //! metadata buffers.
-use s3lite_types::cmd::VERSION_PURGE_STATUS_KEY;
 use s3lite_types::cmd::{MetaDecrypter, NoDecrypter};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::FileInfo;
-use s3lite_types::cmd::XlMetaV1Object;
 use s3lite_types::cmd::{META_DATA_READ_DEFAULT, meta_data_pool_get, meta_data_pool_put};
 use s3lite_types::cmd::rekey_metadata;
-use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
-use crate::stored_constants::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
 use s3lite_types::reloc::replication::target_reset_header;
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
-
-fn text(metadata: &HashMap<String, Vec<u8>>, name: &str) -> Option<String> {
-    metadata.get(name).map(|value| String::from_utf8_lossy(value).to_string())
-}
-
-fn marker_with_metadata(entries: &[(String, &str)]) -> FileInfo {
-    FileInfo { metadata: entries.iter().map(|(name, value)| (name.clone(), value.to_string())).collect(), ..marker(MARKER_VERSION, 1_000) }
-}
-
-/// A delete marker with no stored metadata and a typed replication state.
-fn state_only_marker() -> FileInfo {
-    let mut state_only = marker(MARKER_VERSION, 1_000);
-    state_only.replication_state.replica_status = s3lite_bucket_rules::internal::bucket::replication::REPLICA.clone();
-    state_only.replication_state.replica_time_stamp = Timestamp::from_secs_nanos(8_000, 500_000_000);
-    state_only.replication_state.replication_status_internal = "arn=PENDING;".to_string();
-    state_only.replication_state.replication_time_stamp = Timestamp::from_secs_nanos(7_000, 0);
-    state_only.replication_state.version_purge_status_internal = "arn=PENDING;".to_string();
-    state_only.replication_state.reset_statuses_map = HashMap::from([
-        ("arn1".to_string(), "reset-1".to_string()),
-        (target_reset_header("arn2"), "reset-2".to_string()),
-    ]);
-    state_only
-}
 
 #[test]
 fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {

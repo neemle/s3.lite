@@ -3,12 +3,9 @@ use s3lite_types::cmd::ObjectPartInfo;
 use s3lite_types::cmd::{DELETE_TYPE, HIGHWAY_HASH, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader};
 use crate::stored_constants::{XL_HEADER_VERSION};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
-use crate::xl_meta_fixtures_tests::{
-    FIRST_DIR, FIRST_VERSION, MARKER_VERSION, encoded, key, object, stored_version, version_bytes,
-    with_meta_version,
-};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, object, stored_version, version_bytes};
 use indexmap::IndexMap;
-use crate::xl_meta_formats_tests::constants::{SECOND, WINDOW};
+use crate::xl_meta_formats_tests::constants::SECOND;
 
 fn sample_header() -> XlMetaV2VersionHeader {
     XlMetaV2VersionHeader {
@@ -151,33 +148,4 @@ fn a_decoded_object_has_no_empty_part_tags_and_does_not_keep_the_indexes_of_the_
     assert_eq!(reused.object_v2.as_ref().unwrap().part_indices.len(), 2);
     reused.unmarshal_v(XL_META_VERSION, &version.encode_msg(Vec::new())).unwrap();
     assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty());
-}
-
-pub(super) fn compressed_object(written_by: u64, actual_sizes: &[i64], indexes: Vec<Vec<u8>>) -> XlMetaV2Version {
-    let mut meta_sys = IndexMap::new();
-    meta_sys.insert(format!("{RESERVED_METADATA_PREFIX}compression"), b"klauspost/compress/s2".to_vec());
-    let parts = actual_sizes.len();
-    XlMetaV2Version {
-        type_: OBJECT_TYPE,
-        written_by_version: written_by,
-        object_v2: Some(Box::new(XlMetaV2Object {
-            version_id: version_bytes(FIRST_VERSION),
-            data_dir: version_bytes(FIRST_DIR),
-            erasure_algorithm: REED_SOLOMON,
-            erasure_m: 2,
-            erasure_n: 2,
-            erasure_block_size: 1 << 20,
-            erasure_dist: vec![1, 2, 3, 4],
-            bitrot_checksum_algo: HIGHWAY_HASH,
-            part_numbers: (1..=parts).collect(),
-            part_sizes: actual_sizes.to_vec(),
-            part_actual_sizes: msgp::Nilable::new(actual_sizes.to_vec()),
-            part_indices: msgp::Nilable::new(indexes),
-            size: 10,
-            mod_time: 1_000 * SECOND,
-            meta_sys: msgp::Nilable::new(meta_sys),
-            ..Default::default()
-        })),
-        ..Default::default()
-    }
 }

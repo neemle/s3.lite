@@ -1,10 +1,10 @@
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::XlMetaV1Object;
-use s3lite_types::cmd::{XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2Version};
+use s3lite_types::cmd::{XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2};
 use s3lite_types::cmd::XlMetaInlineData;
 use s3lite_types::cmd::XlMetaSettings;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, encoded, file_around, ids, key, legacy_object, marker, meta_of, object, reload, request, stored_version, version_bytes};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, encoded, file_around, ids, key, legacy_object, marker, meta_of, object, reload, request};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
 use crate::xl_meta_v2_tests::constants::SECOND;
