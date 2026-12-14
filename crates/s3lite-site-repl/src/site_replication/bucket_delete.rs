@@ -38,18 +38,11 @@ impl SiteReplicationSys {
         }
         let record = self.received_delete(request).await?;
         let bucket = request.bucket.as_str();
-        let lock = obj_api.new_ns_lock(obj_api.sys_dirs().tmp(), &[&format!("{bucket}.lck")]);
-        let held = lock.get_lock(&GLOBAL_CONTEXT, &self.deps().app.infra.operation_timeout).await?;
-        let done = self.delete_under_name_lock(obj_api, bucket, record).await;
-        lock.unlock_exclusive(held);
-        done
-    }
-
-    async fn delete_under_name_lock(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, record: SrBucketDelete) -> Result<()> {
+        // The object layer takes the bucket-name lock of the delete and reads the creation time under it again.
         let physical = BucketOptions { no_metadata: true, ..Default::default() };
         match obj_api.get_bucket_info(&GLOBAL_CONTEXT, bucket, physical).await {
             Ok(_) => {
-                let options = DeleteBucketOptions { no_lock: true, sr_delete_op: get_sr_bucket_delete_op(true), sr_delete: Some(record), ..Default::default() };
+                let options = DeleteBucketOptions { sr_delete_op: get_sr_bucket_delete_op(true), sr_delete: Some(record), ..Default::default() };
                 self.peer_bucket_delete_handler(bucket, options).await
             }
             Err(error) if s3lite_errkit::find::<_, BucketNotFound>(&error).is_some() => self.remember_delete(obj_api, bucket, &record).await,

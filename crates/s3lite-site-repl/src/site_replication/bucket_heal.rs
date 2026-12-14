@@ -21,6 +21,8 @@ pub(super) struct BucketHeal<'heal> {
     pub(super) bucket: &'heal str,
     pub(super) presence: BucketPresence,
     pub(super) latest_meta: SrBucketMetaInfo,
+    /// Named by the failures of the local steps, which no healing takes.
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) latest_peer_name: String,
 }
 
