@@ -167,3 +167,120 @@ fn the_versions_of_a_bucket_that_is_not_there_answer_no_such_bucket() {
     assert_eq!(error.code(), &S3ErrorCode::NoSuchBucket);
     assert_eq!(layer.asked(), ["get_bucket_info bucket"], "the versions of a bucket that is not there were never asked for");
 }
+
+use crate::reply::XmlDocument;
+use s3s::xml::{Serialize, Serializer};
+
+/// The document a client receives: the one the operation wrote itself, else the one s3s writes from the typed output; and
+/// whether the operation wrote one.
+fn wire_document(script: ScriptedObjects) -> (String, bool) {
+    let (request, _) = request("ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]), input(None, None, None, None), script);
+    let response = s3lite_rt::block_on(Adapter.list_object_versions(request)).expect("a version listing is a valid request");
+    let written = response.extensions.get::<XmlDocument>().map(|XmlDocument(document)| document.clone());
+    let own = written.is_some();
+    let document = written.unwrap_or_else(|| {
+        let mut document = Vec::new();
+        let mut serializer = Serializer::new(&mut document);
+        serializer.decl().and_then(|()| Serialize::serialize(&response.output, &mut serializer)).expect("written to memory");
+        document
+    });
+    (String::from_utf8(document).expect("the document is UTF-8"), own)
+}
+
+/// What each element of the name holds.
+fn entries<'a>(document: &'a str, name: &str) -> Vec<&'a str> {
+    let (open, close) = (format!("<{name}>"), format!("</{name}>"));
+    document.split(&open).skip(1).filter_map(|rest| rest.split(&close).next()).collect()
+}
+
+#[test]
+fn every_delete_marker_entry_carries_an_empty_entity_tag_element() {
+    let mut script = scripted();
+    // a key that spells the markup of an entry is character data, not an entry
+    let odd = "z<DeleteMarker></LastModified>".to_string();
+    script.versions.objects.push(ObjectInfo { name: odd, version_id: "v-4".to_string(), delete_marker: true, ..Default::default() });
+
+    let (document, _) = wire_document(script);
+
+    let markers = entries(&document, "DeleteMarker");
+    assert_eq!(markers.len(), 2, "{document}");
+    for marker in markers {
+        assert_eq!(marker.matches("<ETag></ETag>").count(), 1, "{marker}");
+        assert!(marker.contains("</LastModified><ETag></ETag>"), "{marker}");
+    }
+    let versions = entries(&document, "Version");
+    assert_eq!(versions.len(), 2, "{document}");
+    assert!(versions[0].contains("<ETag>\"5b3c2a8\"</ETag>"), "{document}");
+    assert_eq!(document.matches("<ETag></ETag>").count(), 2, "only the delete markers hold an empty one: {document}");
+}
+
+#[test]
+fn a_page_with_no_delete_marker_is_written_by_s3s() {
+    let mut script = scripted();
+    script.versions.objects.retain(|object| !object.delete_marker);
+
+    let (document, own) = wire_document(script);
+
+    assert!(!own, "there is nothing to add to the document");
+    assert!(!document.contains("<ETag></ETag>"), "{document}");
+}
+
+#[test]
+fn a_delete_marker_entry_carries_the_size_and_the_storage_class() {
+    let (document, _) = wire_document(scripted());
+
+    let markers = entries(&document, "DeleteMarker");
+    assert_eq!(markers.len(), 1, "{document}");
+    assert!(markers[0].contains("<Size>0</Size>"), "{document}");
+    assert!(markers[0].contains(&format!("<StorageClass>{GLOBAL_SRV_DEFAULT_STORAGE_CLASS}</StorageClass>")), "{document}");
+}
+
+#[test]
+fn versions_and_delete_markers_follow_each_other_in_the_order_of_the_listing() {
+    let mut script = scripted();
+    let after = ObjectInfo { name: "a/3".to_string(), version_id: "v-4".to_string(), e_tag: "77ae0f1".to_string(), ..Default::default() };
+    script.versions.objects.push(after);
+
+    let (document, _) = wire_document(script);
+
+    assert_eq!(entries(&document, "VersionId"), ["v-2", NULL_VERSION_ID, "v-3", "v-4"], "{document}");
+    let marker = document.find("<DeleteMarker>").expect("the marker is listed");
+    assert!(document[marker..].contains("<Version>"), "a version follows the marker: {document}");
+    // what surrounds the entries is kept
+    for kept in ["<Name>bucket</Name>", "<CommonPrefixes><Prefix>b/</Prefix></CommonPrefixes>", "<NextVersionIdMarker>v-7</NextVersionIdMarker>"] {
+        assert!(document.contains(kept), "{kept} in {document}");
+    }
+    assert!(document.ends_with("</Version></ListVersionsResult>"), "{document}");
+}
+
+#[test]
+fn a_listing_with_delete_markers_writes_its_elements_in_the_order_of_the_original() {
+    let mut script = scripted();
+    script.versions.objects[1].e_tag = "0c1d9e4".to_string();
+    let asked = ListObjectVersionsInput {
+        delimiter: Some("/".to_string()),
+        encoding_type: Some(EncodingType::from("url".to_string())),
+        ..input(None, None, None, None)
+    };
+    let (request, _) = request("ListObjectVersions", ("bucket", ""), http::Method::GET, "/bucket?versions", headers(&[]), asked, script);
+    let response = s3lite_rt::block_on(Adapter.list_object_versions(request)).expect("a version listing is a valid request");
+    let XmlDocument(document) = response.extensions.get::<XmlDocument>().expect("a listing with a marker is its own document");
+    let document = String::from_utf8(document.clone()).expect("the document is UTF-8");
+
+    let opened: Vec<&str> = document
+        .split('<')
+        .filter(|tag| !tag.starts_with(['/', '?']))
+        .filter_map(|tag| tag.split(['>', ' ']).next())
+        .filter(|name| !name.is_empty())
+        .collect();
+
+    let around = ["ListVersionsResult", "Name", "Prefix", "KeyMarker", "NextKeyMarker", "NextVersionIdMarker", "VersionIdMarker", "MaxKeys", "Delimiter", "IsTruncated", "CommonPrefixes", "Prefix"];
+    let entry = ["Key", "LastModified", "ETag", "Size", "Owner", "ID", "DisplayName", "StorageClass", "IsLatest", "VersionId"];
+    let mut expected: Vec<&str> = around.to_vec();
+    for name in ["Version", "Version", "DeleteMarker"] {
+        expected.push(name);
+        expected.extend(entry);
+    }
+    expected.push("EncodingType");
+    assert_eq!(opened, expected, "{document}");
+}
