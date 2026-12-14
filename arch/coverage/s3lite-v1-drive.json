@@ -3,8 +3,8 @@
  "crate": "s3lite-v1-drive",
  "gate": 100,
  "lines": {
-  "covered": 1911,
-  "total": 1911,
+  "covered": 1887,
+  "total": 1887,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -15,8 +15,8 @@
   "uncovered": 0
  },
  "regions": {
-  "covered": 2559,
-  "total": 2559,
+  "covered": 2556,
+  "total": 2556,
   "percent": 100.0,
   "uncovered": 0
  },
@@ -40,9 +40,9 @@
    "branches": [8, 8]
   },
   "crates/s3lite-v1-drive/src/delete.rs": {
-   "lines": [196, 196],
+   "lines": [172, 172],
    "functions": [19, 19],
-   "regions": [262, 262],
+   "regions": [259, 259],
    "branches": [28, 28]
   },
   "crates/s3lite-v1-drive/src/drive.rs": {
