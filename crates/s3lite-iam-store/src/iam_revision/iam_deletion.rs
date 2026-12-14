@@ -7,6 +7,7 @@ use s3lite_types::reloc::iam::is_iam_root_record_path;
 use crate::iam_revision::iam_user_revocation::IamUserRevocation;
 use crate::iam_revision::iam_group_revocation::IamGroupRevocation;
 use crate::iam_revision::iam_expire_identity::IamExpireIdentity;
+use crate::iam_revision::iam_identity_edit::IamIdentityEdit;
 use std::any::Any;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
@@ -116,13 +117,17 @@ fn is_iam_removal(item: &(dyn Any + Send + Sync)) -> bool {
         || item.downcast_ref::<PolicyDoc>().is_some_and(|record| record.deleted)
 }
 
-// A record under a name that a write refuses may be stored already: it can be removed, and nothing else is written.
+// A record under a name that a write refuses may be stored already: it can be removed. An edit passes too, as it
+// refuses an absent record by itself and so never creates one. Nothing else is written.
 async fn check_removal_of_stored(
     ctx: &Ctx,
     store: &dyn IAMStorageAPI,
     path: &str,
     item: &(dyn Any + Send + Sync),
 ) -> Result<()> {
+    if item.is::<IamIdentityEdit>() {
+        return Ok(());
+    }
     let mut stored = IamRevision::default();
     if is_iam_removal(item) && store.load_iam_config(ctx, &mut stored, path).await.is_ok() {
         return Ok(());
