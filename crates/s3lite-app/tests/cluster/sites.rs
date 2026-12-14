@@ -47,7 +47,7 @@ async fn join(node: &Node<'_>, cluster: &Cluster) {
 async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
     let [first, second] = &cluster.addresses;
     let (writer, reader) = (client(first), client(second));
-    writer.make_bucket(&(), "shared", s3c::MakeBucketOptions::default()).await.expect("a bucket");
+    assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
     let content = b"replicated".to_vec();
     let upload = s3c::ObjectUpload::new("shared", "note", std::io::Cursor::new(content.clone()), content.len() as i64);
     writer.put_object(&(), upload, s3c::PutObjectOptions::default()).await.expect("stored");

@@ -40,8 +40,8 @@ pub async fn ready(cluster: &Cluster) {
         let healthy = || async { status_of(&http, &url).await == Some(200) };
         wait_until("the node sees the cluster", Duration::from_secs(180), healthy).await;
     }
-    let s3 = client(&cluster.addresses[0]);
-    let made = || async { s3.make_bucket(&(), "photos", s3c::MakeBucketOptions::default()).await.is_ok() };
+    let node = Node { address: &cluster.addresses[0] };
+    let made = || async { node.s3("PUT", "/photos", "").await == 200 };
     wait_until("the first bucket is made", Duration::from_secs(120), made).await;
 }
 
