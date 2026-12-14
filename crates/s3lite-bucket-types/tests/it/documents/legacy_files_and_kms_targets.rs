@@ -220,6 +220,8 @@ async fn stored_target_configs_migrate_to_encryption_and_refuse_if_the_key_is_un
 
 #[tokio::test]
 async fn metadata_migrates_the_legacy_lock_flag_and_rewrites_legacy_sse_xml() {
+    use super::{Read, Store};
+    use s3lite_ctx::Ctx;
     use s3lite_host_ports::HostBed;
 
     let mut metadata = s3lite_bucket_types::BucketMetadata {

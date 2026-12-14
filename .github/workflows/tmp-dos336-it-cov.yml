@@ -12,7 +12,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CRATES: >-
-    s3lite-admin-types s3lite-bucket-types
+    s3lite-bucket-types s3lite-config-svc s3lite-admin-types
 
 jobs:
   measure:
@@ -37,11 +37,11 @@ jobs:
           for c in "$@"; do
             if [ ! -d "crates/$c/tests" ]; then echo "$c: no tests directory" | tee "$out/$c.none"; continue; fi
             cargo llvm-cov clean --workspace
-            if ! cargo llvm-cov --branch --no-report --locked -p "$c" --test '*' > "$out/$c.test.log" 2>&1; then
-              echo "$c: TEST RUN FAILED"; tail -60 "$out/$c.test.log"; echo "$c" >> "$out/failed"
+            if ! cargo llvm-cov --branch --no-report --locked --no-fail-fast -p "$c" --test '*' > "$out/$c.test.log" 2>&1; then
+              echo "$c: TEST RUN FAILED"; grep -E -A12 'panicked at|^error' "$out/$c.test.log" | head -120; grep -E 'FAILED|^test result' "$out/$c.test.log"; echo "$c" >> "$out/failed"
             fi
             cargo llvm-cov --branch report -p "$c" --ignore-filename-regex "$ignore" --json --summary-only --output-path "$out/$c.summary.json" || true
-            cargo llvm-cov --branch report -p "$c" --ignore-filename-regex "$ignore" --text --output-path "$out/$c.txt" || true
+            cargo llvm-cov --branch report -p "$c" --ignore-filename-regex "$ignore" --json --output-path "$out/$c.full.json" || true
           done
           SH
           scripts/dk.sh bash tmp-dos336.sh $CRATES
@@ -51,6 +51,14 @@ jobs:
           for f in .check/itcov/*.summary.json; do
             jq -r --arg c "$(basename "$f" .summary.json)" '.data[0].totals | "\($c) lines \(.lines.covered)/\(.lines.count) functions \(.functions.covered)/\(.functions.count) regions \(.regions.covered)/\(.regions.count) branches \(.branches.covered)/\(.branches.count)"' "$f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+          # uncovered region entries (R line:col) and branch sides never taken (T/F line:col), per file
+          for f in .check/itcov/*.full.json; do
+            jq -r --arg c "$(basename "$f" .full.json)" '.data[0].files[] | (.filename|sub("^/work/crates/";"")) as $n
+              | ([.segments[] | select(.[3] and .[4] and (.[5]|not) and .[2]==0) | "\(.[0]):\(.[1])"] | unique) as $r
+              | ([.branches // [] | group_by([.[0],.[1],.[2],.[3]])[] | (.[0]) as $b
+                  | (if (map(.[4])|add)==0 then "T\($b[0]):\($b[1])" else empty end), (if (map(.[5])|add)==0 then "F\($b[0]):\($b[1])" else empty end)]) as $br
+              | select(($r|length)+($br|length) > 0) | "GAP \($c) \($n) R \($r|join(" ")) B \($br|join(" "))"' "$f"
+          done
           cat .check/itcov/failed 2>/dev/null && exit 1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
