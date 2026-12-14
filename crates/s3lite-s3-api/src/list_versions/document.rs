@@ -60,13 +60,13 @@ impl Serialize for Listing<'_> {
 }
 
 /// Writes the element when there is a value for it.
-fn put<W: Write, T: SerializeContent + ?Sized>(s: &mut Serializer<W>, name: &str, value: Option<&T>) -> SerResult {
-    value.map_or(Ok(()), |value| s.content(name, value))
+fn put<W: Write, T: SerializeContent + ?Sized>(out: &mut Serializer<W>, name: &str, value: Option<&T>) -> SerResult {
+    value.map_or(Ok(()), |value| out.content(name, value))
 }
 
 /// Writes `LastModified` when there is an instant for it.
-fn put_instant<W: Write>(s: &mut Serializer<W>, value: Option<&Timestamp>) -> SerResult {
-    value.map_or(Ok(()), |value| s.timestamp("LastModified", value, TimestampFormat::DateTime))
+fn put_instant<W: Write>(out: &mut Serializer<W>, value: Option<&Timestamp>) -> SerResult {
+    value.map_or(Ok(()), |value| out.timestamp("LastModified", value, TimestampFormat::DateTime))
 }
 
 impl SerializeContent for Listing<'_> {
