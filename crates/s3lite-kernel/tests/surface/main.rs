@@ -1,4 +1,5 @@
 //! The public contract of the kernel modules, one module per area: what a caller observes of each helper.
+#![expect(clippy::cognitive_complexity, reason = "assertion tables: every assert! macro counts as a branch")]
 mod bandwidth_cancel;
 mod bandwidth_measurement;
 mod bandwidth_monitor;

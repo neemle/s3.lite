@@ -6,13 +6,16 @@ fn offline() -> anyhow::Error {
     anyhow!("offline")
 }
 
+async fn tenfold_but_two(target: u32) -> anyhow::Result<u32> {
+    if target == 2 {
+        return Err(anyhow!("two failed"));
+    }
+    Ok(target * 10)
+}
+
 #[tokio::test]
 async fn every_target_is_called_and_its_output_and_error_stay_at_its_place() {
-    let (outputs, errors) = fan_out_all(&[1_u32, 2, 3], 0, |target| {
-        let target = *target;
-        async move { if target == 2 { Err(anyhow!("two failed")) } else { Ok(target * 10) } }
-    })
-    .await;
+    let (outputs, errors) = fan_out_all(&[1_u32, 2, 3], 0, |target| tenfold_but_two(*target)).await;
     assert_eq!(outputs, vec![10, 0, 30], "a failed call leaves the default output");
     assert!(errors[0].is_none() && errors[2].is_none());
     assert_eq!(errors[1].as_ref().unwrap().to_string(), "two failed");
