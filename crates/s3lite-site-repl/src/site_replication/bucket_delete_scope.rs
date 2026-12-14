@@ -44,34 +44,40 @@ fn next_scope(scope: String, old: &SrState, new: &SrState) -> String {
 }
 
 impl SiteReplicationSys {
-    /// The scope of the stored state; an error when the two files do not belong together.
-    pub(super) async fn stored_delete_scope(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<(String, SrState)> {
+    /// The stored state and its scope; the scope is empty when the two files do not belong together.
+    async fn stored_delete_scope(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<(String, SrState)> {
         let stored = read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_state_file_path()).await?;
         let state = serde_json::from_slice::<SrStateData>(&stored)?.sr_state;
         let scope = match read_config(&GLOBAL_CONTEXT, obj_api, SCOPE_FILE).await {
-            Ok(document) => serde_json::from_slice::<SrScope>(&document)?,
+            Ok(document) => serde_json::from_slice::<SrScope>(&document).unwrap_or_default(),
             Err(error) if error_matches(&error, &ConfigError::NotFound) => {
                 SrScope { id: membership_scope("legacy", &state), state_hash: state_hash(&stored) }
             }
             Err(error) => return Err(error),
         };
-        if scope.id.is_empty() || scope.state_hash != state_hash(&stored) {
-            return Err(anyhow!("site replication bucket identity is unknown or changed"));
-        }
-        Ok((scope.id, state))
+        let bound = scope.state_hash == state_hash(&stored);
+        Ok((if bound { scope.id } else { String::new() }, state))
     }
 
     /// Writes the scope of the state that is about to be saved as `buffer`.
     pub(super) async fn save_delete_scope(&self, obj_api: &Arc<dyn ObjectLayer>, new: &SrState, buffer: &[u8]) -> Result<()> {
-        // A first join has no stored state, and an unreadable scope stays unknown until the sites join again.
-        let (scope, old) = self.stored_delete_scope(obj_api).await.unwrap_or_default();
+        // A first join has no stored state. Any other failure to read stops the save: it must not forget the scope.
+        let (scope, old) = match self.stored_delete_scope(obj_api).await {
+            Ok(stored) => stored,
+            Err(error) if error_matches(&error, &ConfigError::NotFound) => Default::default(),
+            Err(error) => return Err(error),
+        };
         let document = SrScope { id: next_scope(scope, &old, new), state_hash: state_hash(buffer) };
         save_config(&GLOBAL_CONTEXT, obj_api, SCOPE_FILE, &serde_json::to_vec(&document)?).await
     }
 
-    /// The site group a delete of a bucket belongs to now.
+    /// The site group a delete of a bucket belongs to now; an error while it is not known.
     pub async fn bucket_delete_scope(&self) -> Result<String> {
         let obj_api = self.object_layer()?;
-        Ok(self.stored_delete_scope(&obj_api).await?.0)
+        let (scope, _) = self.stored_delete_scope(&obj_api).await?;
+        if scope.is_empty() {
+            return Err(anyhow!("site replication bucket identity is unknown or changed"));
+        }
+        Ok(scope)
     }
 }
