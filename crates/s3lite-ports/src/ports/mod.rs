@@ -15,3 +15,4 @@ pub mod dns;
 pub mod cluster;
 pub mod metadata;
 pub mod shards;
+pub mod layout;
