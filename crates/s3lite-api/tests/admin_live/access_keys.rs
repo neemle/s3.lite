@@ -9,7 +9,7 @@ fn alice() -> Keys {
 /// A server where alice has a service account and temporary keys.
 async fn started(tag: &str) -> (Admin, Keys) {
     let admin = Admin::start(tag).await;
-    admin.server.add_user("alice", "alice-secret-key-1", None).await;
+    admin.add_plain_user("alice", "alice-secret-key-1").await;
     let body = json!({"accessKey": "alicejob1", "secretKey": "service-secret-key-1"});
     admin.send_as(&alice(), Call::admin("PUT", "/service-accounts").json(&body)).await.done();
     let temporary = admin.assume_role(&alice()).await;
@@ -70,7 +70,7 @@ async fn a_temporary_account_is_described_to_who_may_list_them() {
 #[tokio::test(flavor = "multi_thread")]
 async fn revoking_the_tokens_of_a_user_ends_its_temporary_keys() {
     let (admin, temporary) = started("keys-revoke").await;
-    let own = || Call::admin("GET", "/users/alice");
+    let own = || Call::admin("GET", "/account");
     admin.send_as(&temporary, own()).await.done();
     let revoke = Call::admin("DELETE", "/tokens/builtin").query("user", "alice").query("fullRevoke", "true");
     admin.send(revoke).await.done();
