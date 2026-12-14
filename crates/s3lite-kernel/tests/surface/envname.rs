@@ -1,4 +1,4 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use s3lite_kernel::pkg::envname::{clear_overrides, drop_override, override_var, remove_var, retired_root_settings, set_var, var, var_os};
 
 #[test]

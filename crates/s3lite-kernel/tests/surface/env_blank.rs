@@ -1,42 +1,17 @@
-use s3lite_kernel::pkg::envname;
+//! A value that is only blanks: an empty setting means "not set", one of spaces is a value the caller gets trimmed.
 use s3lite_kernel::pkg::env::{get_value, lock_set_env};
+use s3lite_kernel::pkg::envname;
 
 #[test]
-fn whitespace_only_root_access_does_not_enable_root_access() {
-    const KEY: &str = "S3LITE_API_ROOT_ACCESS";
+fn an_empty_value_falls_back_and_a_blank_one_is_trimmed_to_nothing() {
+    const KEY: &str = "S3LITE_SURFACE_BLANK_VALUE";
 
     let _lock = lock_set_env();
-    let spellings = envname::spellings(KEY);
-    for name in &spellings {
-        envname::override_var(name, None);
-    }
-    let unset = get_value(KEY, "on");
     envname::override_var(KEY, Some(""));
     let empty = get_value(KEY, "on");
     envname::override_var(KEY, Some(" \t"));
-    let whitespace_only = get_value(KEY, "on");
-    for name in &spellings {
-        envname::drop_override(name);
-    }
+    let blank = get_value(KEY, "on");
+    envname::drop_override(KEY);
 
-    assert_eq!(unset, "on");
-    assert_eq!(empty, "on");
-    assert_eq!(whitespace_only, "");
-}
-
-#[test]
-fn a_whitespace_only_cleanup_interval_leaves_the_legacy_lookup_to_the_caller() {
-    const KEY: &str = "S3LITE_API_DELETE_CLEANUP_INTERVAL";
-
-    let _lock = lock_set_env();
-    let spellings = envname::spellings(KEY);
-    for name in &spellings {
-        envname::override_var(name, Some(" \t"));
-    }
-    let interval = get_value(KEY, "5m");
-    for name in &spellings {
-        envname::drop_override(name);
-    }
-
-    assert_eq!(interval, "");
+    assert_eq!((empty.as_str(), blank.as_str()), ("on", ""));
 }

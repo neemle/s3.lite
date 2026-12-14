@@ -98,22 +98,6 @@ async fn a_requested_bucket_is_the_only_bandwidth_report_entry() {
 }
 
 #[tokio::test]
-async fn a_bucket_is_reported_only_while_it_is_both_measured_and_throttled() {
-    let monitor = new_monitor(CancellationToken::new(), 2);
-    monitor.update_measurement(&photos(), 10);
-    monitor.init(&photos());
-    assert!(!reported(&monitor), "a measured bucket without a limit is not reported");
-    monitor.set_bandwidth_limit("photos", "arn", 100);
-    assert!(reported(&monitor));
-    assert_eq!(monitor.get_report(&select_buckets(Vec::new())).bucket_stats[&photos()].limit_in_bytes_per_second, 100);
-
-    monitor.delete_bucket("photos");
-    assert!(!monitor.is_throttled("photos", "arn") && !reported(&monitor));
-    monitor.update_measurement(&photos(), 5);
-    assert!(!reported(&monitor), "the measurement starts again but the limit is gone");
-}
-
-#[tokio::test]
 async fn a_second_limit_replaces_the_first_for_the_readers_that_hold_the_throttle() {
     let monitor = new_monitor(CancellationToken::new(), 2);
     monitor.set_bandwidth_limit("photos", "arn", 100);

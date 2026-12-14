@@ -1,4 +1,3 @@
-use s3lite_kernel::pkg::envname;
 use s3lite_kernel::pkg::env::{get_env_value_from_http};
 
 #[test]

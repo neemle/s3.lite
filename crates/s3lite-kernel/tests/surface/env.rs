@@ -1,4 +1,3 @@
-use anyhow::anyhow;
 use s3lite_kernel::pkg::envname;
 use s3lite_kernel::pkg::env::{get_value, list_all, lock_set_env, lookup_env};
 
