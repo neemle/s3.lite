@@ -118,3 +118,11 @@ fn a_version_that_cannot_be_read_is_not_updated() {
     let answer = rig.drive.update_version(at("k"), version(1, 10), true, &live());
     assert_eq!(answer, Err(DriveError::FileCorrupt));
 }
+
+#[test]
+fn a_name_that_is_no_part_record_is_read_as_it_is() {
+    let rig = Rig::new();
+    rig.put("bucket/u/note", b"text");
+    let records = rig.drive.read_part_records("bucket", &["u/note"]).unwrap();
+    assert_eq!(records, [Ok(b"text".to_vec())]);
+}
