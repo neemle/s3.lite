@@ -56,9 +56,7 @@ fn a_drive_stands_where_its_identity_first_occurs() {
         assert_eq!(format.position(&read), Ok(wanted));
     }
     let mut two_sets = four(FIRST);
-    two_sets
-        .sets
-        .push(["a", "b", "c", "d"].map(drive).to_vec());
+    two_sets.sets.push(["a", "b", "c", "d"].map(drive).to_vec());
     two_sets.this = drive("c");
     assert_eq!(format.position(&two_sets), Ok(DrivePosition { set: 1, drive: 2 }));
     two_sets.sets[1][0] = drive("c");

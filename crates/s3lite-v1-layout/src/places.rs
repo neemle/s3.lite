@@ -1,6 +1,6 @@
 //! The drive tree below the root: system places, the files of an object directory and what an entry name says.
 
-use crate::uuid_text;
+use crate::{keys, uuid_text};
 use s3lite_stored_model::{DataDirId, LayoutError, ObjectFile, PartHome, StoredEntry, SystemPlace};
 
 const RECORD: &str = "xl.meta";
@@ -59,15 +59,18 @@ fn below_object(file: ObjectFile) -> Result<String, LayoutError> {
 }
 
 pub(crate) fn file_path(directory: &str, file: ObjectFile) -> Result<String, LayoutError> {
+    keys::clean(directory)?;
     Ok(format!("{directory}/{}", below_object(file)?))
 }
 
+/// Of a part file or a part record, leading zeros allowed.
 pub(crate) fn part_number(name: &str) -> Option<u32> {
-    let digits = name.strip_prefix(PART_PREFIX)?;
-    if digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+    let numbered = name.strip_prefix(PART_PREFIX)?;
+    let digits = numbered.strip_suffix(".meta").unwrap_or(numbered);
+    if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    digits.parse().ok().filter(|number| *number <= LAST_PART)
+    digits.parse().ok().filter(|number| (1..=LAST_PART).contains(number))
 }
 
 pub(crate) fn entry(name: &str) -> StoredEntry {
@@ -78,6 +81,14 @@ pub(crate) fn entry(name: &str) -> StoredEntry {
         CONVERTED_DATA => StoredEntry::ConvertedData,
         _ if name.starts_with(PART_PREFIX) => StoredEntry::DataFile,
         _ if name.starts_with(".writable-check-") && name.ends_with(".tmp") => StoredEntry::ProbeFile,
-        _ => uuid_text::read(name).map_or(StoredEntry::Other, |id| StoredEntry::DataDirectory(DataDirId(id))),
+        _ => uuid_entry(name),
     }
+}
+
+/// A data directory is found by its lower-case hyphenated name only; a cleanup removes any other spelling of one.
+fn uuid_entry(name: &str) -> StoredEntry {
+    if let Some(id) = uuid_text::read(name) {
+        return StoredEntry::DataDirectory(DataDirId(id));
+    }
+    uuid_text::any_form(name).map_or(StoredEntry::Other, |_| StoredEntry::OtherUuidSpelling)
 }

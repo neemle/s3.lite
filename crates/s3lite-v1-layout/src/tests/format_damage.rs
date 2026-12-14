@@ -113,7 +113,11 @@ fn a_record_without_its_layout_version_is_of_an_unknown_form() {
 #[test]
 fn a_missing_identity_or_set_list_reads_as_empty_and_gives_no_position() {
     let format = layout("");
-    for (from, to) in [("\"this\"", "\"This\""), ("\"sets\"", "\"Sets\""), (THIS, "\"this\":\"\"")] {
+    for (from, to) in [
+        ("\"this\"", "\"This\""),
+        ("\"sets\"", "\"Sets\""),
+        (THIS, "\"this\":\"\""),
+    ] {
         let read = altered(from, to).unwrap();
         assert!(read.this.0.is_empty() || read.sets.is_empty(), "{to}");
         assert_eq!(format.position(&read), Err(LayoutError::InconsistentDrive), "{to}");

@@ -2,7 +2,7 @@
 
 use super::support::{bytes, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
-use s3lite_stored_model::{DeploymentId, LayoutError};
+use s3lite_stored_model::LayoutError;
 
 // stored by the four drive sample volume: deployment, upload name and directory of the upload of `plain/mp-abandoned`
 const DEPLOYMENT: &str = "ec71db4e-b81d-4b28-b8b6-3882b0ba8a88";

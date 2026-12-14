@@ -1,5 +1,5 @@
 use crate::naming::{self, NamingSettings, RootEntry};
-use crate::{keys, places, record, uploads};
+use crate::{keys, places, prefixes, record, uploads, uuid_text};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{
     DeploymentId, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, StoredEntry, StoredNames, SystemPlace,
@@ -9,25 +9,21 @@ use s3lite_stored_model::{
 #[derive(Debug, Clone)]
 pub struct V1Layout {
     names: StoredNames,
-    prefixes: Vec<String>,
 }
 
 impl V1Layout {
-    /// The layout a server starts with; `drives` holds the names at the root of each drive.
+    /// The layout a server starts with; `drives` holds the entries at the root of each drive.
     pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<RootEntry>]) -> Result<Self, LayoutError> {
-        settings.names(drives).map(Self::named)
-    }
-
-    fn named(names: StoredNames) -> Self {
-        let prefixes = naming::prefix_spellings(&names);
-        Self { names, prefixes }
+        settings.names(drives).map(|names| Self { names })
     }
 }
 
 /// The default naming.
 impl Default for V1Layout {
     fn default() -> Self {
-        Self::named(naming::default_names())
+        Self {
+            names: naming::default_names(),
+        }
     }
 }
 
@@ -37,25 +33,11 @@ impl LayoutFormat for V1Layout {
     }
 
     fn internal_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str> {
-        self.prefixes
-            .iter()
-            .find_map(|prefix| metadata_key.strip_prefix(prefix.as_str()))
+        prefixes::internal_name(&self.names, metadata_key)
     }
 
-    fn user_name<'key>(&self, _key: &'key str) -> Option<&'key str> {
-        unimplemented!()
-    }
-
-    fn drive_id(&self, _id: [u8; 16]) -> DriveId {
-        unimplemented!()
-    }
-
-    fn deployment_id(&self, _id: [u8; 16]) -> DeploymentId {
-        unimplemented!()
-    }
-
-    fn check_write_key(&self, _key: &str) -> Result<(), LayoutError> {
-        unimplemented!()
+    fn user_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str> {
+        prefixes::user_name(&self.names, metadata_key)
     }
 
     fn decode_format(&self, bytes: &[u8]) -> Result<DriveFormat, LayoutError> {
@@ -70,8 +52,23 @@ impl LayoutFormat for V1Layout {
         record::position(format)
     }
 
+    fn drive_id(&self, id: [u8; 16]) -> DriveId {
+        DriveId(uuid_text::write(id))
+    }
+
+    fn deployment_id(&self, id: [u8; 16]) -> DeploymentId {
+        DeploymentId {
+            text: uuid_text::write(id),
+            bytes: id,
+        }
+    }
+
     fn system_path(&self, place: SystemPlace) -> String {
         places::system_path(&self.names.system_directory, place)
+    }
+
+    fn check_write_key(&self, key: &str) -> Result<(), LayoutError> {
+        keys::check_write(key)
     }
 
     fn stored_name(&self, key: &str) -> Result<String, LayoutError> {
@@ -83,7 +80,7 @@ impl LayoutFormat for V1Layout {
     }
 
     fn object_directory(&self, bucket: &str, key: &str) -> Result<String, LayoutError> {
-        keys::object_directory(bucket, key)
+        keys::object_directory(&self.names.system_directory, bucket, key)
     }
 
     fn file_path(&self, directory: &str, file: ObjectFile) -> Result<String, LayoutError> {
@@ -107,12 +104,13 @@ impl LayoutFormat for V1Layout {
     }
 
     fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> Result<String, LayoutError> {
-        let below = uploads::below_multipart(bucket, key, upload_name)?;
+        let system_directory = &self.names.system_directory;
+        let below = uploads::below_multipart(system_directory, bucket, key, upload_name)?;
         Ok(format!("{}/{below}", self.system_path(SystemPlace::Multipart)))
     }
 
     fn upload_id(&self, deployment: &DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
-        uploads::client_id(deployment.bytes, upload_name)
+        uploads::client_id(&deployment.text, upload_name)
     }
 
     fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError> {

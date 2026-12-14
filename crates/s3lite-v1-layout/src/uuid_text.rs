@@ -11,3 +11,9 @@ pub(crate) fn read(text: &str) -> Option<[u8; 16]> {
     }
     Uuid::try_parse(text).ok().map(Uuid::into_bytes)
 }
+
+/// Hyphenated, 32 digits, braced or `urn:uuid:`, in any letter case.
+pub(crate) fn any_form(text: &str) -> Option<[u8; 16]> {
+    let lower = text.to_ascii_lowercase();
+    Uuid::try_parse(&lower).ok().map(Uuid::into_bytes)
+}

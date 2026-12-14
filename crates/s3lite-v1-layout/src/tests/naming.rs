@@ -127,7 +127,14 @@ fn only_the_alternate_naming_may_set_the_alternate_prefix() {
         prefix("acme", "x-minio-internal-").err(),
         Some(LayoutError::InvalidInternalPrefix)
     );
-    for value in ["", "minio", "x-acme-internal-", "x-minio", "x-minio-internal--", "upstream-x"] {
+    for value in [
+        "",
+        "minio",
+        "x-acme-internal-",
+        "x-minio",
+        "x-minio-internal--",
+        "upstream-x",
+    ] {
         let refused = prefix("minio", value).err();
         assert_eq!(refused, Some(LayoutError::InvalidInternalPrefix), "{value}");
     }
@@ -214,7 +221,12 @@ fn a_user_key_is_read_for_the_default_name_and_its_own_only() {
 
 #[test]
 fn a_prefix_setting_is_read_trimmed_in_any_letter_case_and_without_its_last_dash() {
-    for value in [" X-S3LITE-InTeRnAl ", "x-s3lite-internal", "S3Lite", "\tx-s3lite-internal-\n"] {
+    for value in [
+        " X-S3LITE-InTeRnAl ",
+        "x-s3lite-internal",
+        "S3Lite",
+        "\tx-s3lite-internal-\n",
+    ] {
         assert_eq!(prefix("minio", value).unwrap(), "x-s3lite-internal-", "{value:?}");
     }
     for value in ["UpStream", " X-Minio-Internal "] {

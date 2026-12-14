@@ -45,7 +45,7 @@ pub trait LayoutFormat: Send + Sync {
 
     fn entry(&self, name: &str) -> StoredEntry;
 
-    /// The number of a part file, from its exact name.
+    /// The part number of a part file or part record name.
     fn part_number(&self, name: &str) -> Option<u32>;
 
     /// The name of a new upload, from its identifier and its start time.

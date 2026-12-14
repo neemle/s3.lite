@@ -1,7 +1,6 @@
 use s3lite_stored_model::{LayoutError, StoredNames};
 
-const DEFAULT_VENDOR: &str = "s3lite";
-const ALTERNATE_VENDOR: &str = "minio";
+pub(crate) const DEFAULT_VENDOR: &str = "s3lite";
 
 /// An entry at the root of a drive; only a directory can be a system directory.
 #[derive(Debug, Clone)]
@@ -19,7 +18,7 @@ pub struct NamingSettings<'setting> {
 }
 
 impl NamingSettings<'_> {
-    /// The names in use; `drives` holds the names at the root of each drive.
+    /// The names in use; `drives` holds the entries at the root of each drive.
     pub(crate) fn names(&self, drives: &[Vec<RootEntry>]) -> Result<StoredNames, LayoutError> {
         let vendor = self.vendor_name()?;
         let system_directory = chosen_directory(vendor, drives)?;
@@ -36,16 +35,20 @@ impl NamingSettings<'_> {
         }
     }
 
+    /// The setting is read trimmed, in any letter case, with or without the last dash of a prefix.
     fn prefix(&self, vendor: &str) -> Result<String, LayoutError> {
         let Some(set) = self.internal_prefix else {
             return Ok(internal_prefix(vendor));
         };
+        let set = set.trim().to_ascii_lowercase();
+        let set = set.strip_suffix('-').unwrap_or(&set);
+        let is = |prefix: &str| prefix.strip_suffix('-') == Some(set);
         let default = internal_prefix(DEFAULT_VENDOR);
-        if set == DEFAULT_VENDOR || set == default {
+        if set == DEFAULT_VENDOR || is(&default) {
             return Ok(default);
         }
-        let alternate = internal_prefix(ALTERNATE_VENDOR);
-        if vendor != DEFAULT_VENDOR && (set == "upstream" || set == alternate) {
+        let alternate = internal_prefix(vendor);
+        if vendor != DEFAULT_VENDOR && (set == "upstream" || is(&alternate)) {
             return Ok(alternate);
         }
         Err(LayoutError::InvalidInternalPrefix)
@@ -57,23 +60,16 @@ pub(crate) fn default_names() -> StoredNames {
     stored_names(DEFAULT_VENDOR, directory, internal_prefix(DEFAULT_VENDOR))
 }
 
-/// Every spelling of the internal prefix a reader of these names takes.
-pub(crate) fn prefix_spellings(names: &StoredNames) -> Vec<String> {
-    let vendors = [DEFAULT_VENDOR, ALTERNATE_VENDOR, names.vendor.as_str()];
-    let both = |vendor| {
-        let lower = internal_prefix(vendor);
-        [capitalised(&lower), lower]
-    };
-    vendors.into_iter().flat_map(both).collect()
-}
-
+/// The user prefix follows the system directory in use, everything else the vendor name or the prefix setting.
 fn stored_names(vendor: &str, system_directory: String, prefix: String) -> StoredNames {
+    let kept = system_directory == directory_of(DEFAULT_VENDOR);
+    let user_vendor = if kept { DEFAULT_VENDOR } else { vendor };
     StoredNames {
         vendor: vendor.to_string(),
         system_directory,
         internal_prefix_capitalised: capitalised(&prefix),
         internal_prefix: prefix,
-        user_prefix: format!("x-{vendor}-meta-"),
+        user_prefix: format!("x-{user_vendor}-meta-"),
         multipart_checksum_key: format!("x-{vendor}-multipart-checksum"),
         multipart_checksum_type_key: format!("x-{vendor}-multipart-checksum-type"),
     }
@@ -96,11 +92,16 @@ fn directory_of(vendor: &str) -> String {
     format!(".{vendor}.sys")
 }
 
+fn directories(drives: &[Vec<RootEntry>]) -> impl Iterator<Item = &str> {
+    let entries = drives.iter().flatten().filter(|entry| entry.is_directory);
+    entries.map(|entry| entry.name.as_str())
+}
+
 fn chosen_directory(vendor: &str, drives: &[Vec<RootEntry>]) -> Result<String, LayoutError> {
     let default = directory_of(DEFAULT_VENDOR);
     let own = directory_of(vendor);
     refuse_foreign(drives, &[&default, &own])?;
-    let held = |name: &str| drives.iter().flatten().any(|entry| entry.name == name);
+    let held = |name: &str| directories(drives).any(|entry| entry == name);
     if own == default || !held(&default) {
         return Ok(own);
     }
@@ -115,8 +116,7 @@ fn refuse_foreign(drives: &[Vec<RootEntry>], allowed: &[&str]) -> Result<(), Lay
         let inner = entry.strip_prefix('.').and_then(|rest| rest.strip_suffix(".sys"));
         inner.is_some_and(|vendor| !vendor.is_empty())
     };
-    let foreign = |entry: &RootEntry| system(&entry.name) && !allowed.contains(&entry.name.as_str());
-    if drives.iter().flatten().any(foreign) {
+    if directories(drives).any(|entry| system(entry) && !allowed.contains(&entry)) {
         return Err(LayoutError::ForeignSystemDirectory);
     }
     Ok(())

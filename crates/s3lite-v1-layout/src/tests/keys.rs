@@ -148,10 +148,7 @@ fn a_key_being_written_keeps_to_the_rules_of_every_request() {
     assert_eq!(format.check_write_key("folder/"), Ok(()));
     assert_eq!(format.check_write_key("/a"), Err(LayoutError::InvalidPath));
     assert_eq!(format.check_write_key("a//b"), Err(LayoutError::InvalidPath));
-    assert_eq!(
-        format.check_write_key(&"n".repeat(256)),
-        Err(LayoutError::NameTooLong)
-    );
+    assert_eq!(format.check_write_key(&"n".repeat(256)), Err(LayoutError::NameTooLong));
 }
 
 #[test]
