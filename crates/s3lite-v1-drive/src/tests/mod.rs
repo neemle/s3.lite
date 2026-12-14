@@ -11,6 +11,7 @@ mod failures_commit;
 mod files;
 mod open;
 mod parity;
+mod parity_corners;
 mod parity_moves;
 mod parts;
 mod records;

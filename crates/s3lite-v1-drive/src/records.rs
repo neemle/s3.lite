@@ -87,10 +87,12 @@ impl V1Drive {
         };
         let journal = match self.formats.metadata.decode(&bytes) {
             Ok(journal) => journal,
-            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) if oldest_form(&bytes) => {
-                return Err(DriveError::OlderForm);
+            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => {
+                if oldest_form(&bytes) {
+                    return Err(DriveError::OlderForm);
+                }
+                Journal::default()
             }
-            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => Journal::default(),
             Err(error) => return Err(from_metadata(error)),
         };
         Ok((Some(bytes), journal))
