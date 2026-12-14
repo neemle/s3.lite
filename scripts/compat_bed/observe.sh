@@ -301,11 +301,17 @@ credentials_view() {
 
 # observe <file> <with the admin view: 0|1>
 observe() {
-  local file=$1 work identities
+  local file=$1 work identities since
   work=$(mktemp -d)
+  since=${EPOCHREALTIME/./}
   identities=$(credentials_view "$work")
+  took "${TURN:-} look: identities" "$since"
+  since=${EPOCHREALTIME/./}
   s3_view "$work" >"$work/s3"
+  took "${TURN:-} look: buckets and uploads" "$since"
+  since=${EPOCHREALTIME/./}
   if [ "$2" = 1 ]; then admin_dump >"$work/admin"; else echo '{}' >"$work/admin"; fi
+  took "${TURN:-} look: admin" "$since"
   jq -S -n --argjson identities "$identities" --slurpfile s3 "$work/s3" --slurpfile admin "$work/admin" \
     '{$identities} + $s3[0] + {admin: $admin[0]}' >"$file"
   find "$work" -type f -delete

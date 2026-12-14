@@ -316,6 +316,33 @@ read_xml() {
   printf '%s\n' "$answer"
 }
 
+# took <phase> <since>: a line of $PHASES with the seconds since then; <since> is ${EPOCHREALTIME/./}
+took() {
+  local tenths=$(((${EPOCHREALTIME/./} - $2) / 100000))
+  printf '%s\t%d.%d\n' "$1" $((tenths / 10)) $((tenths % 10)) >>"${PHASES:-/dev/null}"
+}
+
+# phase_table <file of took lines>...: the seconds of each phase in each file, and their sum over the files; then the same
+# summed over the phases that differ only in the turn, their first word
+phase_table() {
+  awk -F'\t' '
+    FNR == 1 { files++ }
+    { kind = $1; sub(/^[^ ]* /, "", kind)
+      if (!($1 in seen)) { seen[$1] = 1; phase[++phases] = $1 }
+      if (!(kind in of)) { of[kind] = 1; class[++classes] = kind }
+      one[$1, files] += $2; sum[kind, files] += $2 }
+    function row(name, values,   f, total, line) {
+      line = ""
+      for (f = 1; f <= files; f++) { line = line sprintf("%9.1f", values[name, f]); total += values[name, f] }
+      printf "%s%10.1f  %s\n", line, total, name
+    }
+    END {
+      for (i = 1; i <= phases; i++) row(phase[i], one)
+      print "summed over the turns:"
+      for (i = 1; i <= classes; i++) row(class[i], sum)
+    }' "$@"
+}
+
 # the calls by kind, and whether the CLI made each kind and saw each error answer
 coverage_of_calls() {
   [ -s "$CALLS" ] || { echo "no call was made"; return 1; }

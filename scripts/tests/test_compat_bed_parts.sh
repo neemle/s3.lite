@@ -102,4 +102,20 @@ test_a_retention_date_reads_as_the_cli_shows_it() {
 2031-06-01T01:02:03.120Z 2031-06-01T01:02:03.120000+00:00
 DATES
 }
+
+test_the_time_of_each_phase_is_added_up() {
+  local PHASES=$TMP/phases.a
+  : >"$PHASES"
+  took "1-write start" "$((${EPOCHREALTIME/./} - 2500000))"
+  has "tenths of a second" $'1-write start\t2.5' "$(cat "$PHASES")"
+  printf '%s\t%s\n' '1-write start' 1.5 '1-write write: data' 80.0 '3-continue start' 2.0 >"$TMP/phases.a"
+  printf '%s\t%s\n' '1-write start' 2.5 '3-continue start' 3.0 '1-write start' 1.0 >"$TMP/phases.b"
+  run phase_table "$TMP/phases.a" "$TMP/phases.b"
+  eq "by phase, then by kind" "      1.5      3.5       5.0  1-write start
+     80.0      0.0      80.0  1-write write: data
+      2.0      3.0       5.0  3-continue start
+summed over the turns:
+      3.5      6.5      10.0  start
+     80.0      0.0      80.0  write: data" "$OUT"
+}
 run_tests

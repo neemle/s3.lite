@@ -258,15 +258,17 @@ data_settings() {
   done
 }
 
+DATA_GROUPS=(plain versions locking encrypted compressed settings)
+
 write_initial() {
+  local group since
   mkdir -p "$CTX/pending" "$CTX/versions"
   : >"$CTX/open"
-  data_plain
-  data_versions
-  data_locking
-  data_encrypted
-  data_compressed
-  data_settings
+  for group in "${DATA_GROUPS[@]}"; do
+    since=${EPOCHREALTIME/./}
+    "data_$group"
+    took "${TURN:-} data group: $group" "$since"
+  done
 }
 
 # --- on top of what the other server wrote ----------------------------------------------------------------------------
