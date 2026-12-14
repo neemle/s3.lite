@@ -3,6 +3,7 @@ use crate::cmd::metacache_set::ListPathOptions;
 use crate::cmd::support::bug_log_if;
 use s3lite_types::reloc::misc::must_get_uuid;
 use anyhow::anyhow;
+use s3lite_kernel::domain::kernel::objnames::is_single_path_segment;
 use s3lite_ctx::Ctx;
 
 // markerTagVersion is the marker version.
@@ -40,7 +41,7 @@ impl ListPathOptions {
             return;
         }
         match kv[0] {
-            "id" => self.id = kv[1].to_string(),
+            "id" => self.resume_cache(kv[1]),
             "return" => self.restart_listing(),
             // pool
             "p" => match kv[1].parse::<i64>() {
@@ -54,6 +55,15 @@ impl ListPathOptions {
             },
             // Ignore unknown
             _ => {}
+        }
+    }
+
+    /// Resumes the cache `id`, which names the directory of the cache: anything but one name starts a new listing.
+    fn resume_cache(&mut self, id: &str) {
+        if is_single_path_segment(id) {
+            self.id = id.to_string();
+        } else {
+            self.restart_listing();
         }
     }
 

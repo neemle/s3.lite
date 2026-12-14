@@ -73,6 +73,11 @@ pub fn has_suffix(text: &str, suffix: &str) -> bool {
     text.ends_with(suffix)
 }
 
+/// Whether `name` is one plain path segment: what a client may give as the name of one file or directory.
+pub fn is_single_path_segment(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0'])
+}
+
 // Check if the incoming path has bad path components,
 // such as ".." and "."
 pub fn has_bad_path_component(path: &str) -> bool {
