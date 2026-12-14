@@ -20,7 +20,7 @@ const ARGUMENTS: &str = "S3LITE_TEST_CLI_ARGUMENTS";
 fn program() {
     let Ok(arguments) = std::env::var(ARGUMENTS) else { return };
     let arguments: Vec<String> = arguments.lines().map(str::to_string).collect();
-    let serves = arguments.iter().any(|argument| argument == "server");
+    let serves = arguments.iter().any(|argument| argument == "server") && !arguments.iter().any(|argument| argument == "--help");
     let command = start_server(arguments);
     if serves {
         let mut input = Vec::new();

@@ -16,7 +16,9 @@ pub struct Cluster {
 impl Cluster {
     /// Two nodes with two drives each in one erasure set.
     pub fn start(directory: &TempDir) -> Cluster {
-        let addresses = [format!("127.0.0.1:{}", free_port()), format!("127.0.0.1:{}", free_port())];
+        // inside a container a node waits for its peers to resolve to another address than the loopback one
+        let host = host_address();
+        let addresses = [format!("{host}:{}", free_port()), format!("{host}:{}", free_port())];
         let drives: Vec<String> = (0..4)
             .map(|drive| format!("http://{}{}", addresses[drive / 2], directory.join(&format!("drive{drive}"))))
             .collect();
@@ -54,6 +56,15 @@ impl Drop for Cluster {
             let _ = node.kill();
         }
     }
+}
+
+/// The address this host reaches others from; the loopback address without a route. Nothing is sent.
+fn host_address() -> String {
+    let routed = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|socket| {
+        socket.connect("192.0.2.1:9")?;
+        socket.local_addr()
+    });
+    routed.map_or_else(|_| "127.0.0.1".to_string(), |address| address.ip().to_string())
 }
 
 fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) -> Child {

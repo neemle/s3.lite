@@ -30,6 +30,11 @@ fn stored() -> Resp {
     Resp::ok().header("ETag", "\"one\"").header("x-amz-version-id", "v1")
 }
 
+/// Options that split an upload into parts of the smallest size.
+fn in_small_parts() -> PutObjectOptions {
+    PutObjectOptions { part_size: PART as u64, ..Default::default() }
+}
+
 fn options_of_every_header() -> PutObjectOptions {
     let mut options = PutObjectOptions {
         content_type: "text/plain".into(),
@@ -49,7 +54,7 @@ fn options_of_every_header() -> PutObjectOptions {
     options.user_metadata.insert("owner".into(), "carol".into());
     options.user_tags.insert("colour".into(), "red".into());
     options.internal.replication_request = true;
-    options.internal.source_version_id = "v0".into();
+    options.internal.source_version_id = "0f8fad5b-d9cb-469f-a165-70867728950e".into();
     options.internal.source_e_tag = "e0".into();
     options
 }
@@ -74,11 +79,11 @@ async fn an_object_that_does_not_fit_one_part_goes_in_parts() {
     let content = vec![7u8; PART + 1];
     for size in [content.len() as i64, -1] {
         let fake = Fake::start(|request| parts(request, None)).await;
-        let info = client(&fake).put_object(&(), upload(&content, size), PutObjectOptions::default()).await.unwrap();
+        let info = client(&fake).put_object(&(), upload(&content, size), in_small_parts()).await.unwrap();
         assert_eq!((info.e_tag.as_str(), fake.count()), ("whole", 4));
     }
     let fake = Fake::start(|request| parts(request, None)).await;
-    let empty = client(&fake).put_object(&(), upload(b"", -1), PutObjectOptions::default()).await.unwrap();
+    let empty = client(&fake).put_object(&(), upload(b"", -1), in_small_parts()).await.unwrap();
     assert_eq!(empty.e_tag, "whole");
 }
 
@@ -87,12 +92,12 @@ async fn a_failed_part_aborts_the_upload() {
     let content = vec![7u8; PART + 1];
     for size in [content.len() as i64, -1] {
         let fake = Fake::start(|request| parts(request, Some("2"))).await;
-        let result = client(&fake).put_object(&(), upload(&content, size), PutObjectOptions::default()).await;
+        let result = client(&fake).put_object(&(), upload(&content, size), in_small_parts()).await;
         assert!(result.is_err());
         assert!(fake.requests().iter().any(|request| request.method == "DELETE"));
     }
     let fake = Fake::start(|request| parts(request, None)).await;
-    let short = client(&fake).put_object(&(), upload(b"short", PART as i64 * 2), PutObjectOptions::default()).await;
+    let short = client(&fake).put_object(&(), upload(b"short", PART as i64 * 2), in_small_parts()).await;
     assert!(short.is_err(), "the reader ends before its size");
 }
 
