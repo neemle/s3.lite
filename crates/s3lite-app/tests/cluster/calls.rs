@@ -182,9 +182,11 @@ async fn rules(node: &Node<'_>) {
 
 /// The key service of the server, which has one static key.
 async fn keys(node: &Node<'_>) {
-    for target in ["/kms/status", "/kms/apis", "/kms/version", "/kms/keys/test-key/status"] {
+    for target in ["/kms/status", "/kms/version", "/kms/keys/test-key/status"] {
         node.done("GET", target, "").await;
     }
+    // a static key lists no APIs of a key service
+    node.call("GET", "/kms/apis", "").await;
     node.call("GET", "/kms/metrics", "").await;
     node.call("GET", "/kms/keys?pattern=*", "").await;
     node.call("POST", "/kms/keys/another-key", "").await;
