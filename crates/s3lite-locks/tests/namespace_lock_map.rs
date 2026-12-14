@@ -124,6 +124,8 @@ async fn a_cancelled_caller_is_told_so_and_not_that_the_wait_ran_out() {
 fn the_failure_of_a_lock_is_a_timeout_unless_the_context_was_cancelled() {
     assert!(lock_failure(&Ctx::background()).downcast_ref::<OperationTimedOut>().is_some());
     assert_eq!(lock_failure(&cancelled()).downcast_ref::<CtxError>(), Some(&CtxError::Canceled));
+    let late = Ctx::background().with_timeout(Duration::ZERO);
+    assert!(lock_failure(&late).downcast_ref::<OperationTimedOut>().is_some(), "a deadline that passed is a timeout");
 }
 
 #[tokio::test(start_paused = true)]

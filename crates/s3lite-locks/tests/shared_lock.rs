@@ -80,7 +80,12 @@ async fn users_get_the_context_of_the_lock_and_a_lost_lock_is_taken_again() {
     let merged = shared.get_lock(&caller).await;
     caller.cancel();
     merged.cancelled().await;
+
+    // the supervised routine ends with the node and lets go of the shared lock
     node.cancel();
+    while Arc::strong_count(&shared) > 1 {
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test]
