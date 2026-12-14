@@ -137,6 +137,7 @@ fn a_configuration_change_applies_its_document_at_the_source_time() {
 
     let later = Timestamp::from_secs_nanos(30, 0);
     let mut metadata = new_bucket_metadata("reports");
+    metadata.created = Timestamp::from_secs_nanos(10, 0);
     let document = br#"{"size":7,"quotatype":"hard"}"#;
     let change = BucketConfigChange::new("reports", BUCKET_QUOTA_CONFIG_FILE, document.to_vec());
     assert!(change.parse && change.source_time.is_none());

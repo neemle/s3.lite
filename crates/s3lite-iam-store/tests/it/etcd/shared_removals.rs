@@ -14,6 +14,7 @@ use s3lite_time::Timestamp;
 
 mod group_cleanup;
 mod record_form;
+mod finishing;
 mod stored_claims;
 
 fn shared_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {

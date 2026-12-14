@@ -15,6 +15,7 @@ use std::{collections::HashMap, sync::Arc};
 
 mod children;
 mod failures;
+mod finishing;
 mod group_cleanup;
 mod record_form;
 mod removal_order;

@@ -1,5 +1,6 @@
 use crate::object::local_objects;
 use s3lite_iam_store::internal::auth;
+use s3lite_iam_store::AuthPorts;
 use s3lite_iam_store::{
     IAM_PARENT_REVOCATION_CLAIM, IAMObjectStore, IamIdentityEdit, IamRevision, IamRevisionError, IamRevisionTarget,
     IamExpirationCleanupState, SRError, check_iam_parent_revision, expire_iamsts_config, iam_replication_error, load_iam_revision,
