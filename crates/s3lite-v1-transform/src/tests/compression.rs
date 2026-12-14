@@ -99,6 +99,7 @@ fn an_encrypted_version_without_parts_derives_its_size_from_the_stored_one() {
     let size = |stored| size_of(customer_entries(), Parts::default(), stored);
     assert_eq!(size(stored), Ok(100));
     assert_eq!(size(-1), Err(TransformError::Damaged("size")));
+    assert_eq!(size(7), Err(TransformError::Damaged("encrypted size")));
 }
 
 #[test]
