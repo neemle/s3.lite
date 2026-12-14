@@ -45,7 +45,7 @@ async fn a_create_refuses_when_the_stored_record_cannot_be_read() {
     objects.insert(&path, marshal_iam_any(&removed).unwrap(), Timestamp::now());
     let storage = UnlockedStore { inner: store, reads: AtomicUsize::new(0), fail_after_reads: 1 };
     let ctx = Ctx::background();
-    let mut create = IamIdentityCreate { user_identity: new_user_identity(auth::create_credentials("dup-key", "unit-test-svc-secret").unwrap()) };
+    let mut create = IamIdentityCreate { user_identity: new_user_identity(auth::create_credentials("dup-key", crate::keys::service_secret()).unwrap()) };
 
     let error = save_iam_revision(&auth, &ctx, &storage, IamRevisionTarget { path: &path, opts: Vec::new() }, &mut create).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk), "an unreadable record is not an absent one");

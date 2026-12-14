@@ -65,7 +65,7 @@ async fn a_live_identity_with_a_token_the_store_cannot_read_is_not_stored() {
     let ctx = Ctx::background();
     let path = get_user_identity_path("session-key", STS_USER);
     let mut claims = serde_json::Map::from_iter([("exp".to_string(), serde_json::json!(2_000_000_000_i64))]);
-    let credentials = auth::create_new_credentials_with_metadata("session-key", "unit-test-record-secret", &mut claims, "a-different-signing-key").unwrap();
+    let credentials = auth::create_new_credentials_with_metadata("session-key", crate::keys::revision_secret(), &mut claims, crate::keys::foreign_signing_key()).unwrap();
     assert!(credentials.claims.is_empty(), "the caller holds no claims: they must come from the token");
     let mut identity = new_user_identity(credentials);
 
@@ -82,7 +82,7 @@ async fn an_edit_of_a_record_with_a_token_the_store_cannot_read_is_refused() {
     let ctx = Ctx::background();
     let path = get_user_identity_path("session-key", STS_USER);
     let mut claims = serde_json::Map::from_iter([("exp".to_string(), serde_json::json!(2_000_000_000_i64))]);
-    let credentials = auth::create_new_credentials_with_metadata("session-key", "unit-test-record-secret", &mut claims, "a-different-signing-key").unwrap();
+    let credentials = auth::create_new_credentials_with_metadata("session-key", crate::keys::revision_secret(), &mut claims, crate::keys::foreign_signing_key()).unwrap();
     let stored = new_user_identity(credentials);
     objects.insert(&path, marshal_iam_any(&stored).unwrap(), Timestamp::now());
 

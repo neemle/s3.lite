@@ -74,7 +74,7 @@ async fn a_derived_credential_is_not_verified_when_its_parent_revision_cannot_be
     let (store, objects) = local_objects();
     let api: &dyn IAMStorageAPI = &store;
     let ctx = Ctx::background();
-    let mut credentials = auth::create_credentials("svc-reader", "unit-test-svc-secret").unwrap();
+    let mut credentials = auth::create_credentials("svc-reader", crate::keys::service_secret()).unwrap();
     credentials.parent_user = "boss".to_string();
 
     objects.fail_next_read(&get_user_identity_path("boss", REG_USER), StorageError::FaultyDisk);

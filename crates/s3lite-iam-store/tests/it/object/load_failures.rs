@@ -109,7 +109,7 @@ async fn a_deleted_sts_record_past_its_expiry_is_reclaimed_when_it_is_read() {
     let ctx = with_iam_expiration_cleanup(&Ctx::background());
     let mut claims = serde_json::Map::from_iter([("exp".into(), serde_json::json!(1_700_000_000))]);
     let credentials = auth::create_new_credentials_with_metadata(
-        "expired-token", "object-record-test-secret", &mut claims, "unit-test-signing-key",
+        "expired-token", crate::keys::record_secret(), &mut claims, crate::keys::signing_key(),
     ).unwrap();
     let mut token = new_user_identity(credentials);
     token.deleted = true;

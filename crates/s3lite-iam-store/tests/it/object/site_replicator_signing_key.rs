@@ -1,6 +1,3 @@
-use s3lite_ports::ports::{iam::MappedPolicyKey, object::ObjectLayer};
-use std::{collections::HashMap, sync::Arc, time::Duration};
-
 mod site_group_member_tests;
 mod iam_without_key_tests;
 mod site_replicator_tests;

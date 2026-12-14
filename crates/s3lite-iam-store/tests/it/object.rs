@@ -107,7 +107,7 @@ async fn object_cache_rebuild_recovers_persisted_users_groups_and_mapped_policie
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
     let request = admin_types::AddOrUpdateUserReq {
-        secret_key: "object-record-test-secret".into(),
+        secret_key: crate::keys::record_secret().into(),
         status: admin_types::ACCOUNT_ENABLED,
         ..Default::default()
     };
@@ -134,7 +134,7 @@ async fn object_store_reloads_the_persisted_status_of_a_disabled_user() {
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
     let request = admin_types::AddOrUpdateUserReq {
-        secret_key: "object-record-test-secret".into(),
+        secret_key: crate::keys::record_secret().into(),
         status: admin_types::ACCOUNT_ENABLED,
         ..Default::default()
     };
@@ -154,7 +154,7 @@ async fn an_expired_object_backed_sts_token_loses_only_its_own_mapping() {
     let ctx = Ctx::background();
     let mut claims = serde_json::Map::from_iter([("exp".into(), serde_json::json!(1_700_000_000))]);
     let mut credentials = auth::create_new_credentials_with_metadata(
-        "expired-token", "object-record-test-secret", &mut claims, "unit-test-signing-key",
+        "expired-token", crate::keys::record_secret(), &mut claims, crate::keys::signing_key(),
     ).unwrap();
     credentials.parent_user = "directory-reader".into();
     let mut token = new_user_identity(credentials);

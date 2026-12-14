@@ -20,7 +20,7 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 fn service_key(key: &str, parent: &str) -> auth::Credentials {
-    let secret = "object-test-service-secret";
+    let secret = crate::keys::object_service_secret();
     let mut claims = Map::from_iter([
         (PARENT_CLAIM.to_owned(), json!(parent)),
         (iam_policy_claim_name_sa(), json!(INHERITED_POLICY_TYPE)),
@@ -31,7 +31,7 @@ fn service_key(key: &str, parent: &str) -> auth::Credentials {
 }
 
 fn session_key(key: &str, parent: &str, expiry_seconds: i64) -> auth::Credentials {
-    let secret = "object-test-session-secret";
+    let secret = crate::keys::object_session_secret();
     let expires_at = Timestamp::now().0.timestamp() + expiry_seconds;
     let mut claims = Map::from_iter([
         (PARENT_CLAIM.to_owned(), json!(parent)),

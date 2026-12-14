@@ -61,7 +61,7 @@ async fn a_service_account_is_not_loaded_while_its_parent_revision_cannot_be_rea
     let (store, backend) = local_etcd();
     let api: &dyn IAMStorageAPI = &store;
     let ctx = Ctx::background();
-    let mut credentials = auth::create_credentials("svc-reader", "unit-test-svc-secret").unwrap();
+    let mut credentials = auth::create_credentials("svc-reader", crate::keys::service_secret()).unwrap();
     credentials.parent_user = "boss".to_string();
     api.save_iam_config(&ctx, &new_user_identity(credentials), &get_user_identity_path("svc-reader", SVC_USER), Vec::new()).await.unwrap();
 

@@ -119,7 +119,7 @@ async fn an_edit_for_a_previous_parent_leaves_the_service_account_unchanged() {
     assert!(s3lite_errkit::has(&error, &IamError::NoSuchServiceAccount));
     assert_eq!(
         store.load_secret_key(&ctx, "service-key", SVC_USER).await.unwrap(),
-        "unit-test-svc-secret",
+        crate::keys::service_secret(),
     );
 }
 
@@ -205,7 +205,7 @@ async fn a_failed_sts_group_refresh_keeps_the_previous_groups_visible_until_retr
     let (mut backend, transport) = local_etcd();
     backend.users_sys_type = LDAP_USERS_SYS_TYPE.to_owned();
     let store = initialized_store(backend);
-    *store.auth.active_cred().write() = auth::create_credentials("local-root", "unit-test-signing-key").unwrap();
+    *store.auth.active_cred().write() = auth::create_credentials("local-root", crate::keys::signing_key()).unwrap();
     let ctx = Ctx::background();
     let key = "directory-session";
     let parent = "uid=auditor,dc=example";

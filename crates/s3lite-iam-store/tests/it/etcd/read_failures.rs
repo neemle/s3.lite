@@ -75,7 +75,7 @@ async fn an_undecodable_policy_value_fails_an_etcd_reload_until_the_record_is_re
 fn signed_sts_credentials(key: &str, expires_at: i64, signing_key: &str) -> auth::Credentials {
     let mut claims = serde_json::Map::from_iter([("exp".into(), serde_json::json!(expires_at))]);
     let mut credentials =
-        auth::create_new_credentials_with_metadata(key, "unit-test-token-secret", &mut claims, signing_key).unwrap();
+        auth::create_new_credentials_with_metadata(key, crate::keys::token_secret(), &mut claims, signing_key).unwrap();
     credentials.parent_user = "reader".into();
     credentials
 }
@@ -85,7 +85,7 @@ async fn etcd_reload_cleans_expired_tokens_and_elapsed_tombstones() {
     let (store, _) = local_etcd();
     let ctx = Ctx::background();
     let expired = 1_700_000_000;
-    let mut identity = new_user_identity(signed_sts_credentials("expired-key", expired, "unit-test-signing-key"));
+    let mut identity = new_user_identity(signed_sts_credentials("expired-key", expired, crate::keys::signing_key()));
     let path = get_user_identity_path("expired-key", STS_USER);
     store.save_iam_config(&ctx, &identity, &path, Vec::new()).await.unwrap();
     let tombstone = UserIdentity {
@@ -113,7 +113,7 @@ async fn a_token_from_before_signing_key_rotation_is_skipped_and_kept_in_storage
     let root = auth::create_credentials("local-root", "unit-test-current-signing-key").unwrap();
     *store.auth.active_cred().write() = root;
     let expiry = Timestamp::now().timestamp() + 900;
-    let token = signed_sts_credentials("earlier-key", expiry, "unit-test-previous-signing-key");
+    let token = signed_sts_credentials("earlier-key", expiry, crate::keys::previous_signing_key());
     let mut identity = new_user_identity(token.clone());
     let path = get_user_identity_path("earlier-key", STS_USER);
     store.save_iam_config(&ctx, &identity, &path, Vec::new()).await.unwrap();

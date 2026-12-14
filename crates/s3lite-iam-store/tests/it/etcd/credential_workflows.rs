@@ -13,7 +13,7 @@ pub(super) fn local_iam_sys() -> IAMStoreSys {
     let (backend, _) = local_etcd();
     let store = initialized_store(backend);
     *store.auth.active_cred().write() =
-        auth::create_credentials("local-root", "unit-test-signing-key").unwrap();
+        auth::create_credentials("local-root", crate::keys::signing_key()).unwrap();
     store
 }
 
@@ -31,7 +31,7 @@ pub(super) fn service_credentials(parent: &str) -> auth::Credentials {
 }
 
 fn service_credential_with_key(key: &str, parent: &str) -> auth::Credentials {
-    let secret = "unit-test-svc-secret";
+    let secret = crate::keys::service_secret();
     let mut claims = Map::from_iter([
         (PARENT_CLAIM.to_string(), json!(parent)),
         (iam_policy_claim_name_sa(), json!(INHERITED_POLICY_TYPE)),

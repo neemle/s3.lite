@@ -33,7 +33,7 @@ async fn the_account_listings_and_lookups_leave_out_the_derived_accounts() {
     let (storage, _) = local_objects();
     let mut cache = storage.iam_cache.write();
     cache.iam_users_map.insert("reader".to_string(), new_user_identity(auth::create_credentials("reader", "unit-test-reader-secret").unwrap()));
-    cache.iam_users_map.insert("audit-svc".to_string(), new_user_identity(service_credentials("audit-svc", "reader", "audit-svc", "", "unit-test-token-secret")));
+    cache.iam_users_map.insert("audit-svc".to_string(), new_user_identity(service_credentials("audit-svc", "reader", "audit-svc", "", crate::keys::token_secret())));
     cache.iam_users_map.insert("audit-token".to_string(), new_user_identity(temporary_credentials(storage.auth, "audit-token", "reader")));
     cache.iam_user_policy_map.insert("reader".to_string(), new_mapped_policy("audit"));
     cache.iam_policy_docs_map.insert("audit".to_string(), new_policy_doc(audit_policy()));

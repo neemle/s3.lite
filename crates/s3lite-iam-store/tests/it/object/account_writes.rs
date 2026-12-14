@@ -25,7 +25,7 @@ fn add_request(status: admin_types::AccountStatus) -> admin_types::AddOrUpdateUs
 #[tokio::test]
 async fn a_service_account_in_the_cache_cannot_be_replaced_by_a_user_record() {
     let (storage, _) = local_objects();
-    let account = service_credentials("svc-reader", "reader", "svc-reader", "", "unit-test-token-secret");
+    let account = service_credentials("svc-reader", "reader", "svc-reader", "", crate::keys::token_secret());
     storage.iam_cache.write().iam_users_map.insert("svc-reader".to_string(), new_user_identity(account));
 
     let store = object_store_sys(storage);
@@ -62,7 +62,7 @@ async fn refresh_user_groups_leaves_an_expired_service_account_alone() {
     let (storage, objects) = local_objects();
     let ctx = Ctx::background();
     let path = get_user_identity_path("idle-svc", SVC_USER);
-    let mut expired = service_credentials("idle-svc", "reader", "idle-svc", "", "unit-test-svc-secret");
+    let mut expired = service_credentials("idle-svc", "reader", "idle-svc", "", crate::keys::service_secret());
     expired.expiration = Timestamp::from_secs_nanos(1_000, 0);
     storage.save_iam_config(&ctx, &new_user_identity(expired.clone()), &path, Vec::new()).await.unwrap();
     let written = objects.record(&path).unwrap();

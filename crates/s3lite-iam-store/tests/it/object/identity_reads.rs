@@ -17,7 +17,7 @@ use std::time::Duration;
 async fn a_stored_identity_whose_token_cannot_be_verified_is_not_handed_out() {
     let (store, objects) = local_objects();
     let ctx = Ctx::background();
-    let mut credentials = auth::create_credentials("audit-token", "unit-test-token-secret").unwrap();
+    let mut credentials = auth::create_credentials("audit-token", crate::keys::token_secret()).unwrap();
     credentials.session_token = "not-a-verified-token".into();
     let path = get_user_identity_path("audit-token", STS_USER);
     objects.insert(&path, marshal_iam_any(&new_user_identity(credentials)).unwrap(), Timestamp::now());
@@ -37,7 +37,7 @@ async fn an_identity_of_a_parent_that_was_deleted_is_not_handed_out() {
     let parent = get_user_identity_path("reader", REG_USER);
     objects.insert(&parent, marshal_iam_any(&UserIdentity { version: 1, deleted: true, ..Default::default() }).unwrap(), Timestamp::now());
 
-    let mut credentials = auth::create_credentials("audit-key", "unit-test-svc-secret").unwrap();
+    let mut credentials = auth::create_credentials("audit-key", crate::keys::service_secret()).unwrap();
     credentials.parent_user = "reader".into();
     let child = get_user_identity_path("audit-key", SVC_USER);
     objects.insert(&child, marshal_iam_any(&new_user_identity(credentials)).unwrap(), Timestamp::now());
@@ -54,7 +54,7 @@ async fn an_identity_issued_before_the_revocation_of_its_parent_is_not_handed_ou
     let parent = get_user_identity_path("reader", REG_USER);
     objects.insert(&parent, marshal_iam_any(&UserIdentity { version: 1, revoked_before: Timestamp::from_secs_nanos(1_800_000_000, 0), ..Default::default() }).unwrap(), Timestamp::now());
 
-    let mut credentials = auth::create_credentials("audit-key", "unit-test-svc-secret").unwrap();
+    let mut credentials = auth::create_credentials("audit-key", crate::keys::service_secret()).unwrap();
     credentials.parent_user = "reader".into();
     let child = get_user_identity_path("audit-key", SVC_USER);
     objects.insert(&child, marshal_iam_any(&new_user_identity(credentials)).unwrap(), Timestamp::now());

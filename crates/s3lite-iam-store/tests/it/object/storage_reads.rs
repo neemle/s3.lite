@@ -136,7 +136,7 @@ async fn an_iam_reload_keeps_the_committed_cache_when_required_records_are_unrea
     let key = MappedPolicyKey { name: user, user_type: REG_USER, is_group: false };
     store.policy_db_set(&ctx, key, "audit").await.unwrap();
     let service_user = "reader-service";
-    let secret = "unit-test-service-secret";
+    let secret = crate::keys::stored_service_secret();
     let mut claims = serde_json::Map::from_iter([
         (PARENT_CLAIM.into(), serde_json::json!(user)),
         (iam_policy_claim_name_sa(), serde_json::json!(INHERITED_POLICY_TYPE)),

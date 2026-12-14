@@ -91,7 +91,7 @@ async fn a_derived_account_is_not_a_member_group_removal_may_name() {
     let auth = storage.auth;
     {
         let mut cache = storage.iam_cache.write();
-        let account = service_credentials("audit-svc", "reader", "audit-svc", "", "unit-test-token-secret");
+        let account = service_credentials("audit-svc", "reader", "audit-svc", "", crate::keys::token_secret());
         cache.iam_users_map.insert("audit-svc".to_string(), new_user_identity(account));
         // A temporary account cached among the long-term ones: the listings of the store defend
         // against the same key under both kinds, so a group may name neither.

@@ -68,7 +68,7 @@ async fn the_prior_expiry_is_retained_when_a_delayed_sts_revocation_wins() {
     let (store, _) = local_etcd();
     let ctx = Ctx::background();
     let expiry = Timestamp::now().0.timestamp() + 900;
-    let root = auth::create_credentials("local-root", "unit-test-session-signing-key").unwrap();
+    let root = auth::create_credentials("local-root", crate::keys::session_signing_key()).unwrap();
     *store.auth.active_cred().write() = root.clone();
     let mut claims = serde_json::Map::from_iter([("exp".into(), serde_json::json!(expiry))]);
     let mut credentials = auth::create_new_credentials_with_metadata(

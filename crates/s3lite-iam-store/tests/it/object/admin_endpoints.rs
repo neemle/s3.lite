@@ -24,7 +24,7 @@ fn names(values: &[&str]) -> s3lite_iam_store::s3_client::pkg::set::StringSet {
 // The object fixture starts with an empty root credential, so a session token would have nothing
 // to be signed with: every test that needs a temporary account gives the node a real one first.
 fn install_root(auth: AuthCtx<'static>) -> String {
-    let secret = "unit-test-signing-key".to_string();
+    let secret = crate::keys::signing_key().to_string();
     *auth.active_cred().write() = auth::create_credentials("local-root", &secret).unwrap();
     secret
 }
@@ -39,7 +39,7 @@ pub(super) fn temporary_credentials(auth: AuthCtx<'static>, key: &str, parent: &
     ]);
     let signing_key = install_root(auth);
     let mut credentials =
-        auth::create_new_credentials_with_metadata(key, "unit-test-token-secret", &mut claims, &signing_key).unwrap();
+        auth::create_new_credentials_with_metadata(key, crate::keys::token_secret(), &mut claims, &signing_key).unwrap();
     credentials.parent_user = parent.to_owned();
     credentials.claims = claims.clone().into_iter().collect();
     credentials
@@ -62,7 +62,7 @@ pub(super) fn service_credentials(
     if !role_arn.is_empty() {
         claims.insert(ROLE_ARN_CLAIM.to_string(), serde_json::json!(role_arn));
     }
-    let secret = "unit-test-svc-secret";
+    let secret = crate::keys::service_secret();
     let mut credentials =
         auth::create_new_credentials_with_metadata(key, secret, &mut claims, token_secret).unwrap();
     credentials.parent_user = parent.to_owned();
@@ -205,7 +205,7 @@ async fn updating_a_service_account_reports_a_storage_failure_as_it_is() {
     let (storage, objects) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    let account = service_credentials("audit-key", "reader", "reader-subject", "", "unit-test-svc-secret");
+    let account = service_credentials("audit-key", "reader", "reader-subject", "", crate::keys::service_secret());
     store.add_service_account(&ctx, account).await.unwrap();
 
     objects.fail_next_read(&get_user_identity_path("audit-key", SVC_USER), StorageError::FaultyDisk);
@@ -229,12 +229,12 @@ async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent()
         cache.iam_users_map.insert("reader".to_string(), new_user_identity(long_term));
 
         // A service account without a session token: nothing to read a parent from.
-        let mut tokenless = service_credentials("tokenless", "reader", "reader-subject", "", "");
+        let mut tokenless = service_credentials("tokenless", "reader", "reader-subject", "", &String::new());
         tokenless.session_token = String::new();
         cache.iam_users_map.insert("tokenless".to_string(), new_user_identity(tokenless));
 
         // A service account whose token cannot be read.
-        let mut unreadable = service_credentials("unreadable", "reader", "reader-subject", "", "");
+        let mut unreadable = service_credentials("unreadable", "reader", "reader-subject", "", &String::new());
         unreadable.session_token = "not-a-verified-token".into();
         cache.iam_users_map.insert("unreadable".to_string(), new_user_identity(unreadable));
 
@@ -246,8 +246,8 @@ async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent()
         cache.iam_sts_accounts_map.insert("under-root".to_string(), new_user_identity(under_root));
 
         // Two service accounts of the same parent with two different roles.
-        let first = service_credentials("audit-a", "reader", "reader-subject", "arn:aws:iam::1:role/a", "unit-test-svc-secret");
-        let second = service_credentials("audit-b", "reader", "reader-subject", "arn:aws:iam::1:role/b", "unit-test-svc-secret");
+        let first = service_credentials("audit-a", "reader", "reader-subject", "arn:aws:iam::1:role/a", crate::keys::service_secret());
+        let second = service_credentials("audit-b", "reader", "reader-subject", "arn:aws:iam::1:role/b", crate::keys::service_secret());
         cache.iam_users_map.insert("audit-a".to_string(), new_user_identity(first));
         cache.iam_users_map.insert("audit-b".to_string(), new_user_identity(second));
     }

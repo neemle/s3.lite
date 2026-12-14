@@ -109,7 +109,7 @@ async fn a_store_with_a_singleflight_group_forgets_the_in_flight_lookup_of_a_key
 async fn a_failed_durable_delete_in_a_token_revocation_is_reported_and_keeps_the_cached_account() {
     let (backend, transport) = local_etcd();
     let store = initialized_store(backend);
-    *store.auth.active_cred().write() = auth::create_credentials("local-root", "unit-test-signing-key").unwrap();
+    *store.auth.active_cred().write() = auth::create_credentials("local-root", crate::keys::signing_key()).unwrap();
     let ctx = Ctx::background();
     add_reader(&store, &ctx, "reader").await;
     let token = session_credentials(&store, "report-token", "reader", "report-job");

@@ -40,7 +40,7 @@ async fn a_status_change_refuses_an_account_that_is_not_a_long_term_one() {
     let ctx = Ctx::background();
     for account in ["cached-token", "stored-token"] {
         let refused = store.set_user_status(&ctx, account, admin_types::ACCOUNT_DISABLED).await.unwrap_err();
-        assert!(s3lite_errkit::has(&refused, &IamError::IAMActionNotAllowed), "{account}: {refused:#}");
+        assert!(s3lite_errkit::has(&refused, &IamError::IAMActionNotAllowed));
     }
     let cache = store.rlock();
     assert!(cache.iam_users_map.contains_key("cached-token"), "the refused account stays as it was");
@@ -52,7 +52,7 @@ async fn a_service_account_whose_token_cannot_be_read_is_not_left_in_the_cache()
     let (storage, _) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    let mut account = service_credentials("audit-svc", "reader", "audit-svc", "", "unit-test-token-secret");
+    let mut account = service_credentials("audit-svc", "reader", "audit-svc", "", crate::keys::token_secret());
     account.session_token = "not-a-token-of-this-site".to_string();
 
     let error = store.add_service_account(&ctx, account).await.unwrap_err();

@@ -58,7 +58,7 @@ async fn a_parent_deletion_that_cannot_reload_its_service_account_reports_the_fa
     let (storage, objects) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    store.add_service_account(&ctx, service_credentials("svc-child", "boss", "boss-subject", "", "unit-test-svc-secret")).await.unwrap();
+    store.add_service_account(&ctx, service_credentials("svc-child", "boss", "boss-subject", "", crate::keys::service_secret())).await.unwrap();
     objects.fail_next_read(&get_user_identity_path("svc-child", SVC_USER), StorageError::FaultyDisk);
 
     let error = store.user_deletion_notification_handler(&ctx, "boss").await.unwrap_err();

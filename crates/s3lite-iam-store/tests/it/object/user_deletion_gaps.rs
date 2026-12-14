@@ -27,7 +27,7 @@ async fn deleting_a_service_account_the_drive_refuses_to_write_reports_the_failu
     let (storage, objects) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", "unit-test-svc-secret")).await.unwrap();
+    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", crate::keys::service_secret())).await.unwrap();
     objects.fail_next_write(&get_user_identity_path("svc-key", SVC_USER), StorageError::FaultyDisk);
 
     let error = store.delete_user(&ctx, "svc-key", SVC_USER).await.unwrap_err();
@@ -41,7 +41,7 @@ async fn deleting_a_service_account_without_a_revocation_boundary_uses_the_recor
     let (storage, objects) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", "unit-test-svc-secret")).await.unwrap();
+    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", crate::keys::service_secret())).await.unwrap();
 
     store.delete_user(&ctx, "svc-key", SVC_USER).await.unwrap();
 
@@ -58,7 +58,7 @@ async fn a_credential_issued_after_the_parent_revocation_outlives_the_deletion()
     let ctx = Ctx::background();
     let request = admin_types::AddOrUpdateUserReq { secret_key: "unit-test-boss-secret".into(), status: admin_types::ACCOUNT_ENABLED, ..Default::default() };
     store.add_user(&ctx, "boss", request).await.unwrap();
-    let mut child = service_credentials("svc-child", "boss", "boss-subject", "", "unit-test-svc-secret");
+    let mut child = service_credentials("svc-child", "boss", "boss-subject", "", crate::keys::service_secret());
     child.claims.insert(IAM_PARENT_REVOCATION_CLAIM.to_string(), serde_json::Value::String(Timestamp::from_secs_nanos(4_000_000_000, 0).to_rfc3339_nano()));
     store.lock().await.iam_users_map.insert("svc-child".to_string(), new_user_identity(child));
 
@@ -76,7 +76,7 @@ async fn an_expiring_service_account_is_dropped_from_the_cache_without_a_tombsto
     let ctx = Ctx::background();
     let request = admin_types::AddOrUpdateUserReq { secret_key: "unit-test-boss-secret".into(), status: admin_types::ACCOUNT_ENABLED, ..Default::default() };
     store.add_user(&ctx, "boss", request).await.unwrap();
-    let mut child = service_credentials("expiring-svc", "boss", "boss-subject", "", "unit-test-svc-secret");
+    let mut child = service_credentials("expiring-svc", "boss", "boss-subject", "", crate::keys::service_secret());
     child.expiration = Timestamp::from_secs_nanos(4_000_000_000, 0);
     store.lock().await.iam_users_map.insert("expiring-svc".to_string(), new_user_identity(child));
 
@@ -107,7 +107,7 @@ async fn a_temporary_credential_whose_token_cannot_be_read_is_refused() {
     let (storage, _) = local_objects();
     let store = object_store_sys(storage);
     let ctx = Ctx::background();
-    let mut credentials = auth::create_credentials("tok-b", "unit-test-token-secret").unwrap();
+    let mut credentials = auth::create_credentials("tok-b", crate::keys::token_secret()).unwrap();
     credentials.session_token = "not-a-signed-token".to_string();
     credentials.expiration = Timestamp::from_secs_nanos(4_000_000_000, 0);
     credentials.parent_user = "boss".to_string();

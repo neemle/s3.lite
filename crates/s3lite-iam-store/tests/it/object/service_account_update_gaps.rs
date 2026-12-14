@@ -18,7 +18,7 @@ async fn store_with_service_account() -> IAMStoreSys {
     let ctx = Ctx::background();
     let request = admin_types::AddOrUpdateUserReq { secret_key: "unit-test-boss-secret".into(), status: admin_types::ACCOUNT_ENABLED, ..Default::default() };
     store.add_user(&ctx, "boss", request).await.unwrap();
-    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", "unit-test-svc-secret")).await.unwrap();
+    store.add_service_account(&ctx, service_credentials("svc-key", "boss", "boss-subject", "", crate::keys::service_secret())).await.unwrap();
     store
 }
 
@@ -32,7 +32,7 @@ async fn updating_a_service_account_with_an_impossible_secret_key_reports_it_and
     assert!(s3lite_errkit::has(&error, &auth::CredentialError::InvalidSecretKeyLength), "{error:#}");
     let (stored, found) = store.get_user("svc-key");
     assert!(found, "the refused edit must not remove the account");
-    assert_eq!(stored.credentials.secret_key, "unit-test-svc-secret", "the account keeps the secret the edit wanted to replace");
+    assert_eq!(stored.credentials.secret_key, crate::keys::service_secret(), "the account keeps the secret the edit wanted to replace");
 }
 
 #[tokio::test]
@@ -70,7 +70,7 @@ async fn updating_a_service_account_with_a_session_policy_of_an_unknown_version_
 async fn a_replicated_snapshot_replaces_the_service_account_it_carries() {
     let store = store_with_service_account().await;
     let ctx = with_iam_replication_time(&Ctx::background(), Timestamp::from_secs_nanos(4_000_000_000, 0));
-    let mut replacement = service_credentials("svc-key", "boss", "boss-subject", "", "unit-test-svc-secret");
+    let mut replacement = service_credentials("svc-key", "boss", "boss-subject", "", crate::keys::service_secret());
     replacement.name = "peer snapshot".into();
 
     store.add_service_account(&ctx, replacement).await.unwrap();
@@ -84,7 +84,7 @@ async fn a_replicated_snapshot_replaces_the_service_account_it_carries() {
 async fn a_replicated_snapshot_never_takes_the_key_of_a_plain_account() {
     let store = store_with_service_account().await;
     let ctx = with_iam_replication_time(&Ctx::background(), Timestamp::from_secs_nanos(4_000_000_000, 0));
-    let snapshot = service_credentials("boss", "boss", "boss-subject", "", "unit-test-svc-secret");
+    let snapshot = service_credentials("boss", "boss", "boss-subject", "", crate::keys::service_secret());
 
     let error = store.add_service_account(&ctx, snapshot).await.unwrap_err();
 
@@ -98,7 +98,7 @@ async fn a_replicated_snapshot_never_takes_the_key_of_a_plain_account() {
 async fn a_local_create_refuses_an_access_key_that_is_already_a_service_account() {
     let store = store_with_service_account().await;
     let ctx = Ctx::background();
-    let taken = service_credentials("svc-key", "boss", "boss-subject", "", "unit-test-svc-secret");
+    let taken = service_credentials("svc-key", "boss", "boss-subject", "", crate::keys::service_secret());
 
     let error = store.add_service_account(&ctx, taken).await.unwrap_err();
 
@@ -109,7 +109,7 @@ async fn a_local_create_refuses_an_access_key_that_is_already_a_service_account(
 async fn a_service_account_cannot_be_created_for_another_service_account() {
     let store = store_with_service_account().await;
     let ctx = Ctx::background();
-    let nested = service_credentials("nested-key", "svc-key", "svc-key", "", "unit-test-nested-secret");
+    let nested = service_credentials("nested-key", "svc-key", "svc-key", "", crate::keys::nested_secret());
 
     let error = store.add_service_account(&ctx, nested).await.unwrap_err();
 

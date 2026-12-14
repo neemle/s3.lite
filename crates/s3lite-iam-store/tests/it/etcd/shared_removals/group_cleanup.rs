@@ -5,7 +5,7 @@ use super::super::{MemoryKv, PausedRange, RangePause};
 use s3lite_iam_store::{GroupInfo, IAMStoreSys, get_group_info_path, get_user_identity_path};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::Arc;
 
 // The clean-up of a removed user reads the group, then `meanwhile` happens to it before the write. The removal succeeds.
 async fn removed_while_the_clean_up_works(meanwhile: impl Fn(&MemoryKv, &str)) -> Arc<MemoryKv> {

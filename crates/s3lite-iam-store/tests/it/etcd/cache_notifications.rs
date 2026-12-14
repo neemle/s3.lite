@@ -22,7 +22,7 @@ pub(super) fn peers() -> (IAMStoreSys, IAMStoreSys) {
 fn peers_with_transport() -> (IAMStoreSys, IAMStoreSys, Arc<MemoryKv>) {
     let (backend, transport) = local_etcd();
     *backend.auth.active_cred().write() =
-        auth::create_credentials("local-root", "unit-test-signing-key").unwrap();
+        auth::create_credentials("local-root", crate::keys::signing_key()).unwrap();
     let watcher = new_iam_etcd_store(
         backend.client.clone(), backend.users_sys_type.clone(), backend.auth,
     );
