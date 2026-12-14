@@ -15,7 +15,7 @@ pub(super) fn settings_with(subsystem: &str, key: &str, value: &str) -> config::
 }
 
 #[derive(Default)]
-pub(super) struct WorkerCount(AtomicI32);
+pub(super) struct WorkerCount(pub(super) AtomicI32);
 
 impl HubAny for WorkerCount {
     fn hub_as_any(&self) -> &dyn std::any::Any { self }

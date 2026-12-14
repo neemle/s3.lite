@@ -14,14 +14,14 @@ fn every_listed_sub_system_describes_its_keys_by_name_and_by_environment_variabl
     init_help(state.host_ports());
 
     let listed = get_help("", "", false).unwrap().keys_help;
-    assert!(listed.iter().any(|entry| entry.key == config::NOTIFY_WEBHOOK_SUB_SYS));
+    assert!(listed.0.iter().any(|entry| entry.key == config::NOTIFY_WEBHOOK_SUB_SYS));
     let mut multiple = 0;
-    for entry in &listed {
+    for entry in &listed.0 {
         let plain = get_help(&entry.key, "", false).unwrap();
         let env = get_help(&entry.key, "", true).unwrap();
         assert_eq!(plain.sub_sys, entry.key);
-        assert_eq!(plain.keys_help.len(), env.keys_help.len(), "{}", entry.key);
-        for key in &env.keys_help {
+        assert_eq!(plain.keys_help.0.len(), env.keys_help.0.len(), "{}", entry.key);
+        for key in &env.keys_help.0 {
             assert!(key.key.starts_with(config::ENV_PREFIX), "{}: {}", entry.key, key.key);
         }
         multiple += usize::from(plain.multiple_targets);

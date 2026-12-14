@@ -1,5 +1,5 @@
 //! Applying and reloading the server configuration: worker limits, DNS store, targets and help.
-use s3lite_config_svc::cmd::{AppState, ConfigApplier};
+use s3lite_config_svc::cmd::{AppState, ConfigApplier, ExpiryStateHandle};
 use s3lite_config_svc::internal::config::{self, dns};
 use s3lite_ctx::Ctx;
 use s3lite_etcd::internal::config::etcd;
