@@ -1,4 +1,4 @@
-use s3lite_kernel::domain::kernel::JsonText;
+use s3lite_kernel::domain::kernel::json_text::JsonText;
 
 fn read(document: &str) -> serde_json::Result<JsonText> {
     serde_json::from_str(document)

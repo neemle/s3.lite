@@ -1,5 +1,5 @@
 //! Tests of [`s3lite_kernel::domain::kernel::vendor`].
-use s3lite_kernel::domain::kernel::vendor::{ENV_VENDOR_COMPAT, Vendor, VendorError, active, arn_prefix, brand, header_prefix, header_prefix_canonical, install, name, title};
+use s3lite_kernel::domain::kernel::vendor::{ENV_VENDOR_COMPAT, Vendor, VendorError, active, install};
 
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/vendor_compat.txt");
 

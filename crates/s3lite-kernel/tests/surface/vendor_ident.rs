@@ -1,6 +1,6 @@
 //! Tests of [`s3lite_kernel::domain::kernel::vendor_ident`].
 use s3lite_kernel::domain::kernel::vendor::{Vendor, active};
-use s3lite_kernel::domain::kernel::vendor_ident::{Ident, brand};
+use s3lite_kernel::domain::kernel::vendor_ident::{Ident};
 use crate::vendor_tests::{compat_expect, compat_fixture};
 
 static HEADER: Ident = Ident::header("multipart-checksum");

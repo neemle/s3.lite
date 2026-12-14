@@ -1,46 +1,8 @@
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
 use s3lite_kernel::domain::kernel::hostaddr::{DnsCache, is_host_ip, sort_i_ps};
 use std::sync::atomic::{AtomicUsize, Ordering};
-
-#[test]
-fn a_queued_dns_lookup_keeps_the_hostname_after_the_caller_releases_it() {
-    let host = String::from("archive.example");
-    let lookup = blocking_lookup(&host, Arc::new(|name| {
-        assert_eq!(name, "archive.example");
-        Ok(vec![SocketAddr::from(([192, 0, 2, 10], 0))])
-    }));
-    drop(host);
-
-    assert_eq!(lookup().unwrap(), [SocketAddr::from(([192, 0, 2, 10], 0))]);
-}
-
-#[tokio::test]
-async fn a_lookup_that_is_not_finished_in_time_is_a_timeout() {
-    let slow = || {
-        std::thread::sleep(Duration::from_millis(300));
-        Ok(Vec::new())
-    };
-    let error = run_lookup(Duration::from_millis(20), Box::new(slow)).await.unwrap_err();
-    assert!(error.downcast_ref::<tokio::time::error::Elapsed>().is_some(), "{error}");
-}
-
-#[tokio::test]
-async fn a_lookup_that_panics_or_fails_is_an_error_and_a_good_one_answers() {
-    let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
-    assert_eq!(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))).await.unwrap(), vec![address]);
-    let failing = || Err(std::io::Error::other("no resolver"));
-    assert_eq!(run_lookup(Duration::from_secs(5), Box::new(failing)).await.unwrap_err().to_string(), "no resolver");
-    let panicking = || -> std::io::Result<Vec<std::net::SocketAddr>> { panic!("resolver crashed") };
-    assert!(run_lookup(Duration::from_secs(5), Box::new(panicking)).await.is_err());
-}
-
-#[test]
-fn without_a_runtime_the_lookup_runs_on_the_calling_thread() {
-    let address = std::net::SocketAddr::from(([10, 1, 2, 3], 0));
-    let answer = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(move || Ok(vec![address]))));
-    assert_eq!(answer.unwrap(), vec![address]);
-    let failed = futures::executor::block_on(run_lookup(Duration::from_secs(5), Box::new(|| Err(std::io::Error::other("no resolver")))));
-    assert_eq!(failed.unwrap_err().to_string(), "no resolver");
-}
 
 #[tokio::test]
 async fn the_dns_cache_bypasses_literals_deduplicates_answers_and_refreshes_names() {

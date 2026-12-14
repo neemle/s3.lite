@@ -1,5 +1,5 @@
 use s3lite_kernel::internal::bucket::bandwidth::{BucketOptions, MonitorReaderOptions, new_monitored_reader};
-use s3lite_kernel::internal::bucket::bandwidth::monitor::new_monitor;
+use s3lite_kernel::internal::bucket::bandwidth::new_monitor;
 use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 

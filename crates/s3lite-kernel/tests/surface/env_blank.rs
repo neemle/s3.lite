@@ -1,4 +1,5 @@
-use s3lite_kernel::pkg::env::{envname, get_value, lock_set_env};
+use s3lite_kernel::pkg::envname;
+use s3lite_kernel::pkg::env::{get_value, lock_set_env};
 
 #[test]
 fn whitespace_only_root_access_does_not_enable_root_access() {
