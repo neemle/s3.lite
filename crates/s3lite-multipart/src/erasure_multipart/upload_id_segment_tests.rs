@@ -83,7 +83,7 @@ async fn accepted_with_metadata_at(name: &str) -> Vec<&'static str> {
     accepted_by(&set, &id).await
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_upload_id_names_one_plain_segment() {
     watchdog();
     let mut accepted = Vec::new();
@@ -212,4 +212,23 @@ async fn an_upload_id_stays_inside_the_upload_directory() {
 
     assert!(accepted.is_empty(), "accepted: {accepted:?}");
     assert_eq!(other_volume(&directories), before, "another volume was changed");
+}
+
+/// A part of a freshly started upload, stored on a runtime with one thread.
+async fn store_a_part() {
+    let (set, _) = erasure_set();
+    let started = set.new_multipart_upload(BUCKET, OBJECT, ObjectOptions::default()).await.unwrap();
+    let part = PartRef { upload: UploadRef::new(BUCKET, OBJECT, &started.upload_id), part_id: 1 };
+    set.put_object_part(part, &mut upload_body(b"photo"), ObjectOptions::default()).await.unwrap();
+}
+
+#[test]
+fn a_part_of_a_real_upload_comes_back_on_a_current_thread_runtime() {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(store_a_part());
+        let _ = done.send(());
+    });
+    assert!(finished.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "the part upload did not come back");
 }
