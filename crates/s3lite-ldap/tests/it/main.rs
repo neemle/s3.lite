@@ -21,6 +21,7 @@ mod config;
 mod conn;
 mod dn;
 mod dns_srv;
+mod edges;
 mod filter;
 mod reference_diff;
 mod panics;
