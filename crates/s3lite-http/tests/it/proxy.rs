@@ -73,16 +73,20 @@ async fn through_the_proxy(heads: mpsc::Receiver<String>) {
     assert!(head.starts_with("GET http://plain.test/object HTTP/1.1\r\n"), "{head}");
     assert!(head.to_ascii_lowercase().contains("proxy-authorization: basic dXNlcjpwdw==".to_ascii_lowercase().as_str()), "{head}");
 
-    tunnels_are_refused_or_broken(&transport, &heads).await;
+    a_refused_tunnel_is_an_error(&transport, &heads).await;
+    broken_tunnels_are_errors(&transport).await;
+    a_handshake_behind_the_tunnel_is_bounded().await;
 }
 
-async fn tunnels_are_refused_or_broken(transport: &Transport, heads: &mpsc::Receiver<String>) {
+async fn a_refused_tunnel_is_an_error(transport: &Transport, heads: &mpsc::Receiver<String>) {
     let tunnel = failure(transport, "https://forbidden.test/").await;
     assert!(tunnel.contains("proxy CONNECT to forbidden.test:443 failed: HTTP/1.1 403 Forbidden"), "{tunnel}");
     let head = heads.recv().unwrap();
     assert!(head.starts_with("CONNECT forbidden.test:443 HTTP/1.1\r\nHost: forbidden.test:443\r\n"), "{head}");
     assert!(head.contains("Proxy-Authorization: Basic dXNlcjpwdw=="), "{head}");
+}
 
+async fn broken_tunnels_are_errors(transport: &Transport) {
     let silent = failure(transport, "https://silent.test/").await;
     assert!(silent.contains("unexpected EOF reading proxy CONNECT response"), "{silent}");
     let endless = failure(transport, "https://endless.test/").await;
@@ -114,7 +118,6 @@ async fn proxy_child() {
         assert!(error.contains("proxy scheme \"https\" is not supported"), "{error}");
     } else {
         through_the_proxy(heads).await;
-        a_handshake_behind_the_tunnel_is_bounded().await;
     }
     println!("checked {case}");
 }
