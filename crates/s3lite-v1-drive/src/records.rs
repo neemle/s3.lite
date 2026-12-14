@@ -43,7 +43,7 @@ impl Object<'_> {
 impl V1Drive {
     pub(crate) fn object<'name>(&self, at: Location<'name>) -> Result<Object<'name>, DriveError> {
         self.locate(at)?;
-        let volume = self.volume_path(at.volume)?;
+        let volume = self.settings.root.join(at.volume);
         Ok(Object { at, volume })
     }
 

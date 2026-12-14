@@ -9,6 +9,7 @@ use s3lite_ports::ports::shards::ShardCoder;
 use s3lite_stored_model::{
     DriveError, Location, ObjectFile, ObjectVersion, PartHome, PartState, ScanDepth, ShardSource, ShardState,
 };
+use std::path::Path;
 
 fn code(state: ShardState) -> PartState {
     match state {
@@ -86,10 +87,9 @@ impl V1Drive {
         Ok(states.collect())
     }
 
-    fn part_record(&self, volume: &str, path: &str) -> Result<Vec<u8>, DriveError> {
+    fn part_record(&self, volume: &Path, path: &str) -> Result<Vec<u8>, DriveError> {
         check_path(path)?;
-        let record = self.volume_path(volume)?.join(path);
-        found(self.files.read(&record))?.ok_or(DriveError::PartFileNotFound)
+        found(self.files.read(&volume.join(path)))?.ok_or(DriveError::PartFileNotFound)
     }
 
     pub(crate) fn part_records(
@@ -97,7 +97,7 @@ impl V1Drive {
         volume: &str,
         paths: &[&str],
     ) -> Result<Vec<Result<Vec<u8>, DriveError>>, DriveError> {
-        self.volume(volume)?;
-        Ok(paths.iter().map(|path| self.part_record(volume, path)).collect())
+        let volume = self.volume(volume)?;
+        Ok(paths.iter().map(|path| self.part_record(&volume, path)).collect())
     }
 }

@@ -41,6 +41,11 @@ struct Child {
     kind: WalkKind,
 }
 
+/// By reported name; a folder object goes before the prefix of its name.
+fn order(child: &Child) -> (&str, bool) {
+    (&child.name, child.kind == WalkKind::Prefix)
+}
+
 impl V1Drive {
     /// Whether a tree can hold a key: anything but data files in data directories.
     fn can_hold_key(&self, directory: &Path, in_data: bool) -> bool {
@@ -102,7 +107,7 @@ impl V1Drive {
                 children.extend(self.child(walk, above, entry.name)?);
             }
         }
-        children.sort_by(|one, other| one.name.cmp(&other.name));
+        children.sort_by(|one, other| order(one).cmp(&order(other)));
         Ok(children)
     }
 

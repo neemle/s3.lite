@@ -29,7 +29,7 @@ fn class(rest: &[char], letter: char) -> Option<&[char]> {
     let end = rest.iter().position(|end| *end == ']')?;
     let negated = rest.first() == Some(&'^') && end > 0;
     let members = &rest[usize::from(negated)..end];
-    (member(members, letter) != negated).then(|| &rest[end + 1..])
+    (!members.is_empty() && member(members, letter) != negated).then(|| &rest[end + 1..])
 }
 
 fn member(members: &[char], letter: char) -> bool {
@@ -94,7 +94,7 @@ impl V1Drive {
 
     pub(crate) fn stat(&self, at: Location<'_>, pattern: bool) -> Result<Vec<FileStat>, DriveError> {
         self.locate(at)?;
-        let volume = self.volume_path(at.volume)?;
+        let volume = self.settings.root.join(at.volume);
         let mut search = Search {
             volume: &volume,
             found: Vec::new(),
