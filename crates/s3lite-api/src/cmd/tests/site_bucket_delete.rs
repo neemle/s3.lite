@@ -3,7 +3,7 @@
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::SiteRpc;
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectOptions, ObjectRef, SrBucketDelete};
+use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectOptions, SrBucketDelete};
 use s3lite_sitepb::{SiteBackend, pb};
 use s3lite_types::cmd::BucketNotEmpty;
 use std::path::PathBuf;
@@ -154,7 +154,7 @@ async fn a_delete_a_peer_refused_is_told_again_by_healing_until_it_is_done() {
     assert!(tell_peers(&first).await.is_err(), "the peer holds data");
     assert!(holds(&second, OBJECT).await, "the object of the peer is kept");
 
-    let removed = second.objects().delete_object(&Ctx::background(), ObjectRef::new(BUCKET, OBJECT), ObjectOptions::default()).await;
+    let removed = second.objects().delete_object(&Ctx::background(), BUCKET, OBJECT, ObjectOptions::default()).await;
     removed.expect("object removed");
     first.app.repl.site_replication_sys.heal_buckets(&first.objects()).await.expect("healing");
 
