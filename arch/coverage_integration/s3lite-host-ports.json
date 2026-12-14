@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-host-ports",
+  "lines": {
+    "covered": 272,
+    "total": 272
+  },
+  "functions": {
+    "covered": 68,
+    "total": 68
+  },
+  "regions": {
+    "covered": 278,
+    "total": 278
+  },
+  "branches": {
+    "covered": 20,
+    "total": 20
+  }
+}

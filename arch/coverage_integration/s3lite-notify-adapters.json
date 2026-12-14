@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-notify-adapters",
+  "lines": {
+    "covered": 108,
+    "total": 108
+  },
+  "functions": {
+    "covered": 31,
+    "total": 31
+  },
+  "regions": {
+    "covered": 132,
+    "total": 135
+  },
+  "branches": {
+    "covered": 0,
+    "total": 0
+  }
+}

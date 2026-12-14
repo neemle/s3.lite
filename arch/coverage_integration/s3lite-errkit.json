@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-errkit",
+  "lines": {
+    "covered": 186,
+    "total": 186
+  },
+  "functions": {
+    "covered": 60,
+    "total": 60
+  },
+  "regions": {
+    "covered": 217,
+    "total": 217
+  },
+  "branches": {
+    "covered": 32,
+    "total": 32
+  }
+}

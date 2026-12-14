@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-msgp",
+  "lines": {
+    "covered": 947,
+    "total": 947
+  },
+  "functions": {
+    "covered": 154,
+    "total": 154
+  },
+  "regions": {
+    "covered": 1229,
+    "total": 1229
+  },
+  "branches": {
+    "covered": 100,
+    "total": 100
+  }
+}
