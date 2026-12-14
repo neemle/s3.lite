@@ -64,9 +64,16 @@ struct Pool {
     distribution: String,
 }
 
+/// Unknown members are passed over, but the whole record has to hold values: a number out of range or half a
+/// surrogate pair anywhere makes it no record.
+fn parse(record: &[u8]) -> Result<Object<Wrapper>, LayoutError> {
+    let not_one = |_| LayoutError::CorruptedFormat("not a format record");
+    serde_json::from_slice::<serde_json::Value>(record).map_err(not_one)?;
+    serde_json::from_slice(record).map_err(not_one)
+}
+
 pub(crate) fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
-    let Object(wrapper) = serde_json::from_slice::<Object<Wrapper>>(record)
-        .map_err(|_| LayoutError::CorruptedFormat("not a format record"))?;
+    let Object(wrapper) = parse(record)?;
     check_versions(&wrapper)?;
     let Object(pool) = wrapper.xl;
     let set = |members: Vec<String>| members.into_iter().map(DriveId).collect();
@@ -149,9 +156,25 @@ pub(crate) fn encode(format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
             .map_or_else(String::new, |id| id.text.clone()),
         xl: Object(pool),
     };
-    serde_json::to_vec(&wrapper)
+    serde_json::to_string(&wrapper)
         .ok()
+        .map(|text| escaped(&text))
         .ok_or(LayoutError::CorruptedFormat("not writable"))
+}
+
+/// The reference writes these five characters escaped; in a JSON record they occur inside strings only.
+fn escaped(text: &str) -> Vec<u8> {
+    let marks = [
+        ('<', "\\u003c"),
+        ('>', "\\u003e"),
+        ('&', "\\u0026"),
+        ('\u{2028}', "\\u2028"),
+        ('\u{2029}', "\\u2029"),
+    ];
+    let replaced = marks
+        .iter()
+        .fold(text.to_string(), |text, (mark, escape)| text.replace(*mark, escape));
+    replaced.into_bytes()
 }
 
 /// The first place the drive's identity is found, looking at no more entries of a set than the first set has.

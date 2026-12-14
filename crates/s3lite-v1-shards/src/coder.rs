@@ -99,11 +99,21 @@ impl ShardCoder for Coder {
         wanted: Range<u64>,
         shards: &[ShardSource<'_>],
     ) -> Result<DecodedShards, ShardError> {
-        self.read_range(stored_length, wanted, shards)
+        self.read_range(stored_length, wanted, shards, &[])
+    }
+
+    fn decode_range_preferring(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+        prefer: &[bool],
+    ) -> Result<DecodedShards, ShardError> {
+        self.read_range(stored_length, wanted, shards, prefer)
     }
 
     fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError> {
-        self.read_range(stored_length, 0..stored_length, shards)
+        self.read_range(stored_length, 0..stored_length, shards, &[])
     }
 
     fn scan(&self, stored_length: u64, depth: ScanDepth, shard: ShardSource<'_>) -> Result<ShardState, ShardError> {
