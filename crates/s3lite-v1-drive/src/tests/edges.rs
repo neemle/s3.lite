@@ -188,7 +188,8 @@ fn a_file_that_cannot_be_opened_or_positioned_fails() {
 fn a_transition_that_is_not_complete_keeps_the_data_here() {
     let rig = Rig::new();
     let mut pending = object(1, 10, 10);
-    pending.system = Some(vec![(TRANSITION.to_vec(), b"pending".to_vec())]);
+    let other = (b"x-test-internal-other".to_vec(), Vec::new());
+    pending.system = Some(vec![other, (TRANSITION.to_vec(), b"pending".to_vec())]);
     rig.write("k", Version::Object(Box::new(pending)));
     rig.put(&format!("bucket/k/{}/part.1", data_dir_name(101)), b"12345");
     let read = rig.drive.read_version(at("k"), None, true).unwrap();
