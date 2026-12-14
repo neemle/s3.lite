@@ -40,6 +40,8 @@ mod stale_upload_cleaner_tests;
 mod stray_part_tests;
 #[cfg(test)]
 mod rolling_restart_tests;
+#[cfg(test)]
+mod upload_id_segment_tests;
 
 pub use read_part::{
     extract_mod_time_from_upload_id_dir, multipart_upload_info, obj_part_to_part_err,
