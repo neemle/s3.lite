@@ -1,11 +1,12 @@
 //! The derived credentials of a removed user go with it, also those that only the store holds.
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::STS_USER;
+use s3lite_types::reloc::iam::SVC_USER;
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use super::{identity, kept, save, shared_store};
 use s3lite_iam_store::internal::auth;
-use s3lite_iam_store::{
-    IAM_PARENT_REVOCATION_CLAIM, REG_USER, STS_USER, SVC_USER, UserIdentity, get_user_identity_path, new_user_identity,
-};
+use s3lite_iam_store::{IAM_PARENT_REVOCATION_CLAIM, UserIdentity, get_user_identity_path, new_user_identity};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
 use s3lite_time::Timestamp;

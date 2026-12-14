@@ -1,3 +1,4 @@
+use s3lite_iam_store::AuthPorts;
 use s3lite_iam_store::IAMEtcdStore;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_types::reloc::iam::{

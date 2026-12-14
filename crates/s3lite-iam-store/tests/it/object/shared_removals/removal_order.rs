@@ -1,12 +1,12 @@
 //! The order of a removal on a volume that the original server reads too: what derives from a user goes before the user, so
 //! a failed removal leaves a user that can be removed again, and a record goes before its removal is noted.
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::STS_USER;
+use s3lite_types::reloc::iam::SVC_USER;
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use super::{identity, kept, removed_identity, save, shared_store};
-use s3lite_iam_store::{
-    GroupInfo, IAMStoreSys, MappedPolicy, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path,
-    get_mapped_policy_path, get_user_identity_path,
-};
+use s3lite_iam_store::{GroupInfo, IAMStoreSys, MappedPolicy, UserIdentity, get_group_info_path, get_mapped_policy_path, get_user_identity_path};
 use s3lite_ctx::Ctx;
 use s3lite_types::cmd::StorageError;
 use std::sync::Arc;

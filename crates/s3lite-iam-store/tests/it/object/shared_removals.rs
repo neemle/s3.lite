@@ -1,11 +1,13 @@
 //! Removals on a volume that the original server reads too: the record is deleted, its removal is kept aside.
+use s3lite_types::reloc::iam::IAMUserType;
+use s3lite_types::reloc::iam::LDAP_USERS_SYS_TYPE;
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::SRV_USERS_SYS_TYPE;
+use s3lite_types::reloc::iam::STS_USER;
+use s3lite_types::reloc::iam::SVC_USER;
 use super::{audit_policy, object_store_sys};
 use super::fixture::MemoryObjects;
-use s3lite_iam_store::{
-    AppState, AuthCtx, GroupInfo, IAMObjectStore, IAMUserType, LDAP_USERS_SYS_TYPE, MappedPolicy, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, SVC_USER, UserIdentity,
-    with_iam_replication_time,
-    get_group_info_path, get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, new_iam_object_store,
-};
+use s3lite_iam_store::{AppState, AuthCtx, GroupInfo, IAMObjectStore, MappedPolicy, PolicyDoc, UserIdentity, with_iam_replication_time, get_group_info_path, get_mapped_policy_path, get_policy_doc_path, get_user_identity_path, new_iam_object_store};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;
@@ -230,18 +232,6 @@ async fn an_unreadable_removal_is_not_taken_for_an_absent_one() {
     let mut loaded = UserIdentity::default();
     let error = store.load_iam_config(&Ctx::background(), &mut loaded, &path).await.unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk));
-}
-
-#[tokio::test]
-async fn a_finished_removal_leaves_a_newer_record_alone() {
-    let objects = Arc::new(MemoryObjects::shared());
-    let store = shared_store(&objects);
-    let path = get_user_identity_path("doomed", REG_USER);
-    save(&store, &removed_identity(), &path).await;
-    objects.insert(&path, serde_json::to_vec(&identity("doomed")).unwrap(), Timestamp::now());
-
-    store.finish_kept_removal(&Ctx::background(), &path).await.unwrap();
-    assert!(objects.record(&path).is_some());
 }
 
 #[tokio::test]

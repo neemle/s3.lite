@@ -1,15 +1,15 @@
 //! A derived credential whose claims cannot be read. An administrator's removal made here is later than whatever is
 //! stored, so the parent the record names decides; any other removal may be older than the credential, which only its
 //! claims could tell, so it stays and the removal reports it.
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::STS_USER;
+use s3lite_types::reloc::iam::SVC_USER;
 use s3lite_iam_store::account;
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use super::{identity, save, shared_store};
 use s3lite_iam_store::internal::auth;
-use s3lite_iam_store::{
-    GroupInfo, IAM_PARENT_REVOCATION_CLAIM, MappedPolicy, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path,
-    get_mapped_policy_path, get_user_identity_path, new_user_identity, with_iam_replication_time,
-};
+use s3lite_iam_store::{GroupInfo, IAM_PARENT_REVOCATION_CLAIM, MappedPolicy, UserIdentity, get_group_info_path, get_mapped_policy_path, get_user_identity_path, new_user_identity, with_iam_replication_time};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::Arc;

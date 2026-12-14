@@ -1,3 +1,4 @@
+use s3lite_iam_store::AuthPorts;
 use s3lite_iam_store::{GroupMemberRemoval, admin_types};
 use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_types::domain::types::typed_errors::RequestError;

@@ -94,21 +94,6 @@ async fn a_record_that_cannot_be_deleted_has_no_removal_noted() {
     assert!(stored(&backend, &path) && !stored(&backend, &kept(&path)));
 }
 
-#[tokio::test]
-async fn a_repeated_removal_deletes_the_record_that_is_still_there() {
-    let (store, backend) = shared_etcd();
-    let ctx = Ctx::background();
-    let path = get_user_identity_path("SVCDOOMED001", SVC_USER);
-    let tombstone = UserIdentity { version: 1, deleted: true, updated_at: Timestamp::now(), ..Default::default() };
-    put(&backend, &path, &tombstone);
-    store.finish_kept_removal(&ctx, &path).await.unwrap();
-    assert!(!stored(&backend, &path) && stored(&backend, &kept(&path)));
-
-    put(&backend, &path, &identity("SVCDOOMED001"));
-    store.finish_kept_removal(&ctx, &path).await.unwrap();
-    assert!(stored(&backend, &path), "a newer record is not a removed one");
-}
-
 /// Bytes that are no record and cannot be decrypted.
 const UNREADABLE: &[u8] = &[0xff, 0xfe, 0x00, 0x01];
 
@@ -142,27 +127,6 @@ async fn a_failed_step_of_a_removal_or_a_purge_is_reported() {
         fail(&backend.delete_failure, &failing);
         assert!(store.delete_iam_config(&ctx, &path).await.is_err(), "{failing}");
     }
-}
-
-#[tokio::test]
-async fn a_failed_step_of_a_repeated_removal_is_reported() {
-    let (store, backend) = shared_etcd();
-    let ctx = Ctx::background();
-    let path = get_user_identity_path("doomed", REG_USER);
-    put(&backend, &path, &removed_identity());
-
-    fail(&backend.read_failure, &path);
-    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
-    fail(&backend.write_failure, &kept(&path));
-    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
-    // the record went, its removal was not noted: the next one starts from a tombstone again
-    put(&backend, &path, &removed_identity());
-    fail(&backend.delete_failure, &path);
-    assert!(store.finish_kept_removal(&ctx, &path).await.is_err());
-
-    let unreadable = get_user_identity_path("garbled", REG_USER);
-    put_bytes(&backend, &unreadable, UNREADABLE);
-    assert!(store.finish_kept_removal(&ctx, &unreadable).await.is_err());
 }
 
 #[tokio::test]

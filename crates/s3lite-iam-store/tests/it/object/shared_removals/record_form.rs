@@ -1,7 +1,8 @@
 //! What a save puts on a shared volume has no member that was never set.
+use s3lite_types::reloc::iam::REG_USER;
 use super::super::fixture::MemoryObjects;
 use super::{identity, save, shared_store};
-use s3lite_iam_store::{REG_USER, get_user_identity_path};
+use s3lite_iam_store::{get_user_identity_path};
 use std::sync::Arc;
 
 #[tokio::test]

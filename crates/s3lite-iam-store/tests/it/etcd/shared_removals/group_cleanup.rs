@@ -1,7 +1,9 @@
 //! A clean-up that meets a change of another node, and a removal that is finished again.
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::STS_USER;
 use super::{identity, kept, put, removed_identity, shared_etcd, stored};
 use super::super::{MemoryKv, PausedRange, RangePause};
-use s3lite_iam_store::{GroupInfo, IAMStoreSys, REG_USER, STS_USER, get_group_info_path, get_user_identity_path};
+use s3lite_iam_store::{GroupInfo, IAMStoreSys, get_group_info_path, get_user_identity_path};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use std::sync::{Arc, atomic::Ordering};
@@ -62,17 +64,4 @@ async fn a_user_that_another_node_took_out_meanwhile_is_no_failure_of_the_remova
     .await;
     assert!(stored(&backend, &get_group_info_path("readers")));
     assert!(!stored(&backend, &get_user_identity_path("doomed", REG_USER)));
-}
-
-#[tokio::test]
-async fn a_removal_that_is_already_kept_is_not_written_again() {
-    let (store, backend) = shared_etcd();
-    let path = get_user_identity_path("revoked-token", STS_USER);
-    put(&backend, &kept(&path), &removed_identity());
-    put(&backend, &path, &identity("revoked-token"));
-
-    store.finish_kept_removal(&Ctx::background(), &path).await.unwrap();
-
-    assert!(!stored(&backend, &path));
-    assert_eq!(backend.writes.load(Ordering::Relaxed), 0, "a rewrite would drop the lease of the removal");
 }

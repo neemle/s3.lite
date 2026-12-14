@@ -1,12 +1,12 @@
 //! The removal of a user while the key that the claims of its derived credentials are read with cannot be looked up.
+use s3lite_types::reloc::iam::REG_USER;
+use s3lite_types::reloc::iam::SRV_USERS_SYS_TYPE;
+use s3lite_types::reloc::iam::SVC_USER;
 use super::{IamWithoutReplicatorKey, SiteGroupMember};
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use s3lite_iam_store::internal::auth;
-use s3lite_iam_store::{
-    AppState, AuthCtx, IAM_PARENT_REVOCATION_CLAIM, IAMObjectStore, REG_USER, SRV_USERS_SYS_TYPE, SVC_USER, UserIdentity,
-    get_user_identity_path, new_iam_object_store, new_user_identity, with_iam_replication_time,
-};
+use s3lite_iam_store::{AppState, AuthCtx, IAM_PARENT_REVOCATION_CLAIM, IAMObjectStore, UserIdentity, get_user_identity_path, new_iam_object_store, new_user_identity, with_iam_replication_time};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::{sysdirs::SysDirs, vendor::Vendor};
 use s3lite_time::Timestamp;

@@ -1,6 +1,7 @@
 //! What a save puts into a shared etcd has no member that was never set.
+use s3lite_types::reloc::iam::REG_USER;
 use super::{identity, shared_etcd};
-use s3lite_iam_store::{REG_USER, get_user_identity_path};
+use s3lite_iam_store::{get_user_identity_path};
 use s3lite_ctx::Ctx;
 
 #[tokio::test]

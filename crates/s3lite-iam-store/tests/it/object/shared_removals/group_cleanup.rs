@@ -1,8 +1,9 @@
 //! What the clean-up of a removed user may and may not change in the groups.
+use s3lite_types::reloc::iam::REG_USER;
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use super::{identity, kept, save, shared_store};
-use s3lite_iam_store::{GroupInfo, IAMStoreSys, REG_USER, get_group_info_path, get_user_identity_path, with_iam_replication_time};
+use s3lite_iam_store::{GroupInfo, IAMStoreSys, get_group_info_path, get_user_identity_path, with_iam_replication_time};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;

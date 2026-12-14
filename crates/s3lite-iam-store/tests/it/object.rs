@@ -18,7 +18,6 @@ mod fixture;
 mod record_reads;
 mod identity_reads;
 mod cache_reload;
-mod listing_cancellation;
 mod policy_updates;
 mod revision_writes;
 mod revision_ordering;

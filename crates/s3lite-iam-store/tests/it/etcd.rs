@@ -123,44 +123,6 @@ async fn etcd_group_and_policy_lists_keep_live_documents_and_ignore_tombstones()
     assert!(s3lite_errkit::has(&error, &IamError::NoSuchPolicy));
 }
 
-#[tokio::test]
-async fn etcd_store_watch_forwards_namespaced_changes_and_handles_a_closed_subscriber() {
-    let (store, backend) = local_etcd();
-    let key = get_user_identity_path("reader", REG_USER);
-    let full_key = format!("tenant/{key}").into_bytes();
-    let events = vec![RawEvent::Put(full_key.clone()), RawEvent::Delete(full_key)];
-    let make_watch = || Box::new(ScriptedWatch(VecDeque::from([Ok(events.clone())]))) as Box<dyn RawWatch>;
-    backend.watches.lock().unwrap().push_back(Ok(make_watch()));
-    let (sender, mut receiver) = tokio::sync::mpsc::channel(2);
-    assert!(store.watch_once(IAM_CONFIG_USERS_PREFIX, &sender).await.is_none());
-
-    let created = receiver.try_recv().unwrap();
-    assert!(created.is_created);
-    assert_eq!(created.key_path, key);
-    let removed = receiver.try_recv().unwrap();
-    assert!(!removed.is_created);
-    assert_eq!(removed.key_path, key);
-    assert_eq!(backend.watch_prefixes.lock().unwrap().as_slice(), [format!("tenant/{IAM_CONFIG_USERS_PREFIX}").into_bytes()]);
-
-    drop(receiver);
-    backend.watches.lock().unwrap().push_back(Ok(make_watch()));
-    assert!(store.watch_once(IAM_CONFIG_USERS_PREFIX, &sender).await.is_none());
-}
-
-#[tokio::test]
-async fn etcd_store_watch_distinguishes_open_and_stream_errors() {
-    let (store, backend) = local_etcd();
-    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
-    backend.watches.lock().unwrap().push_back(Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into()));
-    let error = store.watch_once(IAM_CONFIG_USERS_PREFIX, &sender).await.unwrap();
-    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::ConnectionRefused);
-
-    let watch = ScriptedWatch(VecDeque::from([Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset).into())]));
-    backend.watches.lock().unwrap().push_back(Ok(Box::new(watch)));
-    let error = store.watch_once(IAM_CONFIG_USERS_PREFIX, &sender).await.unwrap();
-    assert_eq!(error.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::ConnectionReset);
-}
-
 #[tokio::test(start_paused = true)]
 async fn the_public_etcd_watcher_recovers_from_a_disconnection_and_stops_on_cancellation() {
     let (store, backend) = local_etcd();

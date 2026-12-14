@@ -1,3 +1,4 @@
+use s3lite_iam_store::AuthPorts;
 use s3lite_iam_store::new_iam_etcd_store;
 use s3lite_iam_store::{IAMStoreSys, admin_types};
 use s3lite_ports::ports::iam::MappedPolicyKey;
