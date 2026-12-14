@@ -66,6 +66,7 @@ fn a_missing_volume_is_the_answer_of_every_part() {
 #[test]
 fn part_records_answer_one_by_one() {
     let rig = Rig::new();
+    rig.put("bucket/u/part.1", b"data");
     rig.put("bucket/u/part.1.meta", b"one");
     let paths = ["u/part.1.meta", "u/part.2.meta", ".."];
     let records = rig.drive.read_part_records("bucket", &paths).unwrap();

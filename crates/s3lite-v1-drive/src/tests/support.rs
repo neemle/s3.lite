@@ -55,6 +55,11 @@ impl Files for FaultyFiles {
         self.call("sync", path).and_then(|()| LocalFiles.sync(path))
     }
 
+    fn sync_file_systems(&self) {
+        self.log.lock().unwrap().push("sync_file_systems".to_string());
+        LocalFiles.sync_file_systems();
+    }
+
     fn make_dir(&self, path: &Path) -> io::Result<()> {
         self.call("make_dir", path).and_then(|()| LocalFiles.make_dir(path))
     }
@@ -134,6 +139,7 @@ pub fn settings(root: PathBuf) -> DriveSettings {
         root,
         position: Some(AT_A),
         writer_stamp: 7,
+        global_sync: false,
     }
 }
 

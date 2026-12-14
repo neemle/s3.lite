@@ -54,11 +54,13 @@ fn an_overwrite_keeps_the_previous_record_beside_the_replaced_data() {
 }
 
 #[test]
-fn a_replaced_directory_that_is_not_here_is_not_named() {
+fn a_replaced_directory_that_is_not_here_still_gets_the_record() {
     let rig = Rig::new();
     commit(&rig, "k", version(0, 10)).unwrap();
     std::fs::remove_dir_all(rig.path(&format!("bucket/k/{}", data_dir_name(100)))).unwrap();
-    assert_eq!(commit(&rig, "k", next_null()), Ok(None));
+    let replaced = commit(&rig, "k", next_null());
+    assert_eq!(replaced, Ok(Some(DataDirectory::Id(DataDirId([100; 16])))));
+    assert!(rig.exists(&format!("bucket/k/{}/xl.meta.bkp", data_dir_name(100))));
 }
 
 #[test]
