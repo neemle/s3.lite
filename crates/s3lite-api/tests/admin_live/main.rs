@@ -10,6 +10,7 @@ mod openid_identity;
 mod plugin_identity;
 mod policies;
 mod pools;
+mod server_calls;
 mod service_accounts;
 mod support;
 mod tiers_and_jobs;
