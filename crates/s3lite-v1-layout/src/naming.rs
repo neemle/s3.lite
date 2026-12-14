@@ -35,13 +35,13 @@ impl NamingSettings<'_> {
         }
     }
 
-    /// The setting is read trimmed, in any letter case, with or without the last dash of a prefix.
+    /// The setting is read trimmed, in any letter case, with all its trailing dashes dropped.
     fn prefix(&self, vendor: &str) -> Result<String, LayoutError> {
         let Some(set) = self.internal_prefix else {
             return Ok(internal_prefix(vendor));
         };
         let set = set.trim().to_ascii_lowercase();
-        let set = set.strip_suffix('-').unwrap_or(&set);
+        let set = set.trim_end_matches('-');
         let is = |prefix: &str| prefix.strip_suffix('-') == Some(set);
         let default = internal_prefix(DEFAULT_VENDOR);
         if set == DEFAULT_VENDOR || is(&default) {
