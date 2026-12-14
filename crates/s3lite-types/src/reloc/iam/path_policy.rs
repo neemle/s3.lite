@@ -17,14 +17,35 @@ pub(super) fn utc_now() -> Timestamp {
     Timestamp::now()
 }
 
-// The path of the record that `parts` name below the folder `prefix`. A name with a "." or ".." segment is kept as
-// written, for the write of the record to refuse it: resolved, it would be the path of another record.
+// The file that holds a record, directly below the folder of each kind: where a name made of "/" and "." only leads.
+const IAM_ROOT_RECORDS: [(&str, &str); 9] = [
+    (IAM_CONFIG_USERS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_STS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_GROUPS_PREFIX, IAM_GROUP_MEMBERS_FILE),
+    (IAM_CONFIG_POLICIES_PREFIX, IAM_POLICY_FILE),
+    (IAM_CONFIG_POLICY_DB_USERS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, ".json"),
+];
+
+/// Whether `path` is that of a record with no name of its own.
+pub fn is_iam_root_record_path(path: &str) -> bool {
+    IAM_ROOT_RECORDS.iter().any(|(folder, file)| path.strip_prefix(folder) == Some(*file))
+}
+
+// The path of the record that `parts` name below the folder `prefix`. A name with a "." or ".." segment that would
+// lead to another record is kept as written, for the write of the record to refuse it. One that leads to the root of
+// the folder is resolved, so that a record stored there is still read.
 fn iam_record_path(prefix: &str, parts: &[&str]) -> String {
     let relative = parts.join("/");
-    if has_bad_path_component(&relative) {
+    let resolved = path_join(&[prefix, &relative]);
+    let at_own_root = resolved.starts_with(prefix) && is_iam_root_record_path(&resolved);
+    if has_bad_path_component(&relative) && !at_own_root {
         return format!("{prefix}{relative}");
     }
-    path_join(&[prefix, &relative])
+    resolved
 }
 
 pub fn get_group_info_path(group: &str) -> String {

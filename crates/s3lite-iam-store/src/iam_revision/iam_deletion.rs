@@ -3,6 +3,10 @@ use crate::prelude::*;
 use s3lite_time::Timestamp;
 use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
 use s3lite_types::domain::types::RequestError;
+use s3lite_types::reloc::iam::is_iam_root_record_path;
+use crate::iam_revision::iam_user_revocation::IamUserRevocation;
+use crate::iam_revision::iam_group_revocation::IamGroupRevocation;
+use crate::iam_revision::iam_expire_identity::IamExpireIdentity;
 use std::any::Any;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
@@ -104,16 +108,38 @@ pub(super) fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), upda
     }
 }
 
+fn is_iam_removal(item: &(dyn Any + Send + Sync)) -> bool {
+    item.is::<IamUserRevocation>() || item.is::<IamGroupRevocation>() || item.is::<IamExpireIdentity>()
+        || item.downcast_ref::<UserIdentity>().is_some_and(|record| record.deleted)
+        || item.downcast_ref::<GroupInfo>().is_some_and(|record| record.deleted)
+        || item.downcast_ref::<MappedPolicy>().is_some_and(|record| record.deleted)
+        || item.downcast_ref::<PolicyDoc>().is_some_and(|record| record.deleted)
+}
+
+// A record under a name that a write refuses may be stored already: it can be removed, and nothing else is written.
+async fn check_removal_of_stored(
+    ctx: &Ctx,
+    store: &dyn IAMStorageAPI,
+    path: &str,
+    item: &(dyn Any + Send + Sync),
+) -> Result<()> {
+    let mut stored = IamRevision::default();
+    if is_iam_removal(item) && store.load_iam_config(ctx, &mut stored, path).await.is_ok() {
+        return Ok(());
+    }
+    Err(anyhow::Error::new(RequestError::InvalidArgument))
+}
+
 // Update the caller's record with the persisted revision before it is cached. Every write of an IAM record comes
-// through here, so a name that would leave the folder of its record is refused here.
+// through here, so a name that would leave the folder of its record, or that names no record, is refused here.
 pub async fn save_iam_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     let IamRevisionTarget { path, opts } = target;
-    if has_bad_path_component(path) {
-        return Err(anyhow::Error::new(RequestError::InvalidArgument));
-    }
     let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
     let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| cancel.cancel());
+    if has_bad_path_component(path) || is_iam_root_record_path(path) {
+        check_removal_of_stored(&ctx, store, path, item).await?;
+    }
 
     let mut write = RevisionWrite { auth, store, ctx, path, opts, previous: IamRevision::default(), retained: false };
     let _lock_guard = write.lock_revision().await?;

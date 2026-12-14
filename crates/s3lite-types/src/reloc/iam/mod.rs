@@ -33,8 +33,8 @@ pub use constants::{
 };
 pub use path_policy::{
     default_policy_doc, get_group_info_path, get_mapped_policy_path, get_policy_doc_path,
-    get_user_identity_path, iam_mapping_parent_path, mapped_policies_to_map, new_group_info,
-    new_mapped_policy, new_policy_doc, new_user_identity, snapshot,
+    get_user_identity_path, iam_mapping_parent_path, is_iam_root_record_path, mapped_policies_to_map,
+    new_group_info, new_mapped_policy, new_policy_doc, new_user_identity, snapshot,
 };
 pub(super) use path_policy::iam_store_is_zero;
 pub use iam_watch_event::IamWatchEvent;
