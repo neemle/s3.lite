@@ -28,7 +28,8 @@ pub(crate) fn shown(kind: SseKind, object_key: Option<&SecretKey>, stored: &str)
         return Ok(stored[stored.len() - SHOWN_DIGITS..].to_string());
     }
     let object_key = object_key.ok_or(TransformError::Invalid("object key required"))?;
-    keys::open_value(object_key, SealedField::ETag, &bytes).map_or_else(|_| as_stored(), |source| Ok(hex::encode(source)))
+    keys::open_value(object_key, SealedField::ETag, &bytes)
+        .map_or_else(|_| as_stored(), |source| Ok(hex::encode(source)))
 }
 
 pub(crate) fn multipart(part_etags: &[&str]) -> String {

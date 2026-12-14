@@ -70,7 +70,11 @@ fn decrypted_total(version: &ObjectVersion) -> Result<i64, TransformError> {
         let stored = u64::try_from(version.size).map_err(|_| TransformError::Damaged("size"))?;
         ranges::decrypted_size(stored)?
     } else {
-        total(parts.iter().map(|size| unsigned(*size).and_then(ranges::decrypted_size)))?
+        total(
+            parts
+                .iter()
+                .map(|size| unsigned(*size).and_then(ranges::decrypted_size)),
+        )?
     };
     i64::try_from(size).map_err(|_| DAMAGED_PART)
 }

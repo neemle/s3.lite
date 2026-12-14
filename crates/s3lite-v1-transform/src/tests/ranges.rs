@@ -84,7 +84,10 @@ fn the_older_name_of_the_etag_entry_marks_a_single_object_too() {
     let mut held = with_parts(vec![33], None);
     held.user = Some(entries(&[("md5Sum", single)]));
     assert!(!transform().is_multipart(&record(true), &held));
-    held.user = Some(entries(&[("md5Sum", single), ("etag", "0123456789abcdef0123456789abcdef-1")]));
+    held.user = Some(entries(&[
+        ("md5Sum", single),
+        ("etag", "0123456789abcdef0123456789abcdef-1"),
+    ]));
     assert!(transform().is_multipart(&record(true), &held));
 }
 
