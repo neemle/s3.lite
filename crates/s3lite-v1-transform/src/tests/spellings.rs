@@ -1,7 +1,7 @@
 //! Which spelling of an encryption entry is read.
 
 use super::entries::{CUSTOMER, IV, PREFIX, base, named, read, record};
-use super::support::{transform, transform_named};
+use super::support::transform_named;
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::SseKind;
 
