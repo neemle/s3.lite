@@ -1,17 +1,17 @@
-//! The document of a version listing with delete markers. The types of s3s list the two kinds of entry apart and give a
-//! delete marker no ETag, size or storage class; the original server writes one list in the order of the listing, and all
-//! three elements in every marker.
+//! The document of a version listing with delete markers. The types of s3s list the two kinds of entry apart, give a
+//! delete marker no ETag, size or storage class and write their elements by name; the original server writes one list in
+//! the order of the listing, all three elements in every marker, and every element in the order of its own structures.
 use crate::ctx::Cx;
 use crate::list_common::{named, storage_class};
 use crate::sure::sure;
 use s3lite_types::cmd::ObjectInfo;
-use s3s::dto::{DeleteMarkerEntry, ListObjectVersionsOutput, ObjectVersion, TimestampFormat};
+use s3s::dto::{DeleteMarkerEntry, ListObjectVersionsOutput, ObjectVersion, Owner, Timestamp, TimestampFormat};
 use s3s::xml::{SerResult, Serialize, SerializeContent, Serializer};
 use std::io::Write;
 
-/// The listing as it is written: what surrounds the entries, then the entries.
+/// The listing as it is written: what surrounds the entries, and the entries between it.
 struct Listing<'a> {
-    around: ListObjectVersionsOutput,
+    around: &'a ListObjectVersionsOutput,
     entries: Vec<Entry<'a>>,
 }
 
@@ -27,9 +27,14 @@ struct Marker<'a> {
     storage_class: String,
 }
 
+/// The owner of an entry.
+struct Holder<'a>(&'a Owner);
+
+/// A version, written in the order of the original.
+struct Shown<'a>(&'a ObjectVersion);
+
 /// The document of the listing `output` shows of `objects`, the entries in the order the object layer listed them.
 pub(super) fn write(context: &Cx, output: &ListObjectVersionsOutput, objects: &[ObjectInfo]) -> Vec<u8> {
-    let around = ListObjectVersionsOutput { versions: None, delete_markers: None, ..output.clone() };
     // the two lists of the output were made from these objects, each in their order
     let mut versions = output.versions.iter().flatten();
     let mut markers = output.delete_markers.iter().flatten();
@@ -44,7 +49,7 @@ pub(super) fn write(context: &Cx, output: &ListObjectVersionsOutput, objects: &[
     let mut document = Vec::new();
     let mut serializer = Serializer::new(&mut document);
     // the document is written to memory: nothing can fail
-    sure(serializer.decl().and_then(|()| Listing { around, entries }.serialize(&mut serializer)));
+    sure(serializer.decl().and_then(|()| Listing { around: output, entries }.serialize(&mut serializer)));
     document
 }
 
@@ -54,39 +59,69 @@ impl Serialize for Listing<'_> {
     }
 }
 
+/// Writes the element when there is a value for it.
+fn put<W: Write, T: SerializeContent + ?Sized>(s: &mut Serializer<W>, name: &str, value: Option<&T>) -> SerResult {
+    value.map_or(Ok(()), |value| s.content(name, value))
+}
+
+/// Writes `LastModified` when there is an instant for it.
+fn put_instant<W: Write>(s: &mut Serializer<W>, value: Option<&Timestamp>) -> SerResult {
+    value.map_or(Ok(()), |value| s.timestamp("LastModified", value, TimestampFormat::DateTime))
+}
+
 impl SerializeContent for Listing<'_> {
     fn serialize_content<W: Write>(&self, s: &mut Serializer<W>) -> SerResult {
-        self.around.serialize_content(s)?;
+        let around = self.around;
+        put(s, "Name", around.name.as_ref())?;
+        put(s, "Prefix", around.prefix.as_ref())?;
+        put(s, "KeyMarker", around.key_marker.as_ref())?;
+        put(s, "NextKeyMarker", around.next_key_marker.as_ref())?;
+        put(s, "NextVersionIdMarker", around.next_version_id_marker.as_ref())?;
+        put(s, "VersionIdMarker", around.version_id_marker.as_ref())?;
+        put(s, "MaxKeys", around.max_keys.as_ref())?;
+        put(s, "Delimiter", around.delimiter.as_ref())?;
+        put(s, "IsTruncated", around.is_truncated.as_ref())?;
+        s.flattened_list("CommonPrefixes", around.common_prefixes.iter().flatten())?;
         for entry in &self.entries {
             match entry {
-                Entry::Version(version) => s.content("Version", *version)?,
+                Entry::Version(version) => s.content("Version", &Shown(version))?,
                 Entry::Marker(marker) => s.content("DeleteMarker", marker)?,
             }
         }
-        Ok(())
+        put(s, "EncodingType", around.encoding_type.as_ref())
+    }
+}
+
+impl SerializeContent for Shown<'_> {
+    fn serialize_content<W: Write>(&self, s: &mut Serializer<W>) -> SerResult {
+        let version = self.0;
+        put(s, "Key", version.key.as_ref())?;
+        put_instant(s, version.last_modified.as_ref())?;
+        put(s, "ETag", version.e_tag.as_ref())?;
+        put(s, "Size", version.size.as_ref())?;
+        put(s, "Owner", version.owner.as_ref().map(Holder).as_ref())?;
+        put(s, "StorageClass", version.storage_class.as_ref())?;
+        put(s, "IsLatest", version.is_latest.as_ref())?;
+        put(s, "VersionId", version.version_id.as_ref())
     }
 }
 
 impl SerializeContent for Marker<'_> {
     fn serialize_content<W: Write>(&self, s: &mut Serializer<W>) -> SerResult {
-        if let Some(is_latest) = &self.shown.is_latest {
-            s.content("IsLatest", is_latest)?;
-        }
-        if let Some(key) = &self.shown.key {
-            s.content("Key", key)?;
-        }
-        if let Some(last_modified) = &self.shown.last_modified {
-            s.timestamp("LastModified", last_modified, TimestampFormat::DateTime)?;
-        }
+        put(s, "Key", self.shown.key.as_ref())?;
+        put_instant(s, self.shown.last_modified.as_ref())?;
         s.content("ETag", "")?;
-        if let Some(owner) = &self.shown.owner {
-            s.content("Owner", owner)?;
-        }
         s.content("Size", &self.size)?;
+        put(s, "Owner", self.shown.owner.as_ref().map(Holder).as_ref())?;
         s.content("StorageClass", self.storage_class.as_str())?;
-        if let Some(version_id) = &self.shown.version_id {
-            s.content("VersionId", version_id)?;
-        }
-        Ok(())
+        put(s, "IsLatest", self.shown.is_latest.as_ref())?;
+        put(s, "VersionId", self.shown.version_id.as_ref())
+    }
+}
+
+impl SerializeContent for Holder<'_> {
+    fn serialize_content<W: Write>(&self, s: &mut Serializer<W>) -> SerResult {
+        put(s, "ID", self.0.id.as_ref())?;
+        put(s, "DisplayName", self.0.display_name.as_ref())
     }
 }
