@@ -201,27 +201,51 @@ impl Admin {
         self.send(Call::admin("GET", path)).await
     }
 
+    /// A server whose configuration has the lines before its identity providers initialize.
+    pub async fn start_configured(tag: &str, config_lines: &[String]) -> Admin {
+        Admin {
+            server: TestServer::start_with_config(tag, config_lines).await,
+        }
+    }
+
+    /// An unsigned STS call with the parameters in the form body.
+    pub async fn sts(&self, form: &str) -> Reply {
+        let mut call = Call::admin("POST", "").body(form);
+        call.path = "/".to_string();
+        call.content_type = "application/x-www-form-urlencoded";
+        reply_of(sts_routes(self.app()).0, call.unsigned()).await
+    }
+
     /// Temporary keys of the user by STS AssumeRole.
     pub async fn assume_role(&self, keys: &Keys) -> Keys {
         let form = b"Action=AssumeRole&Version=2011-06-15&DurationSeconds=3600".to_vec();
         let mut call = Call::admin("POST", "").body(form);
         call.path = "/".to_string();
         call.content_type = "application/x-www-form-urlencoded";
-        let reply = reply_of(sts_routes(self.app()).0, call.signed(keys, "sts"))
-            .await
-            .done();
-        let text = reply.text();
-        let element = |name: &str| {
-            let rest = text
-                .split(&format!("<{name}>"))
-                .nth(1)
-                .unwrap_or_else(|| panic!("{name} in {text}"));
-            rest.split('<').next().unwrap_or_default().to_string()
-        };
-        Keys {
-            access: element("AccessKeyId"),
-            secret: element("SecretAccessKey"),
-            token: element("SessionToken"),
-        }
+        keys_of_login(
+            &reply_of(sts_routes(self.app()).0, call.signed(keys, "sts"))
+                .await
+                .done(),
+        )
+    }
+}
+
+/// The content of the first XML element of the name.
+pub fn element(text: &str, name: &str) -> String {
+    let rest = text
+        .split(&format!("<{name}>"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("{name} in {text}"));
+    rest.split('<').next().unwrap_or_default().to_string()
+}
+
+/// The temporary credentials of an STS answer.
+pub fn keys_of_login(reply: &Reply) -> Keys {
+    let text = reply.text();
+    let access = element(&text, "AccessKeyId");
+    Keys {
+        access,
+        secret: element(&text, "SecretAccessKey"),
+        token: element(&text, "SessionToken"),
     }
 }
