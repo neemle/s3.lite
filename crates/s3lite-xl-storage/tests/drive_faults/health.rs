@@ -12,7 +12,7 @@ const SOUND: u8 = 0;
 const FAILING: u8 = 1;
 const HANGING: u8 = 2;
 
-/// A host with a short drive deadline whose renames (the last step of a write) fail or hang on cue.
+/// A host with a short drive deadline whose look at an opened file (the read of the probe) fails or hangs on cue.
 struct Sick {
     base: DefaultXlStorageHost,
     state: AtomicU8,
@@ -35,7 +35,7 @@ impl XlStorageHost for Sick {
         true
     }
     fn os_fault(&self, call: OsCall, _path: &str) -> Option<std::io::Error> {
-        if call != OsCall::Rename {
+        if call != OsCall::Fstat {
             return None;
         }
         match self.state.load(Ordering::SeqCst) {
