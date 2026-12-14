@@ -34,6 +34,3 @@ fn a_malformed_remote_value_falls_back_to_the_declared_default() {
     assert!(lookup_env(KEY).unwrap_err().to_string().starts_with("parse"));
     assert_eq!(get_value(KEY, "fallback"), "fallback");
 }
-
-/// The test authority of the config crate (a public fixture), in DER as base64.
-const TEST_AUTHORITY: &str = "MIIBmDCCAT+gAwIBAgIUSLHKEBt2CQK1tQ9EL90n6s8DN3AwCgYIKoZIzj0EAwIwGTEXMBUGA1UEAwwOczNsaXRlIHRlc3QgY2EwIBcNMjYxMTE0MjIzOTA5WhgPMjEyNjEwMjEyMjM5MDlaMBkxFzAVBgNVBAMMDnMzbGl0ZSB0ZXN0IGNhMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0pnc3xdokEk8vwmRF8TN5E41V8xQugp3lwk8DIYTU6xxZqDe+IYSB/fDpI3XDTODb3/ssYyAgNlMulI3fgtgy6NjMGEwHQYDVR0OBBYEFDu/m6kuqxxoZLXr295qLYziPg9ZMB8GA1UdIwQYMBaAFDu/m6kuqxxoZLXr295qLYziPg9ZMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgIEMAoGCCqGSM49BAMCA0cAMEQCICtbLnIQ/eVdD1TfA6PRk5Z8slKjsqd5vngRUubVtegmAiAAn4AvLDdYHEgTGqrCCHwbXf1W8LndYZsMeYVwQN8ipw==";

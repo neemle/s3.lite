@@ -108,3 +108,22 @@ async fn a_second_limit_replaces_the_first_for_the_readers_that_hold_the_throttl
     monitor.delete_bucket_throttle("photos", "arn");
     assert!(monitor.throttle(&photos()).is_none());
 }
+
+#[tokio::test]
+async fn deleting_a_bucket_drops_its_limits_and_measurements_and_leaves_the_others() {
+    let ctx = CancellationToken::new();
+    let monitor = new_monitor(ctx.clone(), 1);
+    let archives = BucketOptions { name: "archives".into(), replication_arn: "arn".into() };
+    for bucket in [&photos(), &archives] {
+        monitor.init(bucket);
+        monitor.set_bandwidth_limit(&bucket.name, &bucket.replication_arn, 100);
+    }
+    assert!(reported(&monitor));
+    monitor.delete_bucket("photos");
+    assert!(!reported(&monitor));
+    assert!(!monitor.is_throttled("photos", "arn"));
+    assert!(monitor.is_throttled("archives", "arn"));
+    let report = monitor.get_report(&select_buckets(Vec::new()));
+    assert_eq!(report.bucket_stats.keys().collect::<Vec<_>>(), [&archives]);
+    ctx.cancel();
+}
