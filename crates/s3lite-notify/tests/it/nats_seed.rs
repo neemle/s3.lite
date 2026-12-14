@@ -54,3 +54,16 @@ async fn an_unverified_connection_still_needs_a_readable_client_certificate() {
     });
     assert!(!is_not_connected(&error), "{error}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unverified_connection_with_a_client_certificate_gets_as_far_as_the_server() {
+    let _e = clean();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls");
+    let error = check_active(|args| {
+        args.tls = true;
+        args.tls_skip_verify = true;
+        args.client_cert = format!("{fixtures}/valid.crt");
+        args.client_key = format!("{fixtures}/valid.key");
+    });
+    assert!(is_not_connected(&error), "{error}");
+}
