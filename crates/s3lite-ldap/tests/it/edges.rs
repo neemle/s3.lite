@@ -121,7 +121,7 @@ fn a_reply_with_an_unsupported_length_encoding_is_refused() {
         let server = Server::plain(move |_| frame.take().map(Out::Frame).into_iter().collect());
         let mut connection = ldapv3::dial_url(&server.url(), vec![ldapv3::DialOpt::Timeout(T5)]).unwrap();
         connection.set_timeout(T5);
-        let error = connection.bind("cn=x", "pw").unwrap_err();
+        let error = connection.unauthenticated_bind("cn=x").unwrap_err();
         assert!(error.to_string().contains("ber: unsupported length encoding"), "{error}");
     }
 }

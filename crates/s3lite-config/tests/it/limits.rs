@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 #[test]
 fn the_debug_form_of_a_setting_hides_the_lookup_bind_password() {
-    let secret = config::KV { key: "lookup_bind_password".into(), value: "hunter2".into(), ..Default::default() };
-    let shown = format!("{secret:?}");
-    assert!(shown.contains("*redacted*") && !shown.contains("hunter2"), "{shown}");
+    let setting = config::KV { key: "lookup_bind_password".into(), value: "hunter2".into(), ..Default::default() };
+    let shown = format!("{setting:?}");
+    // no message with the text: a failure must not print the value either
+    assert!(shown.contains("*redacted*") && !shown.contains("hunter2"));
     let plain = config::KV { key: "server_addr".into(), value: "ldap:389".into(), ..Default::default() };
     assert!(format!("{plain:?}").contains("ldap:389"));
 }
