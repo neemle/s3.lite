@@ -3,6 +3,7 @@
 # results, with baselines of its own that only go up.
 #
 #   scripts/cov_integration.sh run                        instrumented run in the dev container; writes .check/cov/integration.summary.json
+#                                                         and integration.lcov, which names the lines and branches
 #   scripts/cov_integration.sh check  <summary> [<dir>]   per-crate table (markdown); exit 1 on a regression or a crate without a baseline
 #   scripts/cov_integration.sh update <summary> [<dir>]   write new and raised baselines to <dir>; a baseline is never lowered
 #
@@ -17,7 +18,7 @@ SUMMARY=.check/cov/integration.summary.json
 # test code is not measured (the same expression as scripts/cov_run.sh)
 IGNORE='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
 
-usage() { sed -n '2,15p' "$0" >&2; exit 2; }
+usage() { sed -n '2,16p' "$0" >&2; exit 2; }
 
 # every package of the workspace: the root package and crates/*
 packages() {
@@ -40,6 +41,8 @@ run() {
     summary=$1; ignore=$2; shift 2
     cargo llvm-cov --branch --no-report --workspace --test "*" --locked --no-fail-fast 2>&1; tests=$?
     cargo llvm-cov --branch report "$@" --json --summary-only --output-path "/work/$summary" --ignore-filename-regex "$ignore" 2>&1; report=$?
+    # line by line, to tell what differs between two runs
+    cargo llvm-cov --branch report "$@" --lcov --output-path "/work/${summary%.summary.json}.lcov" --ignore-filename-regex "$ignore" 2>&1 || report=$?
     [ "$tests" = 0 ] || exit "$tests"
     exit "$report"
   ' sh "$SUMMARY" "$IGNORE" "${select[@]}"
