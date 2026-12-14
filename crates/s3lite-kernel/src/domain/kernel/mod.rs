@@ -58,3 +58,5 @@ mod timing_and_path_tests;
 mod concurrency_tests;
 #[cfg(test)]
 mod value_tests;
+#[cfg(test)]
+mod single_path_segment_tests;

@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use crate::*;
+use s3lite_kernel::domain::kernel::objnames::is_single_path_segment;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 
 /// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
@@ -43,7 +44,7 @@ impl ErasureObjectsErasureMultipart8 for ErasureObjects {
         };
         let decoded = String::from_utf8_lossy(&decoded);
         let internal_id = decoded.split_once('.').map_or("", |(_, id)| id);
-        if internal_id.is_empty() | (internal_id == ".") | (internal_id == "..") | internal_id.contains(['/', '\\']) {
+        if !is_single_path_segment(internal_id) {
             return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }
         Ok(())

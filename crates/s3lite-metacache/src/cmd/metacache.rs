@@ -5,7 +5,7 @@ use crate::cmd::support::bug_log_if;
 use crate::host::{DeleteAllSupport, MetacacheHost};
 use crate::peer::MetacachePeerRef;
 use s3lite_kernel::domain::kernel::miscutil::utc_now;
-use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
+use s3lite_kernel::domain::kernel::objnames::{SLASH_PATH_SEPARATOR, is_single_path_segment};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -183,8 +183,8 @@ impl Metacache {
 
     // delete all cache data on disks.
     pub async fn delete(&self, ctx: &Ctx, host: &dyn MetacacheHost) {
-        if self.bucket == "" || self.id == "" {
-            bug_log_if(ctx, Some(&anyhow!("metacache.delete: bucket ({}) or id ({}) empty", self.bucket, self.id)), &[]);
+        if self.bucket == "" || !is_single_path_segment(&self.id) {
+            bug_log_if(ctx, Some(&anyhow!("metacache.delete: bucket ({}) empty or id ({}) not a name", self.bucket, self.id)), &[]);
             return;
         }
         match host.delete_all_support() {
