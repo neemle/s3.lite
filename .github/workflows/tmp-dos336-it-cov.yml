@@ -12,8 +12,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CRATES: >-
-    s3lite-auth s3lite-policy s3lite-iam-store s3lite-ldap s3lite-idp s3lite-etcd s3lite-config s3lite-config-svc
-    s3lite-crypto s3lite-sio s3lite-admin-types s3lite-bucket-types s3lite-bucket-rules
+    s3lite-ldap s3lite-idp s3lite-etcd s3lite-config s3lite-crypto s3lite-sio s3lite-bucket-rules
 
 jobs:
   measure:

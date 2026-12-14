@@ -16,6 +16,7 @@ mod reflect_decode;
 mod console;
 mod edges;
 mod kvs;
+mod limits;
 mod misc;
 mod more;
 mod panics;
@@ -24,6 +25,7 @@ mod quick_ext;
 mod setkvs;
 mod storageclass;
 mod subsystems;
+mod terminal;
 mod ui_errors;
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
