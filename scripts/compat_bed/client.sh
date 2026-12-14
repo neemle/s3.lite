@@ -79,6 +79,12 @@ scratch() {
   fi
 }
 
+# let_go <SCRATCH_OF before the read>: at the end of a printed read. In a substitution of its own the scratch directory the
+# read made there would stay behind, as no one else knows it
+let_go() {
+  [ "$BASHPID" = "$$" ] || [ "$1" = "$BASHPID" ] || [ "${SCRATCH_OF:-}" != "$BASHPID" ] || { discard "$SCRATCH"; SCRATCH_OF=; }
+}
+
 # cli <endpoint> <credentials> <aws arguments...>: one JSON object, the answer or {"error": "<code>/<status>"}
 cli() {
   local endpoint=$1 credentials=$2 ak sk token sign=() work code=0 name status said
@@ -313,9 +319,10 @@ curl_read() {
 
 # read_curl <the same>: the answer, printed
 read_curl() {
-  local READ
+  local READ had=${SCRATCH_OF:-}
   curl_read "$@"
   printf '%s\n' "$READ"
+  let_go "$had"
 }
 
 # cli_saw <kind> <ok or error>: whether the CLI answered so already, in this shell or in another
@@ -364,9 +371,10 @@ reading() {
 
 # read_back <the same>: the answer, printed
 read_back() {
-  local READ
+  local READ had=${SCRATCH_OF:-}
   reading "$@"
   printf '%s\n' "$READ"
+  let_go "$had"
 }
 
 # head_into <endpoint> <credentials> <bucket> <key> [options...]: sets READ
@@ -414,9 +422,10 @@ xml_reading() {
 
 # read_xml <the same>: the answer, printed
 read_xml() {
-  local READ
+  local READ had=${SCRATCH_OF:-}
   xml_reading "$@"
   printf '%s\n' "$READ"
+  let_go "$had"
 }
 
 # took <phase> <since>: a line of $PHASES with the seconds since then; <since> is ${EPOCHREALTIME/./}
