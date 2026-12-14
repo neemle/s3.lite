@@ -24,7 +24,10 @@ fn every_system_place_lies_under_the_system_directory() {
         (SystemPlace::BatchJobs, ".minio.sys/batch-jobs".to_string()),
         (SystemPlace::PoolState, ".minio.sys/pool.bin".to_string()),
         (SystemPlace::HealProgress, ".minio.sys/buckets/.healing.bin".to_string()),
-        (SystemPlace::PendingRepairs, ".minio.sys/buckets/.heal/mrf/list.bin".to_string()),
+        (
+            SystemPlace::PendingRepairs,
+            ".minio.sys/buckets/.heal/mrf/list.bin".to_string(),
+        ),
     ] {
         assert_eq!(format.system_path(place), path);
     }
@@ -38,8 +41,14 @@ fn the_files_of_an_object_are_named_inside_its_directory() {
         (ObjectFile::Record, "b/o/xl.meta".to_string()),
         (ObjectFile::OldestRecord, "b/o/xl.json".to_string()),
         (ObjectFile::RecordBackup(data), format!("b/o/{ID}/xl.meta.bkp")),
-        (ObjectFile::Part(PartHome::DataDirectory(data), 1), format!("b/o/{ID}/part.1")),
-        (ObjectFile::Part(PartHome::Converted, 2), "b/o/legacy/part.2".to_string()),
+        (
+            ObjectFile::Part(PartHome::DataDirectory(data), 1),
+            format!("b/o/{ID}/part.1"),
+        ),
+        (
+            ObjectFile::Part(PartHome::Converted, 2),
+            "b/o/legacy/part.2".to_string(),
+        ),
         (ObjectFile::Part(PartHome::Unconverted, 3), "b/o/part.3".to_string()),
         (ObjectFile::PartRecord(data, 10000), format!("b/o/{ID}/part.10000.meta")),
     ] {
@@ -67,7 +76,16 @@ fn only_the_exact_name_of_a_part_file_carries_its_number() {
     assert_eq!(format.part_number("part.1"), Some(1));
     assert_eq!(format.part_number("part.10000"), Some(10000));
     for name in [
-        "part.0", "part.01", "part.+1", "part.-1", "part. 1", "part.1.meta", "part.10001", "part.", "part", "Part.1",
+        "part.0",
+        "part.01",
+        "part.+1",
+        "part.-1",
+        "part. 1",
+        "part.1.meta",
+        "part.10001",
+        "part.",
+        "part",
+        "Part.1",
         "part.99999999999999999999",
     ] {
         assert_eq!(format.part_number(name), None, "{name}");
@@ -86,7 +104,10 @@ fn an_entry_name_says_what_it_can_be() {
         ("part.x", StoredEntry::DataFile),
         (ID, StoredEntry::DataDirectory(DataDirId(bytes(ID)))),
         ("legacy", StoredEntry::ConvertedData),
-        (".writable-check-635c94a5-cd73-4863-8db3-e84ca708dfc1.tmp", StoredEntry::ProbeFile),
+        (
+            ".writable-check-635c94a5-cd73-4863-8db3-e84ca708dfc1.tmp",
+            StoredEntry::ProbeFile,
+        ),
     ] {
         assert_eq!(format.entry(name), entry, "{name}");
     }
@@ -108,5 +129,14 @@ fn a_name_of_no_known_form_is_something_else() {
         "",
     ] {
         assert_eq!(format.entry(name), StoredEntry::Other, "{name}");
+    }
+}
+
+#[test]
+fn a_part_outside_a_data_directory_keeps_to_the_same_numbers() {
+    let format = layout("");
+    for home in [PartHome::Converted, PartHome::Unconverted] {
+        let refused = format.file_path("b/o", ObjectFile::Part(home, 0));
+        assert_eq!(refused, Err(LayoutError::InvalidPartNumber), "{home:?}");
     }
 }

@@ -54,7 +54,12 @@ fn a_drive_stands_where_its_identity_occurs_in_the_sets() {
         assert_eq!(format.position(&read), Ok(wanted));
     }
     let mut two_sets = four(FIRST);
-    two_sets.sets.push(vec![DriveId([1; 16]), DriveId([2; 16]), DriveId([3; 16]), DriveId([4; 16])]);
+    two_sets.sets.push(vec![
+        DriveId([1; 16]),
+        DriveId([2; 16]),
+        DriveId([3; 16]),
+        DriveId([4; 16]),
+    ]);
     two_sets.this = DriveId([3; 16]);
     assert_eq!(format.position(&two_sets), Ok(DrivePosition { set: 1, drive: 2 }));
 }
@@ -81,7 +86,11 @@ fn offline_slots_are_kept_as_written() {
     record.sets[0][2] = DriveId::OFFLINE;
     record.sets[0][3] = DriveId::OFFLINE;
     let written = format.encode_format(&record).unwrap();
-    assert!(String::from_utf8(written.clone()).unwrap().contains("ffffffff-ffff-ffff-ffff-ffffffffffff"));
+    assert!(
+        String::from_utf8(written.clone())
+            .unwrap()
+            .contains("ffffffff-ffff-ffff-ffff-ffffffffffff")
+    );
     assert_eq!(format.decode_format(&written), Ok(record));
 }
 
@@ -99,7 +108,10 @@ fn every_distribution_is_read_and_written_by_its_name() {
         };
         let written = format.encode_format(&record).unwrap();
         let text = String::from_utf8(written.clone()).unwrap();
-        assert!(text.ends_with(&format!("\"distributionAlgo\":\"{name}\"}}}}")), "{text}");
+        assert!(
+            text.ends_with(&format!("\"distributionAlgo\":\"{name}\"}}}}")),
+            "{text}"
+        );
         assert_eq!(format.decode_format(&written), Ok(record));
     }
 }
@@ -137,10 +149,7 @@ fn a_record_that_breaks_the_set_rules_is_not_written() {
     let seventeen = (1..=17u8).map(|number| DriveId([number; 16])).collect();
     let uneven = vec![vec![DriveId([1; 16]), DriveId([2; 16])], lone.clone()];
     for sets in [vec![], vec![vec![]], vec![seventeen], uneven, vec![lone.clone(), lone]] {
-        let record = DriveFormat {
-            sets,
-            ..four(FIRST)
-        };
+        let record = DriveFormat { sets, ..four(FIRST) };
         assert_eq!(format.encode_format(&record), Err(LayoutError::CorruptedFormat("sets")));
     }
 }

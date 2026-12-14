@@ -34,7 +34,10 @@ fn the_errors_of_drive_operations_read_as_the_drive_contract_writes_them() {
         (LayoutError::InvalidVendorName, "invalid vendor name"),
         (LayoutError::InvalidSystemDirectory, "invalid system directory name"),
         (LayoutError::InvalidInternalPrefix, "invalid internal metadata prefix"),
-        (LayoutError::ForeignSystemDirectory, "a drive holds the system directory of another product"),
+        (
+            LayoutError::ForeignSystemDirectory,
+            "a drive holds the system directory of another product",
+        ),
         (LayoutError::TwoSystemDirectories, "drives hold two system directories"),
         (LayoutError::CorruptedFormat("sets"), "corrupted format: sets"),
         (LayoutError::OlderFormat, "drive format record of an older form"),

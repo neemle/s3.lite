@@ -38,7 +38,11 @@ fn a_key_that_is_not_a_clean_path_is_refused() {
         "", "/", "//", ".", "..", "./", "../", "/a", "a//b", "a//", "a/./b", "a/../b", "a/..", "../a", "a/.",
     ] {
         assert_eq!(format.stored_name(key), Err(LayoutError::InvalidPath), "{key:?}");
-        assert_eq!(format.object_directory("bucket", key), Err(LayoutError::InvalidPath), "{key:?}");
+        assert_eq!(
+            format.object_directory("bucket", key),
+            Err(LayoutError::InvalidPath),
+            "{key:?}"
+        );
     }
 }
 
@@ -47,8 +51,14 @@ fn a_path_segment_is_at_most_255_characters() {
     let format = layout("");
     let fits = "n".repeat(255);
     let long = "n".repeat(256);
-    assert_eq!(format.stored_name(&format!("a/{fits}/b")).unwrap(), format!("a/{fits}/b"));
-    assert_eq!(format.stored_name(&format!("a/{long}/b")), Err(LayoutError::NameTooLong));
+    assert_eq!(
+        format.stored_name(&format!("a/{fits}/b")).unwrap(),
+        format!("a/{fits}/b")
+    );
+    assert_eq!(
+        format.stored_name(&format!("a/{long}/b")),
+        Err(LayoutError::NameTooLong)
+    );
     assert_eq!(format.stored_name(&long), Err(LayoutError::NameTooLong));
     // characters, not bytes
     assert!(format.stored_name(&"é".repeat(255)).is_ok());
@@ -59,14 +69,23 @@ fn a_path_segment_is_at_most_255_characters() {
 fn the_length_of_a_folder_segment_counts_the_stored_suffix() {
     let format = layout("");
     assert!(format.stored_name(&format!("{}/", "n".repeat(246))).is_ok());
-    assert_eq!(format.stored_name(&format!("{}/", "n".repeat(247))), Err(LayoutError::NameTooLong));
+    assert_eq!(
+        format.stored_name(&format!("{}/", "n".repeat(247))),
+        Err(LayoutError::NameTooLong)
+    );
 }
 
 #[test]
 fn an_object_directory_lies_under_its_bucket() {
     let format = layout("");
-    assert_eq!(format.object_directory("data1", "big/multi.bin").unwrap(), "data1/big/multi.bin");
-    assert_eq!(format.object_directory("plain", "folder/").unwrap(), "plain/folder__XLDIR__");
+    assert_eq!(
+        format.object_directory("data1", "big/multi.bin").unwrap(),
+        "data1/big/multi.bin"
+    );
+    assert_eq!(
+        format.object_directory("plain", "folder/").unwrap(),
+        "plain/folder__XLDIR__"
+    );
     let system = format.object_directory(".s3lite.sys", "config/config.json").unwrap();
     assert_eq!(system, ".s3lite.sys/config/config.json");
 }
@@ -81,5 +100,8 @@ fn a_volume_name_is_one_clean_segment_of_at_least_three_bytes() {
     assert!(format.object_directory("abc", "key").is_ok());
     assert!(format.object_directory("é1", "key").is_ok());
     assert!(format.object_directory(&"b".repeat(255), "key").is_ok());
-    assert_eq!(format.object_directory(&"b".repeat(256), "key"), Err(LayoutError::NameTooLong));
+    assert_eq!(
+        format.object_directory(&"b".repeat(256), "key"),
+        Err(LayoutError::NameTooLong)
+    );
 }

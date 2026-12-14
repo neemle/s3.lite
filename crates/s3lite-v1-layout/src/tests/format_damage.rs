@@ -38,7 +38,13 @@ fn members_the_specification_does_not_name_are_passed_over() {
 
 #[test]
 fn the_order_of_members_and_white_space_do_not_matter() {
-    assert!(altered("{\"version\":\"1\",\"format\":\"xl\",", " {\n \"format\" : \"xl\", \"version\":\"1\", ").is_ok());
+    assert!(
+        altered(
+            "{\"version\":\"1\",\"format\":\"xl\",",
+            " {\n \"format\" : \"xl\", \"version\":\"1\", "
+        )
+        .is_ok()
+    );
     let spaced = format!("{RECORD}\n  ");
     assert!(decode(spaced.as_bytes()).is_ok());
 }
@@ -111,10 +117,16 @@ fn another_identity_spelling_is_refused() {
         "",
     ] {
         let this = format!("\"this\":\"{spelled}\"");
-        assert!(corrupted(altered("\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"", &this)), "{spelled}");
+        assert!(
+            corrupted(altered("\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"", &this)),
+            "{spelled}"
+        );
     }
     assert!(corrupted(altered("\"f182e48f-447a-42a0-b661-c6d579248e7c\"", "\"x\"")));
-    assert!(corrupted(altered("ec71db4e-b81d-4b28-b8b6-3882b0ba8a88", "EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88")));
+    assert!(corrupted(altered(
+        "ec71db4e-b81d-4b28-b8b6-3882b0ba8a88",
+        "EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88"
+    )));
 }
 
 #[test]
@@ -147,4 +159,25 @@ fn the_older_layout_versions_are_refused_as_older() {
         r#""jbod":["9fda9dc5-898a-4bc9-af3d-72f3128280b5","f182e48f-447a-42a0-b661-c6d579248e7c"]}}"#,
     );
     assert_eq!(decode(first.as_bytes()), Err(LayoutError::OlderFormat));
+}
+
+#[test]
+fn stored_sets_that_break_the_set_rules_are_refused() {
+    let ids: Vec<String> = (10..=26)
+        .map(|number| format!("\"9fda9dc5-898a-4bc9-af3d-72f3128280{number}\""))
+        .collect();
+    let seventeen = format!("[[{}]]", ids.join(","));
+    let uneven = format!("[[{},{}],[{}]]", ids[0], ids[1], ids[2]);
+    let lone_twice = format!("[[{}],[{}]]", ids[0], ids[1]);
+    let stored = concat!(
+        r#"[["9fda9dc5-898a-4bc9-af3d-72f3128280b5","#,
+        r#""f182e48f-447a-42a0-b661-c6d579248e7c"]]"#,
+    );
+    for sets in ["[]", "[[]]", &seventeen, &uneven, &lone_twice] {
+        assert_eq!(
+            altered(stored, sets),
+            Err(LayoutError::CorruptedFormat("sets")),
+            "{sets}"
+        );
+    }
 }

@@ -1,90 +1,105 @@
-use crate::naming::NamingSettings;
+use crate::naming::{self, NamingSettings};
+use crate::{keys, places, record, uploads};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{
     DeploymentId, DriveFormat, DrivePosition, LayoutError, ObjectFile, StoredEntry, StoredNames, SystemPlace,
 };
 
+/// The drive layout of the current on-disk form under one naming.
 #[derive(Debug, Clone)]
-pub struct V1Layout;
+pub struct V1Layout {
+    names: StoredNames,
+    prefixes: Vec<String>,
+}
 
 impl V1Layout {
-    pub fn select(_settings: &NamingSettings<'_>, _drives: &[Vec<String>]) -> Result<Self, LayoutError> {
-        unimplemented!()
+    /// The layout a server starts with; `drives` holds the names at the root of each drive.
+    pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<String>]) -> Result<Self, LayoutError> {
+        settings.names(drives).map(Self::named)
+    }
+
+    fn named(names: StoredNames) -> Self {
+        let prefixes = naming::prefix_spellings(&names);
+        Self { names, prefixes }
     }
 }
 
+/// The default naming.
 impl Default for V1Layout {
     fn default() -> Self {
-        unimplemented!()
+        Self::named(naming::default_names())
     }
 }
 
 impl LayoutFormat for V1Layout {
     fn names(&self) -> &StoredNames {
-        unimplemented!()
+        &self.names
     }
 
     fn internal_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str> {
-        unimplemented!()
+        self.prefixes
+            .iter()
+            .find_map(|prefix| metadata_key.strip_prefix(prefix.as_str()))
     }
 
-    fn decode_format(&self, record: &[u8]) -> Result<DriveFormat, LayoutError> {
-        unimplemented!()
+    fn decode_format(&self, bytes: &[u8]) -> Result<DriveFormat, LayoutError> {
+        record::decode(bytes)
     }
 
     fn encode_format(&self, format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
-        unimplemented!()
+        record::encode(format)
     }
 
     fn position(&self, format: &DriveFormat) -> Result<DrivePosition, LayoutError> {
-        unimplemented!()
+        record::position(format)
     }
 
     fn system_path(&self, place: SystemPlace) -> String {
-        unimplemented!()
+        places::system_path(&self.names.system_directory, place)
     }
 
     fn stored_name(&self, key: &str) -> Result<String, LayoutError> {
-        unimplemented!()
+        keys::stored_name(key)
     }
 
     fn object_key(&self, stored_name: &str) -> String {
-        unimplemented!()
+        keys::object_key(stored_name)
     }
 
     fn object_directory(&self, bucket: &str, key: &str) -> Result<String, LayoutError> {
-        unimplemented!()
+        keys::object_directory(bucket, key)
     }
 
     fn file_path(&self, directory: &str, file: ObjectFile) -> Result<String, LayoutError> {
-        unimplemented!()
+        places::file_path(directory, file)
     }
 
     fn entry(&self, name: &str) -> StoredEntry {
-        unimplemented!()
+        places::entry(name)
     }
 
     fn part_number(&self, name: &str) -> Option<u32> {
-        unimplemented!()
+        places::part_number(name)
     }
 
     fn upload_name(&self, upload: [u8; 16], started_ns: u64) -> String {
-        unimplemented!()
+        uploads::name(upload, started_ns)
     }
 
     fn upload_started_ns(&self, upload_name: &str) -> Option<u64> {
-        unimplemented!()
+        uploads::started_ns(upload_name)
     }
 
     fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> Result<String, LayoutError> {
-        unimplemented!()
+        let below = uploads::below_multipart(bucket, key, upload_name)?;
+        Ok(format!("{}/{below}", self.system_path(SystemPlace::Multipart)))
     }
 
     fn upload_id(&self, deployment: DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
-        unimplemented!()
+        uploads::client_id(deployment, upload_name)
     }
 
     fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError> {
-        unimplemented!()
+        uploads::name_of(upload_id)
     }
 }

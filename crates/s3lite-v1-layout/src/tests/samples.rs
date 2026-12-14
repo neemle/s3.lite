@@ -18,24 +18,34 @@ fn the_files_of_stored_objects_are_where_the_layout_puts_them() {
         "data1/big/multi.bin/68f7265e-d68a-416d-884e-ee00f4578563/part.2"
     );
     let folder = format.object_directory("plain", "folder/").unwrap();
-    assert_eq!(format.file_path(&folder, ObjectFile::Record).unwrap(), "plain/folder__XLDIR__/xl.meta");
+    assert_eq!(
+        format.file_path(&folder, ObjectFile::Record).unwrap(),
+        "plain/folder__XLDIR__/xl.meta"
+    );
 }
 
 #[test]
 fn the_records_under_the_system_directory_are_where_the_layout_puts_them() {
     let format = layout("minio");
     let system = &format.names().system_directory;
-    let cache = format.object_directory(system, "buckets/empty/.usage-cache.bin").unwrap();
+    let cache = format
+        .object_directory(system, "buckets/empty/.usage-cache.bin")
+        .unwrap();
     let data = DataDirId(bytes("70eb73a9-7821-452e-acba-c3f4881eb5a7"));
     assert_eq!(
         format.file_path(&cache, ObjectFile::RecordBackup(data)).unwrap(),
         ".minio.sys/buckets/empty/.usage-cache.bin/70eb73a9-7821-452e-acba-c3f4881eb5a7/xl.meta.bkp"
     );
     assert_eq!(
-        format.file_path(&format.system_path(SystemPlace::PoolState), ObjectFile::Record).unwrap(),
+        format
+            .file_path(&format.system_path(SystemPlace::PoolState), ObjectFile::Record)
+            .unwrap(),
         ".minio.sys/pool.bin/xl.meta"
     );
-    assert_eq!(format.system_path(SystemPlace::PendingRepairs), ".minio.sys/buckets/.heal/mrf/list.bin");
+    assert_eq!(
+        format.system_path(SystemPlace::PendingRepairs),
+        ".minio.sys/buckets/.heal/mrf/list.bin"
+    );
 }
 
 #[test]
@@ -46,8 +56,14 @@ fn an_unfinished_upload_is_where_the_layout_puts_it() {
     let data = DataDirId(bytes("9d24ef41-a5ca-423e-b92e-d521fd839f43"));
     let files = [
         (ObjectFile::Record, "xl.meta"),
-        (ObjectFile::Part(PartHome::DataDirectory(data), 1), "9d24ef41-a5ca-423e-b92e-d521fd839f43/part.1"),
-        (ObjectFile::PartRecord(data, 1), "9d24ef41-a5ca-423e-b92e-d521fd839f43/part.1.meta"),
+        (
+            ObjectFile::Part(PartHome::DataDirectory(data), 1),
+            "9d24ef41-a5ca-423e-b92e-d521fd839f43/part.1",
+        ),
+        (
+            ObjectFile::PartRecord(data, 1),
+            "9d24ef41-a5ca-423e-b92e-d521fd839f43/part.1.meta",
+        ),
     ];
     for (file, name) in files {
         assert_eq!(format.file_path(&upload, file).unwrap(), format!("{upload}/{name}"));

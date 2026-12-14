@@ -39,13 +39,19 @@ fn a_vendor_name_is_lower_case_letters_and_digits_of_at_most_32_bytes() {
     assert_eq!(longest.len(), 32);
     assert_eq!(layout(longest).names().system_directory, format!(".{longest}.sys"));
     let longer = "a12345678901234567890123456789012";
-    for refused in [longer, "Minio", "min io", "min-io", "min.io", "min_io", "../x", "x/y", "é"] {
+    for refused in [
+        longer, "Minio", "min io", "min-io", "min.io", "min_io", "../x", "x/y", "é",
+    ] {
         let chosen = NamingSettings {
             vendor: refused,
             system_directory: None,
             internal_prefix: None,
         };
-        assert_eq!(select(&chosen, &[]).err(), Some(LayoutError::InvalidVendorName), "{refused}");
+        assert_eq!(
+            select(&chosen, &[]).err(),
+            Some(LayoutError::InvalidVendorName),
+            "{refused}"
+        );
     }
 }
 
@@ -77,9 +83,16 @@ fn both_system_directories_refuse_the_start() {
 fn a_system_directory_of_another_product_refuses_the_drive() {
     for (vendor, foreign) in [("", ".minio.sys"), ("", ".acme.sys"), ("minio", ".acme.sys")] {
         let refused = select(&settings(vendor), &[&["bucket"], &[foreign]]);
-        assert_eq!(refused.err(), Some(LayoutError::ForeignSystemDirectory), "{vendor} {foreign}");
+        assert_eq!(
+            refused.err(),
+            Some(LayoutError::ForeignSystemDirectory),
+            "{vendor} {foreign}"
+        );
     }
-    let kept = select(&settings(""), &[&[".sys", "a.sys", ".sys.bak", "..sysx", ".Trash-1000", ".s3lite.sys"]]);
+    let kept = select(
+        &settings(""),
+        &[&[".sys", "a.sys", ".sys.bak", "..sysx", ".Trash-1000", ".s3lite.sys"]],
+    );
     assert_eq!(kept.unwrap().names().system_directory, ".s3lite.sys");
 }
 
@@ -106,7 +119,11 @@ fn a_custom_system_directory_is_used_as_named() {
 fn a_custom_system_directory_name_must_keep_to_its_grammar() {
     let longer = ".a123456789012345678901234567890123456789012345678901234567890123";
     for name in ["", "store", ".", "..", ".store.", ".a/b", ".a b", ".é", longer] {
-        assert_eq!(custom(name, &[]).err(), Some(LayoutError::InvalidSystemDirectory), "{name}");
+        assert_eq!(
+            custom(name, &[]).err(),
+            Some(LayoutError::InvalidSystemDirectory),
+            "{name}"
+        );
     }
 }
 
@@ -143,7 +160,13 @@ fn only_the_alternate_naming_may_set_the_alternate_prefix() {
         assert_eq!(prefix("acme", value).unwrap(), "x-minio-internal-");
         assert_eq!(prefix("", value).err(), Some(LayoutError::InvalidInternalPrefix));
     }
-    for value in ["", "minio", "X-Minio-Internal-", "x-acme-internal-", "x-s3lite-internal"] {
+    for value in [
+        "",
+        "minio",
+        "X-Minio-Internal-",
+        "x-acme-internal-",
+        "x-s3lite-internal",
+    ] {
         let refused = prefix("minio", value).err();
         assert_eq!(refused, Some(LayoutError::InvalidInternalPrefix), "{value}");
     }

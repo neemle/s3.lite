@@ -64,9 +64,18 @@ fn an_upload_directory_takes_only_clean_names() {
         assert_eq!(refused, Err(LayoutError::InvalidPath), "{upload:?}");
     }
     let long = "u".repeat(256);
-    assert_eq!(format.upload_directory("plain", "key", &long), Err(LayoutError::NameTooLong));
-    assert_eq!(format.upload_directory("ab", "key", "u"), Err(LayoutError::InvalidVolume));
-    assert_eq!(format.upload_directory("plain", "a//b", "u"), Err(LayoutError::InvalidPath));
+    assert_eq!(
+        format.upload_directory("plain", "key", &long),
+        Err(LayoutError::NameTooLong)
+    );
+    assert_eq!(
+        format.upload_directory("ab", "key", "u"),
+        Err(LayoutError::InvalidVolume)
+    );
+    assert_eq!(
+        format.upload_directory("plain", "a//b", "u"),
+        Err(LayoutError::InvalidPath)
+    );
 }
 
 #[test]
@@ -104,4 +113,11 @@ fn an_id_that_is_no_clean_name_is_refused() {
         assert_eq!(format.upload_of(id), Err(LayoutError::InvalidPath), "{id:?}");
     }
     assert_eq!(format.upload_of(&"u".repeat(256)), Err(LayoutError::NameTooLong));
+}
+
+#[test]
+fn an_id_whose_upload_is_not_of_the_form_names_the_directory_itself() {
+    // base64url of `<DEPLOYMENT>.upload`, made with coreutils
+    let id = "ZWM3MWRiNGUtYjgxZC00YjI4LWI4YjYtMzg4MmIwYmE4YTg4LnVwbG9hZA";
+    assert_eq!(layout("").upload_of(id).unwrap(), id);
 }
