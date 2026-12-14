@@ -22,7 +22,7 @@ impl V1Drive {
             self.clear_destination(&target)?;
         }
         self.move_into(&source, &target)?;
-        self.prune_above(&source, &self.volume_path(from.volume)?);
+        self.prune_above(&source, &self.settings.root.join(from.volume));
         Ok(())
     }
 
@@ -47,7 +47,7 @@ impl V1Drive {
         let record_path = part_record(target);
         self.put(&record_path, &mut record, Mode::Replace)?;
         self.flush(&record_path)?;
-        self.prune_above(&source, &self.volume_path(from.volume)?);
+        self.prune_above(&source, &self.settings.root.join(from.volume));
         Ok(())
     }
 }

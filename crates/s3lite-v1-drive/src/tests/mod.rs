@@ -4,8 +4,10 @@ mod support;
 
 mod commit;
 mod deletes;
+mod edges;
 mod errors;
 mod failures;
+mod failures_commit;
 mod files;
 mod open;
 mod parts;

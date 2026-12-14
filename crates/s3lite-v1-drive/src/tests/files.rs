@@ -201,7 +201,7 @@ fn a_full_drive_removes_in_place() {
     let rig = Rig::new();
     *rig.files.kind.lock().unwrap() = std::io::ErrorKind::StorageFull;
     rig.put("bucket/a/f", b"x");
-    rig.fuse.arm(2);
+    rig.fuse.arm(1);
     rig.drive.delete_path(at("a"), TREE).unwrap();
     assert!(!rig.exists("bucket/a"));
     assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 0);

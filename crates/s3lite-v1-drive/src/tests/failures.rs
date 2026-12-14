@@ -1,13 +1,10 @@
 //! Every call of the file system and of the format ports fails in turn.
 
-use super::fakes::{Fuse, SYSTEM, data_dir_name, marker, moved_version, object, version};
-use super::support::{Rig, abandoned, at, faulty, formats, live, put_file, settings};
+use super::fakes::{Fuse, SYSTEM, data_dir_name, marker, moved_version, version};
+use super::support::{FaultyReader, Rig, abandoned, at, faulty, formats, live, put_file, settings};
 use crate::V1Drive;
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{
-    DataDirId, Deletion, Location, NewVersion, ObjectDeletions, Removing, UploadCommit, Version, VersionId,
-    WalkRequest,
-};
+use s3lite_stored_model::{Deletion, NewVersion, ObjectDeletions, Removing, VersionId};
 use std::io::ErrorKind;
 
 const KINDS: [ErrorKind; 5] = [
@@ -19,7 +16,7 @@ const KINDS: [ErrorKind; 5] = [
 ];
 
 /// Runs `act` on a fresh drive once for every call it makes, each time with that call failing, then looks at the drive.
-fn sweep(setup: fn(&Rig), act: fn(&Rig), check: fn(&Rig)) {
+pub fn sweep(setup: fn(&Rig), act: fn(&Rig), check: fn(&Rig)) {
     for kind in KINDS {
         for calls in 0.. {
             let rig = Rig::new();
@@ -37,7 +34,7 @@ fn sweep(setup: fn(&Rig), act: fn(&Rig), check: fn(&Rig)) {
     }
 }
 
-fn nothing(_: &Rig) {}
+pub fn nothing(_: &Rig) {}
 
 fn removal(byte: u8) -> Deletion {
     Deletion::Remove {
@@ -108,6 +105,13 @@ fn files() {
         let _ = rig.drive.list_directory(at("d"), 0);
         let _ = rig.drive.stat_files(at("d/*"), true);
         let _ = rig.drive.stat_files(at("d/f"), false);
+        let _ = rig.drive.write_all(at("d/e/f"), b"x");
+        let _ = rig.drive.stat_files(at("**/f"), true);
+        let mut source = FaultyReader {
+            inner: Box::new(&b"xy"[..]),
+            fuse: rig.fuse.clone(),
+        };
+        let _ = rig.drive.create_file(at("d/h"), Some(2), &mut source);
     };
     sweep(nothing, act, nothing);
 }
@@ -176,6 +180,14 @@ fn deleting_versions() {
             path: "a/k".to_string(),
             deletions: vec![removal(2), removal(3)],
         }];
+        let marked = vec![ObjectDeletions {
+            path: "a/k".to_string(),
+            deletions: vec![Deletion::Mark {
+                marker: marker(4, 40),
+                create: false,
+            }],
+        }];
+        let _ = rig.drive.delete_versions("bucket", marked, &live());
         let _ = rig.drive.delete_versions("bucket", objects, &live());
     };
     sweep(two_versions, act, readable);
@@ -196,6 +208,7 @@ fn removing_what_is_unreferenced() {
         two_versions(rig);
         rig.write_inline("a/k", version(5, 5), Some(b"x"));
         let _ = rig.drive.delete_version(at("a/k"), removal(5), &abandoned());
+        rig.orphan_inline("a/k");
     };
     let act: fn(&Rig) = |rig| {
         let _ = rig.drive.remove_unreferenced(at("a/k"), &live());
@@ -203,93 +216,3 @@ fn removing_what_is_unreferenced() {
     sweep(setup, act, readable);
 }
 
-fn staged_commit(rig: &Rig) {
-    let mut next = object(0, 40, 10);
-    next.data_dir = DataDirId([7; 16]);
-    let volume = format!("{SYSTEM}/tmp");
-    let request = UploadCommit {
-        staged: Location::new(&volume, "u"),
-        object: at("a/k"),
-        version: Version::Object(Box::new(next)),
-        inline: None,
-    };
-    let _ = rig.drive.commit_upload(request, &live());
-}
-
-/// After any single failure the object reads as it was or as it was to become.
-fn old_or_new(rig: &Rig) {
-    let latest = rig.drive.read_version(at("a/k"), None, false).unwrap();
-    let modified = latest.version.modified_ns();
-    assert!(modified == 10 || modified == 40);
-    let directory = if modified == 10 { 100 } else { 7 };
-    assert!(rig.exists(&format!("bucket/a/k/{}/part.1", data_dir_name(directory))));
-}
-
-#[test]
-fn committing_an_upload() {
-    let setup: fn(&Rig) = |rig| {
-        rig.write("a/k", version(0, 10));
-        rig.put(&format!("bucket/a/k/{}/part.1", data_dir_name(100)), b"old");
-        rig.put(&format!("{SYSTEM}/tmp/u/{}/part.1", data_dir_name(7)), b"new");
-    };
-    sweep(setup, staged_commit, old_or_new);
-}
-
-#[test]
-fn taking_a_commit_back() {
-    let setup: fn(&Rig) = |rig| {
-        rig.write("a/k", version(0, 10));
-        rig.put(&format!("bucket/a/k/{}/xl.meta.bkp", data_dir_name(9)), b"XL0");
-    };
-    let act: fn(&Rig) = |rig| {
-        let undo = Deletion::Remove {
-            id: VersionId([0; 16]),
-            restore: Some(DataDirId([9; 16])),
-        };
-        let _ = rig.drive.delete_version(at("a/k"), undo, &live());
-    };
-    sweep(setup, act, nothing);
-}
-
-#[test]
-fn checking_parts() {
-    let setup: fn(&Rig) = |rig| {
-        rig.put(&format!("bucket/k/{}/part.1", data_dir_name(101)), b"123456789");
-        rig.put("bucket/k/part.1.meta", b"x");
-    };
-    let act: fn(&Rig) = |rig| {
-        let checked = object(1, 10, 10);
-        let _ = rig.drive.check_parts(at("k"), &checked, None);
-        let _ = rig.drive.verify_parts(at("k"), &checked, None);
-        let _ = rig.drive.check_parts(at("k"), &checked, Some(b"x"));
-        let _ = rig.drive.read_part_records("bucket", &["k/part.1.meta"]);
-    };
-    sweep(setup, act, nothing);
-}
-
-#[test]
-fn walking() {
-    let setup: fn(&Rig) = |rig| {
-        for key in ["d__XLDIR__", "d/x", "o"] {
-            rig.write(key, version(1, 10));
-        }
-    };
-    let act: fn(&Rig) = |rig| {
-        let request = WalkRequest {
-            volume: "bucket".to_string(),
-            base: "d/".to_string(),
-            recursive: true,
-            filter_prefix: String::new(),
-            forward_to: String::new(),
-            limit: 0,
-            report_not_found: true,
-        };
-        let _ = rig.drive.walk(&request, &mut |_| Ok(()));
-        let whole = WalkRequest {
-            base: String::new(),
-            ..request
-        };
-        let _ = rig.drive.walk(&whole, &mut |_| Ok(()));
-    };
-    sweep(setup, act, nothing);
-}

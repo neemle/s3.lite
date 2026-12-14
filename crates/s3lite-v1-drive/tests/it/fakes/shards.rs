@@ -96,7 +96,9 @@ impl ShardCoder for FakeCoder {
         Ok(match shard {
             ShardSource::Absent => ShardState::Missing,
             ShardSource::Drive(bytes) | ShardSource::Memory(bytes) => {
-                if bytes.len() as u64 != stored_length.div_ceil(self.data) + 4 {
+                if bytes.is_empty() {
+                    ShardState::Missing
+                } else if bytes.len() as u64 != stored_length.div_ceil(self.data) + 4 {
                     ShardState::Short
                 } else if bytes.contains(&0xff) {
                     ShardState::Damaged

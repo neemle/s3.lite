@@ -8,18 +8,13 @@ use std::path::Path;
 pub(crate) struct LocalFiles;
 
 /// `None` for a name that is not UTF-8 and for a link to a directory.
-fn listed(entry: &fs::DirEntry) -> io::Result<Option<Entry>> {
-    let Ok(name) = entry.file_name().into_string() else {
-        return Ok(None);
-    };
-    let kind = entry.file_type()?;
-    if kind.is_symlink() && entry.path().is_dir() {
-        return Ok(None);
+fn listed(entry: fs::DirEntry) -> Option<Entry> {
+    let name = entry.file_name().into_string().ok()?;
+    let directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
+    if !directory && entry.path().is_dir() {
+        return None;
     }
-    Ok(Some(Entry {
-        name,
-        directory: kind.is_dir(),
-    }))
+    Some(Entry { name, directory })
 }
 
 fn options(mode: Mode) -> OpenOptions {
@@ -44,11 +39,8 @@ impl Files for LocalFiles {
     }
 
     fn entries(&self, path: &Path) -> io::Result<Vec<Entry>> {
-        let mut found = Vec::new();
-        for entry in fs::read_dir(path)? {
-            found.extend(listed(&entry?)?);
-        }
-        Ok(found)
+        let entries = fs::read_dir(path)?.map(|entry| entry.map(listed));
+        entries.filter_map(Result::transpose).collect()
     }
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {

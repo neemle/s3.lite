@@ -71,7 +71,7 @@ impl V1Drive {
         } else if !self.remove_single(&path, at.path.ends_with('/'))? {
             return Ok(());
         }
-        self.prune_above(&path, &self.volume_path(at.volume)?);
+        self.prune_above(&path, &self.settings.root.join(at.volume));
         Ok(())
     }
 
