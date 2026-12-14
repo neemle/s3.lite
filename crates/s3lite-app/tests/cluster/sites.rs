@@ -69,7 +69,11 @@ async fn bucket_reports(node: &Node<'_>) {
     node.call("GET", "/buckets/shared/replication/check", "").await;
     node.streamed("POST", "/buckets/shared/replication/diff?verbose=true").await;
     node.streamed("GET", "/buckets/shared/replication/mrf").await;
-    let items: Value = serde_json::from_str(&targets).expect("the targets");
+    reset_and_remove(node, &targets).await;
+}
+
+async fn reset_and_remove(node: &Node<'_>, targets: &str) {
+    let items: Value = serde_json::from_str(targets).expect("the targets");
     let arn = items[0]["arn"].as_str().unwrap_or_default();
     node.call("PUT", &format!("/buckets/shared/replication/reset?arn={arn}"), "").await;
     node.call("GET", &format!("/buckets/shared/replication/reset-status?arn={arn}"), "").await;

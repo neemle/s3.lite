@@ -25,12 +25,17 @@ pub async fn exercise(cluster: &Cluster) {
     information(&node).await;
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
-    healing(&node).await;
-    metadata(&node).await;
-    keys(&node).await;
-    speed(&node).await;
-    streams(&node).await;
+    maintenance(&node).await;
     scrapes(first).await;
+}
+
+/// The calls that heal, configure, measure and watch the cluster.
+async fn maintenance(node: &Node<'_>) {
+    healing(node).await;
+    metadata(node).await;
+    keys(node).await;
+    speed(node).await;
+    streams(node).await;
 }
 
 /// Waits until both nodes are alive and one of them makes a bucket.
@@ -68,6 +73,10 @@ async fn information(node: &Node<'_>) {
     node.done("GET", "/storage", "").await;
     node.call("GET", "/usage?capacity=true", "").await;
     node.done("GET", "/heal-status", "").await;
+    locks_and_pools(node).await;
+}
+
+async fn locks_and_pools(node: &Node<'_>) {
     node.done("GET", "/locks?count=5&stale=true", "").await;
     node.done("DELETE", "/locks?paths=photos/album", "").await;
     node.call("GET", "/pools", "").await;
@@ -87,6 +96,10 @@ async fn identities(node: &Node<'_>, peer: &Node<'_>) {
     node.done("PUT", "/service-accounts", account).await;
     let listed = peer.done("GET", "/users", "").await;
     assert!(listed.contains("alice"), "{listed}");
+    remove_identities(node).await;
+}
+
+async fn remove_identities(node: &Node<'_>) {
     node.done("DELETE", "/service-accounts/alicejob1", "").await;
     node.done("PUT", "/users/alice/status?status=disabled", "").await;
     node.done("PUT", "/groups/crew/members", "{\"group\":\"crew\",\"members\":[\"alice\"],\"isRemove\":true}").await;
