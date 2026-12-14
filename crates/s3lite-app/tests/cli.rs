@@ -101,6 +101,11 @@ fn a_probe_that_cannot_reach_a_server_fails() {
         1,
         "\"healthy\":false",
     );
+}
+
+#[test]
+fn probe_arguments_that_make_no_sense_are_refused() {
+    let directory = TempDir::new("cli-arguments");
     for bad in [
         ["--url", "ftp://host"],
         ["--url", "no url"],
