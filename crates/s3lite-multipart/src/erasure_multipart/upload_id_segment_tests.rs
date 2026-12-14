@@ -56,7 +56,7 @@ async fn accepted_with_metadata_at(name: &str) -> Vec<&'static str> {
     accepted_by(&set, &id).await
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_upload_id_names_one_plain_segment() {
     let mut accepted = Vec::new();
     for name in ["", ".", "..", "../sibling", "../../elsewhere", "nested/name", "./name", "nested\\name", "nul\0name"] {
