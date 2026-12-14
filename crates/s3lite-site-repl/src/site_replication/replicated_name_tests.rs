@@ -2,6 +2,8 @@
 use super::world_tests::{reader_policy, world_with_peer};
 use crate::{REG_USER, admin_types};
 use s3lite_time::Timestamp;
+use s3lite_types::domain::types::RequestError;
+use s3lite_types::reloc::api_errors::ERR_INTERNAL_ERROR;
 
 const BAD: &str = "../spare/zz";
 
@@ -38,18 +40,28 @@ fn mapping_item() -> admin_types::SRIAMItem {
     admin_types::SRIAMItem { policy_mapping: Some(mapping), ..item(admin_types::SRIAM_ITEM_POLICY_MAPPING) }
 }
 
+// The reply a peer gets: an invalid argument, under the code that every failure to apply an IAM item has.
+fn refused_as_invalid(error: &anyhow::Error) -> bool {
+    match error.downcast_ref::<crate::SRError>() {
+        Some(reply) => reply.code == ERR_INTERNAL_ERROR && s3lite_errkit::has(&reply.cause, &RequestError::InvalidArgument),
+        None => s3lite_errkit::has(error, &RequestError::InvalidArgument),
+    }
+}
+
 #[tokio::test]
 async fn a_replicated_item_stores_no_record_under_a_name_with_a_dot_segment() {
     let (world, _peer) = world_with_peer().await;
     world.seed_iam().await;
-
     let items = [("policy", policy_item()), ("user", user_item()), ("group", group_item()), ("service account", account_item()), ("mapping", mapping_item())];
+    let mut wrong = Vec::new();
 
     for (kind, sent) in items {
         let applied = world.site.peer_replicate_iam_item(sent).await;
-
-        let outside: Vec<String> = world.objects.files.lock().unwrap().keys().filter(|path| path.contains("zz")).cloned().collect();
-        assert!(outside.is_empty(), "{kind}: {outside:?}");
-        assert!(applied.is_err(), "{kind} was accepted");
+        if !applied.as_ref().is_err_and(refused_as_invalid) {
+            wrong.push(format!("{kind}: {applied:?}"));
+        }
     }
+
+    let outside: Vec<String> = world.objects.files.lock().unwrap().keys().filter(|path| path.contains("zz")).cloned().collect();
+    assert!(wrong.is_empty() && outside.is_empty(), "{wrong:#?} {outside:?}");
 }

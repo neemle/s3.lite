@@ -77,3 +77,62 @@ async fn record_names_with_a_slash_are_stored_and_loaded() {
     assert!(cache.iam_policy_docs_map.contains_key("team/audit"));
     assert_eq!(cache.iam_user_policy_map.get("cn=a/b,dc=example").unwrap().policies, "team/audit");
 }
+
+const ROOTS: [&str; 5] = ["users/identity.json", "service-accounts/identity.json", "groups/members.json", "policies/policy.json", "policydb/users/.json"];
+
+async fn accepted_writes(store: &IAMStoreSys, ctx: &Ctx, name: &str) -> Vec<String> {
+    let writes = [
+        ("user", store.add_user(ctx, name, user_request()).await.is_ok()),
+        ("policy", store.set_policy(ctx, name, audit_policy()).await.is_ok()),
+        ("group", store.add_users_to_group(ctx, name, Vec::new()).await.is_ok()),
+        ("mapping", store.policy_db_set(ctx, mapping_key(name), "audit").await.is_ok()),
+    ];
+    writes.into_iter().filter(|(_, accepted)| *accepted).map(|(kind, _)| format!("{kind} {name}")).collect()
+}
+
+#[tokio::test]
+async fn a_name_with_no_segment_writes_no_record() {
+    let (storage, objects) = local_objects();
+    let store = object_store_sys(storage);
+    let ctx = Ctx::background();
+    store.set_policy(&ctx, "audit", audit_policy()).await.unwrap();
+
+    let mut accepted = Vec::new();
+    for name in ["/", "///", "."] {
+        accepted.extend(accepted_writes(&store, &ctx, name).await);
+    }
+    if store.add_service_account(&ctx, account("///", "reader")).await.is_ok() {
+        accepted.push("service account ///".to_owned());
+    }
+
+    let written: Vec<&str> = ROOTS.into_iter().filter(|path| objects.record(&format!("config/iam/{path}")).is_some()).collect();
+    assert!(accepted.is_empty() && written.is_empty(), "accepted {accepted:?}, written {written:?}");
+}
+
+// An absent record of a refused name is not created, not even as a removal; a stored one can be removed, and only that.
+async fn only_a_removal_is_written(storage: &IAMObjectStore, name: &str) {
+    let ctx = Ctx::background();
+    let path = get_user_identity_path(name, REG_USER);
+    let target = || IamRevisionTarget { path: &path, opts: Vec::new() };
+    let removal = || UserIdentity { version: 1, deleted: true, ..Default::default() };
+    let secret = auth::generate_credentials().1;
+    let mut identity = new_user_identity(auth::create_credentials("reader", &secret).unwrap());
+
+    refused(save_iam_revision(&storage.auth, &ctx, storage, target(), &mut removal()).await, "absent");
+    storage.save_iam_config(&ctx, &identity, &path, Vec::new()).await.unwrap();
+    refused(save_iam_revision(&storage.auth, &ctx, storage, target(), &mut identity).await, "edit");
+    save_iam_revision(&storage.auth, &ctx, storage, target(), &mut removal()).await.unwrap();
+
+    let mut stored = UserIdentity::default();
+    storage.load_iam_config(&ctx, &mut stored, &path).await.unwrap();
+    assert!(stored.deleted, "{name}");
+}
+
+#[tokio::test]
+async fn a_stored_record_of_a_refused_name_can_still_be_removed() {
+    let (storage, _objects) = local_objects();
+
+    for name in ["team/ ..", "."] {
+        only_a_removal_is_written(&storage, name).await;
+    }
+}
