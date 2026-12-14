@@ -45,16 +45,38 @@ fn a_move_is_read_under_either_name_and_not_in_the_capitalised_form() {
 }
 
 #[test]
-fn a_complete_move_names_its_object_and_tier() {
+fn a_field_a_complete_move_does_not_record_is_empty() {
+    let blank = Transition {
+        object: String::new(),
+        remote_version: String::new(),
+        tier: String::new(),
+    };
+    assert_eq!(read(&[STATUS]), Ok(Some(blank)));
+    let untiered = Transition {
+        tier: String::new(),
+        ..moved("")
+    };
+    assert_eq!(read(&[STATUS, OBJECT]), Ok(Some(untiered)));
+}
+
+#[test]
+fn a_recorded_field_that_is_no_text_is_damaged() {
     let damaged = Err(TransformError::Damaged("transition"));
-    assert_eq!(read(&[STATUS, TIER]), damaged);
-    assert_eq!(read(&[STATUS, OBJECT]), damaged);
-    let mut system = entries(&[STATUS, OBJECT]);
-    system.push((TIER.0.as_bytes().to_vec(), vec![0xFF]));
-    assert_eq!(transform().read_transition(&system), damaged);
-    let mut system = entries(&[STATUS, OBJECT, TIER]);
-    system.push((b"x-s3lite-internal-transitioned-versionID".to_vec(), vec![0xFF]));
-    assert_eq!(transform().read_transition(&system), damaged);
+    for name in [OBJECT.0, TIER.0, REMOTE.0] {
+        let mut system = entries(&[STATUS]);
+        system.push((name.as_bytes().to_vec(), vec![0xFF]));
+        assert_eq!(transform().read_transition(&system), damaged, "{name}");
+    }
+}
+
+#[test]
+fn a_free_version_remembers_the_remote_object_without_a_status() {
+    let free = ("x-s3lite-internal-free-version", "");
+    assert_eq!(read(&[free, OBJECT, REMOTE, TIER]), Ok(Some(moved("v7"))));
+    assert_eq!(read(&[free, OBJECT, TIER]), Ok(Some(moved(""))));
+    assert_eq!(read(&[OBJECT, REMOTE, TIER]), Ok(None));
+    let capitalised = ("X-S3lite-Internal-free-version", "");
+    assert_eq!(read(&[capitalised, OBJECT, TIER]), Ok(None));
 }
 
 #[test]
@@ -109,6 +131,7 @@ fn the_day_name_and_the_quotes_of_a_date_are_not_checked_against_it() {
         r#"ongoing-request="false", expiry-date="Thu, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date=Fri, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date=""Fri, 01 Jan 2100 00:00:00 GMT"#,
+        r#"ongoing-request="false", expiry-date="Fri,  1 Jan 2100 00:00:00 GMT""#,
     ];
     for value in values {
         assert_eq!(transform().read_restore(value), done, "{value}");
@@ -132,6 +155,8 @@ fn any_other_restore_value_states_nothing() {
         r#"ongoing-request="false", expiry-date="Fri 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="Friday, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="tomorrow""#,
+        r#"ongoing-request="false", expiry-date="Fri,  01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="Fri,   1 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="Fri, tomorrow""#,
     ];
     for value in cases {

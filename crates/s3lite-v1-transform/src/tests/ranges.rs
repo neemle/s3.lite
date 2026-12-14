@@ -79,6 +79,16 @@ fn a_multipart_object_has_the_marker_valid_sizes_and_no_single_etag() {
 }
 
 #[test]
+fn the_older_name_of_the_etag_entry_marks_a_single_object_too() {
+    let single = "0123456789abcdef0123456789abcdef";
+    let mut held = with_parts(vec![33], None);
+    held.user = Some(entries(&[("md5Sum", single)]));
+    assert!(!transform().is_multipart(&record(true), &held));
+    held.user = Some(entries(&[("md5Sum", single), ("etag", "0123456789abcdef0123456789abcdef-1")]));
+    assert!(transform().is_multipart(&record(true), &held));
+}
+
+#[test]
 fn a_read_starts_at_the_package_of_its_first_byte_and_ends_with_that_of_its_last() {
     let stored = [transform().encrypted_size(200_000).expect("size")];
     let cases = [

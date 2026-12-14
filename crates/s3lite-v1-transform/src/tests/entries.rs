@@ -194,6 +194,43 @@ fn the_kind_follows_the_sealed_key_in_the_stated_order() {
     assert_eq!((managed.kind, managed.key.sealed), (SseKind::Managed, [3; 64]));
 }
 
+/// Reads `stored` as `wanted`, and the record read is one a writer takes.
+fn read_and_written_back(stored: &Entries, wanted: EncryptionRecord) {
+    let found = read(stored).expect("read").expect("encrypted");
+    assert_eq!(found, wanted);
+    let written = transform().encryption_entries(&found).expect("written back");
+    assert_eq!(read(&written), Ok(Some(wanted)));
+}
+
+#[test]
+fn key_service_entries_of_a_client_key_record_are_ignored() {
+    for stray in [vec![(KEY_ID, "my-key".to_string())], data_key_entries()] {
+        let mut pairs = base(CUSTOMER);
+        pairs.extend(stray);
+        read_and_written_back(&named(PREFIX, &pairs), record(SseKind::Customer));
+    }
+}
+
+#[test]
+fn the_context_of_a_record_that_names_no_key_is_ignored() {
+    for context in ["@".to_string(), STANDARD.encode(r#"{"a":"b"}"#)] {
+        for (kind, name) in [(SseKind::Customer, CUSTOMER), (SseKind::Managed, MANAGED)] {
+            let mut pairs = base(name);
+            if kind == SseKind::Managed {
+                pairs.extend(data_key_entries());
+            }
+            pairs.push((CONTEXT, context.clone()));
+            read_and_written_back(&named(PREFIX, &pairs), record(kind));
+        }
+    }
+}
+
+#[test]
+fn a_context_of_null_is_no_context() {
+    let stored = changed(KMS, CONTEXT, Some(&STANDARD.encode("null")));
+    read_and_written_back(&stored, record(SseKind::Kms));
+}
+
 #[test]
 fn an_entry_of_encryption_without_a_sealed_key_is_damaged() {
     for name in [MULTIPART, IV, ALGORITHM, KEY_ID, DATA_KEY, CONTEXT] {

@@ -46,9 +46,14 @@ fn a_multipart_or_unsealed_value_is_shown_as_stored() {
 }
 
 #[test]
-fn a_value_that_is_no_hex_text_is_damaged() {
-    let shown = transform().client_etag(SseKind::Customer, None, "not hex");
-    assert_eq!(shown, Err(TransformError::Damaged("etag")));
+fn a_value_that_is_no_hex_text_is_shown_as_stored() {
+    let long = "not a hex text, and longer than thirty-two characters";
+    for text in ["not hex", "abc", long] {
+        for kind in [SseKind::Managed, SseKind::Kms, SseKind::Customer] {
+            let shown = transform().client_etag(kind, Some(&object_key()), text);
+            assert_eq!(shown, Ok(text.to_string()));
+        }
+    }
 }
 
 #[test]
@@ -58,11 +63,12 @@ fn a_managed_key_object_needs_its_object_key() {
 }
 
 #[test]
-fn a_changed_sealed_value_is_not_shown() {
+fn a_managed_value_that_does_not_open_is_shown_as_stored() {
     let mut bytes = hex::decode(stored()).expect("hex");
     bytes[20] ^= 1;
-    let shown = transform().client_etag(SseKind::Managed, Some(&object_key()), &hex::encode(bytes));
-    assert_eq!(shown, Err(TransformError::NotAuthentic));
+    let text = hex::encode(bytes);
+    let shown = transform().client_etag(SseKind::Managed, Some(&object_key()), &text);
+    assert_eq!(shown, Ok(text));
 }
 
 #[test]
@@ -71,4 +77,12 @@ fn a_multipart_etag_digests_the_bytes_of_the_part_etags() {
     let joined = [SOURCE.to_vec(), b"part two".to_vec()].concat();
     let wanted = format!("{}-2", hex::encode(Md5::digest(joined)));
     assert_eq!(transform().multipart_etag(&[&parts[0], &parts[1]]), wanted);
+}
+
+#[test]
+fn quotes_around_a_part_etag_are_not_digested() {
+    let bare = [hex::encode(SOURCE), "part two".to_string()];
+    let quoted = [format!("\"{}\"", bare[0]), format!("\"{}\"", bare[1])];
+    let wanted = transform().multipart_etag(&[&bare[0], &bare[1]]);
+    assert_eq!(transform().multipart_etag(&[&quoted[0], &quoted[1]]), wanted);
 }

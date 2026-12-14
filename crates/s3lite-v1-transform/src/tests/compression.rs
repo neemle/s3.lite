@@ -15,7 +15,7 @@ fn parts(stored: &[i64], client: Option<&[i64]>) -> Parts {
     }
 }
 
-fn size_of(system: Entries, parts: Parts, size: i64) -> Result<u64, TransformError> {
+fn size_of(system: Entries, parts: Parts, size: i64) -> Result<i64, TransformError> {
     let mut held = version();
     held.system = Some(system);
     held.parts = parts;
@@ -43,36 +43,27 @@ fn a_writer_adds_the_scheme_and_the_client_size() {
 
 #[test]
 fn a_recorded_actual_size_goes_first() {
-    let system = entries(&[SCHEME, ("X-S3lite-Internal-actual-size", "7")]);
-    assert_eq!(size_of(system, Parts::default(), 3), Ok(7));
-    let system = entries(&[("X-S3lite-Internal-actual-size", "-7")]);
-    assert_eq!(
-        size_of(system, Parts::default(), 3),
-        Err(TransformError::Damaged("actual size"))
-    );
-}
-
-#[test]
-fn lower_case_compression_entries_are_not_read() {
-    let scheme = ("x-s3lite-internal-compression", SCHEME.1);
-    assert_eq!(transform().read_compression(&entries(&[scheme])), Ok(None));
-    let system = entries(&[scheme, ("x-s3lite-internal-actual-size", "7")]);
-    assert_eq!(size_of(system, Parts::default(), 3), Ok(3));
+    let size = |recorded| {
+        let system = entries(&[SCHEME, ("X-S3lite-Internal-actual-size", recorded)]);
+        size_of(system, parts(&[10], Some(&[100])), 10)
+    };
+    assert_eq!(size("7"), Ok(7));
+    assert_eq!(size("-1"), Ok(-1));
+    assert_eq!(size(""), Ok(100));
+    assert_eq!(size("many"), Err(TransformError::Damaged("actual size")));
 }
 
 #[test]
 fn a_compressed_version_adds_up_the_client_sizes_of_its_parts() {
     let size = |held| size_of(entries(&[SCHEME]), held, 30);
     assert_eq!(size(parts(&[10, 20], Some(&[100, 200]))), Ok(300));
-    assert_eq!(size(parts(&[10], None)), Err(TransformError::Damaged("part size")));
-    assert_eq!(
-        size(parts(&[10], Some(&[-1]))),
-        Err(TransformError::Damaged("part size"))
-    );
-    let two = parts(&[1, 1], Some(&[i64::MAX, i64::MAX]));
-    assert_eq!(size(two), Ok(u64::MAX - 1));
-    let three = parts(&[1, 1, 1], Some(&[i64::MAX, i64::MAX, i64::MAX]));
-    assert_eq!(size(three), Err(TransformError::Damaged("part size")));
+    assert_eq!(size(parts(&[10], Some(&[-1]))), Ok(-1));
+    let damaged = Err(TransformError::Damaged("part size"));
+    assert_eq!(size(parts(&[10], None)), damaged);
+    assert_eq!(size(parts(&[10, 20], Some(&[0, 0]))), damaged);
+    assert_eq!(size(parts(&[1, 1], Some(&[i64::MAX, i64::MAX]))), damaged);
+    let empty = size_of(entries(&[SCHEME]), Parts::default(), 0);
+    assert_eq!(empty, Ok(0));
 }
 
 fn customer_entries() -> Entries {
@@ -103,10 +94,37 @@ fn an_encrypted_version_adds_up_the_decrypted_sizes_of_its_parts() {
 }
 
 #[test]
-fn any_other_version_has_its_stored_size() {
+fn an_encrypted_version_without_parts_derives_its_size_from_the_stored_one() {
+    let stored = i64::try_from(transform().encrypted_size(100).expect("size")).expect("small");
+    let size = |stored| size_of(customer_entries(), Parts::default(), stored);
+    assert_eq!(size(stored), Ok(100));
+    assert_eq!(size(-1), Err(TransformError::Damaged("size")));
+}
+
+#[test]
+fn an_encrypted_version_reads_a_recorded_size_unless_it_is_empty() {
+    let stored = i64::try_from(transform().encrypted_size(100).expect("size")).expect("small");
+    for (recorded, wanted) in [("7", 7), ("", 100)] {
+        let mut system = customer_entries();
+        system.extend(entries(&[("X-S3lite-Internal-actual-size", recorded)]));
+        let size = size_of(system, parts(&[stored], None), stored);
+        assert_eq!(size, Ok(wanted), "{recorded}");
+    }
+}
+
+#[test]
+fn decrypted_sizes_that_overflow_are_damaged() {
+    let stored = i64::try_from(transform().encrypted_size(1 << 48).expect("size")).expect("fits");
+    let size = size_of(customer_entries(), parts(&vec![stored; 40_000], None), 1);
+    assert_eq!(size, Err(TransformError::Damaged("part size")));
+}
+
+#[test]
+fn any_other_version_has_its_stored_size_whatever_it_records() {
     assert_eq!(size_of(Entries::new(), Parts::default(), 42), Ok(42));
-    let size = size_of(Entries::new(), Parts::default(), -1);
-    assert_eq!(size, Err(TransformError::Damaged("size")));
+    assert_eq!(size_of(Entries::new(), Parts::default(), -1), Ok(-1));
+    let recorded = entries(&[("X-S3lite-Internal-actual-size", "7")]);
+    assert_eq!(size_of(recorded, parts(&[42], Some(&[9])), 42), Ok(42));
     let bare = version();
     assert_eq!(transform().actual_size(&bare), Ok(0));
 }
