@@ -129,7 +129,7 @@ async fn a_new_provider_is_stored_updated_and_removed() {
         assert!(reply.status >= 400, "{method} {path}: {}", reply.text());
     }
     admin.send(Call::admin("POST", "/identity-providers/openid/corp").body("role_policy=readonly")).await;
-    admin.send(Call::admin("DELETE", "/identity-providers/openid/corp")).await.done();
+    admin.send(Call::admin("DELETE", path)).await.done();
     assert!(admin.send(Call::admin("DELETE", "/identity-providers/openid/absent")).await.status >= 400);
 }
 
