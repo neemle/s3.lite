@@ -7,7 +7,7 @@ const ALICE_SECRET: &str = "alice-secret-key-1";
 
 async fn started(tag: &str) -> Admin {
     let admin = Admin::start(tag).await;
-    admin.server.add_user(ALICE, ALICE_SECRET, None).await;
+    admin.add_plain_user(ALICE, ALICE_SECRET).await;
     admin.server.add_user("bob", "bobs-secret-key-1", None).await;
     admin
 }
@@ -37,7 +37,7 @@ async fn an_account_of_oneself_is_listed_described_and_signs() {
     assert_eq!(info["parentUser"], ALICE, "{info}");
     assert_eq!(info["impliedPolicy"], true, "{info}");
     let job = Keys::new("alicejob1", "service-secret-key-1");
-    admin.send_as(&job, Call::admin("GET", "/users/alice")).await.done();
+    admin.send_as(&job, Call::admin("GET", "/account")).await.done();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -64,7 +64,7 @@ async fn an_edit_changes_the_secret_the_status_and_the_policy() {
     let off = Call::admin("POST", "/service-accounts/alicejob3").json(&json!({"newStatus": "off"}));
     admin.send(off).await.done();
     let job = Keys::new("alicejob3", "service-secret-key-2");
-    admin.send_as(&job, Call::admin("GET", "/users/alice")).await.refused(403);
+    admin.send_as(&job, Call::admin("GET", "/account")).await.refused(403);
 }
 
 #[tokio::test(flavor = "multi_thread")]

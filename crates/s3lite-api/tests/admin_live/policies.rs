@@ -3,7 +3,7 @@ use crate::support::{Admin, Call, Reply};
 use serde_json::{Value, json};
 
 fn document() -> Value {
-    let statement = json!({"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::photos/*"]});
+    let statement = json!({"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::photos", "arn:aws:s3:::photos/*"]});
     json!({"Version": "2012-10-17", "Statement": [statement]})
 }
 
