@@ -8,7 +8,7 @@ use s3lite_stored_model::{
     ChecksumAlgorithm, CodingAlgorithm, DataDirId, Entries, Erasure, ObjectAddress, ObjectVersion, Parts, SecretKey,
     StoredNames, VersionId,
 };
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 pub const AES: u8 = 0x00;
@@ -16,12 +16,23 @@ pub const CHACHA: u8 = 0x01;
 pub const DARE_1: u8 = 0x10;
 pub const DARE_2: u8 = 0x20;
 
-pub const EXTERNAL: SecretKey = SecretKey([0x11; 32]);
-pub const OBJECT_KEY: SecretKey = SecretKey([0x22; 32]);
 pub const HERE: ObjectAddress<'static> = ObjectAddress {
     bucket: "photos",
     object: "2026/cat.txt",
 };
+
+/// Bytes of this test process for one label: the tests write no key down.
+pub fn fresh(label: &str) -> [u8; 32] {
+    Sha256::digest(format!("{label} {}", std::process::id())).into()
+}
+
+pub fn external() -> SecretKey {
+    SecretKey(fresh("external key"))
+}
+
+pub fn object_key() -> SecretKey {
+    SecretKey(fresh("object key"))
+}
 
 struct Names(StoredNames);
 

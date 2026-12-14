@@ -1,4 +1,4 @@
-use super::support::{OBJECT_KEY, hmac, open_package, transform};
+use super::support::{hmac, object_key, open_package, transform};
 use md5::{Digest, Md5};
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::{SseKind, TransformError};
@@ -6,7 +6,7 @@ use s3lite_stored_model::{SseKind, TransformError};
 const SOURCE: [u8; 16] = [0x6B; 16];
 
 fn stored() -> String {
-    transform().stored_etag(&OBJECT_KEY, &SOURCE).expect("seal")
+    transform().stored_etag(&object_key(), &SOURCE).expect("seal")
 }
 
 #[test]
@@ -14,19 +14,19 @@ fn a_stored_etag_is_the_sealed_source_in_hex() {
     let text = stored();
     assert_eq!(text.len(), 96);
     assert_eq!(text, text.to_ascii_lowercase());
-    let key = hmac(&OBJECT_KEY.0, &[b"SSE-etag"]);
+    let key = hmac(&object_key().0, &[b"SSE-etag"]);
     assert_eq!(open_package(&key, &hex::decode(&text).expect("hex")), SOURCE);
 }
 
 #[test]
 fn an_empty_source_stays_empty() {
-    assert_eq!(transform().stored_etag(&OBJECT_KEY, &[]), Ok(String::new()));
+    assert_eq!(transform().stored_etag(&object_key(), &[]), Ok(String::new()));
 }
 
 #[test]
 fn a_managed_key_object_shows_the_source_and_the_others_the_package_tag() {
     let text = stored();
-    let managed = transform().client_etag(SseKind::Managed, Some(&OBJECT_KEY), &text);
+    let managed = transform().client_etag(SseKind::Managed, Some(&object_key()), &text);
     assert_eq!(managed, Ok(hex::encode(SOURCE)));
     for kind in [SseKind::Kms, SseKind::Customer] {
         let shown = transform().client_etag(kind, None, &text);
@@ -61,7 +61,7 @@ fn a_managed_key_object_needs_its_object_key() {
 fn a_changed_sealed_value_is_not_shown() {
     let mut bytes = hex::decode(stored()).expect("hex");
     bytes[20] ^= 1;
-    let shown = transform().client_etag(SseKind::Managed, Some(&OBJECT_KEY), &hex::encode(bytes));
+    let shown = transform().client_etag(SseKind::Managed, Some(&object_key()), &hex::encode(bytes));
     assert_eq!(shown, Err(TransformError::NotAuthentic));
 }
 
