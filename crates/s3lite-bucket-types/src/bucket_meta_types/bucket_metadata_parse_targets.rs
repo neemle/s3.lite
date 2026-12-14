@@ -262,3 +262,7 @@ fn without_cors_keys(encoded: &[u8]) -> Result<Vec<u8>> {
     out.append(&mut pairs);
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "without_cors_keys_tests.rs"]
+mod without_cors_keys_tests;

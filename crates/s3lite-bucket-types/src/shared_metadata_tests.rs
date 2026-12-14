@@ -91,3 +91,18 @@ async fn a_shared_volume_document_keeps_a_removal_stamped_with_the_creation_time
 
     assert!(keys.iter().any(|key| key == "CorsConfigUpdatedAt"));
 }
+
+#[tokio::test]
+async fn a_shared_volume_document_keeps_the_cors_rules_of_a_bucket_that_has_them() {
+    let volume = Volume { dirs: shared(), written: Mutex::default() };
+    let rules = b"<CORSConfiguration><CORSRule><AllowedMethod>GET</AllowedMethod><AllowedOrigin>*</AllowedOrigin></CORSRule></CORSConfiguration>".to_vec();
+    let mut metadata = new_bucket_metadata("photos");
+    metadata.cors_config_xml = rules.clone();
+
+    metadata.save(s3lite_host_ports::HostBed::new().ports(), &Ctx::background(), &volume).await.unwrap();
+
+    let bytes = volume.written.lock().unwrap().clone();
+    let mut stored = crate::BucketMetadata::default();
+    stored.unmarshal_msg(&bytes[4..]).unwrap();
+    assert_eq!(stored.cors_config_xml, rules, "the rules are read back from the stored document");
+}
