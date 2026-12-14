@@ -15,6 +15,11 @@ fn read_to_end(reader: &hash::Reader) {
     while reader.read_shared(&mut buffer).unwrap() > 0 {}
 }
 
+/// A key of no secret, the same in every run.
+fn test_key() -> crypto::ObjectKey {
+    crypto::ObjectKey(std::array::from_fn(|index| index as u8 + 1))
+}
+
 #[test]
 fn without_a_client_md5_the_etag_is_random_with_a_part_count() {
     let reader = new_put_obj_reader(hash_reader(b"abc", true));
@@ -26,10 +31,10 @@ fn without_a_client_md5_the_etag_is_random_with_a_part_count() {
 
 #[test]
 fn an_etag_is_sealed_with_the_object_key_unless_the_key_is_empty() {
-    assert_eq!(seal_e_tag(crypto::ObjectKey([0; 32]), b"md5"), b"md5");
-    let sealed = seal_e_tag(crypto::ObjectKey([7; 32]), b"0123456789abcdef");
+    assert_eq!(seal_e_tag(crypto::ObjectKey::default(), b"md5"), b"md5");
+    let sealed = seal_e_tag(test_key(), b"0123456789abcdef");
     assert!(sealed.len() > 16 && sealed != b"0123456789abcdef");
-    let unseal = seal_e_tag_fn(crypto::ObjectKey([0; 32]));
+    let unseal = seal_e_tag_fn(crypto::ObjectKey::default());
     assert_eq!(unseal(b"x"), b"x");
 }
 
@@ -38,17 +43,17 @@ fn a_reader_with_encryption_reports_the_sealed_etag() {
     let mut reader = new_put_obj_reader(hash_reader(b"abc", false));
     let plain = reader.md5_current_hex_string();
     assert_eq!(plain, "d41d8cd98f00b204e9800998ecf8427e");
-    reader.with_encryption(hash_reader(b"encrypted", false), &crypto::ObjectKey([7; 32])).unwrap();
+    reader.with_encryption(hash_reader(b"encrypted", false), &test_key()).unwrap();
     assert_eq!(reader.size(), 9, "the encrypted stream is what is stored");
     let sealed = reader.md5_current_hex_string();
     assert!(sealed.len() > 32 && sealed != plain);
 
     let mut random = new_put_obj_reader(hash_reader(b"abc", true));
-    random.with_encryption(hash_reader(b"encrypted", true), &crypto::ObjectKey([7; 32])).unwrap();
+    random.with_encryption(hash_reader(b"encrypted", true), &test_key()).unwrap();
     assert!(random.md5_current_hex_string().ends_with("-1"), "a sealed random etag is cut to 32 characters");
 
     let mut empty = PutObjReader { reader: None, raw_reader: None, checksum_reader: None, seal_md5_fn: None };
-    let error = empty.with_encryption(hash_reader(b"x", false), &crypto::ObjectKey([7; 32])).err().unwrap();
+    let error = empty.with_encryption(hash_reader(b"x", false), &test_key()).err().unwrap();
     assert_eq!(error.to_string(), "put-object reader uninitialized");
 }
 
