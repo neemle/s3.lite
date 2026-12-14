@@ -1,0 +1,87 @@
+# TEMPORARY (DOS-352): integration-test coverage of three crates. Lives only on tmp/DOS-352-* branches, never merged.
+name: tmp-dos352-cov
+on:
+  push:
+    branches: ['tmp/DOS-352-**']
+concurrency:
+  group: tmp-dos352-cov-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  cov:
+    name: cov
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: covint
+          target-cache: "false"
+      - name: Format and lints of the tests
+        run: |
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-api -p s3lite-app --tests --locked --message-format=short 2>&1 | grep -E '^crates/[^/]+/tests/|^error' | head -80 || true
+          scripts/file_size_ratchet.sh check || true
+          scripts/glob_import_ratchet.sh check || true
+      - name: Coverage of the integration tests
+        env:
+          PACKAGES: -p s3lite-api -p s3lite-app
+        run: |
+          mkdir -p .check/covint
+          scripts/dk.sh env "PACKAGES_IN=$PACKAGES" RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4 CARGO_TERM_COLOR=never sh -c '
+            ignore="(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs\$|_tests?\.rs\$|_tests?/"
+            cargo llvm-cov --branch --no-report $PACKAGES_IN --test "*" --locked --no-fail-fast 2>&1; echo "tests exit $?"
+            cargo llvm-cov --branch report $PACKAGES_IN --ignore-filename-regex "$ignore" --lcov --output-path /work/.check/covint/lcov.info
+            cargo llvm-cov --branch report $PACKAGES_IN --ignore-filename-regex "$ignore" --json --summary-only --output-path /work/.check/covint/summary.json
+          ' 2>&1 | tee .check/covint/run.log || true
+      - name: Failures
+        run: |
+          grep -E '^test result: FAILED|^test .* FAILED$|panicked at|^error' .check/covint/run.log | head -80 || true
+      - name: Totals and gaps
+        run: |
+          sudo chmod -R a+r .check/covint
+          cat > "$RUNNER_TEMP/gaps.js" <<'JS'
+          const fs = require('fs');
+          const [summary, lcov] = process.argv.slice(2);
+          const wanted = ['s3lite-api', 's3lite-s3client', 's3lite-app'];
+          const crateOf = f => { const m = f.replace(/^\/work\//, '').match(/^crates\/([^/]+)\//); return m && m[1]; };
+          const files = JSON.parse(fs.readFileSync(summary, 'utf8')).data[0].files;
+          for (const c of wanted) {
+            const sum = k => files.filter(f => crateOf(f.filename) === c)
+              .reduce((a, f) => [a[0] + f.summary[k].covered, a[1] + f.summary[k].count], [0, 0]).join('/');
+            console.log(`TOTAL ${c} lines ${sum('lines')} functions ${sum('functions')} regions ${sum('regions')} branches ${sum('branches')}`);
+          }
+          let file = null, miss = [], br = new Set(), hit = 0;
+          const ranges = l => { const out = []; for (const n of l) { const last = out[out.length - 1];
+            if (last && n <= last[1] + 2) last[1] = n; else out.push([n, n]); }
+            return out.map(([a, b]) => a === b ? `${a}` : `${a}-${b}`).join(' '); };
+          for (const line of fs.readFileSync(lcov, 'utf8').split('\n')) {
+            if (line.startsWith('SF:')) { file = line.slice(3); miss = []; br = new Set(); hit = 0; }
+            else if (line.startsWith('DA:')) { const [n, c] = line.slice(3).split(',').map(Number); if (c) hit++; else miss.push(n); }
+            else if (line.startsWith('BRDA:')) { const p = line.slice(5).split(','); if (p[3] === '0' || p[3] === '-') br.add(Number(p[0])); }
+            else if (line === 'end_of_record' && wanted.includes(crateOf(file)) && (miss.length || br.size)) {
+              console.log(`GAP ${file.replace(/^\/work\/crates\//, '')} ${miss.length}/${miss.length + hit} L ${ranges(miss)} B ${[...br].sort((a, b) => a - b).join(' ')}`);
+            }
+          }
+          JS
+          node --max-old-space-size=8192 "$RUNNER_TEMP/gaps.js" .check/covint/summary.json .check/covint/lcov.info
+      - name: Formatted tests
+        if: always()
+        run: |
+          scripts/dk.sh rustfmt --edition 2024 crates/s3lite-api/tests/admin_live/main.rs crates/s3lite-app/tests/cluster/main.rs || true
+          echo PATCH-BEGIN
+          git diff -- crates/s3lite-api/tests/admin_live crates/s3lite-app/tests/cluster | gzip -9 | base64 -w 120
+          echo PATCH-END
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
