@@ -15,16 +15,16 @@ pub struct Node<'a> {
 impl Node<'_> {
     /// The signed request of `method /api/v1<path>?<query>` with the body.
     fn request(&self, method: &str, target: &str, body: &str) -> reqwest::RequestBuilder {
-        self.signed(method, &format!("/api/v1{target}"), body)
+        self.signed(method, &format!("/api/v1{target}"), body.as_bytes())
     }
 
-    fn signed(&self, method: &str, target: &str, body: &str) -> reqwest::RequestBuilder {
+    fn signed(&self, method: &str, target: &str, body: &[u8]) -> reqwest::RequestBuilder {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let pair = |part: &str| {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
             (key.to_string(), value.to_string())
         };
-        let hash = hex::encode(Sha256::digest(body.as_bytes()));
+        let hash = hex::encode(Sha256::digest(body));
         let mut sign = SignRequest {
             method: method.to_string(),
             host: self.address.to_string(),
@@ -37,7 +37,7 @@ impl Node<'_> {
         let url = format!("http://{}{target}", self.address);
         let method = method.parse::<reqwest::Method>().expect("a method");
         let client = reqwest::Client::builder().no_proxy().build().expect("a client");
-        let request = client.request(method, url).timeout(Duration::from_secs(120)).body(body.to_string());
+        let request = client.request(method, url).timeout(Duration::from_secs(120)).body(body.to_vec());
         sign.headers.iter().fold(request, |request, (name, value)| request.header(name, value))
     }
 
@@ -50,8 +50,20 @@ impl Node<'_> {
 
     /// The status of an S3 call `method <path>?<query>`.
     pub async fn s3(&self, method: &str, target: &str, body: &str) -> u16 {
-        let response = self.signed(method, target, body).send().await.expect("a reply of the node");
+        let response = self.signed(method, target, body.as_bytes()).send().await.expect("a reply of the node");
         response.status().as_u16()
+    }
+
+    /// Exports the metadata of the buckets and imports the archive again.
+    pub async fn round_trip_metadata(&self) {
+        let export = self.signed("GET", "/api/v1/bucket-metadata", b"").send().await.expect("an export");
+        assert_eq!(export.status().as_u16(), 200);
+        let archive = export.bytes().await.expect("the archive");
+        let import = self.signed("PUT", "/api/v1/bucket-metadata", &archive).send().await.expect("an import");
+        let status = import.status().as_u16();
+        let report = import.text().await.unwrap_or_default();
+        assert_eq!(status, 200, "{report}");
+        assert!(report.contains("vault"), "{report}");
     }
 
     /// The reply of a call that succeeds.
