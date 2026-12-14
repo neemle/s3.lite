@@ -17,7 +17,7 @@ fn a_record_of_a_type_the_stores_do_not_load_is_refused() {
 #[test]
 fn updating_a_service_account_whose_token_cannot_be_read_reports_the_reason() {
     let (store, _objects) = local_objects();
-    let credentials = auth::create_credentials("svc-account", "unit-test-svc-secret").unwrap();
+    let credentials = auth::create_credentials("svc-account", crate::keys::service_secret()).unwrap();
     let options = UpdateServiceAccountOpts::default();
     let ctx = Ctx::background();
 
