@@ -39,10 +39,11 @@ struct Names(StoredNames);
 impl InternalKeys for Names {
     fn internal_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str> {
         ["x-s3lite-internal-", "x-minio-internal-", "x-acme-internal-"]
-            .iter().find_map(|prefix| {
-            let (start, rest) = metadata_key.split_at_checked(prefix.len())?;
-            start.eq_ignore_ascii_case(prefix).then_some(rest)
-        })
+            .iter()
+            .find_map(|prefix| {
+                let (start, rest) = metadata_key.split_at_checked(prefix.len())?;
+                start.eq_ignore_ascii_case(prefix).then_some(rest)
+            })
     }
 
     fn names(&self) -> &StoredNames {
