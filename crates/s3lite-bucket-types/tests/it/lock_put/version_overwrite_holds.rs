@@ -219,3 +219,14 @@ async fn overwrite_of_a_version_without_protection_is_allowed() {
     let version = ("bucket", object.as_str(), "version");
     s3lite_bucket_types::check_version_locked_for_overwrite(&ctx, &dirs, version, &open, TransitionOptions::default()).await.unwrap();
 }
+
+#[tokio::test]
+async fn overwrite_check_needs_no_lookup_without_bucket_lock_or_in_a_metadata_bucket() {
+    let ctx = Ctx::background();
+    let dirs = SysDirs::standard();
+    let unneeded: GetObjectInfoFn = Arc::new(|_, _, _, _| panic!("no lookup needed without bucket lock"));
+    let plain = (&dirs, "bucket", "object");
+    s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(false), &ctx, plain, &unneeded).await.unwrap();
+    let system = (&dirs, dirs.meta(), "object");
+    s3lite_bucket_types::check_object_locked_for_overwrite(&BucketLock(true), &ctx, system, &unneeded).await.unwrap();
+}

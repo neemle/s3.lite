@@ -40,6 +40,11 @@ impl Default for MemoryObjects {
 }
 
 impl MemoryObjects {
+    /// A layer over a volume whose system directory is not the default one.
+    pub(crate) fn with_sys_dirs(sys_dirs: SysDirs) -> Self {
+        Self { sys_dirs, ..Default::default() }
+    }
+
     pub(crate) fn insert(&self, name: &str, bytes: Vec<u8>, modified: Timestamp) -> ObjectInfo {
         let info = ObjectInfo {
             bucket: self.sys_dirs.meta().to_owned(),

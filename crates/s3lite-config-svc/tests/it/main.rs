@@ -7,6 +7,7 @@ mod config_reload_tests;
 mod config_persistence_tests;
 mod config_storage_conditions_tests;
 mod config_storage_fixture_tests;
+mod config_validation_remote_tests;
 mod config_validation_tests;
 mod stored_config_tests;
 
