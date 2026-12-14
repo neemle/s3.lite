@@ -1,17 +1,23 @@
-use s3lite_kernel::domain::kernel::color::{bg_red, bold, is_terminal, red, red_bold, turn_off};
-use parking_lot::Mutex;
+//! The colour helpers where stdout is no terminal, as in every captured run: the text comes back as it is, before and
+//! after the process-wide switch is turned off.
+use s3lite_kernel::domain::kernel::color::{
+    bg_red, bg_yellow, black, blue, bold, fg_white, green, is_terminal, red, red_bold, turn_off, yellow, yellow_bold,
+};
 
 type Painter = fn(&str) -> String;
 
-// TurnOn/TurnOff flip a process-wide switch: tests that touch it run one at a time.
-static SWITCH: Mutex<()> = parking_lot::Mutex::new(());
+const EVERY_PAINTER: [Painter; 11] = [bold, red_bold, red, blue, yellow, green, yellow_bold, bg_yellow, black, bg_red, fg_white];
 
 #[test]
-fn turn_off_disables_every_helper() {
-    let _g = SWITCH.lock();
+fn no_helper_adds_escapes_to_captured_output() {
+    for paint in EVERY_PAINTER {
+        assert_eq!(paint("body"), "body");
+    }
+
     turn_off();
+
     assert!(!is_terminal());
-    for f in [bold, red, red_bold, bg_red] {
-        assert_eq!(f("body"), "body");
+    for paint in EVERY_PAINTER {
+        assert_eq!(paint("body"), "body");
     }
 }

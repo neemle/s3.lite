@@ -51,37 +51,3 @@ fn part_id() {
     assert!(!is_max_part_id(10000));
     assert!(is_max_part_id(10001));
 }
-}
-
-/// retainSlash - retains slash from a path.
-pub fn retain_slash(text: &str) -> String {
-if text == "" {
-    return text.to_string();
-}
-format!("{}{}", text.strip_suffix(SLASH_SEPARATOR).unwrap_or(text), SLASH_SEPARATOR)
-}
-
-/// path2BucketObjectWithBasePath returns bucket and prefix, if any, of a 'path'. basePath is trimmed from the front of
-/// the 'path'.
-pub fn path2_bucket_object_with_base_path(base_path: &str, path: &str) -> (String, String) {
-let path = path.strip_prefix(base_path).unwrap_or(path);
-let path = path.strip_prefix(SLASH_SEPARATOR).unwrap_or(path);
-let separator_position = path.find(SLASH_SEPARATOR);
-match separator_position {
-    None => (path.to_string(), String::new()),
-    Some(separator_position) => (path[..separator_position].to_string(), path[separator_position + SLASH_SEPARATOR.len()..].to_string()),
-}
-}
-
-/// path2BucketObject returns bucket and prefix, if any, of a 'path'.
-pub fn path2_bucket_object(text: &str) -> (String, String) {
-path2_bucket_object_with_base_path("", text)
-}
-
-/// pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is.
-pub fn path_clean(path: &str) -> String {
-let cp = s3lite_kernel::domain::kernel::pathx::clean(path);
-if cp == "." {
-    return String::new();
-}
-cp
