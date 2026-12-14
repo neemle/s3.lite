@@ -3,8 +3,9 @@
 #   static -> unit -> build -> smoke -> publish          (coverage hangs off unit, publish also waits for it)
 #                  \-> coverage (push to main) ---------/
 #   unit + build -> compat ------------------------------/    (the compat bed against the original server)
+#   unit -> integration ---------------------------------/    (the integration test targets, DOS-334)
 #
-# A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
+# A stage is one gate job (static, unit, integration, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
 # required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
 # docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh.
 #
@@ -283,6 +284,54 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "results of unit-rust: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+
+  # ------------------------------------------------------------------------------------------------------ integration
+  # Every integration test target (`--test '*'`: tests/ of the root package and of the crates), in a run of its own, apart from
+  # the unit run (DOS-176). It hangs off unit beside build, so a failure here does not stop the build, smoke and compat stages
+  # from reporting; publish waits for it.
+  integration-rust:
+    name: integration / cargo test --test '*'
+    needs: unit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false" # hundreds of test binaries would push the other targets out of the actions cache
+      - name: Integration tests of the workspace
+        run: |
+          mkdir -p .check
+          scripts/dk.sh sh -c 'exec cargo test --workspace --test "*" --locked --no-fail-fast 2>&1' | tee .check/integration.log
+      - name: Test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-log
+          path: .check/integration.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  integration:
+    name: integration
+    needs: [integration-rust]
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job of the stage succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of integration-rust: $RESULTS"
           for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ------------------------------------------------------------------------------------------------- stage 3: build
@@ -616,7 +665,7 @@ jobs:
   # commit passed it on main), but a failed coverage run blocks the publish. Rebuilds the image from the layer cache of build-image.
   publish:
     name: publish / image to ghcr.io
-    needs: [smoke, coverage, compat]
+    needs: [smoke, coverage, compat, integration]
     if: >-
       ${{ !cancelled()
       && vars.PUBLISH == 'true'
@@ -624,6 +673,7 @@ jobs:
       && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
       && needs.smoke.result == 'success'
       && needs.compat.result == 'success'
+      && needs.integration.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.coverage.result) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
