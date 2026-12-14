@@ -118,4 +118,15 @@ test_a_data_group_that_fails_stops_the_bed() {
   case $CODE:$OUT in 0:* | *reached*) fail "it went on: $CODE $OUT" ;; esac
 }
 
+
+test_a_read_in_a_substitution_leaves_no_directory_behind() {
+  printf '<Tagging><TagSet/></Tagging>' >"$TMP/body"
+  strict 'export TMPDIR=$CTX/tmp
+    mkdir "$TMPDIR"
+    a=$(head_object "$ENDPOINT" a:b bucket key)
+    b=$(read_xml "$ENDPOINT" a:b "/bucket?tagging" xml get-bucket-tagging --bucket bucket)
+    c=$(read_back get-object "$ENDPOINT" a:b bucket key "$CTX/got")
+    ls -A "$TMPDIR" | wc -l'
+  eq "nothing left" "0 0" "$CODE $OUT"
+}
 run_tests

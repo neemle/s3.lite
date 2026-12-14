@@ -41,37 +41,6 @@ body() {
   jq -cn --argjson len "$length" --arg sha "${whole:0:24}" 'reduce range(0; $ARGS.positional | length; 2) as $i
     ({$len, sha256: $sha}; .[$ARGS.positional[$i]] = ($ARGS.positional[$i + 1] | fromjson))' --args "${said[@]}"
 }
-  local work=$1 credentials=$2 bucket=$3 key=$4 size=$5 answer error length whole want got range first last from count out
-  local ranges=()
-  shift 5
-  answer=$(read_back get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/body" "$@")
-  error=$(error_of "$answer")
-  [ "$error" = ok ] || { printf '%s\n' "$answer"; return 0; }
-  length=$(wc -c <"$work/body")
-  whole=$(digest "$work/body")
-  out=$(jq -cn --argjson len "$length" --arg sha "${whole:0:24}" '{$len, sha256: $sha}')
-  if [ "$size" -gt 20 ]; then ranges=(bytes=5-15 bytes=-7); fi
-  if [ "$size" -gt 200000 ]; then ranges+=(bytes=65530-65545 "bytes=$((size - 100000))-$((size - 99900))"); fi
-  if [ "$size" -gt $((9 * MIB)) ]; then
-    ranges+=("bytes=$((5 * MIB - 5))-$((5 * MIB + 5))" "bytes=$((9 * MIB - 3))-$((9 * MIB + 3))")
-  fi
-  for range in "${ranges[@]}"; do
-    answer=$(read_back get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/range" --range "$range" "$@")
-    error=$(error_of "$answer")
-    if [ "$error" = ok ]; then
-      first=${range#bytes=}
-      last=${first#*-}
-      first=${first%-*}
-      if [ -z "$first" ]; then from=$((length > last ? length - last : 0)) count=$last
-      else from=$first count=$((last - first + 1)); fi
-      # head first: a reader that leaves early would fail the writer of a pipe
-      want=$(head -c $((from + count)) "$work/body" | tail -c +$((from + 1)) | digest)
-      got=$(digest "$work/range")
-      if [ "$want" = "$got" ]; then answer='"ok"'; else answer='"WRONG BYTES"'; fi
-    fi
-    out=$(jq -c --arg range "$range" --argjson got "$answer" '.[$range] = $got' <<<"$out")
-  done
-  printf '%s\n' "$out"
 
 # one_version <bucket> <listed entry as JSON with "marker"> <with object lock: 0|1>: {"key": "<key> @ <version>", value}
 one_version() {
