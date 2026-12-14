@@ -31,3 +31,19 @@ fn a_removal_stands_until_the_record_is_newer() {
     assert!(!removal_stands(b"{}", &at(30), &record(20)));
     assert!(removal_stands(b"{}", &at(10), &record(20)));
 }
+
+#[test]
+fn a_record_that_cannot_be_read_is_not_stored_in_the_shared_form() {
+    let path = "config/iam/users/a/identity.json";
+    assert!(shared_record_form(path, &UserIdentity::default(), b"not a record".to_vec()).is_err());
+}
+
+#[test]
+fn a_record_without_credentials_loses_only_what_was_never_set() {
+    let path = "config/iam/users/a/identity.json";
+    let stored = br#"{"version":1,"revokedBefore":"0001-01-01T00:00:00Z","expiresAt":"0001-01-01T00:00:00Z"}"#.to_vec();
+
+    let shared = shared_record_form(path, &UserIdentity::default(), stored).unwrap();
+
+    assert_eq!(shared, br#"{"version":1}"#);
+}
