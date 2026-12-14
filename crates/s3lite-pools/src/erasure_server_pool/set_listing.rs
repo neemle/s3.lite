@@ -29,9 +29,13 @@ pub(super) async fn run(mut self) {
         let lopts = self.listing_options(listing_quorum, fallback_disks, send);
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
-            // the failure stays in the chain (the reference wraps it with %w): a walk its request ended answers a cancellation
             let message = format!("listPathRaw returned {err}: opts(<listPathRawOptions>)");
-            self.cancel.cancel(Some(err.context(message)));
+            // A listing that its cancelled request ended answers that cancellation. Every other failure stays a message only:
+            // typed, a volume one set lacks would name the whole bucket, and a deadline would read as a short request body.
+            self.cancel.cancel(Some(match self.cancel.ctx.err() {
+                Some(s3lite_ctx::CtxError::Canceled) => anyhow::Error::from(s3lite_ctx::CtxError::Canceled).context(message),
+                _ => anyhow!(message),
+            }));
         }
     }
 
