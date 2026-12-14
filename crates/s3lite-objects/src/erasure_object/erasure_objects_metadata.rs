@@ -176,8 +176,7 @@ impl ErasureObjects {
         // Initialize parts metadata
         let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); storage_disks.len()];
 
-        let mut fi2 = new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize);
-        self.deps.place_shards(&mut fi2, bucket, object);
+        let fi2 = self.deps.place_shards(new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize), bucket, object);
         file_info.erasure = fi2.erasure.clone();
         // Initialize erasure metadata.
         for index in 0..parts_metadata.len() {

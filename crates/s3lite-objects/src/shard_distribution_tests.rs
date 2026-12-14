@@ -27,9 +27,8 @@ impl ShardFormat for Reversed {
 }
 
 fn placed(deps: &ObjectLayerDeps, bucket: &str) -> Vec<usize> {
-    let mut file_info = new_file_info("bucket/object", 2, 2);
-    deps.place_shards(&mut file_info, bucket, "object");
-    file_info.erasure.distribution
+    let file_info = new_file_info("bucket/object", 2, 2);
+    deps.place_shards(file_info, bucket, "object").erasure.distribution
 }
 
 #[test]

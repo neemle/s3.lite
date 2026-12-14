@@ -120,12 +120,13 @@ pub fn new_shard_buffer_pool_populated_from(n: u64, populate_from: u64) -> Arc<b
 impl ObjectLayerDeps {
     /// Which shard each drive holds of a new version, from the disk format crate when one is chosen; otherwise, and for
     /// a set the crate cannot number, what the file info was made with stays.
-    pub fn place_shards(&self, file_info: &mut s3lite_types::cmd::FileInfo, bucket: &str, object: &str) {
+    pub fn place_shards(&self, mut file_info: s3lite_types::cmd::FileInfo, bucket: &str, object: &str) -> s3lite_types::cmd::FileInfo {
         let drives = file_info.erasure.data_blocks + file_info.erasure.parity_blocks;
-        let Some(format) = &self.shard_format else { return };
-        if let Ok(distribution) = format.distribution(bucket, object.as_bytes(), drives) {
+        let asked = self.shard_format.as_ref().map(|format| format.distribution(bucket, object.as_bytes(), drives));
+        if let Some(Ok(distribution)) = asked {
             file_info.erasure.distribution = distribution.into_iter().map(usize::from).collect();
         }
+        file_info
     }
 
     /// The default object lock rules of the buckets, as the overwrite checks of the write paths ask for them.
