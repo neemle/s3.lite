@@ -1,8 +1,9 @@
 //! The bucket names a submitted batch job may give for a bucket of this server: the ones the S3 front takes.
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::{AuthCtx, BatchJobInfo, new_batch_job_submitter_with, parse_batch_job};
-use crate::internal::auth;
+use crate::internal::{auth, kms};
 use s3lite_ctx::Ctx;
+use s3lite_testkit::http_server::{HttpServer, Resp};
 use std::sync::Arc;
 
 const REMOTE: &str = "    endpoint: http://127.0.0.1:9\n    credentials:\n      accessKey: remoteaccess\n      secretKey: remotesecret123\n";
@@ -71,4 +72,45 @@ async fn a_stored_job_is_refused_at_its_start_for_a_bucket_name_the_s3_front_ref
         wrong.extend(not_refused_at_start(&server, &bucket).await);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Stored with an endpoint on both sides and credentials for the target alone, a job pushes from the source bucket of this server.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stored_job_that_pushes_from_this_server_is_judged_by_its_source_bucket() {
+    let server = TestServer::start("batch-bucket-names-push").await;
+    let meta = server.objects().sys_dirs().meta().to_string();
+    let source = format!("    type: s3lite\n    bucket: '{meta}'\n    endpoint: http://127.0.0.1:9\n");
+    let definition = format!("replicate:\n  apiVersion: v1\n  source:\n{source}  target:\n    type: s3lite\n    bucket: 'remote'\n{REMOTE}");
+    let root = auth::Credentials { access_key: ROOT_ACCESS_KEY.into(), secret_key: ROOT_SECRET_KEY.into(), ..Default::default() };
+    let mut job = parse_batch_job(definition.as_bytes()).expect("a definition with one section");
+    job.id = "job-push".into();
+    job.submitter = Some(Arc::new(new_batch_job_submitter_with(&AuthCtx::of(server.app), &root).expect("submitter")));
+    let mut info = BatchJobInfo { job_id: job.id.clone(), job_type: job.type_().to_string(), ..Default::default() };
+    let (done, error) = info.start_authorized(server.app, &Ctx::background(), &*server.objects(), &job).await;
+    assert!(done && error.is_none() && info.failed, "done {done}, failed {}, {error:?}", info.failed);
+    assert_eq!(info.failure_reason, format!("Bucket name invalid: {meta}"));
+}
+
+/// The other end of a replicate job: it has a region and a bucket without versioning.
+fn other_server() -> HttpServer {
+    HttpServer::start(|_, request| {
+        let element = if request.target.contains("location") { "LocationConstraint" } else { "VersioningConfiguration" };
+        Resp::text(200, &format!("<{element} xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"></{element}>"))
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn key_rotate_and_replicate_jobs_over_an_ordinary_bucket_are_taken() {
+    let server = TestServer::start("batch-bucket-names-taken").await;
+    let builtin = kms::new_builtin("batch-key", &[7u8; 32]).expect("the built-in KMS");
+    *server.app.cells.cfg.kms.write() = Some(Arc::new(*builtin));
+    server.make_bucket("docs.2026-archive").await;
+    let other = other_server();
+    let [_, (_, rotate), (_, push), (_, pull)] = definitions("docs.2026-archive");
+    let rotate = format!("{rotate}  encryption:\n    type: sse-s3\n");
+    for definition in [rotate, push, pull] {
+        let definition = definition.replace("http://127.0.0.1:9", &other.base());
+        let started = server.post("/api/v1/batch/jobs", definition.as_str()).await;
+        assert_eq!(started.status, 200, "{definition}{}", started.text());
+    }
 }
