@@ -28,11 +28,11 @@ fn pool_selection_prefers_the_longer_live_compliance_deadline_to_a_newer_revisio
     let first = lock_state("COMPLIANCE", "9990-01-01T00:00:00Z", "2025-01-03T00:00:00Z", "OFF", "");
     let longest = lock_state("COMPLIANCE", "9991-01-01T00:00:00Z", "2025-01-01T00:00:00Z", "ON", "");
     let no_lock = lock_state("", "", "2025-01-04T00:00:00Z", "", "");
-    let a = to_pool_obj_info(first.clone());
-    let b = to_pool_obj_info(longest.clone());
-    let c = to_pool_obj_info(no_lock);
+    let first_copy = to_pool_obj_info(first.clone());
+    let longest_copy = to_pool_obj_info(longest.clone());
+    let unlocked_copy = to_pool_obj_info(no_lock);
     let read = s3lite_bucket_types::stored_object_lock_state;
-    let selected = s3lite_bucket_types::reduce_pool_lock_state(&[a, b, c], &read);
+    let selected = s3lite_bucket_types::reduce_pool_lock_state(&[first_copy, longest_copy, unlocked_copy], &read);
     assert_eq!(selected.retain_until, longest.retain_until);
     assert_eq!(selected.legal_hold, "ON");
     let now = s3lite_bucket_types::parse_rfc3339_nano("2025-01-01T00:00:00Z").unwrap();
@@ -47,30 +47,32 @@ fn pool_selection_prefers_the_longer_live_compliance_deadline_to_a_newer_revisio
     );
 }
 
-#[test]
-fn local_and_replica_writes_respect_compliance_and_independent_legal_hold_revisions() {
+
+/// A write of a COMPLIANCE retention and a legal hold by a client, and the metadata it gives.
+fn client_write() -> (s3lite_bucket_types::ReplicatedObjectLock, HashMap<String, String>) {
     let until = s3lite_bucket_types::parse_rfc3339_nano("9990-01-01T00:00:00Z").unwrap();
-    let at = s3lite_bucket_types::parse_rfc3339_nano("2025-01-01T00:00:00Z").unwrap();
-    let status = objectlock::ObjectLegalHold {
-        status: objectlock::LEGAL_HOLD_ON.clone(),
-        ..Default::default()
-    };
-    let mut metadata = HashMap::new();
-    let mut change = s3lite_bucket_types::ReplicatedObjectLock {
+    let change = s3lite_bucket_types::ReplicatedObjectLock {
         stored: ObjectLockState::default(),
         replica_trusted: false,
         lock: s3lite_bucket_types::PutObjectLock {
             mode: objectlock::RET_COMPLIANCE.clone(),
             retain_until: objectlock::RetentionDate { time: Some(until) },
-            legal_hold: status,
+            legal_hold: objectlock::ObjectLegalHold { status: objectlock::LEGAL_HOLD_ON.clone(), ..Default::default() },
         },
         source_retention_timestamp: Timestamp::default(),
         source_legal_hold_timestamp: Timestamp::default(),
     };
+    let mut metadata = HashMap::new();
     change.apply_to(&mut metadata);
+    (change, metadata)
+}
+
+#[test]
+fn local_and_replica_writes_respect_compliance_and_independent_legal_hold_revisions() {
+    let at = s3lite_bucket_types::parse_rfc3339_nano("2025-01-01T00:00:00Z").unwrap();
+    let (mut change, mut metadata) = client_write();
     let written = s3lite_bucket_types::stored_object_lock_state(&metadata);
-    assert_eq!(written.mode, "COMPLIANCE");
-    assert_eq!(written.legal_hold, "ON");
+    assert_eq!((written.mode.as_str(), written.legal_hold.as_str()), ("COMPLIANCE", "ON"));
     assert!(s3lite_bucket_types::parse_rfc3339_nano(&written.retention_timestamp).unwrap() > at);
     assert!(s3lite_bucket_types::parse_rfc3339_nano(&written.legal_hold_timestamp).unwrap() > at);
 
@@ -80,20 +82,24 @@ fn local_and_replica_writes_respect_compliance_and_independent_legal_hold_revisi
     change.lock = s3lite_bucket_types::PutObjectLock::default();
     metadata.clear();
     change.apply_to(&mut metadata);
-    assert_eq!(s3lite_bucket_types::stored_object_lock_state(&metadata).mode, "COMPLIANCE");
-    assert_eq!(s3lite_bucket_types::stored_object_lock_state(&metadata).legal_hold, "ON");
+    let replica = s3lite_bucket_types::stored_object_lock_state(&metadata);
+    assert_eq!((replica.mode.as_str(), replica.legal_hold.as_str()), ("COMPLIANCE", "ON"));
+}
 
+#[test]
+fn a_compliance_retention_is_weakened_only_by_an_expired_or_shorter_one() {
+    let stored = s3lite_bucket_types::stored_object_lock_state(&client_write().1);
     let expired = lock_state("COMPLIANCE", "2000-01-01T00:00:00Z", "", "", "");
     let unreadable = lock_state("COMPLIANCE", "corrupt-date", "", "", "");
     assert!(!expired.compliance_would_weaken(&ObjectLockState::default()));
     assert!(unreadable.compliance_would_weaken(&ObjectLockState::default()));
-    assert!(change.stored.compliance_would_weaken(&ObjectLockState::default()));
+    assert!(stored.compliance_would_weaken(&ObjectLockState::default()));
     let shorter = lock_state("COMPLIANCE", "9000-01-01T00:00:00Z", "", "", "");
-    assert!(change.stored.compliance_would_weaken(&shorter));
-    assert!(!shorter.compliance_would_weaken(&change.stored));
+    assert!(stored.compliance_would_weaken(&shorter));
+    assert!(!shorter.compliance_would_weaken(&stored));
 
     let mut removal = HashMap::from([(s3lite_bucket_types::retention_timestamp_key(), "9992-01-01T00:00:00Z".into())]);
-    s3lite_bucket_types::reconcile_stored_object_lock(&mut removal, change.stored);
+    s3lite_bucket_types::reconcile_stored_object_lock(&mut removal, stored);
     assert_eq!(s3lite_bucket_types::stored_object_lock_state(&removal).mode, "COMPLIANCE");
 }
 
@@ -133,8 +139,9 @@ fn old_lock_values_remain_effective_without_replication_revision_headers() {
     assert!(output.is_empty());
 }
 
+
 #[tokio::test]
-async fn object_lock_slot_and_replica_reads_propagate_the_underlying_storage_error() {
+async fn the_object_lock_slot_answers_through_the_service_it_holds() {
     use s3lite_bucket_types::BucketObjectLockQueries;
 
     struct RetentionStore;
@@ -144,34 +151,26 @@ async fn object_lock_slot_and_replica_reads_propagate_the_underlying_storage_err
     impl BucketObjectLockQueries for RetentionStore {
         async fn get_value(&self, bucket: &str) -> anyhow::Result<objectlock::Retention> {
             assert_eq!(bucket, "locked-bucket");
-            Ok(objectlock::Retention {
-                lock_enabled: true,
-                ..Default::default()
-            })
+            Ok(objectlock::Retention { lock_enabled: true, ..Default::default() })
         }
     }
 
     let slot: s3lite_state::Svc<dyn s3lite_bucket_types::BucketObjectLockHandle> = s3lite_state::Svc::with(Arc::new(RetentionStore));
     let port: &dyn BucketObjectLockQueries = &slot;
     assert!(port.get_value("locked-bucket").await.unwrap().lock_enabled);
+}
 
+#[tokio::test]
+async fn replica_reads_propagate_the_underlying_storage_error() {
     let ctx = Ctx::background();
-    let failure: GetObjectInfoFn =
-        Arc::new(|_, _, _, _| Box::pin(async { Err(StorageError::DiskAccessDenied.into()) }));
-    let error = s3lite_bucket_types::replica_stored_lock(&ctx, &failure, "locked-bucket", "object", "v")
-        .await
-        .err()
-        .unwrap();
+    let failure: GetObjectInfoFn = Arc::new(|_, _, _, _| Box::pin(async { Err(StorageError::DiskAccessDenied.into()) }));
+    let error = s3lite_bucket_types::replica_stored_lock(&ctx, &failure, "locked-bucket", "object", "v").await.err().unwrap();
     assert!(s3lite_errkit::has(&error, &StorageError::DiskAccessDenied));
-    let error = s3lite_bucket_types::check_version_locked_for_overwrite(
-        &ctx,
-        &SysDirs::standard(),
-        ("locked-bucket", "object", "v"),
-        &failure,
-        TransitionOptions::default(),
-    )
-    .await
-    .unwrap_err();
+    let dirs = SysDirs::standard();
+    let version = ("locked-bucket", "object", "v");
+    let error = s3lite_bucket_types::check_version_locked_for_overwrite(&ctx, &dirs, version, &failure, TransitionOptions::default())
+        .await
+        .unwrap_err();
     assert!(s3lite_errkit::has(&error, &StorageError::DiskAccessDenied));
 }
 

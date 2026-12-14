@@ -1,3 +1,4 @@
+use s3lite_iam_store::IAMStoreSys;
 use s3lite_iam_store::{CleanEntitiesQuery, admin_types};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::iam::{REG_USER, STS_USER, get_policy_doc_path, new_policy_doc};
@@ -78,23 +79,21 @@ async fn a_failed_policy_deletion_leaves_the_cached_document_and_can_be_retried(
     assert!(store.revision_index().get(&path).deleted);
 }
 
-#[tokio::test]
-async fn an_all_policies_query_combines_sorted_local_and_directory_assignments() {
+
+/// A store with a local user, two directory users and two groups, each with an assigned policy.
+async fn store_with_assignments(ctx: &Ctx, parent: &str, outside: &str) -> IAMStoreSys {
     let (storage, _) = local_objects();
     let store = object_store_sys(storage);
-    let ctx = Ctx::background();
-    let parent = "uid=reader,dc=example";
-    let outside = "uid=reader,dc=other";
     let request = admin_types::AddOrUpdateUserReq {
         secret_key: "unit-test-reader-secret".into(),
         status: admin_types::ACCOUNT_ENABLED,
         ..Default::default()
     };
-    store.add_user(&ctx, "local-reader", request).await.unwrap();
-    store.add_users_to_group(&ctx, "auditors", Vec::new()).await.unwrap();
-    store.add_users_to_group(&ctx, "other-auditors", Vec::new()).await.unwrap();
-    store.set_policy(&ctx, "view-reports", audit_policy()).await.unwrap();
-    store.set_policy(&ctx, "audit", audit_policy()).await.unwrap();
+    store.add_user(ctx, "local-reader", request).await.unwrap();
+    store.add_users_to_group(ctx, "auditors", Vec::new()).await.unwrap();
+    store.add_users_to_group(ctx, "other-auditors", Vec::new()).await.unwrap();
+    store.set_policy(ctx, "view-reports", audit_policy()).await.unwrap();
+    store.set_policy(ctx, "audit", audit_policy()).await.unwrap();
     for (name, user_type, is_group, policy) in [
         ("local-reader", REG_USER, false, "view-reports"),
         (parent, STS_USER, false, "audit"),
@@ -103,21 +102,27 @@ async fn an_all_policies_query_combines_sorted_local_and_directory_assignments()
         ("other-auditors", REG_USER, true, "audit"),
     ] {
         let key = MappedPolicyKey { name, user_type, is_group };
-        store.policy_db_set(&ctx, key, policy).await.unwrap();
+        store.policy_db_set(ctx, key, policy).await.unwrap();
     }
+    store
+}
+
+#[tokio::test]
+async fn an_all_policies_query_combines_sorted_local_and_directory_assignments() {
+    let ctx = Ctx::background();
+    let parent = "uid=reader,dc=example";
+    let store = store_with_assignments(&ctx, parent, "uid=reader,dc=other").await;
     let users = |name: &str| !name.ends_with("dc=other");
     let groups = |name: &str| name == "auditors";
 
     let listed = store.list_policy_mappings(CleanEntitiesQuery::default(), Some(&users), Some(&groups), None).await;
-    assert!(listed.user_mappings.is_empty());
-    assert!(listed.group_mappings.is_empty());
+    assert!(listed.user_mappings.is_empty() && listed.group_mappings.is_empty());
     let [audit, reports] = listed.policy_mappings.as_slice() else {
         panic!("expected the two assigned policies");
     };
-    assert_eq!(audit.policy, "audit");
+    assert_eq!((audit.policy.as_str(), reports.policy.as_str()), ("audit", "view-reports"));
     assert_eq!(audit.users, [parent]);
     assert_eq!(audit.groups, ["auditors"]);
-    assert_eq!(reports.policy, "view-reports");
     assert_eq!(reports.users, ["local-reader"]);
 
     let only_group = CleanEntitiesQuery {

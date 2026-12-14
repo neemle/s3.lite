@@ -77,39 +77,45 @@ async fn a_full_reload_recovers_local_and_virtual_service_account_parents() {
     assert!(!cache.iam_sts_policy_map.contains_key("external-subject"));
 }
 
-#[tokio::test]
-async fn an_external_directory_reload_skips_internal_groups_and_cleans_expired_sessions() {
+
+const DIRECTORY_READER: &str = "uid=reader,dc=example";
+
+/// A store of a node with an external directory, over records that a node with local users and sessions left.
+async fn directory_store_with_old_records(ctx: &Ctx) -> IAMObjectStore {
     let (mut store, objects) = local_objects();
     store.users_sys_type = LDAP_USERS_SYS_TYPE.to_owned();
-    let ctx = Ctx::background();
-    let parent = "uid=reader,dc=example";
     let internal = auth::create_credentials("legacy-reader", "object-test-local-secret").unwrap();
-    save_identity(&store, &ctx, internal, REG_USER).await;
-    save_identity(&store, &ctx, session_key("live-token", parent, 900), STS_USER).await;
-    save_identity(&store, &ctx, session_key("expired-token", parent, -900), STS_USER).await;
-    save_mapping(&store, &ctx, "expired-token", STS_USER, false).await;
-    save_mapping(&store, &ctx, parent, STS_USER, false).await;
+    save_identity(&store, ctx, internal, REG_USER).await;
+    save_identity(&store, ctx, session_key("live-token", DIRECTORY_READER, 900), STS_USER).await;
+    save_identity(&store, ctx, session_key("expired-token", DIRECTORY_READER, -900), STS_USER).await;
+    save_mapping(&store, ctx, "expired-token", STS_USER, false).await;
+    save_mapping(&store, ctx, DIRECTORY_READER, STS_USER, false).await;
     let group_path = get_group_info_path("old-local-group");
     let group = new_group_info(vec!["legacy-reader".to_owned()]);
-    store.save_iam_config(&ctx, &group, &group_path, Vec::new()).await.unwrap();
+    store.save_iam_config(ctx, &group, &group_path, Vec::new()).await.unwrap();
     objects.insert(&get_user_identity_path("damaged-token", STS_USER), b"{".to_vec(), Timestamp::now());
     let damaged_mapping = get_mapped_policy_path("uid=damaged,dc=example", STS_USER, false);
     objects.insert(&damaged_mapping, b"{".to_vec(), Timestamp::now());
+    store
+}
 
+#[tokio::test]
+async fn an_external_directory_reload_skips_internal_groups_and_cleans_expired_sessions() {
+    let ctx = Ctx::background();
+    let store = directory_store_with_old_records(&ctx).await;
     let mut cache = new_iam_cache();
     let cleanup = with_iam_expiration_cleanup(&ctx);
     store.load_all_from_obj_store(&cleanup, &mut cache, true).await.unwrap();
-    assert!(cache.iam_users_map.is_empty());
-    assert!(cache.iam_groups_map.is_empty());
+    assert!(cache.iam_users_map.is_empty() && cache.iam_groups_map.is_empty());
     assert_eq!(cache.iam_sts_accounts_map.len(), 1);
-    assert_eq!(cache.iam_sts_accounts_map["live-token"].credentials.parent_user, parent);
-    assert_eq!(cache.iam_sts_policy_map.get(parent).unwrap().policies, "audit");
+    assert_eq!(cache.iam_sts_accounts_map["live-token"].credentials.parent_user, DIRECTORY_READER);
+    assert_eq!(cache.iam_sts_policy_map.get(DIRECTORY_READER).unwrap().policies, "audit");
     assert!(!cache.iam_sts_policy_map.contains_key("expired-token"));
 
     let store = object_store_sys(store);
     store.load_iam_cache(&ctx, true).await.unwrap();
     store.load_user_by_access_key(&ctx, "live-token").await.unwrap();
-    let user = store.get_user_info(parent).await.unwrap();
+    let user = store.get_user_info(DIRECTORY_READER).await.unwrap();
     assert_eq!(user.policy_name, "audit");
     assert_eq!(user.member_of, ["cn=auditors,dc=example"]);
 }

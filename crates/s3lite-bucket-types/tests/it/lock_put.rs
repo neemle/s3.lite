@@ -70,22 +70,27 @@ fn to_pool_obj_info(state: s3lite_ports::cmd::engine_vocab::ObjectLockState) -> 
     }
 }
 
+
+/// Whether this process is the child that has the unusable clock address; the parent runs the named test in one.
+fn in_child_with_an_unusable_clock(test: &str) -> bool {
+    const CHILD: &str = "S3LITE_BUCKET_TYPES_CLOCK_CASE";
+    if std::env::var_os(CHILD).is_some() {
+        return true;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(CHILD, "1")
+        .env("S3LITE_NTP_SERVER", "127.0.0.1:invalid-port")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    false
+}
+
 #[test]
 fn retention_is_conservative_when_configured_clock_address_cannot_be_parsed() {
-    const CHILD: &str = "S3LITE_BUCKET_TYPES_CLOCK_CASE";
-    if std::env::var_os(CHILD).is_none() {
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "lock_put::retention_is_conservative_when_configured_clock_address_cannot_be_parsed",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("S3LITE_NTP_SERVER", "127.0.0.1:invalid-port")
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    if !in_child_with_an_unusable_clock("lock_put::retention_is_conservative_when_configured_clock_address_cannot_be_parsed") {
         return;
     }
 
@@ -93,9 +98,7 @@ fn retention_is_conservative_when_configured_clock_address_cannot_be_parsed() {
     assert!(s3lite_bucket_types::clock_now(&ctx).is_none());
     let retention = objectlock::ObjectRetention {
         mode: objectlock::RET_COMPLIANCE.clone(),
-        retain_until_date: objectlock::RetentionDate {
-            time: Some(s3lite_bucket_types::wire_zero_time()),
-        },
+        retain_until_date: objectlock::RetentionDate { time: Some(s3lite_bucket_types::wire_zero_time()) },
         ..Default::default()
     };
     assert!(s3lite_bucket_types::retention_protects(&ctx, &retention));

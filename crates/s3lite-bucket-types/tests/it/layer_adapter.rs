@@ -209,40 +209,42 @@ impl ObjectLayer for MetadataStore {
     async fn delete_object_tags(&self, _ctx: &Ctx, _bucket: &str, _object: &str, _options: ObjectOptions) -> Result<ObjectInfo> { unused() }
 }
 
+
+fn memory_layer() -> (Arc<MetadataStore>, Arc<dyn ObjectLayer>) {
+    let backend = Arc::new(MetadataStore { dirs: SysDirs::standard(), bytes: Mutex::default(), calls: Mutex::default() });
+    let layer: Arc<dyn ObjectLayer> = backend.clone();
+    (backend, layer)
+}
+
+#[tokio::test]
+async fn the_creation_time_of_a_bucket_is_adopted_once_and_an_empty_name_is_refused() {
+    let (_, layer) = memory_layer();
+    let ctx = Ctx::background();
+    let mut metadata = s3lite_bucket_types::new_bucket_metadata("photos");
+    s3lite_bucket_types::ensure_bucket_metadata_created(&ctx, layer.as_ref(), &mut metadata).await.unwrap();
+    assert_eq!(metadata.created, Timestamp::from_secs_nanos(1_700_000_000, 0));
+    s3lite_bucket_types::ensure_bucket_metadata_created(&ctx, layer.as_ref(), &mut metadata).await.unwrap();
+    let (_, invalid) = s3lite_bucket_types::read_bucket_metadata(&ctx, &layer, "").await;
+    assert!(invalid.is_some());
+}
+
 #[tokio::test]
 async fn bucket_documents_pass_through_the_object_layer_with_the_system_directory() {
-    let backend = Arc::new(MetadataStore {
-        dirs: SysDirs::standard(),
-        bytes: Mutex::default(),
-        calls: Mutex::default(),
-    });
-    let layer: Arc<dyn ObjectLayer> = backend.clone();
+    let (backend, layer) = memory_layer();
     let ctx = Ctx::background();
     let bed = s3lite_host_ports::HostBed::new();
     let mut metadata = s3lite_bucket_types::new_bucket_metadata("photos");
     let key = "buckets/photos/.metadata.bin";
-    s3lite_bucket_types::ensure_bucket_metadata_created(&ctx, layer.as_ref(), &mut metadata)
-        .await
-        .unwrap();
-    assert_eq!(metadata.created, Timestamp::from_secs_nanos(1_700_000_000, 0));
-    s3lite_bucket_types::ensure_bucket_metadata_created(&ctx, layer.as_ref(), &mut metadata)
-        .await
-        .unwrap();
-    let (_, invalid) = s3lite_bucket_types::read_bucket_metadata(&ctx, &layer, "").await;
-    assert!(invalid.is_some());
+    s3lite_bucket_types::ensure_bucket_metadata_created(&ctx, layer.as_ref(), &mut metadata).await.unwrap();
     metadata.save(bed.ports(), &ctx, &layer).await.unwrap();
     s3lite_bucket_types::check_config(&ctx, &layer, key).await.unwrap();
     let (decoded, error) = s3lite_bucket_types::read_bucket_metadata(&ctx, &layer, "photos").await;
     assert!(error.is_none());
-    assert_eq!(decoded.name, "photos");
-    assert_eq!(decoded.created, metadata.created);
+    assert_eq!((decoded.name.as_str(), decoded.created), ("photos", metadata.created));
     s3lite_bucket_types::delete_config(&ctx, &layer, key).await.unwrap();
     let (_, error) = s3lite_bucket_types::read_bucket_metadata(&ctx, &layer, "photos").await;
     assert!(s3lite_errkit::has(&error.unwrap(), &StorageError::DiskAccessDenied));
-    assert_eq!(
-        *backend.calls.lock().unwrap(),
-        ["bucket", "write", "probe", "read", "delete", "read"]
-    );
+    assert_eq!(*backend.calls.lock().unwrap(), ["bucket", "write", "probe", "read", "delete", "read"]);
 }
 
 #[tokio::test]

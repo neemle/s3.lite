@@ -216,6 +216,26 @@ async fn updating_a_service_account_reports_a_storage_failure_as_it_is() {
     assert!(s3lite_errkit::has(&failure, &StorageError::FaultyDisk), "{failure:#}");
 }
 
+
+/// Credentials that name no parent: a long-term user, and a service account with no or an unreadable session token.
+fn parentless_users() -> Vec<(&'static str, auth::Credentials)> {
+    let mut long_term = auth::create_credentials("reader", "unit-test-reader-secret").unwrap();
+    long_term.parent_user = "someone".into();
+    let mut tokenless = service_credentials("tokenless", "reader", "reader-subject", "", &String::new());
+    tokenless.session_token = String::new();
+    let mut unreadable = service_credentials("unreadable", "reader", "reader-subject", "", &String::new());
+    unreadable.session_token = "not-a-verified-token".into();
+    vec![("reader", long_term), ("tokenless", tokenless), ("unreadable", unreadable)]
+}
+
+/// Two service accounts of the same parent with two different roles.
+fn role_accounts() -> Vec<(&'static str, auth::Credentials)> {
+    [("audit-a", "arn:aws:iam::1:role/a"), ("audit-b", "arn:aws:iam::1:role/b")]
+        .into_iter()
+        .map(|(name, role)| (name, service_credentials(name, "reader", "reader-subject", role, crate::keys::service_secret())))
+        .collect()
+}
+
 #[tokio::test]
 async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent() {
     let (storage, _objects) = local_objects();
@@ -224,32 +244,15 @@ async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent()
     let root = auth.active_cred().read().access_key.clone();
     {
         let mut cache = storage.iam_cache.write();
-        let mut long_term = auth::create_credentials("reader", "unit-test-reader-secret").unwrap();
-        long_term.parent_user = "someone".into();
-        cache.iam_users_map.insert("reader".to_string(), new_user_identity(long_term));
-
-        // A service account without a session token: nothing to read a parent from.
-        let mut tokenless = service_credentials("tokenless", "reader", "reader-subject", "", &String::new());
-        tokenless.session_token = String::new();
-        cache.iam_users_map.insert("tokenless".to_string(), new_user_identity(tokenless));
-
-        // A service account whose token cannot be read.
-        let mut unreadable = service_credentials("unreadable", "reader", "reader-subject", "", &String::new());
-        unreadable.session_token = "not-a-verified-token".into();
-        cache.iam_users_map.insert("unreadable".to_string(), new_user_identity(unreadable));
-
+        for (name, credentials) in parentless_users().into_iter().chain(role_accounts()) {
+            cache.iam_users_map.insert(name.to_string(), new_user_identity(credentials));
+        }
         // A temporary credential with no parent, and one whose parent is the root credential.
         let mut orphan = temporary_credentials(auth, "orphan", "");
         orphan.parent_user = String::new();
         cache.iam_sts_accounts_map.insert("orphan".to_string(), new_user_identity(orphan));
         let under_root = temporary_credentials(auth, "under-root", &root);
         cache.iam_sts_accounts_map.insert("under-root".to_string(), new_user_identity(under_root));
-
-        // Two service accounts of the same parent with two different roles.
-        let first = service_credentials("audit-a", "reader", "reader-subject", "arn:aws:iam::1:role/a", crate::keys::service_secret());
-        let second = service_credentials("audit-b", "reader", "reader-subject", "arn:aws:iam::1:role/b", crate::keys::service_secret());
-        cache.iam_users_map.insert("audit-a".to_string(), new_user_identity(first));
-        cache.iam_users_map.insert("audit-b".to_string(), new_user_identity(second));
     }
 
     let store = object_store_sys(storage);
@@ -257,9 +260,6 @@ async fn the_parent_users_of_derived_credentials_are_collected_once_per_parent()
     assert_eq!(parents.keys().map(|key| key.as_str()).collect::<Vec<_>>(), vec!["reader"], "one entry per parent, the rest skipped");
     let info = &parents["reader"];
     assert_eq!(info.sub_claim_value, "reader-subject");
-    assert!(
-        info.role_arns.equals(&names(&["arn:aws:iam::1:role/a", "arn:aws:iam::1:role/b"])),
-        "the roles of both accounts are unioned: {:?}",
-        info.role_arns
-    );
+    let roles = names(&["arn:aws:iam::1:role/a", "arn:aws:iam::1:role/b"]);
+    assert!(info.role_arns.equals(&roles), "the roles of both accounts are unioned: {:?}", info.role_arns);
 }

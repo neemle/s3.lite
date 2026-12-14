@@ -44,8 +44,9 @@ async fn local_configuration_groups_accept_default_settings() {
     }
 }
 
+
 #[tokio::test]
-async fn the_validation_dispatcher_accepts_unconfigured_remote_subsystems_and_checks_configured_keys() {
+async fn the_validation_dispatcher_accepts_unconfigured_remote_subsystems() {
     let _help = crate::HELP_LOCK.lock().unwrap();
     let state = AppState::new();
     s3lite_config_svc::init_help(state.host_ports());
@@ -63,6 +64,16 @@ async fn the_validation_dispatcher_accepts_unconfigured_remote_subsystems_and_ch
         assert!(outcome.is_ok(), "{sub_sys}: {outcome:?}");
     }
 
+    let ctx = ctx.with_value(config::TargetsFromConfig(std::collections::HashMap::new()));
+    s3lite_config_svc::validate_sub_sys_config(&state, &ctx, &settings, config::NOTIFY_WEBHOOK_SUB_SYS, None).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_validation_dispatcher_checks_configured_keys() {
+    let _help = crate::HELP_LOCK.lock().unwrap();
+    let state = AppState::new();
+    s3lite_config_svc::init_help(state.host_ports());
+    let ctx = Ctx::background();
     for sub_sys in [
         config::IDENTITY_OPEN_ID_SUB_SYS,
         config::IDENTITY_LDAP_SUB_SYS,
@@ -81,9 +92,6 @@ async fn the_validation_dispatcher_accepts_unconfigured_remote_subsystems_and_ch
         let error = outcome.expect_err(sub_sys);
         assert!(error.to_string().contains("unknown_setting"), "{sub_sys}: {error:#}");
     }
-
-    let ctx = ctx.with_value(config::TargetsFromConfig(std::collections::HashMap::new()));
-    s3lite_config_svc::validate_sub_sys_config(&state, &ctx, &settings, config::NOTIFY_WEBHOOK_SUB_SYS, None).await.unwrap();
 }
 
 #[tokio::test]

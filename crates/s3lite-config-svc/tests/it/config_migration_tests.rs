@@ -40,22 +40,30 @@ fn config_key() -> String {
     format!("{SYS_CONFIG_PREFIX}/{SYS_CONFIG_FILE}")
 }
 
+
+/// The parent: writes a legacy file that cannot be read and runs the named test in a child beside it.
+#[cfg(target_os = "linux")]
+fn run_beside_an_unreadable_legacy_config(test: &str) {
+    use crate::config_environment_tests::{assert_child_passed, isolated_test};
+    use std::os::unix::fs::PermissionsExt;
+
+    let state = AppState::new();
+    let directory = ConfigDirectory::new(&state);
+    let filename = directory.0.join(config_key());
+    std::fs::create_dir_all(filename.parent().unwrap()).unwrap();
+    std::fs::write(&filename, br#"{"version":"33"}"#).unwrap();
+    std::fs::set_permissions(&filename, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert_child_passed(isolated_test(test, "unreadable-config").current_dir(&directory.0));
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn an_unreadable_legacy_config_does_not_hide_the_backend_config() {
-    use crate::config_environment_tests::{CHILD_CASE, assert_child_passed, isolated_test};
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use crate::config_environment_tests::CHILD_CASE;
+    use std::os::unix::fs::MetadataExt;
 
     if std::env::var_os(CHILD_CASE).is_none() {
-        let state = AppState::new();
-        let directory = ConfigDirectory::new(&state);
-        let filename = directory.0.join(config_key());
-        std::fs::create_dir_all(filename.parent().unwrap()).unwrap();
-        std::fs::write(&filename, br#"{"version":"33"}"#).unwrap();
-        std::fs::set_permissions(&filename, std::fs::Permissions::from_mode(0o000)).unwrap();
-
-        let test = "config_migration_tests::an_unreadable_legacy_config_does_not_hide_the_backend_config";
-        assert_child_passed(isolated_test(test, "unreadable-config").current_dir(&directory.0));
+        run_beside_an_unreadable_legacy_config("config_migration_tests::an_unreadable_legacy_config_does_not_hide_the_backend_config");
         return;
     }
 
@@ -73,7 +81,6 @@ async fn an_unreadable_legacy_config_does_not_hide_the_backend_config() {
 
     let state = AppState::new();
     let _directory = ConfigDirectory::new(&state);
-    let ctx = Ctx::background();
     let store = ConfigObjects::default();
     let key = config_key();
     store.insert(&key, br#"{"site":{"_":[{"key":"name","value":"backend-site"}]}}"#.to_vec(), UNIX_EPOCH);
@@ -83,27 +90,26 @@ async fn an_unreadable_legacy_config_does_not_hide_the_backend_config() {
     let owner = std::fs::metadata(&key).unwrap().uid();
     let restore = (owner == 0).then(|| RestoreFsUser(unsafe { setfsuid(65_534) } as u32));
     assert_eq!(std::fs::read(&key).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
-    let config = read_config_without_migrate_with(&state, &ctx, &store).await.unwrap();
+    let config = read_config_without_migrate_with(&state, &Ctx::background(), &store).await.unwrap();
     assert_eq!(config.kv(config::SITE_SUB_SYS, config::DEFAULT).get_value("name"), "backend-site");
     drop(restore);
 }
 
-#[tokio::test]
-async fn v33_ldap_migration_keeps_the_service_account_and_validates_offline() {
-    use crate::config_environment_tests::{CHILD_CASE, isolated_test};
 
-    const BIND_PASSWORD: &str = "fixture-ldap-migration-password";
-    if std::env::var_os(CHILD_CASE).is_none() {
-        let name = "config_migration_tests::v33_ldap_migration_keeps_the_service_account_and_validates_offline";
-        let output = isolated_test(name, "v33-ldap-migration").output().unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(!stdout.contains(BIND_PASSWORD) && !stderr.contains(BIND_PASSWORD), "migration logged the bind password");
-        assert!(output.status.success(), "{stdout}\n{stderr}");
-        assert!(stdout.contains("1 passed"));
-        return;
-    }
+const BIND_PASSWORD: &str = "fixture-ldap-migration-password";
 
+/// The parent: runs the named test in a child and keeps the bind password out of what it printed.
+fn run_without_logging_the_bind_password(test: &str) {
+    let output = crate::config_environment_tests::isolated_test(test, "v33-ldap-migration").output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stdout.contains(BIND_PASSWORD) && !stderr.contains(BIND_PASSWORD), "migration logged the bind password");
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    assert!(stdout.contains("1 passed"));
+}
+
+/// The configuration that a node reads over a legacy document of version 33.
+async fn migrated_v33_configuration() -> config::Config {
     let legacy = serde_json::json!({
         "version": "33",
         "ldapserverconfig": {
@@ -121,7 +127,28 @@ async fn v33_ldap_migration_keeps_the_service_account_and_validates_offline() {
     let _directory = ConfigDirectory::new(&state);
     let store = ConfigObjects::default();
     store.insert(&config_key(), serde_json::to_vec(&legacy).unwrap(), UNIX_EPOCH);
-    let current = read_config_without_migrate_with(&state, &Ctx::background(), &store).await.unwrap();
+    read_config_without_migrate_with(&state, &Ctx::background(), &store).await.unwrap()
+}
+
+fn validate_without_exposing_the_password(mut ldap: s3lite_config_svc::pkg::ldap::Config) {
+    let validation = ldap.validate_offline();
+    assert!(!format!("{validation:?} {validation}").contains(BIND_PASSWORD));
+    assert!(validation.is_ok(), "expected the migrated settings to validate");
+    ldap.user_dn_search_filter = "(uid=literal)".into();
+    let error = ldap.validate_offline();
+    assert!(!error.is_ok());
+    assert!(!format!("{error:?} {error}").contains(BIND_PASSWORD));
+}
+
+#[tokio::test]
+async fn v33_ldap_migration_keeps_the_service_account_and_validates_offline() {
+    if std::env::var_os(crate::config_environment_tests::CHILD_CASE).is_none() {
+        let name = "config_migration_tests::v33_ldap_migration_keeps_the_service_account_and_validates_offline";
+        run_without_logging_the_bind_password(name);
+        return;
+    }
+
+    let current = migrated_v33_configuration().await;
     let saved = current.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT);
     let mut ldap = xldap::Config::default().ldap;
     ldap.enabled = xldap::enabled(saved);
@@ -138,14 +165,6 @@ async fn v33_ldap_migration_keeps_the_service_account_and_validates_offline() {
     assert!(ldap.lookup_bind_password == BIND_PASSWORD, "the LDAP bind password was not preserved");
     assert_eq!(ldap.user_dn_search_base_dist_name, "ou=people,dc=example,dc=org");
     assert_eq!(ldap.user_dn_search_filter, "(uid=%s)");
-    assert!(!format!("{current:#?}").contains(BIND_PASSWORD), "config Debug exposed the bind password");
-    assert!(!format!("{saved:?}").contains(BIND_PASSWORD), "LDAP settings Debug exposed the bind password");
-
-    let validation = ldap.validate_offline();
-    assert!(!format!("{validation:?} {validation}").contains(BIND_PASSWORD));
-    assert!(validation.is_ok(), "expected the migrated settings to validate");
-    ldap.user_dn_search_filter = "(uid=literal)".into();
-    let error = ldap.validate_offline();
-    assert!(!error.is_ok());
-    assert!(!format!("{error:?} {error}").contains(BIND_PASSWORD));
+    assert!(!format!("{current:#?}{saved:?}").contains(BIND_PASSWORD), "Debug exposed the bind password");
+    validate_without_exposing_the_password(ldap);
 }

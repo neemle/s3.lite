@@ -29,78 +29,42 @@ fn lock_revision_helpers_restore_independent_values_without_touching_other_metad
     assert_eq!(metadata.get(&s3lite_bucket_types::legal_hold_key()).map(String::as_str), Some("ON"));
 }
 
+
+fn lookup_failing_with(error: fn() -> anyhow::Error) -> GetObjectInfoFn {
+    Arc::new(move |_, _, _, _| Box::pin(async move { Err(error()) }))
+}
+
+async fn replica_info(lookup: &GetObjectInfoFn, version: &str) -> anyhow::Result<ObjectInfo> {
+    s3lite_bucket_types::replica_stored_object_info(&Ctx::background(), lookup, "b", "o", version).await
+}
+
 #[tokio::test]
-async fn replica_lookup_defaults_missing_versions_and_preserves_other_results() {
-    let missing: GetObjectInfoFn = Arc::new(|_, _, _, _| {
-        Box::pin(async {
-            Err(anyhow::Error::new(ObjectNotFound {
-                bucket: "b".into(),
-                object: "o".into(),
-                ..Default::default()
-            }))
-        })
+async fn replica_lookup_defaults_missing_versions_and_reports_other_failures() {
+    let missing = lookup_failing_with(|| ObjectNotFound { bucket: "b".into(), object: "o".into(), ..Default::default() }.into());
+    let missing_version = lookup_failing_with(|| {
+        VersionNotFound { bucket: "b".into(), object: "o".into(), version_id: "v1".into(), ..Default::default() }.into()
     });
-    let absent = s3lite_bucket_types::replica_stored_object_info(&s3lite_ctx::Ctx::background(), &missing, "b", "o", "v1")
-        .await
-        .unwrap();
-    assert!(absent.bucket.is_empty() && absent.name.is_empty() && absent.version_id.is_empty());
+    for lookup in [missing, missing_version] {
+        let absent = replica_info(&lookup, "v1").await.unwrap();
+        assert!(absent.bucket.is_empty() && absent.name.is_empty() && absent.version_id.is_empty());
+    }
+    let failed = lookup_failing_with(|| anyhow::anyhow!("replica lookup failed"));
+    let error = replica_info(&failed, "v1").await.unwrap_err();
+    assert!(error.to_string().contains("replica lookup failed"));
+}
 
-    let missing_version: GetObjectInfoFn = Arc::new(|_, _, _, _| {
-        Box::pin(async {
-            Err(anyhow::Error::new(VersionNotFound {
-                bucket: "b".into(),
-                object: "o".into(),
-                version_id: "v1".into(),
-                ..Default::default()
-            }))
-        })
-    });
-    let absent_version =
-        s3lite_bucket_types::replica_stored_object_info(&s3lite_ctx::Ctx::background(), &missing_version, "b", "o", "v1")
-            .await
-            .unwrap();
-    assert!(absent_version.bucket.is_empty() && absent_version.name.is_empty() && absent_version.version_id.is_empty());
-
+#[tokio::test]
+async fn replica_lookup_asks_for_the_named_version_and_returns_what_is_stored() {
     let seen = Arc::new(Mutex::new(None));
     let seen_args = seen.clone();
     let found: GetObjectInfoFn = Arc::new(move |_, bucket, object, options| {
         *seen_args.lock().unwrap() = Some((bucket, object, options.version_id, options.replication_request));
-        Box::pin(async {
-            Ok(ObjectInfo {
-                bucket: "b".into(),
-                name: "o".into(),
-                version_id: "v2".into(),
-                size: 7,
-                ..Default::default()
-            })
-        })
+        let stored = ObjectInfo { bucket: "b".into(), name: "o".into(), version_id: "v2".into(), size: 7, ..Default::default() };
+        Box::pin(async { Ok(stored) })
     });
-    let found_info = s3lite_bucket_types::replica_stored_object_info(&s3lite_ctx::Ctx::background(), &found, "b", "o", "v2")
-        .await
-        .unwrap();
-    assert_eq!(
-        (
-            found_info.bucket.as_str(),
-            found_info.name.as_str(),
-            found_info.version_id.as_str(),
-            found_info.size
-        ),
-        ("b", "o", "v2", 7)
-    );
-    assert_eq!(
-        seen.lock().unwrap().as_ref().unwrap(),
-        &("b".into(), "o".into(), "v2".into(), true)
-    );
-
-    let failed: GetObjectInfoFn =
-        Arc::new(|_, _, _, _| Box::pin(async { Err(anyhow::anyhow!("replica lookup failed")) }));
-    assert!(
-        s3lite_bucket_types::replica_stored_object_info(&s3lite_ctx::Ctx::background(), &failed, "b", "o", "v1")
-            .await
-            .unwrap_err()
-            .to_string()
-            .contains("replica lookup failed")
-    );
+    let info = replica_info(&found, "v2").await.unwrap();
+    assert_eq!((info.bucket.as_str(), info.name.as_str(), info.version_id.as_str(), info.size), ("b", "o", "v2", 7));
+    assert_eq!(seen.lock().unwrap().as_ref().unwrap(), &("b".into(), "o".into(), "v2".into(), true));
 }
 
 #[test]

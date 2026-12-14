@@ -34,50 +34,62 @@ fn a_bad_quota_document_is_refused_and_an_update_only_document_that_is_empty_cha
     assert!(apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, valid, at).is_err());
 }
 
-#[tokio::test]
-async fn equal_time_quota_removal_survives_persistence_and_prevents_resurrection() {
-    let bed = s3lite_host_ports::HostBed::new();
-    let ctx = Ctx::background();
-    let store = Store::new(Read::Missing);
+
+const QUOTA: &[u8] = br#"{"quota":10,"quotatype":"hard"}"#;
+const REPLACEMENT: &[u8] = br#"{"quota":20,"quotatype":"hard"}"#;
+
+#[test]
+fn an_equal_time_quota_removal_wins_over_the_document_and_older_writes_are_ignored() {
     let created = Timestamp::from_secs_nanos(1000, 0);
     let stale = Timestamp::from_secs_nanos(1900, 0);
     let updated = Timestamp::from_secs_nanos(2000, 0);
-    let later = Timestamp::from_secs_nanos(2000, 1);
-    let quota = br#"{"quota":10,"quotatype":"hard"}"#;
     let equivalent = br#"{ "quotatype": "hard", "quota": 10 }"#;
-    let replacement = br#"{"quota":20,"quotatype":"hard"}"#;
     let mut metadata = new_bucket_metadata("quota-bucket");
     metadata.created = created;
 
     assert!(!apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, [], created).unwrap());
-    assert!(apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, quota, updated).unwrap());
+    assert!(apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, QUOTA, updated).unwrap());
     assert!(!apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, equivalent, updated).unwrap());
-    assert!(!apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, replacement, stale).unwrap());
-    assert_eq!(metadata.quota_config_json, quota);
-    assert_eq!(metadata.quota_config_updated_at, updated);
+    assert!(!apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, REPLACEMENT, stale).unwrap());
+    assert_eq!((metadata.quota_config_json.as_slice(), metadata.quota_config_updated_at), (QUOTA, updated));
     assert!(apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, [], updated).unwrap());
     assert!(metadata.quota_config_json.is_empty());
+}
 
-    metadata.save(bed.ports(), &ctx, &store).await.unwrap();
+/// A bucket whose quota was removed at `updated`, as it is read back from what was saved.
+async fn resumed_after_removal(created: Timestamp, updated: Timestamp) -> s3lite_bucket_types::BucketMetadata {
+    let bed = s3lite_host_ports::HostBed::new();
+    let store = Store::new(Read::Missing);
+    let mut metadata = new_bucket_metadata("quota-bucket");
+    metadata.created = created;
+    apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, QUOTA, updated).unwrap();
+    apply_bucket_config(&mut metadata, BUCKET_QUOTA_CONFIG_FILE, [], updated).unwrap();
+
+    metadata.save(bed.ports(), &Ctx::background(), &store).await.unwrap();
     let persisted = store.puts.lock().unwrap();
     assert_eq!(persisted.len(), 1);
     let mut resumed = s3lite_bucket_types::BucketMetadata::default();
     assert!(resumed.unmarshal_msg(&persisted[0].body[4..]).unwrap().is_empty());
-    assert_eq!(resumed.created, created);
-    assert_eq!(resumed.quota_config_updated_at, updated);
+    resumed
+}
+
+#[tokio::test]
+async fn a_persisted_quota_removal_cannot_be_resurrected_by_older_or_equal_writes() {
+    let created = Timestamp::from_secs_nanos(1000, 0);
+    let updated = Timestamp::from_secs_nanos(2000, 0);
+    let later = Timestamp::from_secs_nanos(2000, 1);
+    let mut resumed = resumed_after_removal(created, updated).await;
+    assert_eq!((resumed.created, resumed.quota_config_updated_at), (created, updated));
     assert!(resumed.quota_config_json.is_empty());
 
-    for at in [Timestamp::default(), Timestamp::from_secs_nanos(900, 0), stale, updated] {
-        assert!(!apply_bucket_config(&mut resumed, BUCKET_QUOTA_CONFIG_FILE, replacement, at).unwrap());
+    for at in [Timestamp::default(), Timestamp::from_secs_nanos(900, 0), Timestamp::from_secs_nanos(1900, 0), updated] {
+        assert!(!apply_bucket_config(&mut resumed, BUCKET_QUOTA_CONFIG_FILE, REPLACEMENT, at).unwrap());
         assert!(resumed.quota_config_json.is_empty());
     }
-    assert_eq!(
-        s3lite_bucket_types::local_bucket_config_updated_at(&resumed, BUCKET_QUOTA_CONFIG_FILE, updated),
-        later
-    );
-    assert!(apply_bucket_config(&mut resumed, BUCKET_QUOTA_CONFIG_FILE, replacement, later).unwrap());
-    assert_eq!(resumed.quota_config_json, replacement);
-    assert_eq!(resumed.quota_config_updated_at, later);
+    let local = s3lite_bucket_types::local_bucket_config_updated_at(&resumed, BUCKET_QUOTA_CONFIG_FILE, updated);
+    assert_eq!(local, later);
+    assert!(apply_bucket_config(&mut resumed, BUCKET_QUOTA_CONFIG_FILE, REPLACEMENT, later).unwrap());
+    assert_eq!((resumed.quota_config_json.as_slice(), resumed.quota_config_updated_at), (REPLACEMENT, later));
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use s3lite_iam_store::IAMStoreSys;
 use s3lite_iam_store::{
     IAM_FORMAT_VERSION1, INHERITED_POLICY_TYPE, IamFormat, PARENT_CLAIM, POLICIES_LIST_KEY, admin_types,
     get_iam_format_file_path, iam_policy_claim_name_sa, new_iam_object_store, save_iam_format,
@@ -120,22 +121,18 @@ async fn the_object_store_preserves_its_initialization_format_alongside_the_iam_
     assert_eq!(listing[POLICIES_LIST_KEY], ["audit/policy.json"]);
 }
 
-#[tokio::test]
-async fn an_iam_reload_keeps_the_committed_cache_when_required_records_are_unreadable() {
-    let (storage, objects) = local_objects();
-    let store = object_store_sys(storage);
-    let ctx = Ctx::background();
-    let user = "reader";
+
+/// A user with a mapped policy and a service account under it.
+async fn add_reader_with_service_account(store: &IAMStoreSys, ctx: &Ctx, user: &str, service_user: &str) {
     let request = admin_types::AddOrUpdateUserReq {
         secret_key: "unit-test-reader-secret".into(),
         status: admin_types::ACCOUNT_ENABLED,
         ..Default::default()
     };
-    store.add_user(&ctx, user, request).await.unwrap();
-    store.set_policy(&ctx, "audit", audit_policy()).await.unwrap();
+    store.add_user(ctx, user, request).await.unwrap();
+    store.set_policy(ctx, "audit", audit_policy()).await.unwrap();
     let key = MappedPolicyKey { name: user, user_type: REG_USER, is_group: false };
-    store.policy_db_set(&ctx, key, "audit").await.unwrap();
-    let service_user = "reader-service";
+    store.policy_db_set(ctx, key, "audit").await.unwrap();
     let secret = crate::keys::stored_service_secret();
     let mut claims = serde_json::Map::from_iter([
         (PARENT_CLAIM.into(), serde_json::json!(user)),
@@ -143,7 +140,16 @@ async fn an_iam_reload_keeps_the_committed_cache_when_required_records_are_unrea
     ]);
     let mut service = auth::create_new_credentials_with_metadata(service_user, secret, &mut claims, secret).unwrap();
     service.parent_user = user.into();
-    store.add_service_account(&ctx, service).await.unwrap();
+    store.add_service_account(ctx, service).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_iam_reload_keeps_the_committed_cache_when_required_records_are_unreadable() {
+    let (storage, objects) = local_objects();
+    let store = object_store_sys(storage);
+    let ctx = Ctx::background();
+    let (user, service_user) = ("reader", "reader-service");
+    add_reader_with_service_account(&store, &ctx, user, service_user).await;
 
     for (path, detail) in [
         (get_policy_doc_path("audit"), "policy doc"),
@@ -156,8 +162,7 @@ async fn an_iam_reload_keeps_the_committed_cache_when_required_records_are_unrea
         assert!(s3lite_errkit::has(&error, &StorageError::FaultyDisk));
         assert!(error.to_string().contains(detail), "{error:#}");
         assert_eq!(store.get_policy_doc("audit").unwrap().policy, audit_policy());
-        assert!(store.get_user(user).1);
-        assert!(store.get_user(service_user).1);
+        assert!(store.get_user(user).1 && store.get_user(service_user).1);
         assert_eq!(store.get_mapped_policy(user, false).0.policies, "audit");
     }
 

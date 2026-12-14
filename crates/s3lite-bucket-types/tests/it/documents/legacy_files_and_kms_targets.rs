@@ -87,51 +87,63 @@ mod kms_that_fails {
     }
 }
 
-#[tokio::test]
-async fn legacy_documents_are_routed_and_parsed_into_their_current_metadata_fields() {
-    use s3lite_bucket_types::{BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE};
-    use s3lite_host_ports::HostBed;
 
-    let notification = br#"<NotificationConfiguration><QueueConfiguration><Id>report-events</Id>
-        <Queue>arn:s3lite:sqs::1:webhook</Queue><Event>s3:ObjectCreated:Put</Event></QueueConfiguration></NotificationConfiguration>"#;
-    let lifecycle = br#"<LifecycleConfiguration><Rule><ID>expire-reports</ID><Status>Enabled</Status>
-        <Filter><Prefix>reports/</Prefix></Filter><Expiration><Days>7</Days></Expiration></Rule></LifecycleConfiguration>"#;
-    let replication = br#"<ReplicationConfiguration><Rule><ID>reports-replica</ID><Status>Enabled</Status><Priority>1</Priority>
-        <DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Filter><Prefix>reports/</Prefix></Filter>
-        <Destination><Bucket>arn:s3lite:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest</Bucket></Destination></Rule></ReplicationConfiguration>"#;
-    let targets = br#"{"Targets":[{"sourcebucket":"reports","targetbucket":"dest","endpoint":"example.invalid","type":"replication"}]}"#;
+const NOTIFICATION: &[u8] = br#"<NotificationConfiguration><QueueConfiguration><Id>report-events</Id>
+    <Queue>arn:s3lite:sqs::1:webhook</Queue><Event>s3:ObjectCreated:Put</Event></QueueConfiguration></NotificationConfiguration>"#;
+const LIFECYCLE: &[u8] = br#"<LifecycleConfiguration><Rule><ID>expire-reports</ID><Status>Enabled</Status>
+    <Filter><Prefix>reports/</Prefix></Filter><Expiration><Days>7</Days></Expiration></Rule></LifecycleConfiguration>"#;
+const REPLICATION: &[u8] = br#"<ReplicationConfiguration><Rule><ID>reports-replica</ID><Status>Enabled</Status><Priority>1</Priority>
+    <DeleteMarkerReplication><Status>Disabled</Status></DeleteMarkerReplication><Filter><Prefix>reports/</Prefix></Filter>
+    <Destination><Bucket>arn:s3lite:replication::6f1c1e5d-9a0e-4cf1-a2f7-3a63b7d6f001:dest</Bucket></Destination></Rule></ReplicationConfiguration>"#;
+const TARGETS: &[u8] = br#"{"Targets":[{"sourcebucket":"reports","targetbucket":"dest","endpoint":"example.invalid","type":"replication"}]}"#;
+
+/// A bucket that was given the four legacy documents.
+fn bucket_with_legacy_documents(created: Timestamp, revised: Timestamp) -> s3lite_bucket_types::BucketMetadata {
+    use s3lite_bucket_types::{BUCKET_LIFECYCLE_CONFIG, BUCKET_NOTIFICATION_CONFIG, BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE};
+
     let legacy = HashMap::from([
-        (BUCKET_NOTIFICATION_CONFIG.into(), notification.to_vec()),
-        (BUCKET_LIFECYCLE_CONFIG.into(), lifecycle.to_vec()),
-        (BUCKET_REPLICATION_CONFIG.into(), replication.to_vec()),
-        (BUCKET_TARGETS_FILE.into(), targets.to_vec()),
+        (BUCKET_NOTIFICATION_CONFIG.into(), NOTIFICATION.to_vec()),
+        (BUCKET_LIFECYCLE_CONFIG.into(), LIFECYCLE.to_vec()),
+        (BUCKET_REPLICATION_CONFIG.into(), REPLICATION.to_vec()),
+        (BUCKET_TARGETS_FILE.into(), TARGETS.to_vec()),
     ]);
-    let created = Timestamp::from_secs_nanos(1_700_000_000, 0);
-    let revised = Timestamp::from_secs_nanos(1_700_000_001, 0);
     let mut metadata = s3lite_bucket_types::BucketMetadata {
         name: "reports".into(),
         created,
         lifecycle_config_updated_at: revised,
         ..Default::default()
     };
-
     metadata.apply_legacy_configs(&legacy);
-    assert_eq!(metadata.notification_config_xml, notification);
-    assert_eq!(metadata.lifecycle_config_xml, lifecycle);
-    assert_eq!(metadata.replication_config_xml, replication);
-    assert_eq!(metadata.bucket_targets_config_json, targets);
+    metadata
+}
+
+#[test]
+fn legacy_documents_are_routed_to_their_current_metadata_fields() {
+    let created = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    let revised = Timestamp::from_secs_nanos(1_700_000_001, 0);
+    let metadata = bucket_with_legacy_documents(created, revised);
+    assert_eq!(metadata.notification_config_xml, NOTIFICATION);
+    assert_eq!(metadata.lifecycle_config_xml, LIFECYCLE);
+    assert_eq!(metadata.replication_config_xml, REPLICATION);
+    assert_eq!(metadata.bucket_targets_config_json, TARGETS);
     assert_eq!(metadata.notification_config_updated_at, created);
     assert_eq!(metadata.replication_config_updated_at, created);
     assert_eq!(metadata.lifecycle_config_updated_at, revised);
+}
 
+#[tokio::test]
+async fn routed_legacy_documents_are_parsed() {
+    use s3lite_host_ports::HostBed;
+
+    let created = Timestamp::from_secs_nanos(1_700_000_000, 0);
+    let mut metadata = bucket_with_legacy_documents(created, created);
     metadata.parse_all_configs(HostBed::new().ports()).await.unwrap();
     let notification = &metadata.notification_config.unwrap().queue_list[0];
     assert_eq!(notification.common.id, "report-events");
     assert_eq!(notification.arn.string(), "arn:s3lite:sqs::1:webhook");
     assert_eq!(notification.common.events[0].string(), "s3:ObjectCreated:Put");
     let lifecycle = metadata.lifecycle_config.unwrap();
-    assert_eq!(lifecycle.rules[0].id, "expire-reports");
-    assert!(lifecycle.has_expiry());
+    assert!(lifecycle.rules[0].id == "expire-reports" && lifecycle.has_expiry());
     let replication = &metadata.replication_config.unwrap().rules[0];
     assert_eq!(replication.id, "reports-replica");
     assert_eq!(replication.delete_replication.status, "Disabled");
@@ -176,48 +188,46 @@ fn configuration_timestamps_preserve_nanoseconds_and_normalize_offsets() {
     assert!(s3lite_bucket_types::parse_rfc3339_nano("2025-02-30T00:00:00Z").is_err());
 }
 
-#[tokio::test]
-async fn stored_target_configs_migrate_to_encryption_and_refuse_if_the_key_is_unavailable() {
-    use super::{Read, Store};
-    use s3lite_ctx::Ctx;
-    use s3lite_bucket_types::{BucketMetadata, parse_bucket_target_config};
-    use s3lite_crypto::internal::kms;
-    use s3lite_host_ports::HostBed;
 
-    let bed = HostBed::new();
-    bed.kms
-        .svc_set(Some(Arc::from(kms::new_builtin("targets-key", &std::process::id().to_le_bytes().repeat(8)).unwrap())));
-    let bytes = br#"{"Targets":[{"sourcebucket":"reports","targetbucket":"backup","endpoint":"example.invalid","type":"replication"}]}"#;
-    let mut metadata = BucketMetadata {
+const BACKUP_TARGETS: &[u8] = br#"{"Targets":[{"sourcebucket":"reports","targetbucket":"backup","endpoint":"example.invalid","type":"replication"}]}"#;
+
+/// Plaintext targets after their migration on a node with a key service, with that node and the store written to.
+async fn migrated_targets() -> (s3lite_host_ports::HostBed, s3lite_bucket_types::BucketMetadata, super::Store) {
+    use super::{Read, Store};
+    use s3lite_crypto::internal::kms;
+
+    let bed = s3lite_host_ports::HostBed::new();
+    let key = std::process::id().to_le_bytes().repeat(8);
+    bed.kms.svc_set(Some(Arc::from(kms::new_builtin("targets-key", &key).unwrap())));
+    let mut metadata = s3lite_bucket_types::BucketMetadata {
         name: "reports".into(),
-        bucket_targets_config_json: bytes.to_vec(),
+        bucket_targets_config_json: BACKUP_TARGETS.to_vec(),
         ..Default::default()
     };
     let store = Store::new(Read::Missing);
-    metadata
-        .migrate_target_config(bed.ports(), &Ctx::background(), &store)
-        .await
-        .unwrap();
-    assert_ne!(metadata.bucket_targets_config_json, bytes);
+    metadata.migrate_target_config(bed.ports(), &s3lite_ctx::Ctx::background(), &store).await.unwrap();
+    (bed, metadata, store)
+}
+
+#[tokio::test]
+async fn stored_target_configs_migrate_to_encryption() {
+    let (bed, metadata, store) = migrated_targets().await;
+    assert_ne!(metadata.bucket_targets_config_json, BACKUP_TARGETS);
     assert_eq!(store.puts.lock().unwrap().len(), 1);
     assert!(!metadata.targets_need_encryption(bed.ports()));
-    assert_eq!(
-        metadata.bucket_target_config.as_ref().unwrap().targets[0].target_bucket,
-        "backup"
-    );
+    assert_eq!(metadata.bucket_target_config.as_ref().unwrap().targets[0].target_bucket, "backup");
+}
+
+#[tokio::test]
+async fn sealed_targets_are_refused_without_the_key_or_for_another_bucket() {
+    use s3lite_bucket_types::parse_bucket_target_config;
+
+    let (bed, metadata, _) = migrated_targets().await;
     let sealed = &metadata.bucket_targets_config_json;
-    let key = &metadata.bucket_targets_config_meta_json;
-    let without_key = HostBed::new();
-    assert!(
-        parse_bucket_target_config(without_key.ports(), "reports", sealed, key)
-            .await
-            .is_err()
-    );
-    assert!(
-        parse_bucket_target_config(bed.ports(), "another-bucket", sealed, key)
-            .await
-            .is_err()
-    );
+    let meta = &metadata.bucket_targets_config_meta_json;
+    let without_key = s3lite_host_ports::HostBed::new();
+    assert!(parse_bucket_target_config(without_key.ports(), "reports", sealed, meta).await.is_err());
+    assert!(parse_bucket_target_config(bed.ports(), "another-bucket", sealed, meta).await.is_err());
 }
 
 #[tokio::test]

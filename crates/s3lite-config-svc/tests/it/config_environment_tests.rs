@@ -22,27 +22,30 @@ pub(super) fn assert_child_passed(child: &mut Command) {
     assert!(stdout.contains("1 passed"), "the isolated test must run: {stdout}");
 }
 
+
+/// The child: looks up the DNS webhook of its environment over a store that was configured before.
+async fn look_up_dns_webhook(case: &str) {
+    let state = AppState::new();
+    if case == "custom-roots" {
+        state.cells.rt.root_c_as.svc_set(Some(Arc::new(Vec::new())));
+    }
+    let existing = config::dns::new_operator_dns("https://previous.example/buckets", Vec::new()).unwrap();
+    *state.cells.cfg.dns_config.write() = Some(existing.clone());
+    ConfigApplier::new(&state).lookup_dns_webhook(&Ctx::background()).await;
+    let installed = state.cells.cfg.dns_config.read();
+    let installed = installed.as_ref().unwrap();
+    let replaced = ["plain", "custom-roots"].contains(&case);
+    assert!(replaced || ["bad-env-url", "empty"].contains(&case), "unexpected DNS test case {case}");
+    assert_eq!(!Arc::ptr_eq(&existing, installed), replaced);
+    if replaced {
+        assert_eq!(installed.string(), "webhookDNS");
+    }
+}
+
 #[tokio::test]
 async fn dns_webhook_initialization_uses_environment_settings_and_optional_root_cas() {
-    let case = std::env::var(CHILD_CASE).ok();
-    if let Some(case) = case.as_deref() {
-        let state = AppState::new();
-        if case == "custom-roots" {
-            state.cells.rt.root_c_as.svc_set(Some(Arc::new(Vec::new())));
-        }
-        let existing = config::dns::new_operator_dns("https://previous.example/buckets", Vec::new()).unwrap();
-        *state.cells.cfg.dns_config.write() = Some(existing.clone());
-        ConfigApplier::new(&state).lookup_dns_webhook(&Ctx::background()).await;
-        let installed = state.cells.cfg.dns_config.read();
-        let installed = installed.as_ref().unwrap();
-        match case {
-            "plain" | "custom-roots" => {
-                assert_eq!(installed.string(), "webhookDNS");
-                assert!(!Arc::ptr_eq(&existing, installed));
-            }
-            "bad-env-url" | "empty" => assert!(Arc::ptr_eq(&existing, installed)),
-            other => panic!("unexpected DNS test case {other}"),
-        }
+    if let Ok(case) = std::env::var(CHILD_CASE) {
+        look_up_dns_webhook(&case).await;
         return;
     }
 
@@ -78,6 +81,52 @@ fn enabling_auto_encryption_without_a_kms_requests_a_fatal_exit() {
     assert_child_passed(&mut child);
 }
 
+
+fn kafka_target(tls: &str, queue_path: &str) -> config::KVS {
+    let mut params = logger::DEFAULT_AUDIT_KAFKA_KVS.clone();
+    let brokers = ("brokers", "kafka.example:9092");
+    let settings = [(config::ENABLE, config::ENABLE_ON), brokers, ("topic", "audit"), ("tls", tls), ("queue_dir", queue_path)];
+    for (key, value) in settings {
+        params.set(key, value);
+    }
+    params
+}
+
+fn webhook_target(subsystem: &str, queue_path: &str) -> config::KVS {
+    let mut params = if subsystem == config::AUDIT_WEBHOOK_SUB_SYS {
+        logger::DEFAULT_AUDIT_WEBHOOK_KVS.clone()
+    } else {
+        logger::DEFAULT_LOGGER_WEBHOOK_KVS.clone()
+    };
+    let endpoint = ("endpoint", "https://logs.example/events");
+    for (key, value) in [(config::ENABLE, config::ENABLE_ON), endpoint, ("queue_dir", queue_path)] {
+        params.set(key, value);
+    }
+    params
+}
+
+/// The targets of a sub-system, every one of which keeps its queue in `queue_path`.
+fn queued_targets(subsystem: &str, queue_path: &str) -> config::Config {
+    let named = if subsystem == config::AUDIT_KAFKA_SUB_SYS {
+        vec![
+            ("plaintext", kafka_target(config::ENABLE_OFF, queue_path)),
+            ("secured", kafka_target(config::ENABLE_ON, queue_path)),
+        ]
+    } else {
+        vec![(config::DEFAULT, webhook_target(subsystem, queue_path))]
+    };
+    let mut targets = config::Config::default();
+    for (name, params) in named {
+        targets.entry(subsystem.into()).or_default().insert(name.into(), params);
+    }
+    targets
+}
+
+async fn reload_logging(applier: &ConfigApplier<'_>, ctx: &Ctx, server_config: &config::Config, subsystem: &str) {
+    let args = ApplyArgs { ctx, server_config, drive_counts: vec![], legacy: false };
+    applier.apply_logging(&args, subsystem).await;
+}
+
 #[tokio::test]
 async fn logging_reload_reports_unusable_settings_and_targets_whose_queue_path_is_a_file() {
     if std::env::var_os(CHILD_CASE).is_none() {
@@ -99,39 +148,17 @@ async fn logging_reload_reports_unusable_settings_and_targets_whose_queue_path_i
         (config::AUDIT_KAFKA_SUB_SYS, &*logger::AUDIT_TARGETS),
     ] {
         let mut malformed = config::Config::default();
-        malformed.entry(subsystem.into()).or_default().entry(config::DEFAULT.into()).or_default().set(config::ENABLE, config::ENABLE_ON);
-        applier.apply_logging(&ApplyArgs { ctx: &ctx, server_config: &malformed, drive_counts: vec![], legacy: false }, subsystem).await;
+        let target = malformed.entry(subsystem.into()).or_default().entry(config::DEFAULT.into()).or_default();
+        target.set(config::ENABLE, config::ENABLE_ON);
+        reload_logging(&applier, &ctx, &malformed, subsystem).await;
         assert!(registry.get().is_empty());
 
-        let mut targets = config::Config::default();
-        if subsystem == config::AUDIT_KAFKA_SUB_SYS {
-            for (name, tls) in [("plaintext", config::ENABLE_OFF), ("secured", config::ENABLE_ON)] {
-                let mut params = logger::DEFAULT_AUDIT_KAFKA_KVS.clone();
-                for (key, value) in [
-                    (config::ENABLE, config::ENABLE_ON), ("brokers", "kafka.example:9092"),
-                    ("topic", "audit"), ("tls", tls), ("queue_dir", queue_path),
-                ] {
-                    params.set(key, value);
-                }
-                targets.entry(subsystem.into()).or_default().insert(name.into(), params);
-            }
-        } else {
-            let mut params = if subsystem == config::AUDIT_WEBHOOK_SUB_SYS {
-                logger::DEFAULT_AUDIT_WEBHOOK_KVS.clone()
-            } else {
-                logger::DEFAULT_LOGGER_WEBHOOK_KVS.clone()
-            };
-            for (key, value) in [(config::ENABLE, config::ENABLE_ON), ("endpoint", "https://logs.example/events"), ("queue_dir", queue_path)] {
-                params.set(key, value);
-            }
-            targets.entry(subsystem.into()).or_default().insert(config::DEFAULT.into(), params);
-        }
-        applier.apply_logging(&ApplyArgs { ctx: &ctx, server_config: &targets, drive_counts: vec![], legacy: false }, subsystem).await;
+        reload_logging(&applier, &ctx, &queued_targets(subsystem, queue_path), subsystem).await;
         let installed = registry.get();
         assert_eq!(installed.len(), if subsystem == config::AUDIT_KAFKA_SUB_SYS { 2 } else { 1 });
         assert!(installed.iter().all(|target| !target.is_online(&ctx)));
 
-        applier.apply_logging(&ApplyArgs { ctx: &ctx, server_config: &config::Config::default(), drive_counts: vec![], legacy: false }, subsystem).await;
+        reload_logging(&applier, &ctx, &config::Config::default(), subsystem).await;
         assert!(registry.get().is_empty());
     }
     assert_eq!(std::fs::read(&queue_file).unwrap(), b"already occupied");
