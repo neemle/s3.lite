@@ -7,13 +7,16 @@ const SECRET: &str = "alice-secret-key-1";
 
 async fn with_user(tag: &str) -> Admin {
     let admin = Admin::start(tag).await;
-    add(&admin, NAME, SECRET).await;
+    let body = json!({"secretKey": SECRET, "status": "enabled"});
+    admin.send(Call::admin("PUT", "/users/alice").json(&body)).await.done();
     admin
 }
 
-async fn add(admin: &Admin, name: &str, secret: &str) {
-    let body = json!({"secretKey": secret, "status": "enabled"});
-    admin.send(Call::admin("PUT", &format!("/users/{name}")).json(&body)).await.done();
+/// The user made with a policy of its own, so that the calls about itself are answered.
+async fn with_plain_user(tag: &str) -> Admin {
+    let admin = Admin::start(tag).await;
+    admin.add_plain_user(NAME, SECRET).await;
+    admin
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -38,7 +41,7 @@ async fn the_users_of_a_bucket_are_those_whose_policy_reaches_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disabled_user_can_not_sign_until_enabled_again() {
-    let admin = with_user("users-status").await;
+    let admin = with_plain_user("users-status").await;
     let keys = Keys::new(NAME, SECRET);
     let status = |value: &'static str| Call::admin("PUT", "/users/alice/status").query("status", value);
     admin.send(status("disabled")).await.done();
@@ -50,7 +53,7 @@ async fn a_disabled_user_can_not_sign_until_enabled_again() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_user_changes_its_own_secret_but_not_its_status() {
-    let admin = with_user("users-self").await;
+    let admin = with_plain_user("users-self").await;
     let keys = Keys::new(NAME, SECRET);
     let body = json!({"secretKey": "alice-secret-key-2", "status": "enabled"});
     admin.send_as(&keys, Call::admin("PUT", "/users/alice").json(&body)).await.done();

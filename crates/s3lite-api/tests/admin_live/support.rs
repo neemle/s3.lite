@@ -5,7 +5,7 @@ use s3lite_api::cmd::{AppState, admin_routes, sts_routes};
 use s3lite_s3client::signer::{SignParams, SignRequest, sign_v4_with};
 use s3lite_testkit::services_server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use s3lite_time::Timestamp;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 
@@ -147,6 +147,14 @@ impl Admin {
     /// A server with two pools, on which decommission and rebalance are served.
     pub async fn start_pools(tag: &str) -> Admin {
         Admin { server: TestServer::start_pools(tag, 2).await }
+    }
+
+    /// A user whose policy reaches no bucket of the tests. The IAM answers a user without any policy with a refusal,
+    /// even for what concerns only itself.
+    pub async fn add_plain_user(&self, name: &str, secret: &str) {
+        let statement = json!({"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::elsewhere/*"]});
+        let policy = json!({"Version": "2012-10-17", "Statement": [statement]}).to_string();
+        self.server.add_user(name, secret, Some(&policy)).await;
     }
 
     pub fn app(&self) -> &'static AppState {
