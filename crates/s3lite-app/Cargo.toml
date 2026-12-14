@@ -47,3 +47,5 @@ workspace = true
 [dev-dependencies]
 async-trait = { workspace = true }
 s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server"] }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
