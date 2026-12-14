@@ -4,7 +4,6 @@ use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_bucket_rules::internal::bucket::replication::{StatusType, VersionPurgeStatusType};
 use s3lite_crypto::internal::crypto;
-use s3lite_hash::internal::hash;
 use s3lite_types::reloc::api_errors::TamperError;
 use s3lite_types::reloc::misc::{COMPRESSION_ALGORITHM_V2};
 use crate::stored_constants::{COMPRESSION_ALGORITHM_V1};

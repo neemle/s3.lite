@@ -1,8 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::ObjectPartInfo;
-use s3lite_types::cmd::{DELETE_TYPE, HIGHWAY_HASH, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader};
+use s3lite_types::cmd::{DELETE_TYPE, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Version, XlMetaV2VersionHeader};
 use crate::stored_constants::{XL_HEADER_VERSION};
-use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, object, stored_version, version_bytes};
 use indexmap::IndexMap;
 use crate::xl_meta_formats_tests::constants::SECOND;
