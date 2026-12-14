@@ -6,23 +6,24 @@ use s3lite_stored_model::{RestoreState, TransformError};
 const ONGOING: &str = "ongoing-request";
 const EXPIRY: &str = "expiry-date";
 
-/// The written form of a date, and the one with a day of a single digit that is also read.
+/// The written form of a date.
 const DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
-const SHORT_DATE: &str = "%a, %-d %b %Y %H:%M:%S GMT";
+
+/// As read, a day name is any of these and is not checked against the date, which follows it in one of these forms.
+const DAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const READ_DATES: [&str; 2] = ["%d %b %Y %H:%M:%S GMT", "%-d %b %Y %H:%M:%S GMT"];
 
 fn expiry(entry: &str) -> Option<RestoreState> {
     let (name, value) = entry.split_once('=')?;
     if name.trim() != EXPIRY {
         return None;
     }
-    let date = value
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap_or(value);
-    let parsed = NaiveDateTime::parse_from_str(date, DATE).ok()?;
-    let exact = [DATE, SHORT_DATE]
-        .iter()
-        .any(|form| parsed.format(form).to_string() == date);
+    let (day_name, date) = value.trim_matches('"').split_once(", ")?;
+    if !DAY_NAMES.contains(&day_name) {
+        return None;
+    }
+    let parsed = NaiveDateTime::parse_from_str(date, READ_DATES[0]).ok()?;
+    let exact = READ_DATES.iter().any(|form| parsed.format(form).to_string() == date);
     exact.then(|| RestoreState::Restored {
         expires_unix: parsed.and_utc().timestamp(),
     })
