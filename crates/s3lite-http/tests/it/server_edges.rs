@@ -58,15 +58,33 @@ async fn a_taken_over_connection_is_read_and_written_by_the_handler() {
     assert_eq!(text_until_closed(&mut stream).await, "ping");
 }
 
+/// A server that tells when it is done with a connection.
+async fn serve_telling_closed() -> (Arc<x::Server>, std::net::SocketAddr, tokio::sync::mpsc::UnboundedReceiver<()>) {
+    let (closed, when_closed) = tokio::sync::mpsc::unbounded_channel();
+    let mut server = x::new_server(vec!["127.0.0.1:0".to_string()]);
+    server.use_fallback(app(|_| async { reply(200, "done") }));
+    server.http_server.get_mut().conn_state = Some(Arc::new(move |_connection: &dyn std::any::Any, state| {
+        if state == x::ConnState::StateClosed {
+            let _ = closed.send(());
+        }
+    }));
+    let server = Arc::new(server);
+    let run = server.initialize(&Ctx::background(), |address: &str, error: &anyhow::Error| panic!("listen {address}: {error}")).await.unwrap();
+    let address = server.listener.lock().as_ref().unwrap().addrs()[0];
+    tokio::spawn(run());
+    (server, address, when_closed)
+}
+
 #[tokio::test]
 async fn what_a_client_still_sends_after_the_server_is_done_is_taken_without_a_reset() {
-    let (_server, address) = serve(app(|_| async { reply(200, "done") })).await;
+    let (_server, address, mut when_closed) = serve_telling_closed().await;
     let mut stream = TcpStream::connect(address).await.unwrap();
     stream.write_all(b"GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n").await.unwrap();
     let answer = text_until_closed(&mut stream).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     stream.write_all(&[b'x'; 4096]).await.unwrap();
     stream.shutdown().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(30), when_closed.recv()).await.unwrap().unwrap();
     assert_eq!(stream.take_error().unwrap().map(|error| error.kind()), None);
 }
 
