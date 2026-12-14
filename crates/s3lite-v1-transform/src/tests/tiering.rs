@@ -132,6 +132,7 @@ fn any_other_restore_value_states_nothing() {
         r#"ongoing-request="false", expiry-date="Fri 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="Friday, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="tomorrow""#,
+        r#"ongoing-request="false", expiry-date="Fri, tomorrow""#,
     ];
     for value in cases {
         assert_eq!(transform().read_restore(value), None, "{value}");
