@@ -49,15 +49,33 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
     let (writer, reader) = (client(first), client(second));
     assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
     let content = b"replicated".to_vec();
-    let upload = s3c::ObjectUpload::new("shared", "note", std::io::Cursor::new(content.clone()), content.len() as i64);
-    writer.put_object(&(), upload, s3c::PutObjectOptions::default()).await.expect("stored");
-    let there = || async { reader.stat_object(&(), "shared", "note", s3c::StatObjectOptions::default()).await.is_ok() };
+    let upload = s3c::ObjectUpload::new(
+        "shared",
+        "note",
+        std::io::Cursor::new(content.clone()),
+        content.len() as i64,
+    );
+    writer
+        .put_object(&(), upload, s3c::PutObjectOptions::default())
+        .await
+        .expect("stored");
+    let there = || async {
+        reader
+            .stat_object(&(), "shared", "note", s3c::StatObjectOptions::default())
+            .await
+            .is_ok()
+    };
     wait_until("the object reaches the other site", Duration::from_secs(120), there).await;
     let user = "{\"secretKey\":\"alice-secret-key-1\",\"status\":\"enabled\"}";
     node.done("PUT", "/users/alice", user).await;
     let known = || async { peer.call("GET", "/users/alice", "").await.0 == 200 };
     wait_until("the user reaches the other site", Duration::from_secs(120), known).await;
-    node.done("PUT", "/groups/crew/members", "{\"group\":\"crew\",\"members\":[\"alice\"]}").await;
+    node.done(
+        "PUT",
+        "/groups/crew/members",
+        "{\"group\":\"crew\",\"members\":[\"alice\"]}",
+    )
+    .await;
     let quota = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
     node.done("PUT", "/buckets/shared/quota", quota).await;
 }
@@ -67,7 +85,8 @@ async fn bucket_reports(node: &Node<'_>) {
     assert!(targets.contains("arn"), "{targets}");
     node.done("GET", "/buckets/shared/replication/metrics", "").await;
     node.call("GET", "/buckets/shared/replication/check", "").await;
-    node.streamed("POST", "/buckets/shared/replication/diff?verbose=true").await;
+    node.streamed("POST", "/buckets/shared/replication/diff?verbose=true")
+        .await;
     node.streamed("GET", "/buckets/shared/replication/mrf").await;
     reset_and_remove(node, &targets).await;
 }
@@ -75,21 +94,32 @@ async fn bucket_reports(node: &Node<'_>) {
 async fn reset_and_remove(node: &Node<'_>, targets: &str) {
     let items: Value = serde_json::from_str(targets).expect("the targets");
     let arn = items[0]["arn"].as_str().unwrap_or_default();
-    node.call("PUT", &format!("/buckets/shared/replication/reset?arn={arn}"), "").await;
-    node.call("GET", &format!("/buckets/shared/replication/reset-status?arn={arn}"), "").await;
-    node.call("DELETE", &format!("/buckets/shared/replication-targets?arn={arn}"), "").await;
+    node.call("PUT", &format!("/buckets/shared/replication/reset?arn={arn}"), "")
+        .await;
+    node.call(
+        "GET",
+        &format!("/buckets/shared/replication/reset-status?arn={arn}"),
+        "",
+    )
+    .await;
+    node.call("DELETE", &format!("/buckets/shared/replication-targets?arn={arn}"), "")
+        .await;
     node.done("GET", "/bucket-metadata", "").await;
 }
 
 async fn site_reports(node: &Node<'_>) {
     let info = node.done("GET", "/site-replication", "").await;
     let info: Value = serde_json::from_str(&info).expect("the sites");
-    let other = info["sites"].as_array().and_then(|sites| sites.iter().find(|site| site["name"] == "two"));
+    let other = info["sites"]
+        .as_array()
+        .and_then(|sites| sites.iter().find(|site| site["name"] == "two"));
     let other = other.expect("the other site").to_string();
     let flags = "buckets=true&users=true&groups=true&policies=true&metrics=true&ilm-expiry-rules=true";
     node.done("GET", &format!("/site-replication/status?{flags}"), "").await;
-    node.done("GET", "/site-replication/status?entity=bucket&entityvalue=shared", "").await;
-    node.call("PUT", "/site-replication/edit?enableILMExpiryReplication=true", &other).await;
+    node.done("GET", "/site-replication/status?entity=bucket&entityvalue=shared", "")
+        .await;
+    node.call("PUT", "/site-replication/edit?enableILMExpiryReplication=true", &other)
+        .await;
     node.call("PUT", "/site-replication/edit", &other).await;
     node.call("POST", "/site-replication/resync/start", &other).await;
     node.call("POST", "/site-replication/resync/cancel", &other).await;

@@ -22,9 +22,8 @@ async fn start(tag: &str) -> (Admin, LdapServer) {
 }
 
 async fn login(admin: &Admin, user: &str, password: &str) -> Reply {
-    let form = format!(
-        "Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername={user}&LDAPPassword={password}"
-    );
+    let form =
+        format!("Action=AssumeRoleWithLDAPIdentity&Version=2011-06-15&LDAPUsername={user}&LDAPPassword={password}");
     admin.sts(&form).await
 }
 
@@ -36,7 +35,9 @@ async fn mapping(admin: &Admin, operation: &str, body: &Value) -> Reply {
 /// Alice with the readwrite policy, logged in.
 async fn alice_logged_in(tag: &str) -> (Admin, LdapServer, Keys) {
     let (admin, directory) = start(tag).await;
-    mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": ALICE})).await.done();
+    mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": ALICE}))
+        .await
+        .done();
     let keys = keys_of_login(&login(&admin, "alice", "alicepw").await.done());
     (admin, directory, keys)
 }
@@ -48,7 +49,9 @@ fn create(body: &Value) -> Call<'static> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_user_with_a_policy_logs_in_and_lists_its_own_keys() {
     let (admin, _directory, keys) = alice_logged_in("ldap-login").await;
-    let call = Call::admin("GET", "/ldap/access-keys").query("userDN", ALICE).query("listType", "sts-only");
+    let call = Call::admin("GET", "/ldap/access-keys")
+        .query("userDN", ALICE)
+        .query("listType", "sts-only");
     let own = admin.send_as(&keys, call).await.done().json();
     assert_eq!(own["stsKeys"][0]["accessKey"], keys.access.as_str(), "{own}");
 }
@@ -56,7 +59,12 @@ async fn a_user_with_a_policy_logs_in_and_lists_its_own_keys() {
 #[tokio::test(flavor = "multi_thread")]
 async fn logins_that_the_directory_or_the_policies_refuse_say_why() {
     let (admin, _directory) = start("ldap-refused").await;
-    for (user, password) in [("alice", "wrong"), ("nobody", "whatever"), ("alice", "alicepw"), ("", "")] {
+    for (user, password) in [
+        ("alice", "wrong"),
+        ("nobody", "whatever"),
+        ("alice", "alicepw"),
+        ("", ""),
+    ] {
         let reply = login(&admin, user, password).await;
         assert!(reply.status >= 400, "{user}: {}", reply.text());
         assert!(!element(&reply.text(), "Code").is_empty());
@@ -67,15 +75,21 @@ async fn logins_that_the_directory_or_the_policies_refuse_say_why() {
 async fn mappings_are_listed_by_user_group_and_policy() {
     let (admin, _directory) = start("ldap-mappings").await;
     let group = format!("cn=devs,{GROUPS}");
-    mapping(&admin, "attach", &json!({"policies": ["readonly"], "group": group})).await.done();
-    mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": BOB})).await.done();
+    mapping(&admin, "attach", &json!({"policies": ["readonly"], "group": group}))
+        .await
+        .done();
+    mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": BOB}))
+        .await
+        .done();
     let list = |key: &'static str, value: &'static str| Call::admin("GET", "/ldap/policy-mappings").query(key, value);
     let by_policy = admin.send(list("policy", "readonly")).await.done().text();
     assert!(by_policy.contains("devs"), "{by_policy}");
     let by_user = admin.send(list("user", BOB)).await.done().text();
     assert!(by_user.contains("readwrite"), "{by_user}");
     admin.get("/ldap/policy-mappings").await.done();
-    mapping(&admin, "detach", &json!({"policies": ["readwrite"], "user": BOB})).await.done();
+    mapping(&admin, "detach", &json!({"policies": ["readwrite"], "user": BOB}))
+        .await
+        .done();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -87,7 +101,10 @@ async fn mappings_that_can_not_be_applied_are_refused() {
         ("attach", json!({"policies": []})),
         ("attach", json!({"policies": ["nosuchpolicy"], "user": BOB})),
         ("attach", json!({"policies": ["readonly"], "user": stranger})),
-        ("attach", json!({"policies": ["readonly"], "group": "cn=none,dc=example,dc=org"})),
+        (
+            "attach",
+            json!({"policies": ["readonly"], "group": "cn=none,dc=example,dc=org"}),
+        ),
     ] {
         let reply = mapping(&admin, operation, &body).await;
         assert!(reply.status >= 400, "{operation} {body}: {}", reply.text());
@@ -104,9 +121,14 @@ async fn service_accounts_of_ldap_users_are_made_by_the_user_or_the_administrato
     admin.send(create(&body)).await.done();
     let own = json!({"accessKey": "alicemine1", "secretKey": secret});
     admin.send_as(&keys, create(&own)).await.done();
-    let call = Call::admin("GET", "/ldap/access-keys").query("userDN", ALICE).query("listType", "svcacc-only");
+    let call = Call::admin("GET", "/ldap/access-keys")
+        .query("userDN", ALICE)
+        .query("listType", "svcacc-only");
     let listed = admin.send(call).await.done().text();
-    assert!(listed.contains("aliceservice1") && listed.contains("alicemine1"), "{listed}");
+    assert!(
+        listed.contains("aliceservice1") && listed.contains("alicemine1"),
+        "{listed}"
+    );
     for target in [ALICE, "nobody", "bob"] {
         let body = json!({"targetUser": target, "accessKey": "otherservice1", "secretKey": secret});
         let reply = admin.send(create(&body)).await;
@@ -120,12 +142,21 @@ async fn the_bulk_listing_covers_all_users_the_named_ones_or_the_caller() {
     let kind = |value: &'static str| Call::admin("GET", "/ldap/access-keys").query("listType", value);
     let every = admin.send(kind("all").query("all", "true")).await.done().text();
     assert!(every.contains(&keys.access), "{every}");
-    admin.send(kind("sts-only").query("userDNs", ALICE).query("userDNs", BOB)).await.done();
+    admin
+        .send(kind("sts-only").query("userDNs", ALICE).query("userDNs", BOB))
+        .await
+        .done();
     admin.send(kind("svcacc-only").query("all", "true")).await.done();
     admin.send_as(&keys, kind("all")).await.done();
-    admin.send_as(&keys, kind("all").query("userDNs", BOB)).await.refused(403);
+    admin
+        .send_as(&keys, kind("all").query("userDNs", BOB))
+        .await
+        .refused(403);
     admin.send(kind("nonsense").query("all", "true")).await.refused(400);
-    admin.send(kind("all").query("all", "true").query("userDNs", ALICE)).await.refused(400);
+    admin
+        .send(kind("all").query("all", "true").query("userDNs", ALICE))
+        .await
+        .refused(400);
     let stranger = Call::admin("GET", "/ldap/access-keys").query("userDN", "uid=nobody,ou=people,dc=example,dc=org");
     assert!(admin.send(stranger).await.status >= 400);
 }
@@ -134,9 +165,15 @@ async fn the_bulk_listing_covers_all_users_the_named_ones_or_the_caller() {
 async fn the_internal_users_and_groups_are_left_to_the_directory() {
     let (admin, _directory) = start("ldap-internal").await;
     let user = json!({"secretKey": "zed-secret-key-1", "status": "enabled"});
-    admin.send(Call::admin("PUT", "/users/zed").json(&user)).await.refused(403);
+    admin
+        .send(Call::admin("PUT", "/users/zed").json(&user))
+        .await
+        .refused(403);
     let members = json!({"group": "devs", "members": ["alice"]});
-    admin.send(Call::admin("PUT", "/groups/devs/members").json(&members)).await.refused(403);
+    admin
+        .send(Call::admin("PUT", "/groups/devs/members").json(&members))
+        .await
+        .refused(403);
     let map = |name: &'static str, is_group: &'static str| {
         let call = Call::admin("PUT", "/policy-mappings").query("policyName", "readwrite");
         call.query("userOrGroup", name).query("isGroup", is_group)
@@ -149,7 +186,9 @@ async fn the_internal_users_and_groups_are_left_to_the_directory() {
         assert!(reply.status >= 400, "{name}: {}", reply.text());
     }
     let attach = json!({"policies": ["readwrite"], "user": "nobody"});
-    let wrong = admin.send(Call::admin("POST", "/policy-mappings/attach").json(&attach)).await;
+    let wrong = admin
+        .send(Call::admin("POST", "/policy-mappings/attach").json(&attach))
+        .await;
     assert!(wrong.status >= 400 && wrong.text().contains("LDAP"), "{}", wrong.text());
 }
 
@@ -158,8 +197,18 @@ async fn the_export_of_an_ldap_server_is_imported_again() {
     let (admin, _directory, keys) = alice_logged_in("ldap-transfer").await;
     let body = json!({"accessKey": "alicemine1", "secretKey": "service-secret-key-1"});
     admin.send_as(&keys, create(&body)).await.done();
-    mapping(&admin, "attach", &json!({"policies": ["readonly"], "group": format!("cn=devs,{GROUPS}")})).await.done();
+    mapping(
+        &admin,
+        "attach",
+        &json!({"policies": ["readonly"], "group": format!("cn=devs,{GROUPS}")}),
+    )
+    .await
+    .done();
     let zip = admin.get("/iam/export").await.done().body;
-    let result = admin.send(Call::admin("PUT", "/iam/import").body(zip)).await.done().text();
+    let result = admin
+        .send(Call::admin("PUT", "/iam/import").body(zip))
+        .await
+        .done()
+        .text();
     assert!(result.contains("alicemine1"), "{result}");
 }

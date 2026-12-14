@@ -7,8 +7,8 @@ mod server;
 mod probe;
 
 mod admin;
-mod node;
 mod calls;
+mod node;
 mod sites;
 
 use node::Cluster;
@@ -18,7 +18,10 @@ use server::TempDir;
 fn two_nodes_serve_objects_and_the_admin_api_together() {
     let directory = TempDir::new("cluster");
     let cluster = Cluster::start(&directory);
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     runtime.block_on(calls::exercise(&cluster));
     cluster.stop();
 }
@@ -27,7 +30,10 @@ fn two_nodes_serve_objects_and_the_admin_api_together() {
 fn two_sites_replicate_and_report_it() {
     let directory = TempDir::new("sites");
     let cluster = Cluster::sites(&directory);
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     runtime.block_on(sites::exercise(&cluster));
     cluster.stop();
 }

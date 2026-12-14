@@ -18,13 +18,18 @@ const ARGUMENTS: &str = "S3LITE_TEST_CLI_ARGUMENTS";
 /// status.
 #[test]
 fn program() {
-    let Ok(arguments) = std::env::var(ARGUMENTS) else { return };
+    let Ok(arguments) = std::env::var(ARGUMENTS) else {
+        return;
+    };
     let arguments: Vec<String> = arguments.lines().map(str::to_string).collect();
-    let serves = arguments.iter().any(|argument| argument == "server") && !arguments.iter().any(|argument| argument == "--help");
+    let serves =
+        arguments.iter().any(|argument| argument == "server") && !arguments.iter().any(|argument| argument == "--help");
     let command = start_server(arguments);
     if serves {
         let mut input = Vec::new();
-        std::io::stdin().read_to_end(&mut input).expect("the input of the server");
+        std::io::stdin()
+            .read_to_end(&mut input)
+            .expect("the input of the server");
         signal_this_process("TERM");
     }
     std::process::exit(wait_for_exit(command, Duration::from_secs(120)));
@@ -78,16 +83,41 @@ fn a_probe_that_cannot_reach_a_server_fails() {
     let port = free_port();
     let url = format!("http://127.0.0.1:{port}");
     let address = format!(":{port}");
-    expect(&directory, &["healthcheck", "--url", &url, "--timeout", "2s"], 1, "unreachable");
-    expect(&directory, &["healthcheck", "--address", &address, "cluster"], 1, "unreachable");
-    expect(&directory, &["--json", "healthcheck", "--url", &url], 1, "\"healthy\":false");
-    for bad in [["--url", "ftp://host"], ["--url", "no url"], ["--address", "nothing"], ["--address", "a:b:c"]] {
+    expect(
+        &directory,
+        &["healthcheck", "--url", &url, "--timeout", "2s"],
+        1,
+        "unreachable",
+    );
+    expect(
+        &directory,
+        &["healthcheck", "--address", &address, "cluster"],
+        1,
+        "unreachable",
+    );
+    expect(
+        &directory,
+        &["--json", "healthcheck", "--url", &url],
+        1,
+        "\"healthy\":false",
+    );
+    for bad in [
+        ["--url", "ftp://host"],
+        ["--url", "no url"],
+        ["--address", "nothing"],
+        ["--address", "a:b:c"],
+    ] {
         let output = run(&directory, &["healthcheck", bad[0], bad[1]]);
         assert_ne!(output.status.code(), Some(0), "{bad:?}: {}", text(&output));
     }
     expect(&directory, &["healthcheck", "no-such-check"], 1, "unknown check");
     expect(&directory, &["healthcheck", "live", "ready"], 1, "too many arguments");
-    expect(&directory, &["healthcheck", "--maintenance", "ready"], 1, "cluster check only");
+    expect(
+        &directory,
+        &["healthcheck", "--maintenance", "ready"],
+        1,
+        "cluster check only",
+    );
     expect(&directory, &["healthcheck", "--timeout", "soon"], 1, "soon");
 }
 
@@ -107,7 +137,12 @@ fn every_probe_of_a_running_server_succeeds() {
     let drives: Vec<String> = (0..4).map(|drive| directory.join(&format!("drive{drive}"))).collect();
     let mut arguments = vec!["--certs-dir", &certs, "server", "--address", &address];
     arguments.extend(drives.iter().map(String::as_str));
-    let mut server = Server(command(&directory, &arguments).stdin(Stdio::piped()).spawn().expect("a server process"));
+    let mut server = Server(
+        command(&directory, &arguments)
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("a server process"),
+    );
     ready(&address);
     probes(&directory, &address);
     drop(server.0.stdin.take());
@@ -116,7 +151,10 @@ fn every_probe_of_a_running_server_succeeds() {
 }
 
 fn ready(address: &str) {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
     let http = http_client();
     let url = format!("http://{address}/s3lite/health/ready");
     let answers = || async { status_of(&http, &url).await == Some(200) };
@@ -127,12 +165,20 @@ fn probes(directory: &TempDir, address: &str) {
     for check in ["live", "ready", "cluster", "cluster-read"] {
         expect(directory, &["healthcheck", "--address", address, check], 0, ": ok");
     }
-    expect(directory, &["--json", "healthcheck", "--address", address, "cluster"], 0, "\"healthy\":true");
+    expect(
+        directory,
+        &["--json", "healthcheck", "--address", address, "cluster"],
+        0,
+        "\"healthy\":true",
+    );
     let url = format!("http://{address}/ignored/path");
     expect(directory, &["healthcheck", "--url", &url], 0, "live: ok");
     let quiet = run(directory, &["--quiet", "healthcheck", "--address", address]);
     assert_eq!(quiet.status.code(), Some(0), "{}", text(&quiet));
     // taking the only node away would leave no write quorum
-    let maintenance = run(directory, &["healthcheck", "--address", address, "--maintenance", "cluster"]);
+    let maintenance = run(
+        directory,
+        &["healthcheck", "--address", address, "--maintenance", "cluster"],
+    );
     assert_eq!(maintenance.status.code(), Some(1), "{}", text(&maintenance));
 }

@@ -7,7 +7,12 @@ const SECRET_KEY: &str = "integration-secret-key";
 
 fn options() -> Options<()> {
     let creds = credentials::new_static_v4(ACCESS_KEY, SECRET_KEY, "");
-    Options { creds, region: "us-east-1".into(), max_retries: 2, ..Default::default() }
+    Options {
+        creds,
+        region: "us-east-1".into(),
+        max_retries: 2,
+        ..Default::default()
+    }
 }
 
 pub fn client(fake: &Fake) -> Client {

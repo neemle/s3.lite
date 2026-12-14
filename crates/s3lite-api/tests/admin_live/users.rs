@@ -34,8 +34,15 @@ async fn the_users_of_a_bucket_are_those_whose_policy_reaches_it() {
     let admin = with_user("users-bucket").await;
     admin.server.make_bucket("photos").await;
     let attach = json!({"policies": ["readwrite"], "user": NAME});
-    admin.send(Call::admin("POST", "/policy-mappings/attach").json(&attach)).await.done();
-    let users = admin.send(Call::admin("GET", "/users").query("bucket", "photos")).await.done().json();
+    admin
+        .send(Call::admin("POST", "/policy-mappings/attach").json(&attach))
+        .await
+        .done();
+    let users = admin
+        .send(Call::admin("GET", "/users").query("bucket", "photos"))
+        .await
+        .done()
+        .json();
     assert!(users[NAME].is_object(), "{users}");
 }
 
@@ -45,7 +52,10 @@ async fn a_disabled_user_can_not_sign_until_enabled_again() {
     let keys = Keys::new(NAME, SECRET);
     let status = |value: &'static str| Call::admin("PUT", "/users/alice/status").query("status", value);
     admin.send(status("disabled")).await.done();
-    admin.send_as(&keys, Call::admin("GET", "/users/alice")).await.refused(403);
+    admin
+        .send_as(&keys, Call::admin("GET", "/users/alice"))
+        .await
+        .refused(403);
     admin.send(status("enabled")).await.done();
     admin.send_as(&keys, Call::admin("GET", "/users/alice")).await.done();
     assert!(admin.send(status("sleeping")).await.status >= 400);
@@ -56,8 +66,14 @@ async fn a_user_changes_its_own_secret_but_not_its_status() {
     let admin = with_plain_user("users-self").await;
     let keys = Keys::new(NAME, SECRET);
     let body = json!({"secretKey": "alice-secret-key-2", "status": "enabled"});
-    admin.send_as(&keys, Call::admin("PUT", "/users/alice").json(&body)).await.done();
-    admin.send_as(&keys, Call::admin("GET", "/users/alice")).await.refused(403);
+    admin
+        .send_as(&keys, Call::admin("PUT", "/users/alice").json(&body))
+        .await
+        .done();
+    admin
+        .send_as(&keys, Call::admin("GET", "/users/alice"))
+        .await
+        .refused(403);
     let renewed = Keys::new(NAME, "alice-secret-key-2");
     admin.send_as(&renewed, Call::admin("GET", "/users/alice")).await.done();
     let status = Call::admin("PUT", "/users/alice/status").query("status", "disabled");
@@ -68,12 +84,23 @@ async fn a_user_changes_its_own_secret_but_not_its_status() {
 async fn a_user_without_policy_administers_nothing() {
     let admin = with_user("users-denied").await;
     let keys = Keys::new(NAME, SECRET);
-    for (method, path) in [("GET", "/users"), ("DELETE", "/users/alice"), ("GET", "/groups"), ("GET", "/policies")] {
+    for (method, path) in [
+        ("GET", "/users"),
+        ("DELETE", "/users/alice"),
+        ("GET", "/groups"),
+        ("GET", "/policies"),
+    ] {
         admin.send_as(&keys, Call::admin(method, path)).await.refused(403);
     }
     let body = json!({"secretKey": "bobs-secret-key-1", "status": "enabled"});
-    admin.send_as(&keys, Call::admin("PUT", "/users/bob").json(&body)).await.refused(403);
-    admin.send_as(&keys, Call::admin("GET", "/users/bob")).await.refused(403);
+    admin
+        .send_as(&keys, Call::admin("PUT", "/users/bob").json(&body))
+        .await
+        .refused(403);
+    admin
+        .send_as(&keys, Call::admin("GET", "/users/bob"))
+        .await
+        .refused(403);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -115,7 +142,14 @@ async fn a_user_with_a_read_policy_sees_the_bucket_of_its_account() {
     let admin = with_user("users-reader").await;
     admin.server.make_bucket("photos").await;
     let attach = json!({"policies": ["readonly"], "user": NAME});
-    admin.send(Call::admin("POST", "/policy-mappings/attach").json(&attach)).await.done();
-    let account = admin.send_as(&Keys::new(NAME, SECRET), Call::admin("GET", "/account")).await.done().json();
+    admin
+        .send(Call::admin("POST", "/policy-mappings/attach").json(&attach))
+        .await
+        .done();
+    let account = admin
+        .send_as(&Keys::new(NAME, SECRET), Call::admin("GET", "/account"))
+        .await
+        .done()
+        .json();
     assert!(account.to_string().contains("photos"), "{account}");
 }

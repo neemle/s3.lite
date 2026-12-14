@@ -7,7 +7,10 @@ use serde_json::json;
 /// The plugin answers by the token it is given.
 fn identity_plugin() -> HttpServer {
     HttpServer::start(|_, request| match request.query("token").as_deref() {
-        Some("good") => Resp::json(200, &json!({"user": "carol", "maxValiditySeconds": 3600, "claims": {"dept": "a"}})),
+        Some("good") => Resp::json(
+            200,
+            &json!({"user": "carol", "maxValiditySeconds": 3600, "claims": {"dept": "a"}}),
+        ),
         Some("no-user") => Resp::json(200, &json!({"user": "", "maxValiditySeconds": 3600, "claims": {}})),
         Some("denied") => Resp::json(403, &json!({"reason": "no entry for the token"})),
         _ => Resp::text(500, "broken"),
@@ -18,7 +21,11 @@ async fn start(tag: &str, plugin: &HttpServer, more: Option<String>) -> (Admin, 
     let line = format!("identity_plugin url={}/authn role_policy=readwrite", plugin.base());
     let lines: Vec<String> = std::iter::once(line).chain(more).collect();
     let admin = Admin::start_configured(tag, &lines).await;
-    let state = admin.app().iam.authn_plugin().expect("the identity plugin is configured");
+    let state = admin
+        .app()
+        .iam
+        .authn_plugin()
+        .expect("the identity plugin is configured");
     let arn = state.get_role_info().keys().next().expect("one role").string();
     (admin, arn)
 }
@@ -43,8 +50,17 @@ async fn a_token_the_plugin_knows_logs_in_and_others_are_refused() {
     let (admin, arn) = start("plugin-token", &plugin, None).await;
     let reply = login(&admin, "good", &arn, "1800").await.done();
     assert_eq!(element(&reply.text(), "AssumedUser"), "custom:carol");
-    admin.send_as(&keys_of_login(&reply), Call::admin("GET", "/account")).await.done();
-    for (token, duration) in [("denied", ""), ("no-user", ""), ("other", ""), ("", ""), ("good", "soon")] {
+    admin
+        .send_as(&keys_of_login(&reply), Call::admin("GET", "/account"))
+        .await
+        .done();
+    for (token, duration) in [
+        ("denied", ""),
+        ("no-user", ""),
+        ("other", ""),
+        ("", ""),
+        ("good", "soon"),
+    ] {
         let refused = login(&admin, token, &arn, duration).await;
         assert!(refused.status >= 400, "{token} {duration}: {}", refused.text());
     }
