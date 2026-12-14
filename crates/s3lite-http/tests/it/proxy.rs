@@ -53,6 +53,12 @@ fn proxy() -> (u16, mpsc::Receiver<String>) {
     (port, heads)
 }
 
+fn proxied() -> Transport {
+    let mut transport = Transport::default();
+    transport.proxy_from_environment = true;
+    transport
+}
+
 async fn failure(transport: &Transport, url: &str) -> String {
     let request = http::Request::builder().uri(url).body(Bytes::new()).unwrap();
     let error = transport.round_trip(request).await.unwrap_err();
@@ -60,7 +66,7 @@ async fn failure(transport: &Transport, url: &str) -> String {
 }
 
 async fn through_the_proxy(heads: mpsc::Receiver<String>) {
-    let transport = Transport { proxy_from_environment: true, ..Default::default() };
+    let transport = proxied();
     let request = http::Request::builder().uri("http://plain.test/object").body(Bytes::new()).unwrap();
     assert_eq!(transport.round_trip(request).await.unwrap().into_body(), "relayed");
     let head = heads.recv().unwrap();
@@ -80,7 +86,8 @@ async fn through_the_proxy(heads: mpsc::Receiver<String>) {
     let closed = failure(&transport, "https://closed.test/").await;
     assert!(!closed.contains("CONNECT"), "the tunnel opened and the handshake failed: {closed}");
 
-    let impatient = Transport { proxy_from_environment: true, tls_handshake_timeout: Duration::from_millis(200), ..Default::default() };
+    let mut impatient = proxied();
+    impatient.tls_handshake_timeout = Duration::from_millis(200);
     let stalled = failure(&impatient, "https://stalled.test/").await;
     assert!(stalled.contains("net/http: TLS handshake timeout"), "{stalled}");
 }
@@ -97,8 +104,7 @@ async fn proxy_child() {
         std::env::set_var("HTTPS_PROXY", &address);
     }
     if case == "https-proxy" {
-        let transport = Transport { proxy_from_environment: true, ..Default::default() };
-        let error = failure(&transport, "https://secure.test/").await;
+        let error = failure(&proxied(), "https://secure.test/").await;
         assert!(error.contains("proxy scheme \"https\" is not supported"), "{error}");
     } else {
         through_the_proxy(heads).await;
