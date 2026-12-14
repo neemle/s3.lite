@@ -1,5 +1,6 @@
 //! The custom token login against an authentication plugin of the test, with and without a plugin that decides access.
-use crate::support::{Admin, Call, element, keys_of_login};
+use crate::support::{Admin, Call, Reply, element, keys_of_login, reply_of};
+use s3lite_api::cmd::sts_routes;
 use s3lite_testkit::http_server::{HttpServer, Resp};
 use serde_json::json;
 
@@ -22,23 +23,33 @@ async fn start(tag: &str, plugin: &HttpServer, more: Option<String>) -> (Admin, 
     (admin, arn)
 }
 
-fn form(token: &str, arn: &str, extra: &str) -> String {
-    format!("Action=AssumeRoleWithCustomToken&Version=2011-06-15&Token={token}&RoleArn={arn}{extra}")
+/// The custom token login, whose parameters are in the query of the call.
+async fn login(admin: &Admin, token: &str, arn: &str, duration: &str) -> Reply {
+    let mut call = Call::admin("POST", "")
+        .query("Action", "AssumeRoleWithCustomToken")
+        .query("Version", "2011-06-15")
+        .query("Token", token)
+        .query("RoleArn", arn);
+    if !duration.is_empty() {
+        call = call.query("DurationSeconds", duration);
+    }
+    call.path = "/".to_string();
+    reply_of(sts_routes(admin.app()).0, call.unsigned()).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_token_the_plugin_knows_logs_in_and_others_are_refused() {
     let plugin = identity_plugin();
     let (admin, arn) = start("plugin-token", &plugin, None).await;
-    let reply = admin.sts(&form("good", &arn, "&DurationSeconds=1800")).await.done();
+    let reply = login(&admin, "good", &arn, "1800").await.done();
     assert_eq!(element(&reply.text(), "AssumedUser"), "custom:carol");
     admin.send_as(&keys_of_login(&reply), Call::admin("GET", "/account")).await.done();
-    for (token, extra) in [("denied", ""), ("no-user", ""), ("other", ""), ("", ""), ("good", "&DurationSeconds=soon")] {
-        let refused = admin.sts(&form(token, &arn, extra)).await;
-        assert!(refused.status >= 400, "{token} {extra}: {}", refused.text());
+    for (token, duration) in [("denied", ""), ("no-user", ""), ("other", ""), ("", ""), ("good", "soon")] {
+        let refused = login(&admin, token, &arn, duration).await;
+        assert!(refused.status >= 400, "{token} {duration}: {}", refused.text());
     }
     for bad_arn in ["arn:s3lite:iam:::role/nobody", "role"] {
-        let refused = admin.sts(&form("good", bad_arn, "")).await;
+        let refused = login(&admin, "good", bad_arn, "").await;
         assert!(refused.status >= 400, "{bad_arn}: {}", refused.text());
     }
 }
@@ -49,7 +60,7 @@ async fn a_policy_plugin_decides_what_a_login_may_do() {
     let decides = HttpServer::start(|_, _| Resp::json(200, &json!({"result": {"allow": true}})));
     let line = format!("policy_plugin url={}", decides.base());
     let (admin, arn) = start("plugin-policy", &plugin, Some(line)).await;
-    let keys = keys_of_login(&admin.sts(&form("good", &arn, "")).await.done());
+    let keys = keys_of_login(&login(&admin, "good", &arn, "").await.done());
     admin.send_as(&keys, Call::admin("GET", "/users")).await.done();
     admin.send_as(&keys, Call::admin("GET", "/info")).await.done();
     assert!(!decides.requests().is_empty(), "the plugin was asked");
