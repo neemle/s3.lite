@@ -1,10 +1,11 @@
+use s3lite_iam_store::AppState;
 use s3lite_iam_store::{CleanEntitiesQuery, IamRevisionTarget, read_config, save_iam_revision};
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_types::reloc::iam::{
     GroupInfo, MappedPolicy, REG_USER, STS_USER, UserIdentity, get_group_info_path, get_mapped_policy_path,
     get_policy_doc_path, get_user_identity_path, new_group_info, new_policy_doc, new_user_identity,
 };
-use crate::object::{AppState, audit_policy, local_objects, object_store_sys, objects_in_app};
+use crate::object::{audit_policy, local_objects, object_store_sys, objects_in_app};
 use s3lite_ctx::Ctx;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_iam_store::internal::{auth, kms};

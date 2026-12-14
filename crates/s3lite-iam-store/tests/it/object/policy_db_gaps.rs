@@ -1,3 +1,4 @@
+use s3lite_iam_store::AppState;
 use async_trait::async_trait;
 use s3lite_etcd::cmd::Options;
 use s3lite_iam_store::{
@@ -9,7 +10,7 @@ use s3lite_types::reloc::iam::{
     GroupInfo, IAMUserType, IamRevisionIndex, LDAP_USERS_SYS_TYPE, MappedPolicyMap, PolicyDoc, REG_USER, UserIdentity,
     UsersSysType, get_mapped_policy_path, new_mapped_policy, new_policy_doc,
 };
-use crate::object::{AppState, audit_policy, fixture, local_objects, object_store_sys};
+use crate::object::{audit_policy, fixture, local_objects, object_store_sys};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::StorageError;

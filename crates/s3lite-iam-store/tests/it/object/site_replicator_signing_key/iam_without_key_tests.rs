@@ -1,3 +1,4 @@
+use super::site_group_member_tests::NOT_ASKED;
 use async_trait::async_trait;
 use s3lite_iam_store::{
     IamRevisionMetrics, SiteIamRevisionMetrics, SitePeerReplicationOperations, SiteReplicationStartup, admin_types,
@@ -15,7 +16,7 @@ use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_sitepb::pb;
 use s3lite_time::Timestamp;
-use site_group_member_tests::{ReplicatorKeyUnavailable, SiteGroupMember};
+use super::site_group_member_tests::{ReplicatorKeyUnavailable, SiteGroupMember};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

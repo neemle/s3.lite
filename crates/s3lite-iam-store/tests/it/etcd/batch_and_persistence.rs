@@ -1,3 +1,4 @@
+use s3lite_iam_store::AppState;
 use s3lite_iam_store::{
     BatchPolicySnapshot, BatchPolicySnapshotHandle, batch_policies_named, get_iam_format_file_path,
     new_iam_format_version1, save_iam_format,
@@ -5,7 +6,7 @@ use s3lite_iam_store::{
 use s3lite_types::reloc::iam::{
     REG_USER, get_mapped_policy_path, get_policy_doc_path, new_mapped_policy, new_policy_doc,
 };
-use crate::etcd::{AppState, etcd_in_app, local_etcd};
+use crate::etcd::{etcd_in_app, local_etcd};
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::Arc;

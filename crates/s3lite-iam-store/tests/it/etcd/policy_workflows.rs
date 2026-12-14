@@ -1,3 +1,4 @@
+use s3lite_iam_store::new_iam_etcd_store;
 use s3lite_iam_store::with_iam_replication_time;
 use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_types::reloc::iam::{
@@ -5,7 +6,6 @@ use s3lite_types::reloc::iam::{
     new_mapped_policy, new_policy_doc,
 };
 use crate::etcd::local_etcd;
-use crate::new_iam_etcd_store;
 use s3lite_ctx::Ctx;
 use s3lite_types::domain::types::IamError;
 use super::credential_workflows::{add_reader, service_credentials};

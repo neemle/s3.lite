@@ -1,5 +1,6 @@
+use s3lite_iam_store::AppState;
 use s3lite_types::reloc::iam::{get_policy_doc_path, new_policy_doc};
-use crate::object::{AppState, audit_policy, objects_in_app};
+use crate::object::{audit_policy, objects_in_app};
 use s3lite_ctx::Ctx;
 use std::sync::Arc;
 use s3lite_iam_store::internal::kms;

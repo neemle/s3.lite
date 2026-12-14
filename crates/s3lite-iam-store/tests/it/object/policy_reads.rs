@@ -1,8 +1,9 @@
+use s3lite_iam_store::AppState;
 use s3lite_types::reloc::iam::{
     LDAP_USERS_SYS_TYPE, REG_USER, get_mapped_policy_path, get_policy_doc_path, new_mapped_policy, new_policy_doc,
     new_user_identity,
 };
-use crate::object::{AppState, audit_policy, fixture, local_objects, object_store_sys};
+use crate::object::{audit_policy, fixture, local_objects, object_store_sys};
 use s3lite_ctx::Ctx;
 use s3lite_iam_store::{AuthCtx, new_iam_object_store};
 use s3lite_iam_store::internal::auth;

@@ -1,10 +1,11 @@
 //! Removals in a store that the original server reads too: the record is deleted, its removal is kept aside.
+use s3lite_iam_store::IAMEtcdStore;
+use s3lite_iam_store::AppState;
 use s3lite_iam_store::IAMStoreSys;
 use s3lite_types::reloc::iam::{
     GroupInfo, REG_USER, STS_USER, SVC_USER, UserIdentity, get_group_info_path, get_user_identity_path,
 };
-use crate::IAMEtcdStore;
-use crate::etcd::{AppState, MemoryKv, etcd_in_app};
+use crate::etcd::{MemoryKv, etcd_in_app};
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

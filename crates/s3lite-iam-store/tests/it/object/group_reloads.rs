@@ -1,9 +1,10 @@
+use s3lite_iam_store::AppState;
 use s3lite_ports::cmd::iam_cache::new_iam_cache;
 use s3lite_types::cmd::{ObjectInfo, StorageError};
 use s3lite_types::reloc::iam::{
     LDAP_USERS_SYS_TYPE, REG_USER, get_group_info_path, get_mapped_policy_path, new_group_info, new_mapped_policy,
 };
-use crate::object::{AppState, fixture, local_objects, object_store_sys};
+use crate::object::{fixture, local_objects, object_store_sys};
 use s3lite_ctx::Ctx;
 use s3lite_iam_store::{AuthCtx, new_iam_object_store};
 use std::sync::Arc;

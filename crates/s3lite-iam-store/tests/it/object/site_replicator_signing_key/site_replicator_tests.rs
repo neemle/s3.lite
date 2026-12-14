@@ -1,3 +1,5 @@
+use s3lite_iam_store::AppState;
+use super::iam_without_key_tests::NOT_READ;
 use async_trait::async_trait;
 use s3lite_iam_store::{IamRevisionProtocol, admin_types};
 use s3lite_ports::hubs::iam::{
@@ -8,7 +10,7 @@ use s3lite_types::reloc::iam::{IAMUserType, MappedPolicy, PolicyDoc, UserIdentit
 use anyhow::Result;
 use crate::object::admin_endpoints::temporary_credentials;
 use crate::object::{object_store_sys, objects_in_app};
-use iam_without_key_tests::IamWithoutReplicatorKey;
+use super::iam_without_key_tests::IamWithoutReplicatorKey;
 use parking_lot::RwLock;
 use s3lite_ctx::Ctx;
 use s3lite_etcd::EtcdClient;
@@ -17,7 +19,7 @@ use s3lite_iam_store::internal::config::identity::{ldap, openid, tls};
 use s3lite_kernel::domain::kernel::arn;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_sitepb::pb;
-use site_group_member_tests::{ReplicatorKeyUnavailable, SiteGroupMember};
+use super::site_group_member_tests::{ReplicatorKeyUnavailable, SiteGroupMember};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

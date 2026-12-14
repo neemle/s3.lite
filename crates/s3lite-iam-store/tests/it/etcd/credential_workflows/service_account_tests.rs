@@ -1,3 +1,4 @@
+use s3lite_iam_store::new_iam_etcd_store;
 use s3lite_erasure::cmd::TIME_SENTINEL;
 use s3lite_iam_store::{
     EMBEDDED_POLICY_TYPE, admin_types, iam_policy_claim_name_sa, validate_svc_expiration_in_utc,
@@ -12,7 +13,6 @@ use crate::etcd::credential_workflows::{
 use crate::etcd::local_etcd;
 use crate::etcd::policy_workflows::reports_policy;
 use crate::etcd::store_workflows::initialized_store;
-use crate::new_iam_etcd_store;
 use s3lite_ctx::Ctx;
 use s3lite_iam_store::internal::auth;
 use s3lite_iam_store::pkg::policy::{Policy, SESSION_POLICY_NAME};

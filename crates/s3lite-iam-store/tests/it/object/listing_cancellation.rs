@@ -1,3 +1,4 @@
+use s3lite_types::reloc::iam::IAM_CONFIG_PREFIX;
 use s3lite_types::reloc::iam::{get_policy_doc_path, new_policy_doc};
 use crate::object::{audit_policy, local_objects};
 use s3lite_ctx::Ctx;

@@ -1,9 +1,9 @@
+use s3lite_iam_store::IAMEtcdStore;
 use s3lite_etcd::cmd::ConfigError;
 use s3lite_types::reloc::iam::{
     MappedPolicyMap, REG_USER, STS_USER, UserIdentity, get_group_info_path, get_mapped_policy_path,
     get_policy_doc_path, get_user_identity_path, new_policy_doc, new_user_identity,
 };
-use crate::IAMEtcdStore;
 use crate::etcd::local_etcd;
 use s3lite_ctx::{Ctx, CtxError};
 use std::collections::HashMap;

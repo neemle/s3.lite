@@ -1,3 +1,4 @@
+use s3lite_iam_store::with_iam_replication_time;
 use s3lite_iam_store::{IamCommittedCleanupError, IamRevisionError};
 use s3lite_ports::ports::iam::MappedPolicyKey;
 use s3lite_types::reloc::iam::{REG_USER, STS_USER, get_mapped_policy_path, get_user_identity_path};

@@ -1,3 +1,4 @@
+use s3lite_iam_store::IAMEtcdStore;
 use s3lite_iam_store::{
     IamCommittedCleanupError, IamRevisionError, IamRevisionTarget, IamUserRevocation, SRError, admin_types,
     iam_credential_survives_revocation, iam_replication_error, save_iam_revision, set_iam_parent_revocation_claim,
@@ -9,7 +10,6 @@ use s3lite_types::reloc::iam::{
     GroupInfo, REG_USER, STS_USER, UserIdentity, get_group_info_path, get_mapped_policy_path, get_user_identity_path,
     new_group_info, new_mapped_policy, new_user_identity,
 };
-use crate::IAMEtcdStore;
 use crate::etcd::{RangePause, local_etcd};
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
