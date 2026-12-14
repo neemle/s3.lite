@@ -11,21 +11,25 @@ use std::sync::Arc;
 
 const MAX_PACKET: usize = 1 << 20;
 
-/// Accepts the login and acknowledges every publish with the identifier of another one.
+/// The login is accepted and every publish is acknowledged with the identifier of another one.
+fn answer_for(packet: Packet, published: &Mutex<usize>) -> Option<Packet> {
+    match packet {
+        Packet::Connect(_) => Some(Packet::ConnAck(ConnAck::new(ConnectReturnCode::Success, false))),
+        Packet::Publish(publish) => {
+            *published.lock() += 1;
+            Some(Packet::PubAck(PubAck::new(publish.pkid.wrapping_add(1))))
+        }
+        Packet::PingReq => Some(Packet::PingResp),
+        _ => None,
+    }
+}
+
 fn serve(mut connection: TcpStream, published: &Mutex<usize>) -> Option<()> {
     let mut buffer = BytesMut::new();
     let mut chunk = [0_u8; 4096];
     loop {
         while let Ok(packet) = Packet::read(&mut buffer, MAX_PACKET) {
-            let answer = match packet {
-                Packet::Connect(_) => Packet::ConnAck(ConnAck::new(ConnectReturnCode::Success, false)),
-                Packet::Publish(publish) => {
-                    *published.lock() += 1;
-                    Packet::PubAck(PubAck::new(publish.pkid.wrapping_add(1)))
-                }
-                Packet::PingReq => Packet::PingResp,
-                _ => continue,
-            };
+            let Some(answer) = answer_for(packet, published) else { continue };
             let mut reply = BytesMut::new();
             answer.write(&mut reply, MAX_PACKET).ok()?;
             connection.write_all(&reply).ok()?;
