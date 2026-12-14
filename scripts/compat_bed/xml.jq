@@ -97,11 +97,10 @@ def urldecode:
 # names are encoded only when the answer declares it, as SDK clients take them
 def decoded($encoded): if $encoded then urldecode else . end;
 
-# an entry of a version listing as SDK clients show it: a delete marker has no entity tag, size or storage class there,
-# whatever elements the server writes into it
+# an entry of a version listing with what the server wrote into it: a delete marker keeps its entity tag, size and
+# storage class, which SDK clients do not show, so the servers are compared on them
 def listed_entry($marker; $encoded):
   .Key |= decoded($encoded)
-  | if $marker then del(.ETag, .Size, .StorageClass) else . end
   | . + {marker: $marker};
 def listed_entry($marker): listed_entry($marker; true);
 # the same of an entry of an answer: its key, its version and whether it is the latest have to be there

@@ -116,12 +116,12 @@ fn a_page_splits_versions_and_delete_markers_and_pages_by_both_markers() {
 }
 
 #[test]
-fn a_page_with_no_next_version_marker_answers_none() {
+fn a_page_with_no_next_version_marker_answers_an_empty_one() {
     let mut script = scripted();
     script.versions.next_version_id_marker = String::new();
     let (answer, _) = listed(input(None, None, None, None), script);
     let out = answer.expect("an unversioned bucket is listed the same way");
-    assert_eq!(out.next_version_id_marker, None, "an empty marker is no field at all");
+    assert_eq!(out.next_version_id_marker.as_deref(), Some(""), "the element is written also when there is no version to name");
     assert_eq!(out.key_marker.as_deref(), Some(""));
 }
 
@@ -198,6 +198,8 @@ fn every_delete_marker_entry_carries_an_empty_entity_tag_element() {
     let mut script = scripted();
     // a key that spells the markup of an entry is character data, not an entry
     let odd = "z<DeleteMarker></LastModified>".to_string();
+    // only the markers have no tag in this listing
+    script.versions.objects[1].e_tag = "0c1d9e4".to_string();
     script.versions.objects.push(ObjectInfo { name: odd, version_id: "v-4".to_string(), delete_marker: true, ..Default::default() });
 
     let (document, _) = wire_document(script);
@@ -218,6 +220,7 @@ fn every_delete_marker_entry_carries_an_empty_entity_tag_element() {
 fn a_page_with_no_delete_marker_is_written_by_s3s() {
     let mut script = scripted();
     script.versions.objects.retain(|object| !object.delete_marker);
+    script.versions.objects[1].e_tag = "0c1d9e4".to_string();
 
     let (document, own) = wire_document(script);
 
@@ -283,4 +286,27 @@ fn a_listing_with_delete_markers_writes_its_elements_in_the_order_of_the_origina
     }
     expected.push("EncodingType");
     assert_eq!(opened, expected, "{document}");
+}
+
+#[test]
+fn a_version_with_no_entity_tag_carries_an_empty_element_and_an_ended_listing_an_empty_marker() {
+    let mut script = scripted();
+    script.versions.objects.retain(|object| !object.delete_marker);
+    script.versions.next_version_id_marker = String::new();
+
+    let (document, _) = wire_document(script);
+
+    let versions = entries(&document, "Version");
+    assert_eq!(versions.len(), 2, "{document}");
+    assert!(versions[1].contains("<ETag></ETag>"), "{document}");
+    assert!(document.contains("<NextVersionIdMarker></NextVersionIdMarker>"), "{document}");
+}
+
+#[test]
+fn a_version_with_no_entity_tag_next_to_a_delete_marker_carries_an_empty_element() {
+    let (document, _) = wire_document(scripted());
+
+    let versions = entries(&document, "Version");
+    assert_eq!(versions.len(), 2, "{document}");
+    assert!(versions[1].contains("<ETag></ETag>"), "{document}");
 }
