@@ -187,8 +187,7 @@ pub(super) async fn read_destination(&self) -> Result<ObjectInfo> {
     }
 
 pub(super) fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &mut HashMap<String, String>) -> FileInfo {
-        let mut file_info = new_file_info(&path_join(&[self.bucket, self.object]), layout.data_drives, layout.parity_drives);
-        self.erasure_objects.deps.place_shards(&mut file_info, self.bucket, self.object);
+        let mut file_info = self.erasure_objects.deps.place_shards(new_file_info(&path_join(&[self.bucket, self.object]), layout.data_drives, layout.parity_drives), self.bucket, self.object);
         file_info.version_id = self.options.version_id.clone();
         if self.options.versioned && file_info.version_id.is_empty() {
             file_info.version_id = must_get_uuid();
