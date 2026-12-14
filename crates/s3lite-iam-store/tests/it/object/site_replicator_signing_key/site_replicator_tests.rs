@@ -1,6 +1,5 @@
 use s3lite_iam_store::AppState;
 use super::iam_without_key_tests::NOT_READ;
-use async_trait::async_trait;
 use s3lite_iam_store::{IamRevisionProtocol, admin_types};
 use s3lite_ports::hubs::iam::{
     IamChangeNotifier, IamGroupReload, IamLifecycle, IamPeerReload, IamRecordSnapshots, IamRefreshStatistics,

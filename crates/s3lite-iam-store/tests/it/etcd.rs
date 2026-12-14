@@ -1,5 +1,4 @@
 use s3lite_iam_store::AppState;
-use async_trait::async_trait;
 use s3lite_iam_store::AuthCtx;
 use s3lite_ports::ports::iam::IAMStorageAPI;
 use s3lite_types::domain::types::IamError;
@@ -9,12 +8,11 @@ use s3lite_types::reloc::iam::{
 };
 use s3lite_iam_store::{IAMEtcdStore, new_iam_etcd_store};
 use s3lite_ctx::Ctx;
-use s3lite_etcd::{EtcdClient, KvBackend, RawEvent, RawWatch};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use s3lite_etcd::{EtcdClient, RawEvent};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 mod memory_kv;
-use memory_kv::{KeyValues, MemoryKv, PausedRange, RangePause, ScriptedWatch};
+use memory_kv::{MemoryKv, PausedRange, RangePause, ScriptedWatch};
 mod store_workflows;
 mod revision_workflows;
 mod credential_workflows;

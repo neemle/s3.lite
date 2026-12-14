@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use s3lite_etcd::cmd::{ConfigError, Options};
 use s3lite_iam_store::{
     IAMObjectStore, IamExpirationCleanupState, best_effort_iam_expiration, expire_iamsts_config, marshal_iam_any,

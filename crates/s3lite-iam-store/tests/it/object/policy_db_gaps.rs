@@ -1,5 +1,4 @@
 use s3lite_iam_store::AppState;
-use async_trait::async_trait;
 use s3lite_etcd::cmd::Options;
 use s3lite_iam_store::{
     AuthCtx, IAMObjectStore, IAMStoreSys, IamRevisionError, new_iam_object_store, with_iam_replication_time,

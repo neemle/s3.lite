@@ -1,5 +1,4 @@
 //! The key-value client of etcd, kept in memory.
-use async_trait::async_trait;
 use s3lite_etcd::{KvBackend, RawEvent, RawWatch};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};

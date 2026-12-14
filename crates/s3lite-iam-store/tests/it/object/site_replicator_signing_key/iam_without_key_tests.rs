@@ -1,5 +1,4 @@
 use super::site_group_member_tests::NOT_ASKED;
-use async_trait::async_trait;
 use s3lite_iam_store::{
     IamRevisionMetrics, SiteIamRevisionMetrics, SitePeerReplicationOperations, SiteReplicationStartup, admin_types,
 };

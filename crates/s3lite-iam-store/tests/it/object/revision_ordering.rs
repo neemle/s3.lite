@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use s3lite_etcd::cmd::Options;
 use s3lite_ports::cmd::iam_cache::IamCache;
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
@@ -13,7 +12,6 @@ use std::sync::Arc;
 use anyhow::Result;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 // A store that is neither the object nor the etcd backend: the revision protocol has no
 // distributed lock to take for it. Counting the identity reads also lets the second read of

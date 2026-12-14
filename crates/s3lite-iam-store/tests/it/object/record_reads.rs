@@ -2,7 +2,6 @@ use s3lite_ctx::Ctx;
 use s3lite_iam_store::IAMObjectStore;
 use s3lite_time::Timestamp;
 use s3lite_types::reloc::iam::{MappedPolicy, REG_USER, get_mapped_policy_path};
-use s3lite_iam_store::internal::kms;
 
 async fn store_mapping(store: &IAMObjectStore, ctx: &Ctx, name: &str, deleted: bool) {
     let mapping = MappedPolicy {

@@ -1,7 +1,6 @@
 //! A clean-up that meets a change of another node, and a removal that is finished again.
 use s3lite_types::reloc::iam::REG_USER;
-use s3lite_types::reloc::iam::STS_USER;
-use super::{identity, kept, put, removed_identity, shared_etcd, stored};
+use super::{identity, kept, put, shared_etcd, stored};
 use super::super::{MemoryKv, PausedRange, RangePause};
 use s3lite_iam_store::{GroupInfo, IAMStoreSys, get_group_info_path, get_user_identity_path};
 use s3lite_ctx::Ctx;

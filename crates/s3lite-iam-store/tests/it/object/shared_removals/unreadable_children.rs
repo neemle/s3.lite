@@ -4,7 +4,6 @@
 use s3lite_types::reloc::iam::REG_USER;
 use s3lite_types::reloc::iam::STS_USER;
 use s3lite_types::reloc::iam::SVC_USER;
-use s3lite_iam_store::account;
 use super::super::fixture::MemoryObjects;
 use super::super::object_store_sys;
 use super::{identity, save, shared_store};

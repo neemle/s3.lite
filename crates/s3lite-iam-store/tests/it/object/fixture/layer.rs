@@ -17,7 +17,7 @@ use s3lite_time::Timestamp;
 use std::io::{Cursor, Read};
 use std::sync::{Arc, Once};
 use s3lite_iam_store::{admin_types, s3_client::pkg::tags};
-use super::{LocalLock, MemoryObjects, unused};
+use super::{MemoryObjects, unused};
 
 #[async_trait]
 impl ObjectLayer for MemoryObjects {

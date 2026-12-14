@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use s3lite_etcd::cmd::Options;
 use s3lite_iam_store::{IAMObjectStore, IAMStoreSys, IamRevisionError, admin_types, with_iam_replication_time};
 use s3lite_ports::cmd::iam_cache::IamCache;

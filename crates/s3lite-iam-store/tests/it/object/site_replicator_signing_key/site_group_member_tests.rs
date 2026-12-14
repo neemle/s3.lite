@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use s3lite_iam_store::{
     HealSchedule, IamReplicationItem, SiteClient, SitePeerCredentialHandlers, SitePeerIamHandlers,
     SitePeerRpcOperations, SiteReplicationAdministration, SiteReplicationDiagnostics, SiteReplicationHealing,
