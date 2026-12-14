@@ -244,4 +244,12 @@ test_a_document_that_jq_cannot_keep_is_not_compared() {
   eq "a lone surrogate" true "$(jq 'has("error")' <<<"$OUT")"
 }
 
+
+test_every_accepted_difference_says_why_and_where() {
+  local bed=$SCRIPTS/compat_bed
+  eq "structure" true "$(jq -n -L "$bed" 'include "bed"; structure_known
+    | length > 0 and all(.[]; (.why | length) > 0 and (.path | length) > 0)')"
+  eq "looks" true "$(jq -n -L "$bed" 'include "bed"; look_known | length > 0 and all(.[];
+    (.why | length) > 0 and (.path | length) > 0 and (.reader | length) > 0 and (.labels | length) > 0 and (.rule | length) > 0)')"
+}
 run_tests
