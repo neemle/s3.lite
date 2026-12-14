@@ -1,6 +1,9 @@
 //! A stored batch job is checked again before it runs: a bucket of this server it names has to be a name the S3 front takes.
-use crate::common::*;
-use crate::prelude::*;
+use crate::common::{root_credentials, submitter_of};
+use crate::prelude::{
+    BatchJobExpireFilter, BatchJobKeyRotateV1, BatchJobPrefix, BatchJobReplicateCredentials, BatchJobReplicateSource, BatchJobReplicateTarget, BatchJobReplicateV1, BatchJobRequest,
+    ObjectOptions, batch_job_replicate_resource_remote,
+};
 use crate::start_authorized::{expire_job, info_of};
 use s3lite_ctx::Ctx;
 use s3lite_testkit::services_server::TestServer;
@@ -27,25 +30,32 @@ fn rotate_job(server: &TestServer, bucket: &str) -> BatchJobRequest {
     BatchJobRequest { id: "job-rotate".into(), key_rotate: Some(rotate), submitter: Some(Arc::new(submitter_of(server, &root_credentials()))), ..Default::default() }
 }
 
+/// The stored jobs of every kind over the bucket that were not recorded as refused, one line each.
+async fn jobs_not_refused(server: &TestServer, bucket: &str) -> Vec<String> {
+    let jobs = [
+        expire_job("job-expire", bucket, Some(submitter_of(server, &root_credentials()))),
+        rotate_job(server, bucket),
+        replicate_job(server, bucket, "remote", "target"),
+        replicate_job(server, "remote", bucket, "source"),
+    ];
+    let mut wrong = Vec::new();
+    for job in jobs {
+        let mut info = info_of(&job);
+        let (done, error) = info.start_authorized(server.app, &Ctx::background(), &*server.objects(), &job).await;
+        if !done || error.is_some() || !info.failed || info.failure_reason != format!("Bucket name invalid: {bucket}") {
+            wrong.push(format!("{} of {bucket:?}: done {done}, failed {}, {:?}", job.type_(), info.failed, info.failure_reason));
+        }
+    }
+    wrong
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stored_job_of_every_kind_is_refused_for_a_bucket_name_the_s3_front_refuses() {
     let server = TestServer::start("names-stored").await;
     let meta = server.objects().sys_dirs().meta().to_string();
     let mut wrong = Vec::new();
     for bucket in [meta.clone(), format!("{meta}/config"), format!("{meta}-copy"), "Legacy_Archive".to_string(), String::new()] {
-        let jobs = [
-            expire_job("job-expire", &bucket, Some(submitter_of(&server, &root_credentials()))),
-            rotate_job(&server, &bucket),
-            replicate_job(&server, &bucket, "remote", "target"),
-            replicate_job(&server, "remote", &bucket, "source"),
-        ];
-        for job in jobs {
-            let mut info = info_of(&job);
-            let (done, error) = info.start_authorized(server.app, &Ctx::background(), &*server.objects(), &job).await;
-            if !done || error.is_some() || !info.failed || info.failure_reason != format!("Bucket name invalid: {bucket}") {
-                wrong.push(format!("{} of {bucket:?}: done {done}, failed {}, {:?}", job.type_(), info.failed, info.failure_reason));
-            }
-        }
+        wrong.extend(jobs_not_refused(&server, &bucket).await);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
