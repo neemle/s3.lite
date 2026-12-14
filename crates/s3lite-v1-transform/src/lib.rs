@@ -61,7 +61,7 @@ impl EncryptionFormat for V1Transform {
         object_key: &SecretKey,
         iv: [u8; 32],
     ) -> Result<SealedKey, TransformError> {
-        keys::seal_object_key(binding, object_key, iv)
+        Ok(keys::seal_object_key(binding, object_key, iv))
     }
 
     fn open_object_key(&self, binding: &KeyBinding<'_>, sealed: &SealedKey) -> Result<SecretKey, TransformError> {

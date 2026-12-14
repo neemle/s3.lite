@@ -33,27 +33,34 @@ fn field_key(object_key: &SecretKey, field: SealedField) -> SecretKey {
 }
 
 fn sealing_key(binding: &KeyBinding<'_>, algorithm: SealAlgorithm, iv: &[u8; 32]) -> Result<SecretKey, TransformError> {
-    if algorithm == SealAlgorithm::LegacyDareSha256 {
-        if binding.kind != SseKind::Customer {
-            return Err(TransformError::Unsupported("legacy seal algorithm"));
-        }
-        let digest = Sha256::new()
-            .chain_update(binding.external.0)
-            .chain_update(iv)
-            .finalize();
-        return Ok(SecretKey(digest.into()));
+    match algorithm {
+        SealAlgorithm::DareHmacSha256 => Ok(current_sealing_key(binding, iv)),
+        SealAlgorithm::LegacyDareSha256 => legacy_sealing_key(binding, iv),
     }
+}
+
+fn current_sealing_key(binding: &KeyBinding<'_>, iv: &[u8; 32]) -> SecretKey {
     let domain: &[u8] = match binding.kind {
         SseKind::Customer => b"SSE-C",
         SseKind::Managed => b"SSE-S3",
         SseKind::Kms => b"SSE-KMS",
     };
-    let address = binding.address;
-    let path = context::path(address.bucket, address.object);
-    Ok(mac(
+    let path = context::path(binding.address.bucket, binding.address.object);
+    mac(
         binding.external,
         &[iv, domain, CURRENT_SEAL.as_bytes(), path.as_bytes()],
-    ))
+    )
+}
+
+fn legacy_sealing_key(binding: &KeyBinding<'_>, iv: &[u8; 32]) -> Result<SecretKey, TransformError> {
+    if binding.kind != SseKind::Customer {
+        return Err(TransformError::Unsupported("legacy seal algorithm"));
+    }
+    let digest = Sha256::new()
+        .chain_update(binding.external.0)
+        .chain_update(iv)
+        .finalize();
+    Ok(SecretKey(digest.into()))
 }
 
 /// A DARE 2.0 stream of the value.
@@ -80,17 +87,15 @@ fn opened_stream(key: &SecretKey, sealed: &[u8], min_version: u8) -> Result<Vec<
     s3lite_sio::decrypt_buffer(Vec::new(), sealed, config).map_err(|_| TransformError::NotAuthentic)
 }
 
-pub(crate) fn seal_object_key(
-    binding: &KeyBinding<'_>,
-    object_key: &SecretKey,
-    iv: [u8; 32],
-) -> Result<SealedKey, TransformError> {
-    let algorithm = SealAlgorithm::DareHmacSha256;
-    let sealing = sealing_key(binding, algorithm, &iv)?;
-    let sealed = sealed_stream(&sealing, &object_key.0)
+pub(crate) fn seal_object_key(binding: &KeyBinding<'_>, object_key: &SecretKey, iv: [u8; 32]) -> SealedKey {
+    let sealed = sealed_stream(&current_sealing_key(binding, &iv), &object_key.0)
         .try_into()
         .expect("one package of 32 bytes is 64");
-    Ok(SealedKey { algorithm, iv, sealed })
+    SealedKey {
+        algorithm: SealAlgorithm::DareHmacSha256,
+        iv,
+        sealed,
+    }
 }
 
 pub(crate) fn open_object_key(binding: &KeyBinding<'_>, sealed: &SealedKey) -> Result<SecretKey, TransformError> {
