@@ -66,6 +66,11 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
             .is_ok()
     };
     wait_until("the object reaches the other site", Duration::from_secs(120), there).await;
+    share_identities(node, peer).await;
+}
+
+/// A user, a group and a quota of one site; the user appears on the other.
+async fn share_identities(node: &Node<'_>, peer: &Node<'_>) {
     let user = "{\"secretKey\":\"alice-secret-key-1\",\"status\":\"enabled\"}";
     node.done("PUT", "/users/alice", user).await;
     let known = || async { peer.call("GET", "/users/alice", "").await.0 == 200 };
