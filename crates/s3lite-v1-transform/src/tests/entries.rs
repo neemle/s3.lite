@@ -1,6 +1,6 @@
 use super::support::{entries, transform, transform_named};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::{
     EncryptionRecord, Entries, KmsContext, KmsDataKey, SealAlgorithm, SealedKey, SseKind, TransformError,
@@ -70,14 +70,20 @@ fn changed(sealed_name: &'static str, name: &str, value: Option<&str>) -> Entrie
 
 #[test]
 fn a_version_without_encryption_entries_is_not_encrypted() {
-    let other = entries(&[("X-S3lite-Internal-actual-size", "5"), ("etag", "x"), ("no-prefix", "y")]);
+    let other = entries(&[
+        ("X-S3lite-Internal-actual-size", "5"),
+        ("etag", "x"),
+        ("no-prefix", "y"),
+    ]);
     assert_eq!(read(&other), Ok(None));
     assert_eq!(read(&vec![(vec![0xFF, 0xFE], Vec::new())]), Ok(None));
 }
 
 #[test]
 fn a_client_key_record_holds_no_key_service_entries() {
-    let written = transform().encryption_entries(&record(SseKind::Customer)).expect("entries");
+    let written = transform()
+        .encryption_entries(&record(SseKind::Customer))
+        .expect("entries");
     assert_eq!(written, named(PREFIX, &base(CUSTOMER)));
     assert_eq!(read(&written), Ok(Some(record(SseKind::Customer))));
 }
@@ -118,7 +124,9 @@ fn an_empty_client_context_is_not_written() {
 #[test]
 fn the_alternate_naming_writes_its_prefix_and_either_case_and_naming_is_read() {
     let alternate = transform_named("minio", "Minio");
-    let written = alternate.encryption_entries(&record(SseKind::Customer)).expect("entries");
+    let written = alternate
+        .encryption_entries(&record(SseKind::Customer))
+        .expect("entries");
     assert_eq!(written, named("X-Minio-Internal-", &base(CUSTOMER)));
     for prefix in ["x-s3lite-internal-", "x-minio-internal-", "X-Minio-Internal-"] {
         let stored = named(prefix, &base(CUSTOMER));

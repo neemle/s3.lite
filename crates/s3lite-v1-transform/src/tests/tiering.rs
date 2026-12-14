@@ -74,11 +74,15 @@ fn a_restore_entry_states_a_running_or_finished_restore() {
     let read = |value| transform().read_restore(value);
     assert_eq!(read(r#"ongoing-request="true""#), Some(RestoreState::Ongoing));
     assert_eq!(read(" ongoing-request =true"), Some(RestoreState::Ongoing));
-    let done = Some(RestoreState::Restored {
-        expires_unix: NEW_YEAR,
-    });
-    assert_eq!(read(r#"ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#), done);
-    assert_eq!(read("ongoing-request=false,  expiry-date =Fri, 1 Jan 2100 00:00:00 GMT"), done);
+    let done = Some(RestoreState::Restored { expires_unix: NEW_YEAR });
+    assert_eq!(
+        read(r#"ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#),
+        done
+    );
+    assert_eq!(
+        read("ongoing-request=false,  expiry-date =Fri, 1 Jan 2100 00:00:00 GMT"),
+        done
+    );
 }
 
 #[test]
@@ -106,14 +110,10 @@ fn any_other_restore_value_states_nothing() {
 fn a_restore_state_is_written_in_the_usual_form() {
     let ongoing = transform().restore_value(RestoreState::Ongoing);
     assert_eq!(ongoing, Ok(r#"ongoing-request="true""#.to_string()));
-    let done = transform().restore_value(RestoreState::Restored {
-        expires_unix: NEW_YEAR,
-    });
+    let done = transform().restore_value(RestoreState::Restored { expires_unix: NEW_YEAR });
     let wanted = r#"ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#;
     assert_eq!(done, Ok(wanted.to_string()));
-    let never = transform().restore_value(RestoreState::Restored {
-        expires_unix: i64::MAX,
-    });
+    let never = transform().restore_value(RestoreState::Restored { expires_unix: i64::MAX });
     assert_eq!(never, Err(TransformError::Invalid("expiry date")));
 }
 

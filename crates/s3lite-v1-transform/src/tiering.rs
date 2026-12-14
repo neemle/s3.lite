@@ -1,7 +1,7 @@
 //! The record of data moved to a tier (node 3D sections 2 and 3).
 
 use crate::context;
-use crate::entries::{entry, Internal};
+use crate::entries::{Internal, entry};
 use s3lite_stored_model::{Entries, TransformError, Transition};
 use uuid::Uuid;
 use xxhash_rust::xxh3::xxh3_64;

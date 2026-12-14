@@ -1,4 +1,4 @@
-use super::support::{hmac, open_package, transform, OBJECT_KEY};
+use super::support::{OBJECT_KEY, hmac, open_package, transform};
 use md5::{Digest, Md5};
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::{SseKind, TransformError};

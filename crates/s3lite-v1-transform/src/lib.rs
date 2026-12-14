@@ -12,10 +12,8 @@ mod ranges;
 mod restore;
 mod tiering;
 
-use crate::entries::{entry, Internal};
-use s3lite_ports::ports::transform::{
-    CompressionFormat, EncryptionFormat, InternalKeys, ObjectTransform, TierFormat,
-};
+use crate::entries::{Internal, entry};
+use s3lite_ports::ports::transform::{CompressionFormat, EncryptionFormat, InternalKeys, ObjectTransform, TierFormat};
 use s3lite_stored_model::{
     CompressedPart, Compression, EncryptionRecord, Entries, KeyBinding, KmsContext, ObjectAddress, ObjectVersion,
     ReadPlan, RestoreState, SealedField, SealedKey, SecretKey, SseKind, TransformError, Transition,
@@ -78,12 +76,7 @@ impl EncryptionFormat for V1Transform {
         Ok(keys::seal_value(object_key, field, value))
     }
 
-    fn open_value(
-        &self,
-        object_key: &SecretKey,
-        field: SealedField,
-        sealed: &[u8],
-    ) -> Result<Vec<u8>, TransformError> {
+    fn open_value(&self, object_key: &SecretKey, field: SealedField, sealed: &[u8]) -> Result<Vec<u8>, TransformError> {
         keys::open_value(object_key, field, sealed)
     }
 

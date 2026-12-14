@@ -50,8 +50,14 @@ fn place(plain: &[u64], stored: &[u64], at: u64) -> Place {
 }
 
 pub(crate) fn plan(stored: &[u64], wanted: Range<u64>) -> Result<ReadPlan, TransformError> {
-    let plain = stored.iter().map(|size| decrypted_size(*size)).collect::<Result<Vec<_>, _>>()?;
-    let total = plain.iter().try_fold(0u64, |sum, size| sum.checked_add(*size)).ok_or(DAMAGED)?;
+    let plain = stored
+        .iter()
+        .map(|size| decrypted_size(*size))
+        .collect::<Result<Vec<_>, _>>()?;
+    let total = plain
+        .iter()
+        .try_fold(0u64, |sum, size| sum.checked_add(*size))
+        .ok_or(DAMAGED)?;
     if wanted.start >= wanted.end || wanted.end > total {
         return Err(TransformError::OutOfRange);
     }

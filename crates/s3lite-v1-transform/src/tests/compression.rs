@@ -1,6 +1,6 @@
 use super::support::{entries, transform, version};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use s3lite_ports::ports::transform::{CompressionFormat, EncryptionFormat};
 use s3lite_stored_model::{CompressedPart, Compression, Entries, Parts, ReadPlan, TransformError};
 
@@ -46,7 +46,10 @@ fn a_recorded_actual_size_goes_first() {
     let system = entries(&[SCHEME, ("x-s3lite-internal-actual-size", "7")]);
     assert_eq!(size_of(system, Parts::default(), 3), Ok(7));
     let system = entries(&[("X-S3lite-Internal-actual-size", "-7")]);
-    assert_eq!(size_of(system, Parts::default(), 3), Err(TransformError::Damaged("actual size")));
+    assert_eq!(
+        size_of(system, Parts::default(), 3),
+        Err(TransformError::Damaged("actual size"))
+    );
 }
 
 #[test]
@@ -54,7 +57,10 @@ fn a_compressed_version_adds_up_the_client_sizes_of_its_parts() {
     let size = |held| size_of(entries(&[SCHEME]), held, 30);
     assert_eq!(size(parts(&[10, 20], Some(&[100, 200]))), Ok(300));
     assert_eq!(size(parts(&[10], None)), Err(TransformError::Damaged("part size")));
-    assert_eq!(size(parts(&[10], Some(&[-1]))), Err(TransformError::Damaged("part size")));
+    assert_eq!(
+        size(parts(&[10], Some(&[-1]))),
+        Err(TransformError::Damaged("part size"))
+    );
     let two = parts(&[1, 1], Some(&[i64::MAX, i64::MAX]));
     assert_eq!(size(two), Ok(u64::MAX - 1));
     let three = parts(&[1, 1, 1], Some(&[i64::MAX, i64::MAX, i64::MAX]));

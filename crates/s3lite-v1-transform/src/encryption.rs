@@ -1,9 +1,9 @@
 //! The encryption entries of a version (node 3A section 2).
 
 use crate::context;
-use crate::entries::{entry, Internal};
-use base64::engine::general_purpose::STANDARD;
+use crate::entries::{Internal, entry};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use s3lite_stored_model::{
     EncryptionRecord, Entries, KmsContext, KmsDataKey, SealAlgorithm, SealedKey, SseKind, TransformError,
 };
@@ -22,9 +22,13 @@ pub(crate) const CURRENT_SEAL: &str = "DAREv2-HMAC-SHA256";
 const LEGACY_SEAL: &str = "DARE-SHA256";
 
 pub(crate) fn read(stored: &Internal<'_>) -> Result<Option<EncryptionRecord>, TransformError> {
-    let found = [(SseKind::Kms, KMS_KEY), (SseKind::Managed, MANAGED_KEY), (SseKind::Customer, CUSTOMER_KEY)]
-        .into_iter()
-        .find_map(|(kind, name)| stored.get(name).map(|sealed| (kind, sealed)));
+    let found = [
+        (SseKind::Kms, KMS_KEY),
+        (SseKind::Managed, MANAGED_KEY),
+        (SseKind::Customer, CUSTOMER_KEY),
+    ]
+    .into_iter()
+    .find_map(|(kind, name)| stored.get(name).map(|sealed| (kind, sealed)));
     let Some((kind, sealed)) = found else {
         return without_sealed_key(stored);
     };
@@ -65,11 +69,15 @@ fn algorithm(stored: &Internal<'_>, kind: SseKind) -> Result<SealAlgorithm, Tran
 }
 
 fn decoded(value: Option<&[u8]>, what: &'static str) -> Result<Vec<u8>, TransformError> {
-    value.and_then(|text| STANDARD.decode(text).ok()).ok_or(TransformError::Damaged(what))
+    value
+        .and_then(|text| STANDARD.decode(text).ok())
+        .ok_or(TransformError::Damaged(what))
 }
 
 fn fixed<const N: usize>(value: Option<&[u8]>, what: &'static str) -> Result<[u8; N], TransformError> {
-    decoded(value, what)?.try_into().map_err(|_| TransformError::Damaged(what))
+    decoded(value, what)?
+        .try_into()
+        .map_err(|_| TransformError::Damaged(what))
 }
 
 fn data_key(stored: &Internal<'_>) -> Result<Option<KmsDataKey>, TransformError> {

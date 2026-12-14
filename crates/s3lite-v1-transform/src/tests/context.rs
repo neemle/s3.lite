@@ -1,4 +1,4 @@
-use super::support::{transform, HERE};
+use super::support::{HERE, transform};
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::{KmsContext, ObjectAddress, SseKind};
 
@@ -38,7 +38,10 @@ fn a_managed_key_is_asked_with_the_object_path_under_the_bucket_name() {
 #[test]
 fn a_named_key_is_asked_with_the_client_entries_and_the_object_path() {
     let asked = transform().kms_context(SseKind::Kms, &context(&[("team", "a")]), HERE);
-    assert_eq!(asked, Some(context(&[("team", "a"), ("photos", "photos/2026/cat.txt")])));
+    assert_eq!(
+        asked,
+        Some(context(&[("team", "a"), ("photos", "photos/2026/cat.txt")]))
+    );
     let given = context(&[("photos", "mine")]);
     assert_eq!(transform().kms_context(SseKind::Kms, &given, HERE), Some(given.clone()));
 }
@@ -49,10 +52,16 @@ fn an_address_no_key_can_be_sealed_to_is_not_asked_about() {
         bucket: "photos",
         object: "../../other",
     };
-    assert_eq!(transform().kms_context(SseKind::Kms, &KmsContext::new(), climbing), None);
+    assert_eq!(
+        transform().kms_context(SseKind::Kms, &KmsContext::new(), climbing),
+        None
+    );
 }
 
 #[test]
 fn a_client_key_asks_no_key_service() {
-    assert_eq!(transform().kms_context(SseKind::Customer, &KmsContext::new(), HERE), None);
+    assert_eq!(
+        transform().kms_context(SseKind::Customer, &KmsContext::new(), HERE),
+        None
+    );
 }

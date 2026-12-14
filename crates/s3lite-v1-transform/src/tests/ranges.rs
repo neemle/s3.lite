@@ -41,7 +41,14 @@ fn record(multipart: bool) -> EncryptionRecord {
 
 #[test]
 fn stored_and_client_sizes_follow_the_package_formulas() {
-    let cases = [(0, 0), (1, 33), (65_535, 65_567), (65_536, 65_568), (65_537, 65_601), (70_000, PART)];
+    let cases = [
+        (0, 0),
+        (1, 33),
+        (65_535, 65_567),
+        (65_536, 65_568),
+        (65_537, 65_601),
+        (70_000, PART),
+    ];
     for (plain, stored) in cases {
         assert_eq!(transform().encrypted_size(plain), Ok(stored));
         assert_eq!(transform().decrypted_size(stored), Ok(plain));
@@ -81,7 +88,11 @@ fn a_read_starts_at_the_package_of_its_first_byte_and_ends_with_that_of_its_last
         (199_999..200_000, plan(0, 196_704, stored[0] - 196_704, 3, 3_391)),
     ];
     for (wanted, expected) in cases {
-        assert_eq!(transform().plan_encrypted_read(&stored, wanted.clone()), Ok(expected), "{wanted:?}");
+        assert_eq!(
+            transform().plan_encrypted_read(&stored, wanted.clone()),
+            Ok(expected),
+            "{wanted:?}"
+        );
     }
 }
 
@@ -101,10 +112,9 @@ fn an_empty_part_holds_no_byte() {
 }
 
 #[test]
-#[allow(clippy::reversed_empty_ranges)]
 fn a_range_outside_the_object_is_refused() {
-    for wanted in [0..0, 5..3, 0..70_001, 70_000..70_001] {
-        let read = transform().plan_encrypted_read(&[PART], wanted);
+    for (start, end) in [(0, 0), (5, 3), (0, 70_001), (70_000, 70_001)] {
+        let read = transform().plan_encrypted_read(&[PART], start..end);
         assert_eq!(read, Err(TransformError::OutOfRange));
     }
 }

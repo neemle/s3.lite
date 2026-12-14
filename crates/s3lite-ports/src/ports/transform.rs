@@ -35,8 +35,7 @@ pub trait EncryptionFormat: Send + Sync {
     /// An empty value stays empty.
     fn seal_value(&self, object_key: &SecretKey, field: SealedField, value: &[u8]) -> Result<Vec<u8>, TransformError>;
 
-    fn open_value(&self, object_key: &SecretKey, field: SealedField, sealed: &[u8])
-        -> Result<Vec<u8>, TransformError>;
+    fn open_value(&self, object_key: &SecretKey, field: SealedField, sealed: &[u8]) -> Result<Vec<u8>, TransformError>;
 
     /// The `etag` entry of an encrypted version or part whose source value is `source`.
     fn stored_etag(&self, object_key: &SecretKey, source: &[u8]) -> Result<String, TransformError>;

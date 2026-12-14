@@ -1,5 +1,5 @@
 use super::support::{
-    hmac, open_package, seal_package, transform, AES, CHACHA, DARE_1, DARE_2, EXTERNAL, HERE, OBJECT_KEY,
+    AES, CHACHA, DARE_1, DARE_2, EXTERNAL, HERE, OBJECT_KEY, hmac, open_package, seal_package, transform,
 };
 use s3lite_ports::ports::transform::EncryptionFormat;
 use s3lite_stored_model::{
@@ -31,7 +31,10 @@ fn sealing_key(domain: &str, path: &str) -> [u8; 32] {
 fn an_object_key_is_derived_from_the_external_key_and_random_bytes() {
     let random = [0x44u8; 32];
     let derived = transform().derive_object_key(&EXTERNAL, &random);
-    assert_eq!(derived.0, hmac(&EXTERNAL.0, &[b"object-encryption-key generation", &random]));
+    assert_eq!(
+        derived.0,
+        hmac(&EXTERNAL.0, &[b"object-encryption-key generation", &random])
+    );
 }
 
 #[test]
@@ -43,12 +46,16 @@ fn a_part_key_is_derived_from_the_object_key_and_the_part_number() {
 #[test]
 fn every_kind_seals_one_package_under_its_own_sealing_key() {
     for (kind, domain) in KINDS {
-        let sealed = transform().seal_object_key(&binding(kind, HERE), &OBJECT_KEY, IV).expect("seal");
+        let sealed = transform()
+            .seal_object_key(&binding(kind, HERE), &OBJECT_KEY, IV)
+            .expect("seal");
         assert_eq!(sealed.algorithm, SealAlgorithm::DareHmacSha256);
         assert_eq!(sealed.iv, IV);
         let key = sealing_key(domain, "photos/2026/cat.txt");
         assert_eq!(open_package(&key, &sealed.sealed), OBJECT_KEY.0);
-        let opened = transform().open_object_key(&binding(kind, HERE), &sealed).expect("open");
+        let opened = transform()
+            .open_object_key(&binding(kind, HERE), &sealed)
+            .expect("open");
         assert_eq!(opened, OBJECT_KEY);
     }
 }
@@ -66,7 +73,11 @@ fn the_sealing_path_is_cleaned() {
         let sealed = transform()
             .seal_object_key(&binding(SseKind::Managed, address), &OBJECT_KEY, IV)
             .expect("seal");
-        assert_eq!(open_package(&sealing_key("SSE-S3", path), &sealed.sealed), OBJECT_KEY.0, "{path}");
+        assert_eq!(
+            open_package(&sealing_key("SSE-S3", path), &sealed.sealed),
+            OBJECT_KEY.0,
+            "{path}"
+        );
     }
 }
 
@@ -107,11 +118,17 @@ fn a_sealed_key_opens_only_where_and_how_it_was_sealed() {
 }
 
 fn legacy(version: u8, cipher: u8) -> SealedKey {
-    let key: [u8; 32] = Sha256::new().chain_update(EXTERNAL.0).chain_update(IV).finalize().into();
+    let key: [u8; 32] = Sha256::new()
+        .chain_update(EXTERNAL.0)
+        .chain_update(IV)
+        .finalize()
+        .into();
     SealedKey {
         algorithm: SealAlgorithm::LegacyDareSha256,
         iv: IV,
-        sealed: seal_package(version, cipher, &key, &OBJECT_KEY.0).try_into().expect("64 bytes"),
+        sealed: seal_package(version, cipher, &key, &OBJECT_KEY.0)
+            .try_into()
+            .expect("64 bytes"),
     }
 }
 
@@ -137,7 +154,9 @@ fn the_current_algorithm_requires_the_current_package_version() {
     let sealed = SealedKey {
         algorithm: SealAlgorithm::DareHmacSha256,
         iv: IV,
-        sealed: seal_package(DARE_1, AES, &key, &OBJECT_KEY.0).try_into().expect("64 bytes"),
+        sealed: seal_package(DARE_1, AES, &key, &OBJECT_KEY.0)
+            .try_into()
+            .expect("64 bytes"),
     };
     let opened = transform().open_object_key(&binding(SseKind::Customer, HERE), &sealed);
     assert_eq!(opened, Err(TransformError::NotAuthentic));
@@ -154,7 +173,10 @@ fn a_value_is_sealed_under_the_label_of_its_field() {
         let sealed = transform().seal_value(&OBJECT_KEY, field, b"value").expect("seal");
         let key = hmac(&OBJECT_KEY.0, &[label.as_bytes()]);
         assert_eq!(open_package(&key, &sealed), b"value");
-        assert_eq!(transform().open_value(&OBJECT_KEY, field, &sealed), Ok(b"value".to_vec()));
+        assert_eq!(
+            transform().open_value(&OBJECT_KEY, field, &sealed),
+            Ok(b"value".to_vec())
+        );
     }
 }
 
@@ -178,7 +200,9 @@ fn a_value_written_with_either_cipher_is_read() {
 
 #[test]
 fn a_value_of_another_field_version_or_shape_is_not_authentic() {
-    let sealed = transform().seal_value(&OBJECT_KEY, SealedField::ETag, b"value").expect("seal");
+    let sealed = transform()
+        .seal_value(&OBJECT_KEY, SealedField::ETag, b"value")
+        .expect("seal");
     let key = hmac(&OBJECT_KEY.0, &[b"SSE-etag"]);
     let older = seal_package(DARE_1, AES, &key, b"value");
     for wrong in [older, sealed[..sealed.len() - 1].to_vec(), vec![1, 2, 3]] {

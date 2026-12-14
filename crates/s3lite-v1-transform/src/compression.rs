@@ -2,7 +2,7 @@
 
 use crate::entries::Internal;
 use crate::ranges::{self, PACKAGE, PAYLOAD};
-use s3lite_s2::{remove_index_headers, restore_index_headers, Index};
+use s3lite_s2::{Index, remove_index_headers, restore_index_headers};
 use s3lite_stored_model::{CompressedPart, Compression, ObjectVersion, ReadPlan, TransformError};
 
 pub(crate) const SCHEME: &str = "compression";

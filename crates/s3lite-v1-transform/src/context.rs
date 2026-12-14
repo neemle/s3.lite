@@ -1,7 +1,7 @@
 //! The context of the key management service (node 3B section 1) and the cleaned object path.
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use s3lite_stored_model::{KmsContext, ObjectAddress, SseKind, TransformError};
 use std::fmt::Write;
 
@@ -34,8 +34,10 @@ pub(crate) fn asked(kind: SseKind, client: &KmsContext, address: ObjectAddress<'
 
 /// The canonical JSON object: names in byte order, no white space.
 pub(crate) fn bytes(context: &KmsContext) -> Vec<u8> {
-    let entries: Vec<String> =
-        context.iter().map(|(name, value)| format!("{}:{}", quoted(name), quoted(value))).collect();
+    let entries: Vec<String> = context
+        .iter()
+        .map(|(name, value)| format!("{}:{}", quoted(name), quoted(value)))
+        .collect();
     format!("{{{}}}", entries.join(",")).into_bytes()
 }
 
@@ -61,5 +63,7 @@ fn quoted(text: &str) -> String {
 /// The context entry of a version: base64 of a JSON object of texts.
 pub(crate) fn parse(stored: &[u8]) -> Result<KmsContext, TransformError> {
     let decoded = STANDARD.decode(stored).ok();
-    decoded.and_then(|json| serde_json::from_slice(&json).ok()).ok_or(TransformError::Damaged("context"))
+    decoded
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .ok_or(TransformError::Damaged("context"))
 }

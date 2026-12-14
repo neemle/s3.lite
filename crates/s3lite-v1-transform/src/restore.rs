@@ -15,16 +15,23 @@ fn expiry(entry: &str) -> Option<RestoreState> {
     if name.trim() != EXPIRY {
         return None;
     }
-    let date = value.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')).unwrap_or(value);
+    let date = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(value);
     let parsed = NaiveDateTime::parse_from_str(date, DATE).ok()?;
-    let exact = [DATE, SHORT_DATE].iter().any(|form| parsed.format(form).to_string() == date);
+    let exact = [DATE, SHORT_DATE]
+        .iter()
+        .any(|form| parsed.format(form).to_string() == date);
     exact.then(|| RestoreState::Restored {
         expires_unix: parsed.and_utc().timestamp(),
     })
 }
 
 pub(crate) fn read(value: &str) -> Option<RestoreState> {
-    let (first, second) = value.split_once(',').map_or((value, None), |(first, second)| (first, Some(second)));
+    let (first, second) = value
+        .split_once(',')
+        .map_or((value, None), |(first, second)| (first, Some(second)));
     let (name, flag) = first.split_once('=')?;
     if name.trim() != ONGOING {
         return None;

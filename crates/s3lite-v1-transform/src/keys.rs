@@ -32,16 +32,15 @@ fn field_key(object_key: &SecretKey, field: SealedField) -> SecretKey {
     mac(object_key, &[label])
 }
 
-fn sealing_key(
-    binding: &KeyBinding<'_>,
-    algorithm: SealAlgorithm,
-    iv: &[u8; 32],
-) -> Result<SecretKey, TransformError> {
+fn sealing_key(binding: &KeyBinding<'_>, algorithm: SealAlgorithm, iv: &[u8; 32]) -> Result<SecretKey, TransformError> {
     if algorithm == SealAlgorithm::LegacyDareSha256 {
         if binding.kind != SseKind::Customer {
             return Err(TransformError::Unsupported("legacy seal algorithm"));
         }
-        let digest = Sha256::new().chain_update(binding.external.0).chain_update(iv).finalize();
+        let digest = Sha256::new()
+            .chain_update(binding.external.0)
+            .chain_update(iv)
+            .finalize();
         return Ok(SecretKey(digest.into()));
     }
     let domain: &[u8] = match binding.kind {
@@ -51,7 +50,10 @@ fn sealing_key(
     };
     let address = binding.address;
     let path = context::path(address.bucket, address.object).ok_or(TransformError::Invalid("object path"))?;
-    Ok(mac(binding.external, &[iv, domain, CURRENT_SEAL.as_bytes(), path.as_bytes()]))
+    Ok(mac(
+        binding.external,
+        &[iv, domain, CURRENT_SEAL.as_bytes(), path.as_bytes()],
+    ))
 }
 
 /// A DARE 2.0 stream of the value.
@@ -85,7 +87,9 @@ pub(crate) fn seal_object_key(
 ) -> Result<SealedKey, TransformError> {
     let algorithm = SealAlgorithm::DareHmacSha256;
     let sealing = sealing_key(binding, algorithm, &iv)?;
-    let sealed = sealed_stream(&sealing, &object_key.0).try_into().expect("one package of 32 bytes is 64");
+    let sealed = sealed_stream(&sealing, &object_key.0)
+        .try_into()
+        .expect("one package of 32 bytes is 64");
     Ok(SealedKey { algorithm, iv, sealed })
 }
 
@@ -106,11 +110,7 @@ pub(crate) fn seal_value(object_key: &SecretKey, field: SealedField, value: &[u8
     sealed_stream(&field_key(object_key, field), value)
 }
 
-pub(crate) fn open_value(
-    object_key: &SecretKey,
-    field: SealedField,
-    sealed: &[u8],
-) -> Result<Vec<u8>, TransformError> {
+pub(crate) fn open_value(object_key: &SecretKey, field: SealedField, sealed: &[u8]) -> Result<Vec<u8>, TransformError> {
     if sealed.is_empty() {
         return Ok(Vec::new());
     }
