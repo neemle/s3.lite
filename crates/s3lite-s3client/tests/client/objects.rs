@@ -3,7 +3,6 @@ use crate::endpoint::{client, constant, core, document};
 use s3lite_s3client::{CopyObjectOptions, GetObjectOptions, GetObjectTaggingOptions, ListObjectsOptions, ListV2Args, ObjectRef};
 use s3lite_s3client::{PutObjectTaggingOptions, RemoveObjectOptions, RemoveObjectTaggingOptions, StatObjectOptions};
 use s3lite_testkit::scripted_http::{Fake, Resp};
-use std::io::Read;
 use tokio::io::AsyncReadExt;
 
 fn head() -> Resp {
@@ -42,7 +41,7 @@ async fn the_body_of_an_object_is_read_by_both_readers() {
     options.set("x-amz-extra", "1");
     let (mut object, info, _) = core(&fake).get_object(&(), "photos", "note", options).await.unwrap();
     let mut text = String::new();
-    object.read_to_string(&mut text).await.unwrap();
+    AsyncReadExt::read_to_string(&mut object, &mut text).await.unwrap();
     assert_eq!((text.as_str(), info.size), ("hello", 5));
     assert!(fake.last().header("if-match").is_some());
     assert!(format!("{object:?}").contains("Object"));
@@ -50,7 +49,7 @@ async fn the_body_of_an_object_is_read_by_both_readers() {
     let (mut blocking, _, _) = core(&fake).get_object(&(), "photos", "note", GetObjectOptions::default()).await.unwrap();
     let read = tokio::task::spawn_blocking(move || {
         let mut bytes = Vec::new();
-        blocking.read_to_end(&mut bytes).map(|_| bytes)
+        std::io::Read::read_to_end(&mut blocking, &mut bytes).map(|_| bytes)
     });
     assert_eq!(read.await.unwrap().unwrap(), b"hello");
 }
@@ -169,6 +168,7 @@ async fn an_object_is_copied_from_a_version() {
     assert_eq!(info.e_tag, "copied");
     assert!(fake.last().header("x-amz-copy-source").is_some_and(|value| value.contains("v1")));
     let failed = constant(Resp::error(200, "InternalError", "late failure")).await;
-    let copy = core(&failed).copy_object(&(), ObjectRef::new("photos", "a"), ObjectRef::new("photos", "b"), Default::default());
+    let failing = core(&failed);
+    let copy = failing.copy_object(&(), ObjectRef::new("photos", "a"), ObjectRef::new("photos", "b"), Default::default());
     assert!(copy.await.is_err());
 }

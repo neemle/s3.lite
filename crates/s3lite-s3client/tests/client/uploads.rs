@@ -115,7 +115,7 @@ async fn the_calls_of_an_upload_in_parts_are_their_own_requests() {
     let options = PutObjectPartOptions { sse: Some(encrypt::new_ssec(&[1; 32]).unwrap()), ..Default::default() };
     let part = core.put_object_part(&(), part, options).await.unwrap();
     assert_eq!((part.e_tag.as_str(), part.size), ("part-1", 5));
-    let done = vec![CompletePart { part_number: 1, e_tag: part.e_tag }];
+    let done = vec![CompletePart { part_number: 1, e_tag: part.e_tag, ..Default::default() }];
     let target = UploadRef::new("photos", "note", &id);
     let info = core.complete_multipart_upload(&(), target, done, PutObjectOptions::default()).await.unwrap();
     assert_eq!(info.e_tag, "whole");
