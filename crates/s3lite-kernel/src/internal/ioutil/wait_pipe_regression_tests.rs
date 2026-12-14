@@ -67,3 +67,20 @@ fn writer_close_releases_the_queued_write_and_leaves_the_published_bytes_readabl
         assert_eq!(first.join().unwrap().unwrap(), bytes.len());
     });
 }
+
+#[test]
+fn a_wait_group_holds_its_waiter_until_the_last_entry_is_done() {
+    let group = super::SyncWaitGroup::default();
+    group.add_entry(1);
+    let held = group.clone();
+    let waiter = std::thread::spawn(move || held.wait());
+    // a notification wakes someone only when the waiter is parked on the group, and leaves its count as it was
+    while group.inner.1.notify_all() == 0 {
+        std::thread::yield_now();
+    }
+    assert!(!waiter.is_finished(), "an entry is still outstanding");
+
+    group.done();
+
+    waiter.join().unwrap();
+}
