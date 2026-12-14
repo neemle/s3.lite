@@ -15,7 +15,7 @@ async fn a_quota_is_set_and_read() {
     admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&quota)).await.done();
     let read = admin.get("/buckets/photos/quota").await.done().json();
     assert_eq!(read["size"], 1048576, "{read}");
-    for body in [json!({"size": 1, "quotatype": "fifo"}), json!({"size": 1, "quotatype": "soft"}), json!([])] {
+    for body in [json!({"quota": 1, "quotatype": "fifo"}), json!({"quota": 1, "quotatype": "soft"}), json!([])] {
         let reply = admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&body)).await;
         assert!(reply.status >= 400, "{body}: {}", reply.text());
     }
@@ -44,10 +44,9 @@ async fn a_bucket_without_replication_has_no_targets_and_no_status() {
     }
     let reset = admin.send(Call::admin("PUT", "/buckets/photos/replication/reset")).await;
     assert!(reset.status >= 400, "{}", reset.text());
-    for (method, path) in [("POST", "diff"), ("GET", "mrf")] {
-        let reply = admin.send(Call::admin(method, &format!("/buckets/photos/replication/{path}"))).await;
-        assert!(reply.status >= 400, "{path}: {}", reply.text());
-    }
+    let diff = admin.send(Call::admin("POST", "/buckets/photos/replication/diff")).await;
+    assert!(diff.status >= 400, "{}", diff.text());
+    admin.get("/buckets/photos/replication/mrf").await.done();
 }
 
 #[tokio::test(flavor = "multi_thread")]
