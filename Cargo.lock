@@ -7214,6 +7214,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-drive"
+version = "0.0.1"
+dependencies = [
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "tempfile",
+ "uuid",
+ "xattr",
+]
+
+[[package]]
 name = "s3lite-v1-layout"
 version = "0.0.1"
 dependencies = [

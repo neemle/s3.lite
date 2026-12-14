@@ -1,0 +1,135 @@
+use super::Fuse;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::{
+    DeleteMarker, InlineData, Journal, Listed, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionFlags,
+    VersionId,
+};
+use std::sync::Mutex;
+
+pub const TRANSITION: &[u8] = b"x-test-internal-transition-status";
+pub const MOST_VERSIONS: usize = 8;
+
+fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
+    let free = version.system().iter().any(|(key, _)| key == b"free");
+    VersionEntry {
+        listed: Listed::of(&version),
+        fingerprint: [0; 4],
+        flags: VersionFlags {
+            free_version: free,
+            data_on_drive: true,
+            inline_data: false,
+        },
+        shards: Default::default(),
+        writer_stamp,
+        carried: None,
+        version,
+    }
+}
+
+/// Records are kept in memory and named by their number.
+pub struct FakeMetadata {
+    fuse: Fuse,
+    records: Mutex<Vec<Journal>>,
+}
+
+impl FakeMetadata {
+    pub fn new(fuse: Fuse) -> Self {
+        Self {
+            fuse,
+            records: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn check(&self, error: MetadataError) -> Result<(), MetadataError> {
+        if self.fuse.blows() {
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+impl MetadataFormat for FakeMetadata {
+    fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError> {
+        self.check(MetadataError::OlderForm)?;
+        let number = std::str::from_utf8(record).ok().and_then(|text| text.strip_prefix("XL"));
+        let number = number.and_then(|number| number.parse::<usize>().ok());
+        let records = self.records.lock().unwrap();
+        let journal = number.and_then(|number| records.get(number).cloned());
+        journal.ok_or(MetadataError::Corrupt("fake"))
+    }
+
+    fn encode(&self, journal: &Journal) -> Result<Vec<u8>, MetadataError> {
+        self.check(MetadataError::Invalid("fuse"))?;
+        let mut records = self.records.lock().unwrap();
+        records.push(journal.clone());
+        Ok(format!("XL{}", records.len() - 1).into_bytes())
+    }
+
+    fn seal(&self, version: Version, writer_stamp: u64) -> Result<VersionEntry, MetadataError> {
+        self.check(MetadataError::Invalid("fuse"))?;
+        Ok(entry_of(version, writer_stamp))
+    }
+
+    fn add(&self, journal: &mut Journal, entry: VersionEntry) -> Result<(), MetadataError> {
+        self.check(MetadataError::TooManyVersions)?;
+        let id = entry.listed.id;
+        if let Some(at) = journal.versions.iter().position(|old| old.listed.id == id) {
+            if journal.versions[at].version.data_dir() != entry.version.data_dir() {
+                journal.inline.retain(|item| item.key != id.0);
+            }
+            journal.versions[at] = entry;
+            return Ok(());
+        }
+        if journal.versions.len() >= MOST_VERSIONS {
+            return Err(MetadataError::TooManyVersions);
+        }
+        let newer = entry.listed.modified_ns;
+        let at = journal.versions.iter().position(|old| old.listed.modified_ns <= newer);
+        journal.versions.insert(at.unwrap_or(journal.versions.len()), entry);
+        Ok(())
+    }
+
+    fn remove(&self, journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError> {
+        self.check(MetadataError::Corrupt("fuse"))?;
+        let Some(at) = journal.versions.iter().position(|old| old.listed.id == id) else {
+            return Ok(None);
+        };
+        let entry = journal.versions.remove(at);
+        journal.inline.retain(|item| item.key != id.0);
+        Ok(Some(Removal {
+            entry,
+            unreferenced_data_dir: None,
+        }))
+    }
+
+    fn merge(&self, _: &[&[VersionEntry]], _: MergeRule) -> Vec<VersionEntry> {
+        Vec::new()
+    }
+
+    fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]> {
+        let item = journal.inline.iter().find(|item| item.key == id.0);
+        item.map(|item| item.shard.as_slice())
+    }
+
+    fn set_inline_shard(&self, journal: &mut Journal, id: VersionId, shard: Vec<u8>) {
+        let key = id.0.to_vec();
+        journal.inline.retain(|item| item.key != key);
+        journal.inline.push(InlineData { key, shard });
+    }
+
+    fn remember_remote(
+        &self,
+        replaced: &Version,
+        free_id: VersionId,
+        writer_stamp: u64,
+    ) -> Result<Option<VersionEntry>, MetadataError> {
+        self.check(MetadataError::Invalid("fuse"))?;
+        let moved = replaced.system().iter().any(|(key, value)| key == TRANSITION && value == b"complete");
+        if !moved {
+            return Ok(None);
+        }
+        let mut marker = DeleteMarker::new(free_id, replaced.modified_ns());
+        marker.system = Some(vec![(b"free".to_vec(), Vec::new())]);
+        Ok(Some(entry_of(Version::DeleteMarker(marker), writer_stamp)))
+    }
+}
