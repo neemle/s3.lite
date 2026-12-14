@@ -2,13 +2,10 @@
 //! metadata buffers.
 use s3lite_types::cmd::{MetaDecrypter, NoDecrypter};
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::{META_DATA_READ_DEFAULT, meta_data_pool_get, meta_data_pool_put};
 use s3lite_types::cmd::rekey_metadata;
-use s3lite_types::reloc::replication::target_reset_header;
-use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker};
+use crate::xl_meta_fixtures_tests::key;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
-use s3lite_time::Timestamp;
 use std::collections::HashMap;
 
 #[test]

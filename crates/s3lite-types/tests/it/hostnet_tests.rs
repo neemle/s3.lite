@@ -1,7 +1,6 @@
 //! The host helpers of the endpoint code: host:port splitting, local addresses, DNS lookups and the `--address` check.
 use s3lite_logger::internal::logger;
 use s3lite_types::reloc::hostnet::{check_local_server_addr, get_host_ip, is_local_host, must_split_host_port};
-use s3lite_s3client::pkg::set::{StringSet, create_string_set};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
