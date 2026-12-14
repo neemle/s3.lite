@@ -26,6 +26,7 @@ pub async fn exercise(cluster: &Cluster) {
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
     healing(&node).await;
+    metadata(&node).await;
     keys(&node).await;
     speed(&node).await;
     streams(&node).await;
@@ -137,6 +138,28 @@ async fn streams(node: &Node<'_>) {
         let (status, text) = node.streamed("GET", target).await;
         assert_eq!(status, 200, "{target}: {text}");
     }
+}
+
+/// A bucket with every configuration it can have by itself, whose metadata is exported and imported.
+async fn metadata(node: &Node<'_>) {
+    assert_eq!(node.s3("PUT", "/vault", "").await, 200, "a bucket");
+    let versioning = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
+    assert_eq!(node.s3("PUT", "/vault?versioning", versioning).await, 200);
+    let tags = "<Tagging><TagSet><Tag><Key>team</Key><Value>a</Value></Tag></TagSet></Tagging>";
+    node.s3("PUT", "/vault?tagging", tags).await;
+    let policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\
+        \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::vault/*\"]}]}";
+    node.s3("PUT", "/vault?policy", policy).await;
+    let expiry = "<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter>\
+        <Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
+    node.s3("PUT", "/vault?lifecycle", expiry).await;
+    let encryption = "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256\
+        </SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>";
+    node.s3("PUT", "/vault?encryption", encryption).await;
+    node.s3("PUT", "/vault?notification", "<NotificationConfiguration></NotificationConfiguration>").await;
+    let quota = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
+    node.done("PUT", "/buckets/vault/quota", quota).await;
+    node.round_trip_metadata().await;
 }
 
 /// The key service of the server, which has one static key.
