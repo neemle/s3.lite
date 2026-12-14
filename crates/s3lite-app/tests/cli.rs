@@ -6,7 +6,7 @@ mod probe;
 mod server;
 
 use probe::{http_client, signal_this_process, status_of, wait_until};
-use server::*;
+use server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use std::io::Read;
 use std::process::{Child, Command, Output, Stdio};
 use std::time::Duration;

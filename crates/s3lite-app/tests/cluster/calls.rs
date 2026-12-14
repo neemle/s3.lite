@@ -163,6 +163,12 @@ async fn metadata(node: &Node<'_>) {
     let policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\
         \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::vault/*\"]}]}";
     node.s3("PUT", "/vault?policy", policy).await;
+    rules(node).await;
+    node.round_trip_metadata().await;
+}
+
+/// The lifecycle, encryption, notification and quota settings of the bucket.
+async fn rules(node: &Node<'_>) {
     let expiry = "<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter>\
         <Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
     node.s3("PUT", "/vault?lifecycle", expiry).await;
@@ -172,7 +178,6 @@ async fn metadata(node: &Node<'_>) {
     node.s3("PUT", "/vault?notification", "<NotificationConfiguration></NotificationConfiguration>").await;
     let quota = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
     node.done("PUT", "/buckets/vault/quota", quota).await;
-    node.round_trip_metadata().await;
 }
 
 /// The key service of the server, which has one static key.
