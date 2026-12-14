@@ -53,3 +53,18 @@ fn a_hangup_signal_reloads_the_certificates() {
     let output = String::from_utf8_lossy(&result.stdout);
     assert!(result.status.success() && output.contains("1 passed"), "{output}");
 }
+
+#[tokio::test]
+async fn a_signal_other_than_hangup_leaves_hangup_reload_off() {
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls");
+    let (certificate, key) = (format!("{fixtures}/valid.crt"), format!("{fixtures}/valid.key"));
+    let manager = certs::new_manager(&Ctx::background(), &certificate, &key, load_x509_key_pair).unwrap();
+    manager.reload_on_signal(libc::SIGUSR2);
+    manager.update_reload_duration(Duration::ZERO);
+    // an interval of zero is "never": several looks of the reloader pass and nothing changes or stops
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let hello = ClientHelloInfo { server_name: String::new(), local_addr: String::new() };
+    let wanted = CertificateDer::from_pem_file(&certificate).unwrap();
+    assert_eq!((manager.get_certificate())(&hello).unwrap().certificate[0], wanted);
+    assert!(!certs::sighup_reloads_certs());
+}

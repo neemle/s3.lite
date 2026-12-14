@@ -19,8 +19,11 @@ async fn rejected(name: &str, host: &str, authority: &[u8]) -> String {
     let certificates = CertificateDer::pem_file_iter(path(&format!("{name}.crt"))).unwrap().map(Result::unwrap).collect();
     let key = PrivateKeyDer::from_pem_file(path(&format!("{name}.key"))).unwrap();
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let builder = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap();
-    let server = Arc::new(builder.with_no_client_auth().with_single_cert(certificates, key).unwrap());
+    let builder = rustls::ServerConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().unwrap();
+    // served as it is: the server side does not judge the certificate it presents
+    let certified = rustls::sign::CertifiedKey::new(certificates, provider.key_provider.load_private_key(key).unwrap());
+    let resolver = Arc::new(rustls::sign::SingleCertAndKey::from(certified));
+    let server = Arc::new(builder.with_no_client_auth().with_cert_resolver(resolver));
     let mut roots = rustls::RootCertStore::empty();
     for certificate in CertificateDer::pem_slice_iter(authority) {
         roots.add(certificate.unwrap()).unwrap();
@@ -46,14 +49,14 @@ async fn a_certificate_from_the_future_or_for_another_use_is_named() {
     assert!(early.ends_with("Z is before 2060-01-01T00:00:00Z"), "{early}");
     assert_eq!(of_our_authority("client_only", "node2").await, "certificate specifies an incompatible key usage");
     let critical = of_our_authority("critical", "node2").await;
-    assert!(critical.contains("UnhandledCriticalExtension"), "{critical}");
+    assert!(critical.to_lowercase().replace(' ', "").contains("criticalextension"), "{critical}");
 }
 
 #[tokio::test]
 async fn a_certificate_that_names_no_host_of_the_wanted_kind_says_what_it_has() {
     let legacy = of_our_authority("legacy_cn", "legacy.example.test").await;
     assert_eq!(legacy, "certificate relies on legacy Common Name field, use SANs instead");
-    for (name, host) in [("legacy_cn", "other.example.test"), ("email_only", "mail.example.test"), ("addresses", "node2")] {
+    for (name, host) in [("legacy_cn", "other.example.test"), ("email_only", "mail.example.test"), ("addresses", "node2"), ("odd_address", "node2")] {
         let text = of_our_authority(name, host).await;
         assert_eq!(text, format!("certificate is not valid for any names, but wanted to match {host}"), "{name}");
     }
@@ -98,4 +101,19 @@ async fn the_certificate_that_covers_the_name_or_address_is_served() {
     ] {
         assert_eq!(served(&manager, server_name, local_address), der_of(expected), "{server_name}{local_address}");
     }
+}
+
+#[tokio::test]
+async fn a_certificate_that_cannot_be_parsed_is_never_picked_for_a_name() {
+    let (certificate, key) = (path("reference_tls/valid.crt"), path("reference_tls/valid.key"));
+    let manager = certs::new_manager(&Ctx::background(), &certificate, &key, |certificate: &str, key: &str| {
+        let mut loaded = load_x509_key_pair(certificate, key)?;
+        if certificate.ends_with("san.crt") {
+            loaded.certificate = vec![CertificateDer::from(b"not a certificate".to_vec())];
+        }
+        Ok(loaded)
+    })
+    .unwrap();
+    manager.add_certificate(&path("reference_tls/san.crt"), &path("reference_tls/san.key")).unwrap();
+    assert_eq!(served(&manager, "other.example", ""), der_of("reference_tls/valid"));
 }

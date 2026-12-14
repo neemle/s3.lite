@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::time::Duration;
 
-const CASE: &str = "S3LITE_HTTP_TEST_PROXY_CASE";
+pub(crate) const CASE: &str = "S3LITE_HTTP_TEST_PROXY_CASE";
 
 fn read_head(connection: &mut TcpStream) -> Option<String> {
     let mut head = Vec::new();
@@ -53,13 +53,13 @@ fn proxy() -> (u16, mpsc::Receiver<String>) {
     (port, heads)
 }
 
-fn proxied() -> Transport {
+pub(crate) fn proxied() -> Transport {
     let mut transport = Transport::default();
     transport.proxy_from_environment = true;
     transport
 }
 
-async fn failure(transport: &Transport, url: &str) -> String {
+pub(crate) async fn failure(transport: &Transport, url: &str) -> String {
     let request = http::Request::builder().uri(url).body(Bytes::new()).unwrap();
     let error = transport.round_trip(request).await.unwrap_err();
     format!("{error:#}")
@@ -112,9 +112,9 @@ async fn proxy_child() {
     println!("checked {case}");
 }
 
-fn run_child(case: &str) {
+pub(crate) fn run_child(test: &str, case: &str) {
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-    command.args(["--exact", "proxy::proxy_child", "--nocapture", "--test-threads=1"]).env(CASE, case);
+    command.args(["--exact", test, "--nocapture", "--test-threads=1"]).env(CASE, case);
     for name in ["http_proxy", "https_proxy", "all_proxy", "no_proxy", "ALL_PROXY", "NO_PROXY", "REQUEST_METHOD"] {
         command.env_remove(name);
     }
@@ -126,10 +126,10 @@ fn run_child(case: &str) {
 
 #[test]
 fn requests_go_through_the_proxy_of_the_environment() {
-    run_child("http-proxy");
+    run_child("proxy::proxy_child", "http-proxy");
 }
 
 #[test]
 fn a_proxy_that_speaks_tls_itself_is_not_supported() {
-    run_child("https-proxy");
+    run_child("proxy::proxy_child", "https-proxy");
 }
