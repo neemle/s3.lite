@@ -167,3 +167,9 @@ async fn a_host_that_is_no_name_cannot_be_dialed_over_tls() {
 
     assert!(refusal.contains("TLS"), "{refusal}");
 }
+
+#[test]
+fn a_connection_string_with_an_unknown_ssl_mode_is_refused_before_anything_is_dialed() {
+    let error = dial("host=pg.example sslmode=sometimes").err().expect("the mode is not one of the server");
+    assert!(error.to_string().contains("unsupported sslmode `sometimes`"), "{error:#}");
+}

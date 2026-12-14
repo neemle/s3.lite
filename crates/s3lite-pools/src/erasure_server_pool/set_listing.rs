@@ -29,7 +29,13 @@ pub(super) async fn run(mut self) {
         let lopts = self.listing_options(listing_quorum, fallback_disks, send);
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
-            self.cancel.cancel(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
+            let message = format!("listPathRaw returned {err}: opts(<listPathRawOptions>)");
+            // A listing that its cancelled request ended answers that cancellation. Any other failure is handed on as its message
+            // alone, without its type: callers cannot tell those apart yet.
+            self.cancel.cancel(Some(match self.cancel.ctx.err() {
+                Some(s3lite_ctx::CtxError::Canceled) => anyhow::Error::from(s3lite_ctx::CtxError::Canceled).context(message),
+                _ => anyhow!(message),
+            }));
         }
     }
 
@@ -124,3 +130,7 @@ fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Ar
         (ask_disks, fallback_disks)
     }
 }
+
+#[cfg(test)]
+#[path = "set_listing_tests.rs"]
+mod set_listing_tests;
