@@ -30,7 +30,7 @@ jobs:
           target-cache: "false"
       - name: Format and lints of the tests
         run: |
-          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-api -p s3lite-app --tests --locked --message-format=short 2>&1 | grep -E '^crates/(s3lite-api/tests/admin_live|s3lite-app/tests/cluster)|^error' | head -80 || true
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-api -p s3lite-app -p s3lite-s3client --tests --locked --message-format=short 2>&1 | grep -E '^crates/(s3lite-api/tests/admin_live|s3lite-app/tests|s3lite-s3client/tests)|^error' | head -80 || true
           scripts/file_size_ratchet.sh check || true
           scripts/glob_import_ratchet.sh check || true
       - name: Coverage of the integration tests
@@ -78,9 +78,9 @@ jobs:
       - name: Formatted tests
         if: always()
         run: |
-          scripts/dk.sh rustfmt --edition 2024 crates/s3lite-api/tests/admin_live/main.rs crates/s3lite-app/tests/cluster/main.rs || true
+          scripts/dk.sh rustfmt --edition 2024 crates/s3lite-api/tests/admin_live/main.rs crates/s3lite-app/tests/cluster/main.rs crates/s3lite-app/tests/cli.rs crates/s3lite-s3client/tests/client/main.rs || true
           echo PATCH-BEGIN
-          git diff -- crates/s3lite-api/tests/admin_live crates/s3lite-app/tests/cluster | gzip -9 | base64 -w 120
+          git diff -- crates/s3lite-api/tests/admin_live crates/s3lite-app/tests/cluster crates/s3lite-app/tests/cli.rs crates/s3lite-s3client/tests | gzip -9 | base64 -w 120
           echo PATCH-END
       - name: Hand the checkout back to the runner user
         if: always()
