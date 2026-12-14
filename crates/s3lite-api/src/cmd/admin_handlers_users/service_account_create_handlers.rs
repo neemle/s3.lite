@@ -221,3 +221,7 @@ impl AdminAPIHandlers {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "service_account_expiry_tests.rs"]
+mod service_account_expiry_tests;
