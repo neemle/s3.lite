@@ -27,6 +27,9 @@ mod cache_lifecycle_tests;
 #[cfg(test)]
 #[path = "listing_fixtures_tests.rs"]
 mod listing_fixtures_tests;
+#[cfg(test)]
+#[path = "marker_id_tests.rs"]
+mod marker_id_tests;
 
 pub use metacache::*;
 pub use metacache_bucket::*;
