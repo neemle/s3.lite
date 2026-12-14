@@ -11,7 +11,9 @@ async fn with_group(tag: &str) -> Admin {
 
 async fn members(admin: &Admin, group: &str, names: &[&str], is_remove: bool) -> Reply {
     let body = json!({"group": group, "members": names, "isRemove": is_remove});
-    admin.send(Call::admin("PUT", &format!("/groups/{group}/members")).json(&body)).await
+    admin
+        .send(Call::admin("PUT", &format!("/groups/{group}/members")).json(&body))
+        .await
 }
 
 async fn group(admin: &Admin) -> Value {
@@ -41,7 +43,10 @@ async fn a_group_is_disabled_and_enabled() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_is_removed_once_it_is_empty() {
     let admin = with_group("groups-remove").await;
-    assert!(members(&admin, "crew", &[], true).await.status >= 400, "it has a member");
+    assert!(
+        members(&admin, "crew", &[], true).await.status >= 400,
+        "it has a member"
+    );
     members(&admin, "crew", &["alice"], true).await.done();
     members(&admin, "crew", &[], true).await.done();
     admin.get("/groups/crew").await.refused(404);
@@ -60,11 +65,19 @@ async fn members_a_group_can_not_have_are_refused() {
 async fn a_policy_attached_to_a_group_is_listed_and_detached() {
     let admin = with_group("groups-policy").await;
     let body = json!({"policies": ["readonly"], "group": "crew"});
-    let attached = admin.send(Call::admin("POST", "/policy-mappings/attach").json(&body)).await.done().json();
+    let attached = admin
+        .send(Call::admin("POST", "/policy-mappings/attach").json(&body))
+        .await
+        .done()
+        .json();
     assert!(attached.to_string().contains("readonly"), "{attached}");
     let query = Call::admin("GET", "/policy-mappings").query("group", "crew");
     let entities = admin.send(query).await.done().json();
     assert!(entities.to_string().contains("readonly"), "{entities}");
-    let detached = admin.send(Call::admin("POST", "/policy-mappings/detach").json(&body)).await.done().json();
+    let detached = admin
+        .send(Call::admin("POST", "/policy-mappings/detach").json(&body))
+        .await
+        .done()
+        .json();
     assert!(detached.to_string().contains("readonly"), "{detached}");
 }

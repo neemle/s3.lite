@@ -1,16 +1,17 @@
 //! The admin REST API of a running server, called with signed requests: what each call changes and what it refuses.
 
-mod support;
-mod users;
-mod groups;
-mod policies;
-mod service_accounts;
 mod access_keys;
-mod iam_transfer;
-mod config;
 mod bucket_settings;
-mod tiers_and_jobs;
-mod pools;
+mod config;
+mod groups;
+mod iam_transfer;
 mod ldap_identity;
 mod openid_identity;
 mod plugin_identity;
+mod policies;
+mod pools;
+mod server_calls;
+mod service_accounts;
+mod support;
+mod tiers_and_jobs;
+mod users;

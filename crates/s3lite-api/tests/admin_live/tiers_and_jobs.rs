@@ -16,7 +16,9 @@ async fn a_server_without_tiers_lists_none_and_counts_nothing() {
     assert!(listed.as_array().is_none_or(Vec::is_empty), "{listed}");
     admin.get("/tier-stats").await;
     assert!(admin.get("/tiers/COLD/verify").await.status >= 400);
-    admin.send(Call::admin("DELETE", "/tiers/COLD").query("force", "true")).await;
+    admin
+        .send(Call::admin("DELETE", "/tiers/COLD").query("force", "true"))
+        .await;
     let creds = json!({"access_key": "a", "secret_key": "b"});
     assert!(admin.send(Call::admin("POST", "/tiers/COLD").json(&creds)).await.status >= 400);
 }
@@ -32,7 +34,10 @@ async fn tiers_that_can_not_be_added_are_refused() {
     assert!(add_tier(&admin, &unreachable).await.status >= 400);
     for path in ["/tiers", "/tiers/COLD"] {
         let method = if path == "/tiers" { "PUT" } else { "POST" };
-        assert!(admin.send(Call::admin(method, path).body("{not json")).await.status >= 400, "{path}");
+        assert!(
+            admin.send(Call::admin(method, path).body("{not json")).await.status >= 400,
+            "{path}"
+        );
     }
 }
 
@@ -40,16 +45,30 @@ async fn tiers_that_can_not_be_added_are_refused() {
 async fn an_expiry_job_is_started_listed_described_and_cancelled() {
     let admin = Admin::start("jobs-expire").await;
     admin.server.make_bucket("photos").await;
-    let started = admin.send(Call::admin("POST", "/batch/jobs").body(EXPIRE_JOB)).await.done().json();
+    let started = admin
+        .send(Call::admin("POST", "/batch/jobs").body(EXPIRE_JOB))
+        .await
+        .done()
+        .json();
     let id = started["id"].as_str().expect("a job id").to_string();
     assert!(id.starts_with("expire-"), "{id}");
     // the separator of the node in a job id is signed escaped
     let id = id.replace(':', "%3A");
     let described = admin.get(&format!("/batch/jobs/{id}")).await;
-    assert!(described.status != 200 || described.text().contains("photos"), "{}", described.text());
-    admin.send(Call::admin("GET", "/batch/jobs").query("jobType", "expire")).await.done();
+    assert!(
+        described.status != 200 || described.text().contains("photos"),
+        "{}",
+        described.text()
+    );
+    admin
+        .send(Call::admin("GET", "/batch/jobs").query("jobType", "expire"))
+        .await
+        .done();
     admin.get(&format!("/batch/jobs/{id}/status")).await;
-    admin.send(Call::admin("DELETE", &format!("/batch/jobs/{id}"))).await.done();
+    admin
+        .send(Call::admin("DELETE", &format!("/batch/jobs/{id}")))
+        .await
+        .done();
     assert!(admin.get(&format!("/batch/jobs/{id}")).await.status >= 400);
 }
 
@@ -60,7 +79,9 @@ async fn job_definitions_that_make_no_job_are_refused() {
     let none = "{}".to_string();
     let broken = "expire: [".to_string();
     for definition in [two, none, broken, EXPIRE_JOB.to_string()] {
-        let reply = admin.send(Call::admin("POST", "/batch/jobs").body(definition.clone())).await;
+        let reply = admin
+            .send(Call::admin("POST", "/batch/jobs").body(definition.clone()))
+            .await;
         assert!(reply.status >= 400, "{definition}: {}", reply.text());
     }
 }
@@ -68,7 +89,11 @@ async fn job_definitions_that_make_no_job_are_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_that_does_not_exist_is_not_found() {
     let admin = Admin::start("jobs-missing").await;
-    for path in ["/batch/jobs/expire-none", "/batch/jobs/expire-none/status", "/batch/jobs/odd-id/status"] {
+    for path in [
+        "/batch/jobs/expire-none",
+        "/batch/jobs/expire-none/status",
+        "/batch/jobs/odd-id/status",
+    ] {
         let reply = admin.get(path).await;
         assert!(reply.status >= 400, "{path}: {}", reply.text());
     }
@@ -88,5 +113,8 @@ async fn a_user_without_policy_starts_no_job() {
     let alice = Keys::new("alice", "alice-secret-key-1");
     let start = Call::admin("POST", "/batch/jobs").body(EXPIRE_JOB);
     assert!(admin.send_as(&alice, start).await.status >= 400);
-    admin.send_as(&alice, Call::admin("GET", "/batch/jobs")).await.refused(403);
+    admin
+        .send_as(&alice, Call::admin("GET", "/batch/jobs"))
+        .await
+        .refused(403);
 }
