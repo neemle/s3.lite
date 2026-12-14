@@ -1,6 +1,8 @@
 use crate::*;
 use crate::prelude::*;
 use s3lite_time::Timestamp;
+use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
+use s3lite_types::domain::types::RequestError;
 use std::any::Any;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
@@ -102,9 +104,13 @@ pub(super) fn set_iam_record_updated_at(item: &mut (dyn Any + Send + Sync), upda
     }
 }
 
-// Update the caller's record with the persisted revision before it is cached.
+// Update the caller's record with the persisted revision before it is cached. Every write of an IAM record comes
+// through here, so a name that would leave the folder of its record is refused here.
 pub async fn save_iam_revision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: IamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
     let IamRevisionTarget { path, opts } = target;
+    if has_bad_path_component(path) {
+        return Err(anyhow::Error::new(RequestError::InvalidArgument));
+    }
     let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
     let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| cancel.cancel());

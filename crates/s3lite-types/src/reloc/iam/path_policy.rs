@@ -1,5 +1,6 @@
 use s3lite_time::Timestamp;
 use s3lite_auth::auth;
+use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_policy::domain::policy;
 use std::collections::HashMap;
@@ -16,22 +17,32 @@ pub(super) fn utc_now() -> Timestamp {
     Timestamp::now()
 }
 
+// The path of the record that `parts` name below the folder `prefix`. A name with a "." or ".." segment is kept as
+// written, for the write of the record to refuse it: resolved, it would be the path of another record.
+fn iam_record_path(prefix: &str, parts: &[&str]) -> String {
+    let relative = parts.join("/");
+    if has_bad_path_component(&relative) {
+        return format!("{prefix}{relative}");
+    }
+    path_join(&[prefix, &relative])
+}
+
 pub fn get_group_info_path(group: &str) -> String {
-    path_join(&[IAM_CONFIG_GROUPS_PREFIX, group, IAM_GROUP_MEMBERS_FILE])
+    iam_record_path(IAM_CONFIG_GROUPS_PREFIX, &[group, IAM_GROUP_MEMBERS_FILE])
 }
 
 pub fn get_policy_doc_path(name: &str) -> String {
-    path_join(&[IAM_CONFIG_POLICIES_PREFIX, name, IAM_POLICY_FILE])
+    iam_record_path(IAM_CONFIG_POLICIES_PREFIX, &[name, IAM_POLICY_FILE])
 }
 
 pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool) -> String {
     if is_group {
-        return path_join(&[IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, &(name.to_string() + ".json")]);
+        return iam_record_path(IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, &[&(name.to_string() + ".json")]);
     }
     match user_type {
-        SVC_USER => path_join(&[IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, &(name.to_string() + ".json")]),
-        STS_USER => path_join(&[IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, &(name.to_string() + ".json")]),
-        _ => path_join(&[IAM_CONFIG_POLICY_DB_USERS_PREFIX, &(name.to_string() + ".json")]),
+        SVC_USER => iam_record_path(IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, &[&(name.to_string() + ".json")]),
+        STS_USER => iam_record_path(IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, &[&(name.to_string() + ".json")]),
+        _ => iam_record_path(IAM_CONFIG_POLICY_DB_USERS_PREFIX, &[&(name.to_string() + ".json")]),
     }
 }
 
@@ -100,7 +111,7 @@ pub fn get_user_identity_path(user: &str, user_type: IAMUserType) -> String {
             IAM_CONFIG_USERS_PREFIX
         }
     };
-    path_join(&[base_path, user, IAM_IDENTITY_FILE])
+    iam_record_path(base_path, &[user, IAM_IDENTITY_FILE])
 }
 
 pub fn iam_mapping_parent_path(path: &str) -> String {
