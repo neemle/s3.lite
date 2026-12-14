@@ -80,6 +80,9 @@ pub enum Deletion {
     Remove { id: VersionId, restore: Option<DataDirId> },
     /// Adds a delete marker; `create` allows it for an object without a record.
     Mark { marker: DeleteMarker, create: bool },
+    /// Ends the restored copy of a version whose data was moved to a tier: its restore headers and its local data go,
+    /// the version stays.
+    ExpireRestored { id: VersionId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -42,6 +42,9 @@ pub(crate) trait Files: Send + Sync {
     /// Flushes a file or a directory.
     fn sync(&self, path: &Path) -> io::Result<()>;
 
+    /// Flushes every file system of this server.
+    fn sync_file_systems(&self);
+
     fn make_dir(&self, path: &Path) -> io::Result<()>;
 
     fn make_dirs(&self, path: &Path) -> io::Result<()>;

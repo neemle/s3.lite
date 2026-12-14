@@ -7217,6 +7217,7 @@ dependencies = [
 name = "s3lite-v1-drive"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "s3lite-ports",
  "s3lite-stored-model",
  "tempfile",
