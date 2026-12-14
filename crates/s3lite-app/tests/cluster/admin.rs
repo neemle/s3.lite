@@ -1,4 +1,4 @@
-//! Signed calls of the admin API of a node over HTTP.
+//! Signed calls of a node over HTTP: its admin API and the S3 calls the client of the tests has no method for.
 use crate::server::{ROOT_PASSWORD, ROOT_USER};
 use s3lite_api::s3_client::signer::{SignParams, SignRequest, sign_v4};
 use sha2::{Digest, Sha256};
@@ -15,6 +15,10 @@ pub struct Node<'a> {
 impl Node<'_> {
     /// The signed request of `method /api/v1<path>?<query>` with the body.
     fn request(&self, method: &str, target: &str, body: &str) -> reqwest::RequestBuilder {
+        self.signed(method, &format!("/api/v1{target}"), body)
+    }
+
+    fn signed(&self, method: &str, target: &str, body: &str) -> reqwest::RequestBuilder {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let pair = |part: &str| {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
@@ -24,13 +28,13 @@ impl Node<'_> {
         let mut sign = SignRequest {
             method: method.to_string(),
             host: self.address.to_string(),
-            path: format!("/api/v1{path}"),
+            path: path.to_string(),
             query: query.split('&').filter(|part| !part.is_empty()).map(pair).collect(),
             headers: vec![("X-Amz-Content-Sha256".to_string(), hash.clone())],
         };
         let params = SignParams::new(ROOT_USER, ROOT_PASSWORD, "", "us-east-1");
         sign_v4(&mut sign, &params, &hash, s3lite_time::Timestamp::now());
-        let url = format!("http://{}/api/v1{target}", self.address);
+        let url = format!("http://{}{target}", self.address);
         let method = method.parse::<reqwest::Method>().expect("a method");
         let client = reqwest::Client::builder().no_proxy().build().expect("a client");
         let request = client.request(method, url).timeout(Duration::from_secs(120)).body(body.to_string());
@@ -42,6 +46,12 @@ impl Node<'_> {
         let response = self.request(method, target, body).send().await.expect("a reply of the node");
         let status = response.status().as_u16();
         (status, response.text().await.unwrap_or_default())
+    }
+
+    /// The status of an S3 call `method <path>?<query>`.
+    pub async fn s3(&self, method: &str, target: &str, body: &str) -> u16 {
+        let response = self.signed(method, target, body).send().await.expect("a reply of the node");
+        response.status().as_u16()
     }
 
     /// The reply of a call that succeeds.
