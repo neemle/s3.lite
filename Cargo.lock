@@ -7226,6 +7226,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-shards"
+version = "0.0.1"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "highway",
+ "md-5",
+ "reed-solomon-erasure",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "siphasher",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "s3lite-xl-storage"
 version = "0.0.1"
 dependencies = [

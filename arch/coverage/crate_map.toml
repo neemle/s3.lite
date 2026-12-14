@@ -375,3 +375,8 @@ status = "extracted"
 paths = []
 wave = "DOS-320"
 status = "extracted"
+
+[crates.s3lite-v1-shards]
+paths = []
+wave = "DOS-320"
+status = "extracted"
