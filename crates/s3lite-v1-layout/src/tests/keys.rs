@@ -17,6 +17,8 @@ fn a_key_is_stored_as_written_and_a_folder_takes_the_suffix_for_its_final_slash(
         (".hidden/..x", ".hidden/..x"),
         ("sp ace/ünïcode", "sp ace/ünïcode"),
         ("a\\b", "a\\b"),
+        (" a /b ", " a /b "),
+        (". .", ". ."),
     ] {
         assert_eq!(format.stored_name(key).unwrap(), stored, "{key}");
         assert_eq!(format.object_key(stored), key, "{stored}");
@@ -93,7 +95,7 @@ fn an_object_directory_lies_under_its_bucket() {
 #[test]
 fn a_volume_name_is_one_clean_segment_of_at_least_three_bytes() {
     let format = layout("");
-    for bucket in ["", ".", "..", "ab", "a/b", "abc/", "/abc", "abc/.."] {
+    for bucket in ["", ".", "..", "ab", "a/b", "abc/", "/abc", "abc/..", " .. ", "a\\..\\b"] {
         let refused = format.object_directory(bucket, "key");
         assert_eq!(refused, Err(LayoutError::InvalidVolume), "{bucket:?}");
     }
@@ -104,4 +106,70 @@ fn a_volume_name_is_one_clean_segment_of_at_least_three_bytes() {
         format.object_directory(&"b".repeat(256), "key"),
         Err(LayoutError::NameTooLong)
     );
+}
+
+#[test]
+fn a_step_is_recognised_through_white_space_and_between_backslashes() {
+    let format = layout("");
+    for key in [
+        " .", ".. ", " .. /a", "a/\t./b", "a\\..\\b", "..\\a", "a\\ . ", "a/b\\..", "a\0b", "a/\0",
+    ] {
+        assert_eq!(format.stored_name(key), Err(LayoutError::InvalidPath), "{key:?}");
+    }
+    assert_eq!(
+        format.object_directory("da\0ta", "key"),
+        Err(LayoutError::InvalidVolume)
+    );
+}
+
+#[test]
+fn a_key_ending_in_the_folder_suffix_is_the_folder_object() {
+    let format = layout("");
+    let literal = format.stored_name("a__XLDIR__").unwrap();
+    assert_eq!(literal, format.stored_name("a/").unwrap());
+    assert_eq!(format.object_key(&literal), "a/");
+}
+
+#[test]
+fn a_key_being_written_has_at_most_1024_bytes() {
+    let format = layout("");
+    let longest = format!("{}{}", "é/".repeat(341), "n");
+    assert_eq!(longest.len(), 1024);
+    assert_eq!(format.check_write_key(&longest), Ok(()));
+    let longer = format!("{longest}n");
+    assert_eq!(format.check_write_key(&longer), Err(LayoutError::KeyTooLong));
+    // reading and deleting do not check the length
+    assert!(format.stored_name(&longer).is_ok());
+}
+
+#[test]
+fn a_key_being_written_keeps_to_the_rules_of_every_request() {
+    let format = layout("");
+    assert_eq!(format.check_write_key("folder/"), Ok(()));
+    assert_eq!(format.check_write_key("/a"), Err(LayoutError::InvalidPath));
+    assert_eq!(format.check_write_key("a//b"), Err(LayoutError::InvalidPath));
+    assert_eq!(
+        format.check_write_key(&"n".repeat(256)),
+        Err(LayoutError::NameTooLong)
+    );
+}
+
+#[test]
+fn a_volume_below_the_system_directory_is_a_path() {
+    let format = layout("");
+    assert_eq!(
+        format.object_directory(".s3lite.sys/config", "example").unwrap(),
+        ".s3lite.sys/config/example"
+    );
+    for volume in [
+        ".s3lite.sys/",
+        ".s3lite.sys/..",
+        ".s3lite.sys//config",
+        ".s3lite.sys/ . /x",
+        ".minio.sys/config",
+        "data/config",
+    ] {
+        let refused = format.object_directory(volume, "example");
+        assert_eq!(refused, Err(LayoutError::InvalidVolume), "{volume}");
+    }
 }

@@ -10,7 +10,7 @@ mod uploads;
 mod uuid_text;
 
 pub use layout::V1Layout;
-pub use naming::NamingSettings;
+pub use naming::{NamingSettings, RootEntry};
 
 #[cfg(test)]
 mod tests;

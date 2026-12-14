@@ -11,7 +11,7 @@ mod version;
 pub use error::MetadataError;
 pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
 pub use layout::{
-    DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, StoredEntry,
+    DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, PoolKind, StoredEntry,
     StoredNames, SystemPlace,
 };
 pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime};

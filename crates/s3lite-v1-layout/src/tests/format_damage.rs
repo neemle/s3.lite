@@ -1,8 +1,8 @@
-//! Node 1 part 4 and node 4A section 1: records that are damaged, unknown or of another form.
+//! Node 1D part 1: what a reader of the drive format record accepts and refuses.
 
-use super::support::layout;
+use super::support::{bytes, drive, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
-use s3lite_stored_model::{Distribution, LayoutError};
+use s3lite_stored_model::{DriveFormat, LayoutError, PoolKind};
 
 const RECORD: &str = concat!(
     r#"{"version":"1","format":"xl","id":"ec71db4e-b81d-4b28-b8b6-3882b0ba8a88","#,
@@ -10,30 +10,41 @@ const RECORD: &str = concat!(
     r#""sets":[["9fda9dc5-898a-4bc9-af3d-72f3128280b5","f182e48f-447a-42a0-b661-c6d579248e7c"]],"#,
     r#""distributionAlgo":"SIPMOD+PARITY"}}"#,
 );
+const DEPLOYMENT: &str = "ec71db4e-b81d-4b28-b8b6-3882b0ba8a88";
+const THIS: &str = "\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"";
+const SETS: &str = concat!(
+    r#""sets":[["9fda9dc5-898a-4bc9-af3d-72f3128280b5","#,
+    r#""f182e48f-447a-42a0-b661-c6d579248e7c"]]"#,
+);
 
-fn decode(record: &[u8]) -> Result<Distribution, LayoutError> {
-    layout("").decode_format(record).map(|read| read.distribution)
+fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
+    layout("").decode_format(record)
 }
 
 /// The record with one spot replaced; the spot must be there.
-fn altered(from: &str, to: &str) -> Result<Distribution, LayoutError> {
+fn altered(from: &str, to: &str) -> Result<DriveFormat, LayoutError> {
     assert!(RECORD.contains(from), "{from}");
     decode(RECORD.replacen(from, to, 1).as_bytes())
 }
 
-fn corrupted(outcome: Result<Distribution, LayoutError>) -> bool {
+fn corrupted(outcome: Result<DriveFormat, LayoutError>) -> bool {
     matches!(outcome, Err(LayoutError::CorruptedFormat(_)))
 }
 
 #[test]
 fn the_record_the_damage_cases_start_from_is_sound() {
-    assert_eq!(decode(RECORD.as_bytes()), Ok(Distribution::SipHashParity));
+    assert!(decode(RECORD.as_bytes()).is_ok());
 }
 
 #[test]
-fn members_the_specification_does_not_name_are_passed_over() {
-    assert!(altered("{\"version\"", "{\"extra\":{\"a\":[1,null]},\"version\"").is_ok());
-    assert!(altered("\"this\":", "\"extra\":true,\"this\":").is_ok());
+fn unknown_members_are_passed_over_also_when_repeated() {
+    let sound = decode(RECORD.as_bytes());
+    for (from, to) in [
+        ("{\"version\"", "{\"extra\":{\"a\":[1,null]},\"extra\":null,\"version\""),
+        ("\"this\":", "\"extra\":true,\"extra\":[],\"this\":"),
+    ] {
+        assert_eq!(altered(from, to), sound, "{to}");
+    }
 }
 
 #[test]
@@ -45,12 +56,12 @@ fn the_order_of_members_and_white_space_do_not_matter() {
         )
         .is_ok()
     );
-    let spaced = format!("{RECORD}\n  ");
+    let spaced = format!("{RECORD} \r\n\t ");
     assert!(decode(spaced.as_bytes()).is_ok());
 }
 
 #[test]
-fn a_member_given_twice_is_refused() {
+fn a_known_member_given_twice_is_refused() {
     for member in [
         "\"version\":\"1\",",
         "\"format\":\"xl\",",
@@ -66,20 +77,111 @@ fn a_member_given_twice_is_refused() {
 }
 
 #[test]
-fn a_member_that_is_missing_or_null_is_refused() {
-    for (member, renamed) in [
-        ("\"version\":\"1\"", "\"Version\":\"1\""),
-        ("\"format\"", "\"Format\""),
-        ("\"id\"", "\"ID\""),
-        ("\"xl\":{", "\"XL\":{"),
-        ("\"version\":\"3\"", "\"Version\":\"3\""),
-        ("\"this\"", "\"This\""),
-        ("\"sets\"", "\"Sets\""),
-        ("\"distributionAlgo\"", "\"distributionalgo\""),
+fn a_known_member_that_is_null_or_of_another_type_is_refused() {
+    for (from, to) in [
         ("\"version\":\"1\"", "\"version\":null"),
-        ("\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"", "\"this\":null"),
+        ("\"version\":\"1\"", "\"version\":1"),
+        ("\"format\":\"xl\"", "\"format\":null"),
+        ("\"id\":\"ec71db4e-b81d-4b28-b8b6-3882b0ba8a88\"", "\"id\":null"),
+        ("\"version\":\"3\"", "\"version\":null"),
+        (THIS, "\"this\":null"),
+        (THIS, "\"this\":7"),
+        (SETS, "\"sets\":null"),
+        (SETS, "\"sets\":[null]"),
+        (SETS, "\"sets\":[[null]]"),
+        (SETS, "\"sets\":[\"a\"]"),
+        ("\"distributionAlgo\":\"SIPMOD+PARITY\"", "\"distributionAlgo\":null"),
     ] {
-        assert!(corrupted(altered(member, renamed)), "{renamed}");
+        assert!(corrupted(altered(from, to)), "{to}");
+    }
+    assert!(corrupted(decode(br#"{"version":"1","format":"xl","xl":null}"#)));
+}
+
+#[test]
+fn the_wrapper_version_and_format_must_be_there_under_their_own_names() {
+    assert!(corrupted(altered("\"version\":\"1\"", "\"Version\":\"1\"")));
+    assert!(corrupted(altered("\"format\"", "\"Format\"")));
+}
+
+#[test]
+fn a_record_without_its_layout_version_is_of_an_unknown_form() {
+    for (from, to) in [("\"xl\":{", "\"XL\":{"), ("\"version\":\"3\"", "\"Version\":\"3\"")] {
+        assert_eq!(altered(from, to), Err(LayoutError::UnknownFormat), "{to}");
+    }
+}
+
+#[test]
+fn a_missing_identity_or_set_list_reads_as_empty_and_gives_no_position() {
+    let format = layout("");
+    for (from, to) in [("\"this\"", "\"This\""), ("\"sets\"", "\"Sets\""), (THIS, "\"this\":\"\"")] {
+        let read = altered(from, to).unwrap();
+        assert!(read.this.0.is_empty() || read.sets.is_empty(), "{to}");
+        assert_eq!(format.position(&read), Err(LayoutError::InconsistentDrive), "{to}");
+    }
+}
+
+#[test]
+fn a_missing_distribution_is_accepted() {
+    let read = altered("\"distributionAlgo\"", "\"distributionalgo\"").unwrap();
+    assert_eq!(read.distribution, None);
+    let empty = altered("SIPMOD+PARITY", "").unwrap();
+    assert_eq!(empty.distribution, None);
+}
+
+#[test]
+fn a_missing_or_empty_deployment_reads_as_none() {
+    for (from, to) in [("\"id\"", "\"ID\""), (DEPLOYMENT, "")] {
+        assert_eq!(altered(from, to).unwrap().deployment, None, "{to}");
+    }
+}
+
+#[test]
+fn a_deployment_is_a_uuid_in_any_of_its_text_forms_and_keeps_its_text() {
+    for spelled in [
+        "EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88",
+        "ec71db4eb81d4b28b8b63882b0ba8a88",
+        "{ec71db4e-b81d-4b28-b8b6-3882b0ba8a88}",
+        "urn:uuid:ec71db4e-b81d-4b28-b8b6-3882b0ba8a88",
+        "URN:UUID:EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88",
+    ] {
+        let read = altered(DEPLOYMENT, spelled).unwrap();
+        let id = read.deployment.clone().unwrap();
+        assert_eq!((id.text.as_str(), id.bytes), (spelled, bytes(DEPLOYMENT)));
+        let written = layout("").encode_format(&read).unwrap();
+        assert_eq!(decode(&written), Ok(read), "{spelled}");
+    }
+    for spelled in [
+        "x",
+        " ",
+        "ec71db4e-b81d-4b28-b8b6-3882b0ba8a8",
+        "{ec71db4eb81d4b28b8b63882b0ba8a88}",
+    ] {
+        assert!(corrupted(altered(DEPLOYMENT, spelled)), "{spelled}");
+    }
+}
+
+#[test]
+fn drive_identities_are_text_compared_byte_for_byte() {
+    for spelled in ["9FDA9DC5-898A-4BC9-AF3D-72F3128280B5", "{first}", "x"] {
+        let this = format!("\"this\":\"{spelled}\"");
+        let read = altered(THIS, &this).unwrap();
+        assert_eq!(read.this, drive(spelled));
+        assert_eq!(layout("").position(&read), Err(LayoutError::InconsistentDrive));
+    }
+}
+
+#[test]
+fn the_format_value_is_not_checked_against_the_sets() {
+    let single = altered("\"format\":\"xl\"", "\"format\":\"xl-single\"").unwrap();
+    assert_eq!(single.kind, PoolKind::SingleDrive);
+    assert_eq!(single.sets[0].len(), 2);
+    for sets in [
+        "\"sets\":[]",
+        "\"sets\":[[]]",
+        "\"sets\":[[\"a\"],[\"b\"]]",
+        "\"sets\":[[\"a\",\"a\"],[\"b\"]]",
+    ] {
+        assert!(altered(SETS, sets).is_ok(), "{sets}");
     }
 }
 
@@ -97,46 +199,18 @@ fn a_record_that_is_not_one_json_object_is_refused() {
 
 #[test]
 fn an_array_in_place_of_an_object_is_refused() {
-    let listed = r#"["1","xl","",["3","9fda9dc5-898a-4bc9-af3d-72f3128280b5",[],"SIPMOD"]]"#;
+    let listed = r#"["1","xl","",["3","a",[],"SIPMOD"]]"#;
     assert!(corrupted(decode(listed.as_bytes())));
-    let inner = concat!(
-        r#"{"version":"1","format":"xl-single","id":"","xl":["3","9fda9dc5-898a-4bc9-af3d-72f3128280b5","#,
-        r#"[["9fda9dc5-898a-4bc9-af3d-72f3128280b5"]],"SIPMOD"]}"#,
-    );
+    let inner = r#"{"version":"1","format":"xl-single","id":"","xl":["3","a",[["a"]],"SIPMOD"]}"#;
     assert!(corrupted(decode(inner.as_bytes())));
-}
-
-#[test]
-fn another_identity_spelling_is_refused() {
-    for spelled in [
-        "9FDA9DC5-898A-4BC9-AF3D-72F3128280B5",
-        "9fda9dc5898a4bc9af3d72f3128280b5",
-        "{9fda9dc5-898a-4bc9-af3d-72f3128280b5}",
-        "urn:uuid:9fda9dc5-898a-4bc9-af3d-72f3128280b5",
-        "9fda9dc5-898a-4bc9-af3d-72f3128280b",
-        "",
-    ] {
-        let this = format!("\"this\":\"{spelled}\"");
-        assert!(
-            corrupted(altered("\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"", &this)),
-            "{spelled}"
-        );
-    }
-    assert!(corrupted(altered("\"f182e48f-447a-42a0-b661-c6d579248e7c\"", "\"x\"")));
-    assert!(corrupted(altered(
-        "ec71db4e-b81d-4b28-b8b6-3882b0ba8a88",
-        "EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88"
-    )));
 }
 
 #[test]
 fn values_outside_the_specification_are_refused() {
     assert!(corrupted(altered("\"format\":\"xl\"", "\"format\":\"fs\"")));
-    assert!(corrupted(altered("\"format\":\"xl\"", "\"format\":\"xl-single\"")));
+    assert!(corrupted(altered("\"format\":\"xl\"", "\"format\":\"XL\"")));
     assert!(corrupted(altered("SIPMOD+PARITY", "sipmod+parity")));
     assert!(corrupted(altered("SIPMOD+PARITY", "XXHASH")));
-    assert!(corrupted(altered("\"version\":\"1\"", "\"version\":1")));
-    assert!(corrupted(altered(",\"f182e48f-447a-42a0-b661-c6d579248e7c\"", "")));
 }
 
 #[test]
@@ -159,25 +233,4 @@ fn the_older_layout_versions_are_refused_as_older() {
         r#""jbod":["9fda9dc5-898a-4bc9-af3d-72f3128280b5","f182e48f-447a-42a0-b661-c6d579248e7c"]}}"#,
     );
     assert_eq!(decode(first.as_bytes()), Err(LayoutError::OlderFormat));
-}
-
-#[test]
-fn stored_sets_that_break_the_set_rules_are_refused() {
-    let ids: Vec<String> = (10..=26)
-        .map(|number| format!("\"9fda9dc5-898a-4bc9-af3d-72f3128280{number}\""))
-        .collect();
-    let seventeen = format!("[[{}]]", ids.join(","));
-    let uneven = format!("[[{},{}],[{}]]", ids[0], ids[1], ids[2]);
-    let lone_twice = format!("[[{}],[{}]]", ids[0], ids[1]);
-    let stored = concat!(
-        r#"[["9fda9dc5-898a-4bc9-af3d-72f3128280b5","#,
-        r#""f182e48f-447a-42a0-b661-c6d579248e7c"]]"#,
-    );
-    for sets in ["[]", "[[]]", &seventeen, &uneven, &lone_twice] {
-        assert_eq!(
-            altered(stored, sets),
-            Err(LayoutError::CorruptedFormat("sets")),
-            "{sets}"
-        );
-    }
 }

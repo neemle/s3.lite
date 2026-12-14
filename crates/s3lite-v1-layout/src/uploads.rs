@@ -3,7 +3,7 @@
 use crate::{keys, uuid_text};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use s3lite_stored_model::{DeploymentId, LayoutError};
+use s3lite_stored_model::LayoutError;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn name(upload: [u8; 16], started_ns: u64) -> String {
@@ -27,9 +27,9 @@ pub(crate) fn below_multipart(bucket: &str, key: &str, upload_name: &str) -> Res
     Ok(format!("{hash}/{upload_name}"))
 }
 
-pub(crate) fn client_id(deployment: DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
+pub(crate) fn client_id(deployment: [u8; 16], upload_name: &str) -> Result<String, LayoutError> {
     keys::segment(upload_name)?;
-    let joined = format!("{}.{upload_name}", uuid_text::write(deployment.0));
+    let joined = format!("{}.{upload_name}", uuid_text::write(deployment));
     Ok(URL_SAFE_NO_PAD.encode(joined))
 }
 

@@ -1,16 +1,20 @@
-use crate::{NamingSettings, V1Layout};
+use crate::{NamingSettings, RootEntry, V1Layout};
 use s3lite_stored_model::{DriveId, LayoutError};
 
 pub fn settings(vendor: &'static str) -> NamingSettings<'static> {
     NamingSettings {
         vendor,
-        system_directory: None,
         internal_prefix: None,
     }
 }
 
-pub fn drives(entries: &[&[&str]]) -> Vec<Vec<String>> {
-    let owned = |names: &&[&str]| names.iter().map(|name| (*name).to_string()).collect();
+/// Drives holding directories of these names at their roots.
+pub fn drives(entries: &[&[&str]]) -> Vec<Vec<RootEntry>> {
+    let directory = |name: &&str| RootEntry {
+        name: (*name).to_string(),
+        is_directory: true,
+    };
+    let owned = |names: &&[&str]| names.iter().map(directory).collect();
     entries.iter().map(owned).collect()
 }
 
@@ -31,5 +35,5 @@ pub fn bytes(text: &str) -> [u8; 16] {
 }
 
 pub fn drive(text: &str) -> DriveId {
-    DriveId(bytes(text))
+    DriveId(text.to_string())
 }

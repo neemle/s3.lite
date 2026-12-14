@@ -1,8 +1,9 @@
 //! Node 1 part 4: the drive format record.
 
 use super::support::{bytes, drive, layout};
+use crate::V1Layout;
 use s3lite_ports::ports::layout::LayoutFormat;
-use s3lite_stored_model::{DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError};
+use s3lite_stored_model::{Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, PoolKind};
 
 const FIRST: &str = "9fda9dc5-898a-4bc9-af3d-72f3128280b5";
 const SECOND: &str = "f182e48f-447a-42a0-b661-c6d579248e7c";
@@ -17,10 +18,11 @@ const TWELVE_SEVENTH: &[u8] = include_bytes!("../../tests/fixtures/format_twelve
 
 fn four(this: &str) -> DriveFormat {
     DriveFormat {
-        deployment: Some(DeploymentId(bytes(DEPLOYMENT))),
+        kind: PoolKind::Erasure,
+        deployment: Some(V1Layout::default().deployment_id(bytes(DEPLOYMENT))),
         this: drive(this),
         sets: vec![[FIRST, SECOND, THIRD, FOURTH].map(drive).to_vec()],
-        distribution: Distribution::SipHashParity,
+        distribution: Some(Distribution::SipHashParity),
     }
 }
 
@@ -43,7 +45,7 @@ fn the_stored_records_of_sample_drives_are_written_back_byte_for_byte() {
 }
 
 #[test]
-fn a_drive_stands_where_its_identity_occurs_in_the_sets() {
+fn a_drive_stands_where_its_identity_first_occurs() {
     let format = layout("minio");
     for (record, place) in [(SINGLE, (0, 0)), (FOUR_THIRD, (0, 2)), (TWELVE_SEVENTH, (0, 6))] {
         let read = format.decode_format(record).unwrap();
@@ -54,27 +56,51 @@ fn a_drive_stands_where_its_identity_occurs_in_the_sets() {
         assert_eq!(format.position(&read), Ok(wanted));
     }
     let mut two_sets = four(FIRST);
-    two_sets.sets.push(vec![
-        DriveId([1; 16]),
-        DriveId([2; 16]),
-        DriveId([3; 16]),
-        DriveId([4; 16]),
-    ]);
-    two_sets.this = DriveId([3; 16]);
+    two_sets
+        .sets
+        .push(["a", "b", "c", "d"].map(drive).to_vec());
+    two_sets.this = drive("c");
     assert_eq!(format.position(&two_sets), Ok(DrivePosition { set: 1, drive: 2 }));
+    two_sets.sets[1][0] = drive("c");
+    two_sets.sets[1][3] = drive(FIRST);
+    assert_eq!(format.position(&two_sets), Ok(DrivePosition { set: 1, drive: 0 }));
+    two_sets.this = drive(FIRST);
+    assert_eq!(format.position(&two_sets), Ok(DrivePosition { set: 0, drive: 0 }));
 }
 
 #[test]
-fn an_identity_without_one_position_is_inconsistent() {
+fn only_as_many_entries_of_a_set_as_the_first_set_has_are_looked_at() {
     let format = layout("");
-    let mut absent = four(FIRST);
-    absent.this = DriveId([7; 16]);
-    let mut twice = four(FIRST);
-    twice.sets[0][3] = drive(FIRST);
+    let mut record = four("e");
+    record.sets = vec![["a", "b"].map(drive).to_vec(), ["c", "d", "e"].map(drive).to_vec()];
+    assert_eq!(format.position(&record), Err(LayoutError::InconsistentDrive));
+    record.this = drive("d");
+    assert_eq!(format.position(&record), Ok(DrivePosition { set: 1, drive: 1 }));
+    record.sets[1] = vec![drive("c")];
+    record.this = drive("c");
+    assert_eq!(format.position(&record), Ok(DrivePosition { set: 1, drive: 0 }));
+}
+
+#[test]
+fn a_drive_without_a_position_is_inconsistent() {
+    let format = layout("");
+    let absent = DriveFormat {
+        this: drive("9FDA9DC5-898A-4BC9-AF3D-72F3128280B5"),
+        ..four(FIRST)
+    };
     let mut offline = four(FIRST);
-    offline.sets[0][1] = DriveId::OFFLINE;
-    offline.this = DriveId::OFFLINE;
-    for record in [absent, twice, offline] {
+    offline.sets[0][1] = drive(DriveId::OFFLINE);
+    offline.this = drive(DriveId::OFFLINE);
+    let mut unnamed = four(FIRST);
+    unnamed.sets[0][1] = drive("");
+    unnamed.this = drive("");
+    let no_sets = DriveFormat {
+        sets: vec![],
+        ..four(FIRST)
+    };
+    let mut empty_first = four(FIRST);
+    empty_first.sets.insert(0, vec![]);
+    for record in [absent, offline, unnamed, no_sets, empty_first] {
         assert_eq!(format.position(&record), Err(LayoutError::InconsistentDrive));
     }
 }
@@ -83,24 +109,29 @@ fn an_identity_without_one_position_is_inconsistent() {
 fn offline_slots_are_kept_as_written() {
     let format = layout("");
     let mut record = four(FIRST);
-    record.sets[0][2] = DriveId::OFFLINE;
-    record.sets[0][3] = DriveId::OFFLINE;
+    record.sets[0][2] = drive(DriveId::OFFLINE);
+    record.sets[0][3] = drive(DriveId::OFFLINE);
     let written = format.encode_format(&record).unwrap();
-    assert!(
-        String::from_utf8(written.clone())
-            .unwrap()
-            .contains("ffffffff-ffff-ffff-ffff-ffffffffffff")
-    );
     assert_eq!(format.decode_format(&written), Ok(record));
+}
+
+#[test]
+fn a_new_identity_is_written_lower_case_and_hyphenated() {
+    let format = layout("");
+    assert_eq!(format.drive_id(bytes(FIRST)), drive(FIRST));
+    let deployment = format.deployment_id(bytes(DEPLOYMENT));
+    assert_eq!(deployment.text, DEPLOYMENT);
+    assert_eq!(deployment.bytes, bytes(DEPLOYMENT));
 }
 
 #[test]
 fn every_distribution_is_read_and_written_by_its_name() {
     let format = layout("");
     for (distribution, name) in [
-        (Distribution::SipHashParity, "SIPMOD+PARITY"),
-        (Distribution::SipHash, "SIPMOD"),
-        (Distribution::Crc32, "CRCMOD"),
+        (Some(Distribution::SipHashParity), "SIPMOD+PARITY"),
+        (Some(Distribution::SipHash), "SIPMOD"),
+        (Some(Distribution::Crc32), "CRCMOD"),
+        (None, ""),
     ] {
         let record = DriveFormat {
             distribution,
@@ -129,27 +160,21 @@ fn a_converted_record_has_an_empty_deployment() {
 }
 
 #[test]
-fn a_set_has_2_to_16_drives() {
+fn a_record_is_written_as_it_is_whatever_its_shape() {
     let format = layout("");
-    for size in [2u8, 16] {
+    let lone = vec![drive("a")];
+    let uneven = vec![["a", "b"].map(drive).to_vec(), lone.clone()];
+    for (kind, sets) in [
+        (PoolKind::Erasure, vec![lone.clone(), lone.clone()]),
+        (PoolKind::SingleDrive, uneven),
+        (PoolKind::Erasure, vec![]),
+    ] {
         let record = DriveFormat {
-            sets: vec![(1..=size).map(|number| DriveId([number; 16])).collect()],
-            this: DriveId([1; 16]),
+            kind,
+            sets,
             ..four(FIRST)
         };
         let written = format.encode_format(&record).unwrap();
         assert_eq!(format.decode_format(&written), Ok(record));
-    }
-}
-
-#[test]
-fn a_record_that_breaks_the_set_rules_is_not_written() {
-    let format = layout("");
-    let lone = vec![DriveId([1; 16])];
-    let seventeen = (1..=17u8).map(|number| DriveId([number; 16])).collect();
-    let uneven = vec![vec![DriveId([1; 16]), DriveId([2; 16])], lone.clone()];
-    for sets in [vec![], vec![vec![]], vec![seventeen], uneven, vec![lone.clone(), lone]] {
-        let record = DriveFormat { sets, ..four(FIRST) };
-        assert_eq!(format.encode_format(&record), Err(LayoutError::CorruptedFormat("sets")));
     }
 }

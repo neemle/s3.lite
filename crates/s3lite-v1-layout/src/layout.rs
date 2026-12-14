@@ -1,8 +1,8 @@
-use crate::naming::{self, NamingSettings};
+use crate::naming::{self, NamingSettings, RootEntry};
 use crate::{keys, places, record, uploads};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{
-    DeploymentId, DriveFormat, DrivePosition, LayoutError, ObjectFile, StoredEntry, StoredNames, SystemPlace,
+    DeploymentId, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, StoredEntry, StoredNames, SystemPlace,
 };
 
 /// The drive layout of the current on-disk form under one naming.
@@ -14,7 +14,7 @@ pub struct V1Layout {
 
 impl V1Layout {
     /// The layout a server starts with; `drives` holds the names at the root of each drive.
-    pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<String>]) -> Result<Self, LayoutError> {
+    pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<RootEntry>]) -> Result<Self, LayoutError> {
         settings.names(drives).map(Self::named)
     }
 
@@ -40,6 +40,22 @@ impl LayoutFormat for V1Layout {
         self.prefixes
             .iter()
             .find_map(|prefix| metadata_key.strip_prefix(prefix.as_str()))
+    }
+
+    fn user_name<'key>(&self, _key: &'key str) -> Option<&'key str> {
+        unimplemented!()
+    }
+
+    fn drive_id(&self, _id: [u8; 16]) -> DriveId {
+        unimplemented!()
+    }
+
+    fn deployment_id(&self, _id: [u8; 16]) -> DeploymentId {
+        unimplemented!()
+    }
+
+    fn check_write_key(&self, _key: &str) -> Result<(), LayoutError> {
+        unimplemented!()
     }
 
     fn decode_format(&self, bytes: &[u8]) -> Result<DriveFormat, LayoutError> {
@@ -95,8 +111,8 @@ impl LayoutFormat for V1Layout {
         Ok(format!("{}/{below}", self.system_path(SystemPlace::Multipart)))
     }
 
-    fn upload_id(&self, deployment: DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
-        uploads::client_id(deployment, upload_name)
+    fn upload_id(&self, deployment: &DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
+        uploads::client_id(deployment.bytes, upload_name)
     }
 
     fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError> {

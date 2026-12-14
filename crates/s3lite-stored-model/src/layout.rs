@@ -4,16 +4,28 @@ use crate::shards::SetHash;
 use crate::version::DataDirId;
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DriveId(pub [u8; 16]);
+/// A drive identity: the text a format record holds, compared byte for byte.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DriveId(pub String);
 
 impl DriveId {
     /// The identity that marks a drive slot as offline.
-    pub const OFFLINE: Self = Self([0xff; 16]);
+    pub const OFFLINE: &'static str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DeploymentId(pub [u8; 16]);
+/// The identity of a deployment: its text, by which pools are compared, and the 16 bytes that key the set hash.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DeploymentId {
+    pub text: String,
+    pub bytes: [u8; 16],
+}
+
+/// What a format record says its pool is; it is not checked against the sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoolKind {
+    Erasure,
+    SingleDrive,
+}
 
 /// How the drive format record says objects are spread over sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,11 +47,13 @@ impl Distribution {
 /// The identity record of one drive: the drives of its pool, set by set, and which of them it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriveFormat {
-    /// Absent only in a record left by the conversion of an older form, which no server can start on.
+    pub kind: PoolKind,
+    /// Absent when the record holds none, on which no server can start.
     pub deployment: Option<DeploymentId>,
     pub this: DriveId,
     pub sets: Vec<Vec<DriveId>>,
-    pub distribution: Distribution,
+    /// Absent when the record names none; where keys then go is undefined.
+    pub distribution: Option<Distribution>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +129,8 @@ pub enum StoredEntry {
     /// A part file, a part record or a record backup: by itself it makes no key.
     DataFile,
     DataDirectory(DataDirId),
+    /// A UUID spelled otherwise than a data directory is: it is not found as one, and a cleanup removes it.
+    OtherUuidSpelling,
     ConvertedData,
     /// A leftover test file of the drive root.
     ProbeFile,
@@ -126,13 +142,16 @@ pub enum LayoutError {
     InvalidVolume,
     InvalidPath,
     NameTooLong,
+    /// A key being written is longer than a key may be.
+    KeyTooLong,
+    MalformedUploadId,
     InvalidPartNumber,
     InvalidVendorName,
-    InvalidSystemDirectory,
     InvalidInternalPrefix,
     ForeignSystemDirectory,
     TwoSystemDirectories,
     CorruptedFormat(&'static str),
+    /// A layout version that is converted before use; this format does not convert it.
     OlderFormat,
     UnknownFormat,
     InconsistentDrive,
@@ -144,9 +163,10 @@ impl fmt::Display for LayoutError {
             Self::InvalidVolume => "volume not found",
             Self::InvalidPath => "file access denied",
             Self::NameTooLong => "file name too long",
+            Self::KeyTooLong => "object name too long",
+            Self::MalformedUploadId => "malformed upload id",
             Self::InvalidPartNumber => "invalid part number",
             Self::InvalidVendorName => "invalid vendor name",
-            Self::InvalidSystemDirectory => "invalid system directory name",
             Self::InvalidInternalPrefix => "invalid internal metadata prefix",
             Self::ForeignSystemDirectory => "a drive holds the system directory of another product",
             Self::TwoSystemDirectories => "drives hold two system directories",

@@ -10,7 +10,7 @@ fn each_distribution_names_its_set_hash() {
 
 #[test]
 fn the_offline_identity_is_all_ones() {
-    assert_eq!(DriveId::OFFLINE, DriveId([0xff; 16]));
+    assert_eq!(DriveId::OFFLINE, "ffffffff-ffff-ffff-ffff-ffffffffffff");
 }
 
 #[test]
@@ -29,10 +29,11 @@ fn the_errors_of_drive_operations_read_as_the_drive_contract_writes_them() {
     let cases = [
         (LayoutError::InvalidVolume, "volume not found"),
         (LayoutError::InvalidPath, "file access denied"),
+        (LayoutError::KeyTooLong, "object name too long"),
+        (LayoutError::MalformedUploadId, "malformed upload id"),
         (LayoutError::NameTooLong, "file name too long"),
         (LayoutError::InvalidPartNumber, "invalid part number"),
         (LayoutError::InvalidVendorName, "invalid vendor name"),
-        (LayoutError::InvalidSystemDirectory, "invalid system directory name"),
         (LayoutError::InvalidInternalPrefix, "invalid internal metadata prefix"),
         (
             LayoutError::ForeignSystemDirectory,

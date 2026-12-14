@@ -71,17 +71,26 @@ fn a_part_number_runs_from_1_to_10000() {
 }
 
 #[test]
-fn only_the_exact_name_of_a_part_file_carries_its_number() {
+fn the_part_files_and_part_records_of_a_number_carry_it() {
     let format = layout("");
-    assert_eq!(format.part_number("part.1"), Some(1));
-    assert_eq!(format.part_number("part.10000"), Some(10000));
+    for (name, number) in [
+        ("part.1", 1),
+        ("part.10000", 10000),
+        ("part.7.meta", 7),
+        ("part.007", 7),
+        ("part.007.meta", 7),
+    ] {
+        assert_eq!(format.part_number(name), Some(number), "{name}");
+    }
     for name in [
         "part.0",
-        "part.01",
+        "part.000",
         "part.+1",
         "part.-1",
         "part. 1",
-        "part.1.meta",
+        "part.1.tmp",
+        "part.1.meta.meta",
+        "part..meta",
         "part.10001",
         "part.",
         "part",
@@ -114,18 +123,31 @@ fn an_entry_name_says_what_it_can_be() {
 }
 
 #[test]
-fn a_name_of_no_known_form_is_something_else() {
+fn another_spelling_of_a_uuid_is_told_apart_because_cleanup_removes_it() {
     let format = layout("");
     for name in [
         "0A2C100E-2598-4CAE-8AA1-492C221E51A2",
         "0a2c100e25984cae8aa1492c221e51a2",
+        "0A2C100E25984CAE8AA1492C221E51A2",
         "{0a2c100e-2598-4cae-8aa1-492c221e51a2}",
+        "urn:uuid:0a2c100e-2598-4cae-8aa1-492c221e51a2",
+        "URN:UUID:0A2C100E-2598-4CAE-8AA1-492C221E51A2",
+    ] {
+        assert_eq!(format.entry(name), StoredEntry::OtherUuidSpelling, "{name}");
+    }
+}
+
+#[test]
+fn a_name_of_no_known_form_is_something_else() {
+    let format = layout("");
+    for name in [
         "XL.META",
         "xl.meta.tmp",
         "partial",
         "Legacy",
         ".writable-check-x",
         "writable-check-x.tmp",
+        "0a2c100e-2598-4cae-8aa1-492c221e51a",
         "",
     ] {
         assert_eq!(format.entry(name), StoredEntry::Other, "{name}");
@@ -139,4 +161,20 @@ fn a_part_outside_a_data_directory_keeps_to_the_same_numbers() {
         let refused = format.file_path("b/o", ObjectFile::Part(home, 0));
         assert_eq!(refused, Err(LayoutError::InvalidPartNumber), "{home:?}");
     }
+}
+
+#[test]
+fn no_file_path_leads_out_of_the_drive() {
+    let format = layout("");
+    for directory in [
+        "", "/", "/etc", "b//o", "b/o/", ".", "..", "../b", "b/../..", "b/./o", "b/ .. /o", "b\\..\\o", "b/o\0",
+    ] {
+        let refused = format.file_path(directory, ObjectFile::Record);
+        assert_eq!(refused, Err(LayoutError::InvalidPath), "{directory:?}");
+    }
+    let long = format!("b/{}", "n".repeat(256));
+    assert_eq!(
+        format.file_path(&long, ObjectFile::Record),
+        Err(LayoutError::NameTooLong)
+    );
 }
