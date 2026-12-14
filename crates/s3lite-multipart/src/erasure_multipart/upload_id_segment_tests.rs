@@ -133,7 +133,8 @@ fn tree(directory: &Path) -> Vec<PathBuf> {
 
 /// An erasure set on formatted temporary directories.
 async fn set_on_directories() -> (ErasureObjects, Vec<Arc<dyn StorageAPI>>, Directories) {
-    let sys_dirs = SysDirs::new(".s3lite.sys").unwrap();
+    let (mut set, _) = erasure_set(); // the services a completion reads are installed there
+    let sys_dirs = set.sys().clone();
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let (mut directories, mut disks) = (Directories(Vec::new()), Vec::new());
     for index in 0..DRIVES {
@@ -143,18 +144,7 @@ async fn set_on_directories() -> (ErasureObjects, Vec<Arc<dyn StorageAPI>>, Dire
         directories.0.push(directory);
     }
     let held: Vec<_> = disks.iter().cloned().map(Some).collect();
-    let set = ErasureObjects {
-        set_drive_count: DRIVES,
-        default_parity_count: 2,
-        set_index: 0,
-        pool_index: 0,
-        get_disks: Arc::new(move || held.clone()),
-        get_lockers: Arc::new(|| (Vec::new(), String::new())),
-        get_endpoints: Arc::new(Vec::new),
-        get_endpoint_strings: Arc::new(Vec::new),
-        ns_mutex: new_ns_lock(false),
-        deps: ObjectLayerDeps::standalone_with(sys_dirs),
-    };
+    set.get_disks = Arc::new(move || held.clone());
     (set, disks, directories)
 }
 
