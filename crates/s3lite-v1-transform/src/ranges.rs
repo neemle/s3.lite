@@ -19,10 +19,17 @@ pub(crate) fn decrypted_size(stored_size: u64) -> Result<u64, TransformError> {
 
 pub(crate) fn is_multipart(record: &EncryptionRecord, version: &ObjectVersion) -> bool {
     let is_stream = |size: &i64| u64::try_from(*size).is_ok_and(|size| decrypted_size(size).is_ok());
-    let single_etag = |(name, value): &(Vec<u8>, Vec<u8>)| name == b"etag" && value.len() == 32;
     record.multipart
         && version.parts.stored_sizes.iter().all(is_stream)
-        && !version.user.as_deref().unwrap_or_default().iter().any(single_etag)
+        && etag(version).is_none_or(|etag| etag.len() != 32)
+}
+
+/// The `etag` entry of a version; objects written long ago name it `md5Sum`.
+fn etag(version: &ObjectVersion) -> Option<&[u8]> {
+    let user = version.user.as_deref().unwrap_or_default();
+    let entry = |wanted: &[u8]| user.iter().find(|(name, _)| name == wanted);
+    let found = entry(b"etag").or_else(|| entry(b"md5Sum"));
+    found.map(|(_, value)| value.as_slice())
 }
 
 /// The read of an empty object.

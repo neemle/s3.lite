@@ -11,7 +11,11 @@ const DATE: &str = "%a, %d %b %Y %H:%M:%S GMT";
 
 /// As read, a day name is any of these and is not checked against the date, which follows it in one of these forms.
 const DAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const READ_DATES: [&str; 2] = ["%d %b %Y %H:%M:%S GMT", "%-d %b %Y %H:%M:%S GMT"];
+const READ_DATES: [&str; 3] = [
+    "%d %b %Y %H:%M:%S GMT",
+    "%-d %b %Y %H:%M:%S GMT",
+    "%e %b %Y %H:%M:%S GMT",
+];
 
 fn expiry(entry: &str) -> Option<RestoreState> {
     let (name, value) = entry.split_once('=')?;
@@ -22,7 +26,7 @@ fn expiry(entry: &str) -> Option<RestoreState> {
     if !DAY_NAMES.contains(&day_name) {
         return None;
     }
-    let parsed = NaiveDateTime::parse_from_str(date, READ_DATES[0]).ok()?;
+    let parsed = NaiveDateTime::parse_from_str(date.trim_start(), READ_DATES[0]).ok()?;
     let exact = READ_DATES.iter().any(|form| parsed.format(form).to_string() == date);
     exact.then(|| RestoreState::Restored {
         expires_unix: parsed.and_utc().timestamp(),

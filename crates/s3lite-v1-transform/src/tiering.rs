@@ -11,6 +11,8 @@ const COMPLETE: &str = "complete";
 const OBJECT: &str = "transitioned-object";
 const VERSION: &str = "transitioned-versionID";
 const TIER: &str = "transition-tier";
+/// Marks the record kept for the remote object of a deleted version; it has no status.
+const FREE: &str = "free-version";
 
 const DAMAGED: TransformError = TransformError::Damaged("transition");
 
@@ -18,14 +20,16 @@ fn text(value: &[u8]) -> Result<String, TransformError> {
     String::from_utf8(value.to_vec()).map_err(|_| DAMAGED)
 }
 
+/// A field that is not recorded is empty.
 pub(crate) fn read(stored: &Internal<'_>) -> Result<Option<Transition>, TransformError> {
-    if stored.get(STATUS) != Some(COMPLETE.as_bytes()) {
+    let moved = stored.get(STATUS) == Some(COMPLETE.as_bytes()) || stored.get(FREE).is_some();
+    if !moved {
         return Ok(None);
     }
-    let named = |name| stored.get(name).ok_or(DAMAGED).and_then(text);
+    let named = |name| text(stored.get(name).unwrap_or_default());
     Ok(Some(Transition {
         object: named(OBJECT)?,
-        remote_version: text(stored.get(VERSION).unwrap_or_default())?,
+        remote_version: named(VERSION)?,
         tier: named(TIER)?,
     }))
 }

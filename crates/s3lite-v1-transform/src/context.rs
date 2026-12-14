@@ -82,8 +82,8 @@ fn quoted(text: &str) -> String {
     out
 }
 
-/// The context entry of a version: base64 of a JSON object of texts.
-pub(crate) fn parse(stored: &[u8]) -> Result<KmsContext, TransformError> {
+/// The context entry of a version: base64 of a JSON object of texts, or of `null` for none.
+pub(crate) fn parse(stored: &[u8]) -> Result<Option<KmsContext>, TransformError> {
     let decoded = STANDARD.decode(stored).ok();
     decoded
         .and_then(|json| serde_json::from_slice(&json).ok())

@@ -32,25 +32,47 @@ fn unsigned(size: i64) -> Result<u64, TransformError> {
     u64::try_from(size).map_err(|_| DAMAGED_PART)
 }
 
-/// The client size of a version: recorded, else added up from its parts, else its stored size.
+/// The client size of a version. A compressed or encrypted one records it, else it follows from the parts; any
+/// other is as large as it is stored.
 pub(crate) fn actual_size(
     stored: &Internal<'_>,
     version: &ObjectVersion,
     encrypted: impl FnOnce() -> Result<bool, TransformError>,
-) -> Result<u64, TransformError> {
-    if let Some(text) = stored.get(ACTUAL_SIZE) {
+) -> Result<i64, TransformError> {
+    let compressed = stored.get(SCHEME).is_some();
+    if !compressed && !encrypted()? {
+        return Ok(version.size);
+    }
+    if let Some(text) = stored.get(ACTUAL_SIZE).filter(|text| !text.is_empty()) {
         let size = std::str::from_utf8(text).ok().and_then(|text| text.parse().ok());
         return size.ok_or(TransformError::Damaged("actual size"));
     }
-    if stored.get(SCHEME).is_some() {
-        let sizes = version.parts.client_sizes.as_deref().ok_or(DAMAGED_PART)?;
-        return total(sizes.iter().map(|size| unsigned(*size)));
+    if compressed {
+        client_total(version)
+    } else {
+        decrypted_total(version)
     }
-    if encrypted()? {
-        let sizes = version.parts.stored_sizes.iter();
-        return total(sizes.map(|size| unsigned(*size).and_then(ranges::decrypted_size)));
+}
+
+/// The client sizes of the parts added up; nothing for a version that stores something is damaged.
+fn client_total(version: &ObjectVersion) -> Result<i64, TransformError> {
+    let mut sizes = version.parts.client_sizes.iter().flatten();
+    let sum = sizes.try_fold(0i64, |sum, size| sum.checked_add(*size).ok_or(DAMAGED_PART))?;
+    if sum == 0 && version.size > 0 {
+        return Err(DAMAGED_PART);
     }
-    u64::try_from(version.size).map_err(|_| TransformError::Damaged("size"))
+    Ok(sum)
+}
+
+fn decrypted_total(version: &ObjectVersion) -> Result<i64, TransformError> {
+    let parts = &version.parts.stored_sizes;
+    let size = if parts.is_empty() {
+        let stored = u64::try_from(version.size).map_err(|_| TransformError::Damaged("size"))?;
+        ranges::decrypted_size(stored)?
+    } else {
+        total(parts.iter().map(|size| unsigned(*size).and_then(ranges::decrypted_size)))?
+    };
+    i64::try_from(size).map_err(|_| DAMAGED_PART)
 }
 
 pub(crate) fn stored_index(actual_size: u64, index_chunk: &[u8]) -> Option<Vec<u8>> {

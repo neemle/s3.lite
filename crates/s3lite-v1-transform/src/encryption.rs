@@ -40,10 +40,18 @@ pub(crate) fn read(stored: &Internal<'_>) -> Result<Option<EncryptionRecord>, Tr
     Ok(Some(EncryptionRecord {
         kind,
         key,
-        data_key: data_key(stored)?,
-        context: stored.get(CONTEXT).map(context::parse).transpose()?,
+        data_key: match kind {
+            SseKind::Customer => None,
+            SseKind::Managed | SseKind::Kms => data_key(stored)?,
+        },
+        context: client_context(stored, kind)?,
         multipart: stored.get(MULTIPART).is_some(),
     }))
+}
+
+fn client_context(stored: &Internal<'_>, kind: SseKind) -> Result<Option<KmsContext>, TransformError> {
+    let entry = stored.get(CONTEXT).filter(|_| kind == SseKind::Kms);
+    Ok(entry.map(context::parse).transpose()?.flatten())
 }
 
 fn without_sealed_key(stored: &Internal<'_>) -> Result<Option<EncryptionRecord>, TransformError> {
