@@ -1,4 +1,4 @@
-use super::{ServerConfigV33, upgrade_to_latest_version};
+use super::{ServerConfigV33, config, upgrade_to_latest_version};
 
 #[test]
 fn earlier_config_versions_receive_their_original_default_groups() {

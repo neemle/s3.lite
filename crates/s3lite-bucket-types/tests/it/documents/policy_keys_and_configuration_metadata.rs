@@ -222,6 +222,7 @@ async fn plaintext_target_configs_parse_and_skip_migration_without_a_key_service
 #[test]
 fn legacy_configuration_application_preserves_timestamps_and_ignores_unrelated_keys() {
     use s3lite_bucket_types::{BUCKET_POLICY_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE};
+    use std::collections::HashMap;
 
     let created = Timestamp::from_secs_nanos(1000, 0);
     let existing = Timestamp::from_secs_nanos(2000, 0);

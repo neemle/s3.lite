@@ -178,6 +178,8 @@ fn configuration_timestamps_preserve_nanoseconds_and_normalize_offsets() {
 
 #[tokio::test]
 async fn stored_target_configs_migrate_to_encryption_and_refuse_if_the_key_is_unavailable() {
+    use super::{Read, Store};
+    use s3lite_ctx::Ctx;
     use s3lite_bucket_types::{BucketMetadata, parse_bucket_target_config};
     use s3lite_crypto::internal::kms;
     use s3lite_host_ports::HostBed;

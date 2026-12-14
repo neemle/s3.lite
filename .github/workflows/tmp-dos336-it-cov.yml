@@ -38,7 +38,7 @@ jobs:
             if [ ! -d "crates/$c/tests" ]; then echo "$c: no tests directory" | tee "$out/$c.none"; continue; fi
             cargo llvm-cov clean --workspace
             if ! cargo llvm-cov --branch --no-report --locked --no-fail-fast -p "$c" --test '*' > "$out/$c.test.log" 2>&1; then
-              echo "$c: TEST RUN FAILED"; grep -E -A12 'panicked at|^error' "$out/$c.test.log" | head -120; grep -E 'FAILED|^test result' "$out/$c.test.log"; echo "$c" >> "$out/failed"
+              echo "$c: TEST RUN FAILED"; grep -E -A8 'panicked at|^error' "$out/$c.test.log" | head -700; grep -E 'FAILED|^test result' "$out/$c.test.log"; echo "$c" >> "$out/failed"
             fi
             cargo llvm-cov --branch report -p "$c" --ignore-filename-regex "$ignore" --json --summary-only --output-path "$out/$c.summary.json" || true
             cargo llvm-cov --branch report -p "$c" --ignore-filename-regex "$ignore" --json --output-path "$out/$c.full.json" || true
