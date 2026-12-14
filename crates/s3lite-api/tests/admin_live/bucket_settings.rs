@@ -15,7 +15,7 @@ async fn a_quota_is_set_and_read() {
     admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&quota)).await.done();
     let read = admin.get("/buckets/photos/quota").await.done().json();
     assert_eq!(read["size"], 1048576, "{read}");
-    for body in [json!({"quota": 1, "quotatype": "fifo"}), json!({"quota": 1, "quotatype": "soft"}), json!([])] {
+    for body in [json!({"quota": 1, "quotatype": "fifo"}), json!({"quota": 1, "quotatype": "soft"}), json!("all")] {
         let reply = admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&body)).await;
         assert!(reply.status >= 400, "{body}: {}", reply.text());
     }
