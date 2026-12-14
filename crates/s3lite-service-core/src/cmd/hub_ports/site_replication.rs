@@ -26,6 +26,10 @@ pub trait SiteReplicationHooks: Send + Sync {
     async fn bucket_meta_hook(&self, item: admin_types::SRBucketMeta) -> Result<()>;
     async fn make_bucket_hook(&self, bucket: &str, mut options: MakeBucketOptions) -> Result<()>;
     async fn delete_bucket_hook(&self, bucket: &str, force_delete: bool) -> Result<()>;
+    /// The site group a delete of a bucket belongs to; an error while it is not known. Empty without a site group.
+    async fn bucket_delete_scope(&self) -> Result<String> {
+        Ok(String::new())
+    }
 }
 
 /// The admin API of site replication: group membership and status.

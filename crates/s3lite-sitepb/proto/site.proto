@@ -131,14 +131,18 @@ message IamRevisionsReply {
 
 message BucketOpRequest {
   string bucket = 1;
-  // admin_types::BktOp: "make-with-versioning", "configure-replication", "delete-bucket", "force-delete-bucket",
-  // "purge-deleted-bucket".
+  // admin_types::BktOp: "make-with-versioning", "configure-replication", "silo-delete-bucket",
+  // "purge-deleted-bucket". "delete-bucket" and "force-delete-bucket" are refused.
   string operation = 2;
   // make-with-versioning only.
   bool lock_enabled = 3;
   bool versioning_enabled = 4;
   bool force_create = 5;
   Time created_at = 6;
+  // silo-delete-bucket only: the site group of the delete and the one bucket it may remove.
+  string scope = 7;
+  Time target_created_at = 8;
+  Time deleted_at = 9;
 }
 
 message NetPerfRequest {

@@ -3,7 +3,7 @@
 use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
 use crate::cmd::api_v1::SiteRpc;
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectOptions};
+use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectOptions, ObjectRef, SrBucketDelete};
 use s3lite_sitepb::{SiteBackend, pb};
 use s3lite_types::cmd::BucketNotEmpty;
 use std::path::PathBuf;
@@ -114,4 +114,72 @@ async fn a_site_delete_keeps_the_bucket_when_one_drive_still_holds_a_file() {
     assert_site_delete_keeps(&server, &files).await;
     let paths = server.app.cells.rt.endpoints.read().local_disks_paths();
     assert!(paths.iter().all(|drive| PathBuf::from(drive).join(BUCKET).is_dir()), "every drive has the bucket again");
+}
+
+/// A bucket both sites have as one: made on the first and, through the hook, on the second.
+async fn replicated_bucket(server: &TestServer, options: MakeBucketOptions) {
+    server.objects().make_bucket(&Ctx::background(), BUCKET, options.clone()).await.expect("bucket");
+    server.app.repl.site_replication_sys.make_bucket_hook(BUCKET, options).await.expect("the peer makes the bucket");
+}
+
+/// The delete of a bucket as the S3 call of a client carries it out, up to telling the peers.
+async fn commit_delete(server: &TestServer) {
+    let scope = server.app.repl.site_replication_sys.bucket_delete_scope().await.expect("scope");
+    let options = DeleteBucketOptions { sr_delete_op: MARK_DELETE, sr_delete: Some(SrBucketDelete::local(scope)), ..Default::default() };
+    server.objects().delete_bucket(&Ctx::background(), BUCKET, options).await.expect("the empty bucket is deleted");
+}
+
+async fn tell_peers(server: &TestServer) -> anyhow::Result<()> {
+    server.app.repl.site_replication_sys.delete_bucket_hook(BUCKET, false).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_committed_delete_removes_the_empty_bucket_of_the_peer() {
+    let (first, second) = joined_pair("delete-told").await;
+    replicated_bucket(&first, MakeBucketOptions::default()).await;
+
+    commit_delete(&first).await;
+    tell_peers(&first).await.expect("the peer deletes the bucket");
+
+    assert!(!has_bucket(&second).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_a_peer_refused_is_told_again_by_healing_until_it_is_done() {
+    let (first, second) = joined_pair("delete-retried").await;
+    replicated_bucket(&first, MakeBucketOptions::default()).await;
+    second.put_object(BUCKET, OBJECT, b"data").await;
+
+    commit_delete(&first).await;
+    assert!(tell_peers(&first).await.is_err(), "the peer holds data");
+    assert!(holds(&second, OBJECT).await, "the object of the peer is kept");
+
+    let removed = second.objects().delete_object(&Ctx::background(), ObjectRef::new(BUCKET, OBJECT), ObjectOptions::default()).await;
+    removed.expect("object removed");
+    first.app.repl.site_replication_sys.heal_buckets(&first.objects()).await.expect("healing");
+
+    assert!(!has_bucket(&second).await, "the delete is carried out once the bucket is empty");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_of_one_bucket_keeps_another_one_of_the_same_name() {
+    let (first, second) = joined_pair("delete-identity").await;
+    second.make_bucket(BUCKET).await;
+    first.make_bucket(BUCKET).await;
+
+    commit_delete(&first).await;
+
+    assert!(tell_peers(&first).await.is_err(), "the peer's bucket was made at another time");
+    assert!(has_bucket(&second).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_delete_keeps_a_bucket_with_object_lock() {
+    let (first, second) = joined_pair("delete-locked").await;
+    replicated_bucket(&first, MakeBucketOptions { lock_enabled: true, versioning_enabled: true, ..Default::default() }).await;
+
+    commit_delete(&first).await;
+
+    assert!(tell_peers(&first).await.is_err(), "a bucket with object lock stays at the peer");
+    assert!(has_bucket(&second).await);
 }

@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
     BUCKET_META_PREFIX, BucketReplicationConfigNotFound, DELETED_BUCKETS_PREFIX,
-    GLOBAL_CONTEXT, MARK_DELETE, NO_ERROR, NO_OP, OBJECT_LOCK_CONFIG, ObjectLayer, PURGE,
+    GLOBAL_CONTEXT, NO_ERROR, NO_OP, OBJECT_LOCK_CONFIG, ObjectLayer, PURGE,
     ReplState, SrState, ValidateReplicationDestinationOptions, admin_types, repl_log_once_if,
     validate_replication_destination, wrap_sr_err,
 };
@@ -67,7 +67,8 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
         server_pools.delete_bucket_on_peers(&deleted_path).await;
     }
 
-/// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
+/// healBucket creates the bucket where it is missing and purges what is left of a deleted one. It deletes no bucket:
+    /// what the sites report of each other does not say which bucket a delete meant.
     pub async fn heal_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
         let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
@@ -76,6 +77,10 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
             return Ok(());
         }
         let presence = BucketPresence::survey(bucket_stats);
+        // A bucket this site deleted and could not tell every peer of: told again, from its own record.
+        if presence.missing_bucket.contains(&self.deployment_id()) {
+            self.delete_bucket_hook(bucket, false).await?;
+        }
         let latest_meta = bucket_stats.get(&presence.latest_id).map_or_default(|summary| summary.meta.clone());
         if presence.latest_id != self.deployment_id() {
             return Ok(());
@@ -90,8 +95,6 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
         }
         if delete_op == PURGE {
             heal.purge_deleted(obj_api).await
-        } else if delete_op == MARK_DELETE {
-            heal.mark_deleted().await
         } else {
             Ok(())
         }

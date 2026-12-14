@@ -93,6 +93,7 @@ mod erasure_server_pools_copy_list;
 mod erasure_server_pools_new;
 mod erasure_server_pools_abort_complete;
 mod erasure_server_pools_delete_complete;
+mod erasure_server_pools_site_delete;
 mod erasure_server_pools_heal_list;
 mod erasure_server_pools_put_transition;
 mod erasure_server_pools_decom;

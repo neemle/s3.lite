@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use base64::Engine;
 use crate::{
-    DeleteBucketOptions, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, MakeBucketOptions, ObjectLayer,
+    ENABLED_BUCKET_OBJECT_LOCK_CONFIG, MakeBucketOptions, ObjectLayer,
     SiteClient, SrState, admin_types,
 };
 use anyhow::anyhow;
@@ -35,7 +35,8 @@ pub(super) fn site_client(&self, deployment_id: &str) -> Result<SiteClient> {
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {deployment_id}: {error}"))).unwrap_err())
     }
 
-pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> anyhow::Error {
+#[cfg(test)]
+    pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> anyhow::Error {
         let failure = anyhow!("error healing bucket for site replication {error} from {} -> {}", self.latest_peer_name, self.peer_name(&self.site.deployment_id()));
         self.state.annotate_err(annotation, Err(failure)).unwrap_err()
     }
@@ -74,8 +75,9 @@ pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> a
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(error)).unwrap_err())
     }
 
-pub async fn delete_locally(&self) -> Result<()> {
-        let deleted = self.site.peer_bucket_delete_handler(self.bucket, DeleteBucketOptions { force: true, ..Default::default() }).await;
+#[cfg(test)]
+    pub async fn delete_locally(&self) -> Result<()> {
+        let deleted = self.site.peer_bucket_delete_handler(self.bucket, crate::DeleteBucketOptions { force: true, ..Default::default() }).await;
         deleted.map_err(|error| self.failure_of_local_heal(DELETE_BUCKET, error))
     }
 
@@ -100,7 +102,8 @@ fn annotated_peer_failure(&self, peer_name: &str, annotation: &str, error: anyho
         Ok(())
     }
 
-/// Marks buckets deleted on remaining peers.
+/// Marks buckets deleted on remaining peers. No healing does it.
+    #[cfg(test)]
     pub(super) async fn mark_deleted(&self) -> Result<()> {
         for deployment_id in self.presence.with_bucket.iter() {
             if *deployment_id == self.site.deployment_id() {
