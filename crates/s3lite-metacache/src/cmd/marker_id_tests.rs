@@ -29,7 +29,7 @@ fn a_marker_cache_id_names_one_plain_segment() {
         listing.parse_marker();
         assert_eq!(listing.marker, "annual/report.pdf");
         assert!(listing.create, "{name:?}");
-        assert!(uuid::Uuid::parse_str(&listing.id).is_ok(), "{name:?} became the cache id {:?}", listing.id);
+        assert!(uuid::Uuid::parse_str(&listing.id).is_ok(), "{name:?} became the cache id");
     }
 }
 

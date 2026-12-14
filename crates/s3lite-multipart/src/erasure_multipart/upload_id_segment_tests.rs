@@ -18,19 +18,25 @@ fn unknown<T>(result: &crate::prelude::Result<T>) -> bool {
     result.as_ref().err().is_some_and(|error| s3lite_errkit::find::<_, InvalidUploadID>(error).is_some())
 }
 
+/// An operation that does not come back has not answered that there is no such upload either.
+async fn bounded<T>(operation: impl std::future::Future<Output = crate::prelude::Result<T>>) -> crate::prelude::Result<T> {
+    let limit = std::time::Duration::from_secs(10);
+    tokio::time::timeout(limit, operation).await.unwrap_or_else(|elapsed| Err(elapsed.into()))
+}
+
 /// The operations that did not answer the id with "no such upload".
 async fn accepted_by(set: &ErasureObjects, upload_id: &str) -> Vec<&'static str> {
     let upload = UploadRef::new(BUCKET, OBJECT, upload_id);
     let page = PartsPage { max_parts: 10, part_number_marker: 0 };
-    let info = unknown(&set.get_multipart_info(BUCKET, OBJECT, upload_id, ObjectOptions::default()).await);
-    let listed = unknown(&set.list_object_parts(upload, page, ObjectOptions::default()).await);
+    let info = unknown(&bounded(set.get_multipart_info(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
+    let listed = unknown(&bounded(set.list_object_parts(upload, page, ObjectOptions::default())).await);
     let part = PartRef { upload, part_id: 1 };
-    let stored = set.put_object_part(part, &mut upload_body(b"photo"), ObjectOptions::default()).await;
+    let stored = bounded(set.put_object_part(part, &mut upload_body(b"photo"), ObjectOptions::default())).await;
     let put = unknown(&stored);
     let e_tag = stored.map(|part| part.e_tag).unwrap_or_default();
     let parts = [CompletePart { part_number: 1, e_tag, ..Default::default() }];
-    let completed = unknown(&set.complete_multipart_upload(upload, &parts, ObjectOptions::default()).await);
-    let aborted = unknown(&set.abort_multipart_upload(BUCKET, OBJECT, upload_id, ObjectOptions::default()).await);
+    let completed = unknown(&bounded(set.complete_multipart_upload(upload, &parts, ObjectOptions::default())).await);
+    let aborted = unknown(&bounded(set.abort_multipart_upload(BUCKET, OBJECT, upload_id, ObjectOptions::default())).await);
     let refused = [("info", info), ("list parts", listed), ("put part", put), ("complete", completed), ("abort", aborted)];
     refused.into_iter().filter(|(_, refused)| !refused).map(|(operation, _)| operation).collect()
 }
