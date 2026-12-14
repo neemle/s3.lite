@@ -2,6 +2,7 @@
 use crate::fixture::{BUCKET, Drive, FIRST, FaultyHost, committed, ctx, version};
 use crate::ops::observe;
 use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, RenameMove, StoragePath, VersionLoc};
+use s3lite_types::cmd::CHECK_PART_SUCCESS;
 use s3lite_types::cmd::storage_errors::StorageError;
 
 /// Every writing operation on the given volume and path: the names of those that did not fail.
@@ -46,7 +47,7 @@ async fn accepted_reads(drive: &Drive, volume: &str, path: &str) -> Vec<&'static
         ("read_file", api.read_file(&ctx(), at(), slice, None).await.is_ok()),
         ("read_file_stream", api.read_file_stream(&ctx(), at(), 0, 1).await.is_ok()),
         ("check_parts", api.check_parts(&ctx(), owned().0, owned().1, info()).await.is_ok()),
-        ("verify_file", api.verify_file(&ctx(), owned().0, owned().1, info()).await.is_ok()),
+        ("verify_file", api.verify_file(&ctx(), owned().0, owned().1, info()).await.is_ok_and(|found| found.results.contains(&CHECK_PART_SUCCESS))),
     ];
     outcomes.into_iter().filter(|(_, ok)| *ok).map(|(name, _)| name).collect()
 }

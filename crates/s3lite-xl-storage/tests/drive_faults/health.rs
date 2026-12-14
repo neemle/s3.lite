@@ -54,13 +54,14 @@ async fn offline(drive: &Drive) -> bool {
     listed.is_err_and(|error| s3lite_errkit::has(&error, &StorageError::FaultyDisk))
 }
 
-/// Whether the drive gets to be offline (`wanted`) or online within half a minute.
+/// Whether the drive gets to be offline (`wanted`) or online within a minute. The pause between two looks is longer
+/// than the window in which a call that succeeded spares the drive its probe.
 async fn becomes(drive: &Drive, wanted: bool) -> bool {
-    for _ in 0..300 {
+    for _ in 0..75 {
         if offline(drive).await == wanted {
             return true;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(800)).await;
     }
     false
 }
@@ -107,6 +108,7 @@ impl XlStorageHost for Monitored {
 #[tokio::test]
 async fn a_monitored_drive_with_the_usual_deadline_serves_calls() {
     let drive = open(Arc::new(Monitored(DefaultXlStorageHost::new())), true);
+    tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(drive.api().list_vols(&ctx()).await.is_ok());
     drive.api().close().unwrap();
 }

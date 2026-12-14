@@ -32,7 +32,7 @@ jobs:
           target-cache: "false"
       - name: Integration tests only, one report per crate
         env:
-          CRATES: xl-storage erasure
+          CRATES: xl-storage ports
         run: |
           mkdir -p .check/cov
           cat > .check/cov/run.sh <<'SH'
