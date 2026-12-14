@@ -85,6 +85,7 @@ mod server;
 mod server_info;
 mod service_account_policies;
 mod service_calls;
+mod site_bucket_delete;
 mod site_rpc_calls;
 mod site_rpc_status;
 mod speedtest_edges;

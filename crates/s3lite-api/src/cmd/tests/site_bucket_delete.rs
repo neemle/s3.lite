@@ -1,0 +1,116 @@
+//! What a replicated bucket delete may remove: nothing a peer site still holds because of what a status says, nothing
+//! because a peer names a bucket, and nothing but empty directories on the site itself.
+use super::server::{ROOT_ACCESS_KEY, ROOT_SECRET_KEY, TestServer};
+use crate::cmd::api_v1::SiteRpc;
+use crate::cmd::*;
+use s3lite_ctx::Ctx;
+use s3lite_sitepb::{SiteBackend, pb};
+use std::path::PathBuf;
+
+const BUCKET: &str = "records";
+const OBJECT: &str = "kept";
+
+fn site(name: &str, server: &TestServer) -> serde_json::Value {
+    serde_json::json!({"name": name, "endpoints": format!("http://{}", server.address()), "accessKey": ROOT_ACCESS_KEY, "secretKey": ROOT_SECRET_KEY})
+}
+
+async fn joined_pair(tag: &str) -> (TestServer, TestServer) {
+    let first = TestServer::start_listening(&format!("{tag}-first")).await;
+    let second = TestServer::start_listening(&format!("{tag}-second")).await;
+    let joined = first.put("/api/v1/site-replication", serde_json::json!([site("alpha", &first), site("beta", &second)]).to_string()).await;
+    assert_eq!(joined.status, 200, "{}", joined.text());
+    assert_eq!(joined.json()["success"], true, "{}", joined.text());
+    (first, second)
+}
+
+async fn holds(server: &TestServer, object: &str) -> bool {
+    server.objects().get_object_info(&Ctx::background(), BUCKET, object, ObjectOptions::default()).await.is_ok()
+}
+
+async fn has_bucket(server: &TestServer) -> bool {
+    server.objects().get_bucket_info(&Ctx::background(), BUCKET, BucketOptions::default()).await.is_ok()
+}
+
+/// A delete as the site commits it, which the peer has not heard of.
+async fn delete_here(server: &TestServer) -> anyhow::Result<()> {
+    let options = DeleteBucketOptions { sr_delete_op: MARK_DELETE, ..Default::default() };
+    server.objects().delete_bucket(&Ctx::background(), BUCKET, options).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn healing_after_a_delete_keeps_what_a_peer_wrote_into_the_bucket_meanwhile() {
+    let (first, second) = joined_pair("delete-heal-written").await;
+    let options = MakeBucketOptions { versioning_enabled: true, ..Default::default() };
+    first.objects().make_bucket(&Ctx::background(), BUCKET, options.clone()).await.expect("bucket");
+    first.app.repl.site_replication_sys.make_bucket_hook(BUCKET, options).await.expect("the peer makes the bucket");
+    delete_here(&first).await.expect("the empty bucket is deleted");
+    second.put_object(BUCKET, OBJECT, b"written while the sites were apart").await;
+
+    first.app.repl.site_replication_sys.heal_buckets(&first.objects()).await.expect("healing");
+
+    assert!(holds(&second, OBJECT).await, "the object of the peer is kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn healing_after_a_delete_keeps_a_bucket_of_the_same_name_that_a_peer_made_itself() {
+    let (first, second) = joined_pair("delete-heal-other").await;
+    second.make_bucket(BUCKET).await;
+    second.put_object(BUCKET, OBJECT, b"of another bucket").await;
+    first.make_bucket(BUCKET).await;
+    delete_here(&first).await.expect("the empty bucket is deleted");
+
+    first.app.repl.site_replication_sys.heal_buckets(&first.objects()).await.expect("healing");
+
+    assert!(holds(&second, OBJECT).await, "the object of the peer is kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_that_only_names_a_bucket_does_not_delete_it() {
+    let (_first, second) = joined_pair("delete-by-name").await;
+    second.make_bucket(BUCKET).await;
+    let rpc = SiteRpc { host: second.app.host_ports(), app: second.app };
+    let named = |operation: &str| pb::BucketOpRequest { bucket: BUCKET.to_string(), operation: operation.to_string(), ..Default::default() };
+
+    assert!(rpc.bucket_op(named("delete-bucket")).await.is_err(), "a delete without the identity of the bucket");
+    assert!(has_bucket(&second).await, "the empty bucket is kept");
+    second.put_object(BUCKET, OBJECT, b"data").await;
+    assert!(rpc.bucket_op(named("force-delete-bucket")).await.is_err(), "a force delete");
+    assert!(holds(&second, OBJECT).await, "the object is kept");
+}
+
+/// A file of an upload in flight: it is in the volume of the bucket on the given drives, and no listing shows it.
+async fn server_with_unlisted_file(tag: &str, drives: usize) -> (TestServer, Vec<PathBuf>) {
+    let server = TestServer::start(tag).await;
+    server.make_bucket(BUCKET).await;
+    let paths = server.app.cells.rt.endpoints.read().local_disks_paths();
+    let files: Vec<PathBuf> = paths.iter().take(drives).map(|drive| PathBuf::from(drive).join(BUCKET).join("in-flight").join("part.1")).collect();
+    for file in &files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"acknowledged bytes").unwrap();
+    }
+    (server, files)
+}
+
+async fn assert_site_delete_keeps(server: &TestServer, files: &[PathBuf]) {
+    let error = delete_here(server).await.expect_err("the bucket still holds a file");
+
+    assert!(s3lite_errkit::find::<_, BucketNotEmpty>(&error).is_some(), "{error:#}");
+    assert!(files.iter().all(|file| file.exists()), "the files are kept");
+    assert!(has_bucket(server).await, "the bucket is kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_delete_removes_empty_directories_only() {
+    let (server, files) = server_with_unlisted_file("delete-unlisted", 4).await;
+
+    assert_site_delete_keeps(&server, &files).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_site_delete_keeps_the_bucket_when_one_drive_still_holds_a_file() {
+    let (server, files) = server_with_unlisted_file("delete-unlisted-one", 1).await;
+
+    assert_site_delete_keeps(&server, &files).await;
+    let paths = server.app.cells.rt.endpoints.read().local_disks_paths();
+    assert!(paths.iter().all(|drive| PathBuf::from(drive).join(BUCKET).is_dir()), "every drive has the bucket again");
+}
