@@ -4,6 +4,7 @@
 mod layout_names;
 mod layout_paths;
 mod layout_record;
+mod metadata_records;
 mod shard_coding;
 mod shard_damage;
 mod shard_placement;
