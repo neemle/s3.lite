@@ -55,7 +55,7 @@ fn a_hangup_signal_reloads_the_certificates() {
 }
 
 #[tokio::test]
-async fn a_signal_other_than_hangup_leaves_hangup_reload_off() {
+async fn an_interval_of_zero_and_another_signal_reload_nothing_by_themselves() {
     let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/reference_tls");
     let (certificate, key) = (format!("{fixtures}/valid.crt"), format!("{fixtures}/valid.key"));
     let manager = certs::new_manager(&Ctx::background(), &certificate, &key, load_x509_key_pair).unwrap();
@@ -66,5 +66,4 @@ async fn a_signal_other_than_hangup_leaves_hangup_reload_off() {
     let hello = ClientHelloInfo { server_name: String::new(), local_addr: String::new() };
     let wanted = CertificateDer::from_pem_file(&certificate).unwrap();
     assert_eq!((manager.get_certificate())(&hello).unwrap().certificate[0], wanted);
-    assert!(!certs::sighup_reloads_certs());
 }

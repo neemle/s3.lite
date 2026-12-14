@@ -1,6 +1,7 @@
-//! A listener that cannot accept (no file descriptor left) says so to its caller. The limit is of the process, so the
+//! A listener that cannot accept and a dialer that cannot open a socket (no file descriptor left) say so. The limit is of the process, so the
 //! case runs in a process of its own.
 use s3lite_http::internal::http::{self as x, TCPOptions};
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const CHILD: &str = "S3LITE_HTTP_TEST_ACCEPT_CHILD";
@@ -19,9 +20,12 @@ async fn accept_without_descriptors() {
     listener.start();
     let _connection = client.connect(address).await.unwrap();
     let error = listener.accept_conn().await.err().unwrap();
+    let dial = x::new_internode_dial_context(Duration::from_secs(5), TCPOptions::default());
+    let undialed = dial(CancellationToken::new(), "tcp".to_string(), address.to_string()).await.err().unwrap();
     assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) }, 0);
     let cause = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error);
     assert_eq!(cause, Some(libc::EMFILE), "{error}");
+    assert!(format!("{undialed:#}").contains("Too many open files"), "{undialed:#}");
     listener.close();
 }
 
