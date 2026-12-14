@@ -1,0 +1,118 @@
+use super::support::*;
+use s3lite_ports::ports::transform::TierFormat;
+use s3lite_stored_model::{RestoreState, TransformError, Transition};
+use xxhash_rust::xxh3::xxh3_64;
+
+const STATUS: (&str, &str) = ("x-s3lite-internal-transition-status", "complete");
+const OBJECT: (&str, &str) = ("x-s3lite-internal-transitioned-object", "a/b/c/d");
+const REMOTE: (&str, &str) = ("x-s3lite-internal-transitioned-versionID", "v7");
+const TIER: (&str, &str) = ("x-s3lite-internal-transition-tier", "COLD");
+const NEW_YEAR: i64 = 4_102_444_800;
+
+fn moved(remote_version: &str) -> Transition {
+    Transition {
+        object: "a/b/c/d".to_string(),
+        remote_version: remote_version.to_string(),
+        tier: "COLD".to_string(),
+    }
+}
+
+fn read(system: &[(&str, &str)]) -> Result<Option<Transition>, TransformError> {
+    transform().read_transition(&entries(system))
+}
+
+#[test]
+fn a_version_is_on_a_tier_only_when_the_move_is_complete() {
+    assert_eq!(read(&[]), Ok(None));
+    let pending = ("x-s3lite-internal-transition-status", "pending");
+    assert_eq!(read(&[pending, OBJECT, TIER]), Ok(None));
+    assert_eq!(read(&[STATUS, OBJECT, REMOTE, TIER]), Ok(Some(moved("v7"))));
+    assert_eq!(read(&[STATUS, OBJECT, TIER]), Ok(Some(moved(""))));
+}
+
+#[test]
+fn a_complete_move_names_its_object_and_tier() {
+    let damaged = Err(TransformError::Damaged("transition"));
+    assert_eq!(read(&[STATUS, TIER]), damaged);
+    assert_eq!(read(&[STATUS, OBJECT]), damaged);
+    let mut system = entries(&[STATUS, OBJECT]);
+    system.push((TIER.0.as_bytes().to_vec(), vec![0xFF]));
+    assert_eq!(transform().read_transition(&system), damaged);
+    let mut system = entries(&[STATUS, OBJECT, TIER]);
+    system.push((b"x-s3lite-internal-transitioned-versionID".to_vec(), vec![0xFF]));
+    assert_eq!(transform().read_transition(&system), damaged);
+}
+
+#[test]
+fn the_move_is_written_in_lower_case_with_the_version_key_always_present() {
+    let written = transform().transition_entries(&moved(""));
+    let empty = (REMOTE.0, "");
+    assert_eq!(written, entries(&[STATUS, OBJECT, empty, TIER]));
+}
+
+#[test]
+fn a_remote_object_is_named_by_deployment_bucket_and_a_fresh_identifier() {
+    let id = [
+        0x3f, 0xa2, 0x00, 0x01, 0x02, 0x03, 0x40, 0x05, 0x86, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+    ];
+    let name = transform().remote_object_name("deploy-1", "photos", id);
+    let hash = xxh3_64(b"deploy-1/photos");
+    let wanted = format!("{hash:x}/3f/a2/3fa20001-0203-4005-8607-08090a0b0c0d");
+    assert_eq!(name, wanted);
+}
+
+#[test]
+fn a_tier_prefix_is_joined_with_one_slash() {
+    let key = |prefix| transform().remote_key(prefix, "h/aa/bb/u");
+    assert_eq!(key(""), "h/aa/bb/u");
+    assert_eq!(key("cold"), "cold/h/aa/bb/u");
+    assert_eq!(key("cold/"), "cold/h/aa/bb/u");
+}
+
+#[test]
+fn a_restore_entry_states_a_running_or_finished_restore() {
+    let read = |value| transform().read_restore(value);
+    assert_eq!(read(r#"ongoing-request="true""#), Some(RestoreState::Ongoing));
+    assert_eq!(read(" ongoing-request =true"), Some(RestoreState::Ongoing));
+    let done = Some(RestoreState::Restored {
+        expires_unix: NEW_YEAR,
+    });
+    assert_eq!(read(r#"ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#), done);
+    assert_eq!(read("ongoing-request=false,  expiry-date =Fri, 1 Jan 2100 00:00:00 GMT"), done);
+}
+
+#[test]
+fn any_other_restore_value_states_nothing() {
+    let cases = [
+        "",
+        "ongoing-request",
+        r#"other="true""#,
+        r#"ongoing-request="maybe""#,
+        r#"ongoing-request="false""#,
+        r#"ongoing-request="true", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date"#,
+        r#"ongoing-request="false", until="Fri, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date= "Fri, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="Thu, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="Friday, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="tomorrow""#,
+    ];
+    for value in cases {
+        assert_eq!(transform().read_restore(value), None, "{value}");
+    }
+}
+
+#[test]
+fn a_restore_state_is_written_in_the_usual_form() {
+    let ongoing = transform().restore_value(RestoreState::Ongoing);
+    assert_eq!(ongoing, Ok(r#"ongoing-request="true""#.to_string()));
+    let done = transform().restore_value(RestoreState::Restored {
+        expires_unix: NEW_YEAR,
+    });
+    let wanted = r#"ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT""#;
+    assert_eq!(done, Ok(wanted.to_string()));
+    let never = transform().restore_value(RestoreState::Restored {
+        expires_unix: i64::MAX,
+    });
+    assert_eq!(never, Err(TransformError::Invalid("expiry date")));
+}

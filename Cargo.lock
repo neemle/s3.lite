@@ -7255,6 +7255,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-transform"
+version = "0.0.1"
+dependencies = [
+ "aes-gcm",
+ "base64 0.23.1",
+ "chacha20poly1305",
+ "chrono",
+ "hex",
+ "hmac 0.13.0",
+ "md-5",
+ "s3lite-ports",
+ "s3lite-s2",
+ "s3lite-sio",
+ "s3lite-stored-model",
+ "serde_json",
+ "sha2 0.11.1",
+ "uuid",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "s3lite-xl-storage"
 version = "0.0.1"
 dependencies = [

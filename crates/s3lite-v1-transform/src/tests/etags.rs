@@ -1,0 +1,74 @@
+use super::support::*;
+use md5::{Digest, Md5};
+use s3lite_ports::ports::transform::EncryptionFormat;
+use s3lite_stored_model::{SseKind, TransformError};
+
+const SOURCE: [u8; 16] = [0x6B; 16];
+
+fn stored() -> String {
+    transform().stored_etag(&OBJECT_KEY, &SOURCE).expect("seal")
+}
+
+#[test]
+fn a_stored_etag_is_the_sealed_source_in_hex() {
+    let text = stored();
+    assert_eq!(text.len(), 96);
+    assert_eq!(text, text.to_ascii_lowercase());
+    let key = hmac(&OBJECT_KEY.0, &[b"SSE-etag"]);
+    assert_eq!(open_package(&key, &hex::decode(&text).expect("hex")), SOURCE);
+}
+
+#[test]
+fn an_empty_source_stays_empty() {
+    assert_eq!(transform().stored_etag(&OBJECT_KEY, &[]), Ok(String::new()));
+}
+
+#[test]
+fn a_managed_key_object_shows_the_source_and_the_others_the_package_tag() {
+    let text = stored();
+    let managed = transform().client_etag(SseKind::Managed, Some(&OBJECT_KEY), &text);
+    assert_eq!(managed, Ok(hex::encode(SOURCE)));
+    for kind in [SseKind::Kms, SseKind::Customer] {
+        let shown = transform().client_etag(kind, None, &text);
+        assert_eq!(shown, Ok(text[64..].to_string()));
+    }
+}
+
+#[test]
+fn a_multipart_or_unsealed_value_is_shown_as_stored() {
+    let plain = hex::encode(SOURCE);
+    for text in ["0123456789abcdef0123456789abcdef-3", plain.as_str(), "aabb", ""] {
+        for kind in [SseKind::Managed, SseKind::Kms, SseKind::Customer] {
+            let shown = transform().client_etag(kind, None, text);
+            assert_eq!(shown, Ok(text.to_string()));
+        }
+    }
+}
+
+#[test]
+fn a_value_that_is_no_hex_text_is_damaged() {
+    let shown = transform().client_etag(SseKind::Customer, None, "not hex");
+    assert_eq!(shown, Err(TransformError::Damaged("etag")));
+}
+
+#[test]
+fn a_managed_key_object_needs_its_object_key() {
+    let shown = transform().client_etag(SseKind::Managed, None, &stored());
+    assert_eq!(shown, Err(TransformError::Invalid("object key required")));
+}
+
+#[test]
+fn a_changed_sealed_value_is_not_shown() {
+    let mut bytes = hex::decode(stored()).expect("hex");
+    bytes[20] ^= 1;
+    let shown = transform().client_etag(SseKind::Managed, Some(&OBJECT_KEY), &hex::encode(bytes));
+    assert_eq!(shown, Err(TransformError::NotAuthentic));
+}
+
+#[test]
+fn a_multipart_etag_digests_the_bytes_of_the_part_etags() {
+    let parts = [hex::encode(SOURCE), "part two".to_string()];
+    let joined = [SOURCE.to_vec(), b"part two".to_vec()].concat();
+    let wanted = format!("{}-2", hex::encode(Md5::digest(joined)));
+    assert_eq!(transform().multipart_etag(&[&parts[0], &parts[1]]), wanted);
+}
