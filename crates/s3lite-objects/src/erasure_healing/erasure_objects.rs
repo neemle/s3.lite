@@ -47,7 +47,10 @@ impl ErasureObjects {
 
         let listed = list_path_raw(&ctx, options).await;
         cancel.cancel();
-        listed.map_err(|err| anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"))
+        listed.map_err(|err| {
+            let message = format!("listPathRaw returned {err}: opts(listPathRawOptions)");
+            err.context(message)
+        })
     }
 }
 

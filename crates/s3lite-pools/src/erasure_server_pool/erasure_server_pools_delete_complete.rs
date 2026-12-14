@@ -155,13 +155,15 @@ impl ErasureServerPools {
                 return Err(to_object_err(err, &[bucket]));
             }
 
-            tokio::select! {
-                _ = timeout_ctx.cancelled() => Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled)),
-                found = results_rx.recv() => match found {
-                    Some(found) => Err(self.bucket_not_empty_error(&timeout_ctx, bucket, found)),
-                    None => Ok(()),
-                },
+            let found = tokio::select! {
+                _ = timeout_ctx.cancelled() => None,
+                found = results_rx.recv() => found,
+            };
+            // A walk that its context cut short closes the results just as a completed one does.
+            if let Some(ended) = timeout_ctx.err() {
+                return Err(anyhow::Error::from(ended));
             }
+            found.map_or(Ok(()), |found| Err(self.bucket_not_empty_error(&timeout_ctx, bucket, found)))
         }.await;
         timeout_ctx.cancel();
         verify

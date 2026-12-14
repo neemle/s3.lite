@@ -17,8 +17,8 @@ pub(super) async fn run(self, mut merged_rx: tokio::sync::mpsc::Receiver<MetaCac
         // body; the `defer` of the reference task runs once the loop is left
         self.forward(&mut merged_rx, err_rx).await;
         // defer func() { select { case <-ctx.Done(): sendErr(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))) default: }; SafeClose(results); cancelCause(nil) }()
-        if self.results.cancel.ctx.is_cancelled() {
-            self.results.send_err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled)).await;
+        if let Some(ended) = self.results.cancel.ended_by() {
+            self.results.send_err(ended).await;
         }
         let WalkResults { results, cancel, .. } = self.results;
         drop(results);
@@ -31,8 +31,11 @@ async fn forward(&self, merged_rx: &mut tokio::sync::mpsc::Receiver<MetaCacheEnt
                 return;
             }
         }
-        if let Ok(Some(err)) = err_rx.await {
-            self.results.send_err(err).await;
+        match err_rx.await {
+            Ok(None) => {}
+            // As in the reference, the cause of the walk stands for the error the merge saw.
+            Ok(Some(err)) => self.results.send_err(self.results.cancel.ended_by().unwrap_or(err)).await,
+            Err(gone) => self.results.send_err(anyhow::Error::new(gone).context("walk: the merge of the listings ended without its result")).await,
         }
     }
 

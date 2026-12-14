@@ -22,4 +22,10 @@ pub(super) fn cancel(&self, err: Option<Error>) {
             None => anyhow::Error::from(s3lite_ctx::CtxError::Canceled),
         }
     }
+
+// The error that stopped the walk, else why its context ended; None while it runs.
+    pub(super) fn ended_by(&self) -> Option<Error> {
+        let reason = self.ctx.err()?;
+        Some(self.cause.lock().as_ref().map_or_else(|| anyhow::Error::from(reason), s3lite_errkit::Shared::error))
+    }
 }
