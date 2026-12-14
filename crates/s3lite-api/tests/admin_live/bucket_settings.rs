@@ -12,11 +12,20 @@ async fn with_bucket(tag: &str) -> Admin {
 async fn a_quota_is_set_and_read() {
     let admin = with_bucket("bucket-quota").await;
     let quota = json!({"quota": 1048576, "size": 1048576, "quotatype": "hard"});
-    admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&quota)).await.done();
+    admin
+        .send(Call::admin("PUT", "/buckets/photos/quota").json(&quota))
+        .await
+        .done();
     let read = admin.get("/buckets/photos/quota").await.done().json();
     assert_eq!(read["size"], 1048576, "{read}");
-    for body in [json!({"quota": 1, "quotatype": "fifo"}), json!({"quota": 1, "quotatype": "soft"}), json!("all")] {
-        let reply = admin.send(Call::admin("PUT", "/buckets/photos/quota").json(&body)).await;
+    for body in [
+        json!({"quota": 1, "quotatype": "fifo"}),
+        json!({"quota": 1, "quotatype": "soft"}),
+        json!("all"),
+    ] {
+        let reply = admin
+            .send(Call::admin("PUT", "/buckets/photos/quota").json(&body))
+            .await;
         assert!(reply.status >= 400, "{body}: {}", reply.text());
     }
 }
@@ -42,9 +51,13 @@ async fn a_bucket_without_replication_has_no_targets_and_no_status() {
         let reply = admin.get(&format!("/buckets/photos/replication/{path}")).await;
         assert!(reply.status >= 400, "{path}: {}", reply.text());
     }
-    let reset = admin.send(Call::admin("PUT", "/buckets/photos/replication/reset")).await;
+    let reset = admin
+        .send(Call::admin("PUT", "/buckets/photos/replication/reset"))
+        .await;
     assert!(reset.status >= 400, "{}", reset.text());
-    let diff = admin.send(Call::admin("POST", "/buckets/photos/replication/diff")).await;
+    let diff = admin
+        .send(Call::admin("POST", "/buckets/photos/replication/diff"))
+        .await;
     assert!(diff.status >= 400, "{}", diff.text());
     admin.get("/buckets/photos/replication/mrf").await.done();
 }
@@ -72,11 +85,22 @@ async fn remote_targets_that_can_not_be_reached_or_read_are_refused() {
 async fn the_exported_metadata_recreates_the_bucket_elsewhere() {
     let source = with_bucket("metadata-source").await;
     let quota = json!({"quota": 2048, "size": 2048, "quotatype": "hard"});
-    source.send(Call::admin("PUT", "/buckets/photos/quota").json(&quota)).await.done();
-    let zip = source.send(Call::admin("GET", "/bucket-metadata").query("bucket", "photos")).await.done().body;
+    source
+        .send(Call::admin("PUT", "/buckets/photos/quota").json(&quota))
+        .await
+        .done();
+    let zip = source
+        .send(Call::admin("GET", "/bucket-metadata").query("bucket", "photos"))
+        .await
+        .done()
+        .body;
     assert!(zip.starts_with(b"PK"));
     let target = Admin::start("metadata-target").await;
-    let report = target.send(Call::admin("PUT", "/bucket-metadata").body(zip)).await.done().json();
+    let report = target
+        .send(Call::admin("PUT", "/bucket-metadata").body(zip))
+        .await
+        .done()
+        .json();
     assert!(report.to_string().contains("photos"), "{report}");
     let read = target.get("/buckets/photos/quota").await.done().json();
     assert_eq!(read["size"], 2048, "{read}");
@@ -98,7 +122,12 @@ async fn a_user_without_policy_changes_no_bucket() {
     let admin = with_bucket("bucket-denied").await;
     admin.server.add_user("alice", "alice-secret-key-1", None).await;
     let alice = Keys::new("alice", "alice-secret-key-1");
-    let paths = ["/buckets/photos/quota", "/buckets/photos/replication-targets", "/bucket-metadata", "/tiers"];
+    let paths = [
+        "/buckets/photos/quota",
+        "/buckets/photos/replication-targets",
+        "/bucket-metadata",
+        "/tiers",
+    ];
     for path in paths {
         admin.send_as(&alice, Call::admin("GET", path)).await.refused(403);
     }

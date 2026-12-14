@@ -47,8 +47,12 @@ async fn web_identity(admin: &Admin, token: &str, extra: &str) -> Reply {
 
 async fn role_arn(admin: &Admin) -> String {
     let items = admin.get("/identity-providers/openid").await.done().json();
-    let corp = items.as_array().and_then(|list| list.iter().find(|item| item["name"] == "corp"));
-    corp.and_then(|item| item["roleARN"].as_str()).expect("the role of the provider").to_string()
+    let corp = items
+        .as_array()
+        .and_then(|list| list.iter().find(|item| item["name"] == "corp"));
+    corp.and_then(|item| item["roleARN"].as_str())
+        .expect("the role of the provider")
+        .to_string()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -66,12 +70,19 @@ async fn a_token_with_a_policy_claim_logs_in_by_both_flavours() {
     let token = token(&idp);
     let reply = web_identity(&admin, &token, "").await.done();
     assert_eq!(element(&reply.text(), "SubjectFromWebIdentityToken"), "user-1");
-    admin.send_as(&keys_of_login(&reply), Call::admin("GET", "/account")).await.done();
+    admin
+        .send_as(&keys_of_login(&reply), Call::admin("GET", "/account"))
+        .await
+        .done();
     let form = format!("Action=AssumeRoleWithClientGrants&Version=2011-06-15&Token={token}&DurationSeconds=900");
     let grants = admin.sts(&form).await.done();
     assert_eq!(element(&grants.text(), "SubjectFromToken"), "user-1");
     let list = Call::admin("GET", "/openid/access-keys").query("listType", "sts-only");
-    let listed = admin.send(list.query("allConfigs", "true").query("all", "true")).await.done().text();
+    let listed = admin
+        .send(list.query("allConfigs", "true").query("all", "true"))
+        .await
+        .done()
+        .text();
     assert!(listed.contains("one@example.org"), "{listed}");
 }
 
@@ -83,16 +94,37 @@ async fn keys_of_role_logins_are_listed_by_provider_and_user() {
     let reply = web_identity(&admin, &token, &format!("&RoleArn={role}")).await.done();
     let keys = keys_of_login(&reply);
     let body = json!({"accessKey": "rolejob1", "secretKey": "service-secret-key-1"});
-    admin.send_as(&keys, Call::admin("PUT", "/service-accounts").json(&body)).await;
+    admin
+        .send_as(&keys, Call::admin("PUT", "/service-accounts").json(&body))
+        .await;
     let list = |kind: &'static str| Call::admin("GET", "/openid/access-keys").query("listType", kind);
-    let corp = admin.send(list("all").query("configName", "corp").query("all", "true")).await.done().json();
+    let corp = admin
+        .send(list("all").query("configName", "corp").query("all", "true"))
+        .await
+        .done()
+        .json();
     assert_eq!(corp.as_array().map(Vec::len), Some(1), "{corp}");
-    admin.send(list("all").query("allConfigs", "true").query("users", "nobody")).await.done();
-    admin.send(list("svcacc-only").query("allConfigs", "true").query("all", "true")).await.done();
+    admin
+        .send(list("all").query("allConfigs", "true").query("users", "nobody"))
+        .await
+        .done();
+    admin
+        .send(list("svcacc-only").query("allConfigs", "true").query("all", "true"))
+        .await
+        .done();
     admin.send_as(&keys, list("all")).await;
-    admin.send(list("all").query("all", "true").query("users", "a")).await.refused(400);
-    admin.send(list("weird").query("all", "true").query("allConfigs", "true")).await.refused(400);
-    admin.send(list("all").query("all", "true").query("configName", "nosuchconfig")).await.refused(400);
+    admin
+        .send(list("all").query("all", "true").query("users", "a"))
+        .await
+        .refused(400);
+    admin
+        .send(list("weird").query("all", "true").query("allConfigs", "true"))
+        .await
+        .refused(400);
+    admin
+        .send(list("all").query("all", "true").query("configName", "nosuchconfig"))
+        .await
+        .refused(400);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -120,23 +152,45 @@ async fn tokens_that_do_not_validate_are_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_provider_is_stored_updated_and_removed() {
     let (admin, idp) = start("openid-manage").await;
-    let config = format!("client_id=next-client client_secret=secret config_url={} role_policy=readonly", idp.config_url());
+    let config = format!(
+        "client_id=next-client client_secret=secret config_url={} role_policy=readonly",
+        idp.config_url()
+    );
     let path = "/identity-providers/openid/next";
-    let added = admin.send(Call::admin("PUT", path).body(config.clone())).await.done().json();
+    let added = admin
+        .send(Call::admin("PUT", path).body(config.clone()))
+        .await
+        .done()
+        .json();
     assert_eq!(added["restart"], true, "{added}");
-    for (method, path) in [("PUT", "/identity-providers/openid/corp"), ("POST", "/identity-providers/openid/absent")] {
+    for (method, path) in [
+        ("PUT", "/identity-providers/openid/corp"),
+        ("POST", "/identity-providers/openid/absent"),
+    ] {
         let reply = admin.send(Call::admin(method, path).body(config.clone())).await;
         assert!(reply.status >= 400, "{method} {path}: {}", reply.text());
     }
-    admin.send(Call::admin("POST", "/identity-providers/openid/corp").body("role_policy=readonly")).await;
+    admin
+        .send(Call::admin("POST", "/identity-providers/openid/corp").body("role_policy=readonly"))
+        .await;
     admin.send(Call::admin("DELETE", path)).await.done();
-    assert!(admin.send(Call::admin("DELETE", "/identity-providers/openid/absent")).await.status >= 400);
+    assert!(
+        admin
+            .send(Call::admin("DELETE", "/identity-providers/openid/absent"))
+            .await
+            .status
+            >= 400
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn configs_that_are_no_provider_are_refused() {
     let admin = Admin::start("idp-bad").await;
-    for path in ["/identity-providers/openid/x", "/identity-providers/ldap/x", "/identity-providers/saml/x"] {
+    for path in [
+        "/identity-providers/openid/x",
+        "/identity-providers/ldap/x",
+        "/identity-providers/saml/x",
+    ] {
         let reply = admin.send(Call::admin("PUT", path).body("client_id=only")).await;
         assert!(reply.status >= 400, "{path}: {}", reply.text());
     }

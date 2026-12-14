@@ -3,15 +3,27 @@ use crate::support::{Admin, Call, Keys};
 use serde_json::Value;
 
 async fn set(admin: &Admin, line: &str) -> Value {
-    admin.send(Call::admin("PUT", "/config/kv").body(line)).await.done().json()
+    admin
+        .send(Call::admin("PUT", "/config/kv").body(line))
+        .await
+        .done()
+        .json()
 }
 
 async fn setting(admin: &Admin, key: &str) -> String {
-    admin.send(Call::admin("GET", "/config/kv").query("key", key)).await.done().text()
+    admin
+        .send(Call::admin("GET", "/config/kv").query("key", key))
+        .await
+        .done()
+        .text()
 }
 
 async fn history(admin: &Admin) -> Vec<Value> {
-    let listed = admin.send(Call::admin("GET", "/config/history").query("count", "20")).await.done().json();
+    let listed = admin
+        .send(Call::admin("GET", "/config/history").query("count", "20"))
+        .await
+        .done()
+        .json();
     listed.as_array().cloned().unwrap_or_default()
 }
 
@@ -22,7 +34,10 @@ async fn a_dynamic_setting_is_applied_read_and_reset() {
     assert_eq!(reply["restart"], false, "{reply}");
     assert!(setting(&admin, "scanner").await.contains("speed=slow"));
     assert!(setting(&admin, "scanner:").await.contains("scanner"));
-    admin.send(Call::admin("DELETE", "/config/kv").body("scanner speed")).await.done();
+    admin
+        .send(Call::admin("DELETE", "/config/kv").body("scanner speed"))
+        .await
+        .done();
     assert!(!setting(&admin, "scanner").await.contains("speed=slow"));
 }
 
@@ -36,7 +51,12 @@ async fn a_static_setting_asks_for_a_restart() {
 #[tokio::test(flavor = "multi_thread")]
 async fn settings_that_can_not_be_read_or_applied_are_refused() {
     let admin = Admin::start("config-bad").await;
-    for line in ["nosuchsubsystem key=value", "scanner speed=nonsense", "scanner nosuchkey=1", ""] {
+    for line in [
+        "nosuchsubsystem key=value",
+        "scanner speed=nonsense",
+        "scanner nosuchkey=1",
+        "",
+    ] {
         let reply = admin.send(Call::admin("PUT", "/config/kv").body(line)).await;
         assert!(reply.status >= 400, "{line:?}: {}", reply.text());
     }
@@ -55,10 +75,23 @@ async fn the_history_keeps_the_changes_which_are_restored_and_cleared() {
     set(&admin, "scanner speed=fast").await;
     let entries = history(&admin).await;
     assert!(entries.len() >= 2, "{entries:?}");
-    let slow = entries.iter().find(|entry| entry["data"].as_str().is_some_and(|data| data.contains("slow")));
-    let id = slow.and_then(|entry| entry["restoreId"].as_str()).expect("the entry of the first change").to_string();
-    admin.send(Call::admin("PUT", &format!("/config/history/{id}"))).await.done();
-    assert!(history(&admin).await.iter().all(|entry| entry["restoreId"] != id.as_str()));
+    let slow = entries
+        .iter()
+        .find(|entry| entry["data"].as_str().is_some_and(|data| data.contains("slow")));
+    let id = slow
+        .and_then(|entry| entry["restoreId"].as_str())
+        .expect("the entry of the first change")
+        .to_string();
+    admin
+        .send(Call::admin("PUT", &format!("/config/history/{id}")))
+        .await
+        .done();
+    assert!(
+        history(&admin)
+            .await
+            .iter()
+            .all(|entry| entry["restoreId"] != id.as_str())
+    );
     admin.send(Call::admin("DELETE", "/config/history/all")).await.done();
     assert!(history(&admin).await.is_empty());
 }
@@ -71,8 +104,14 @@ async fn history_entries_that_do_not_exist_are_refused() {
     let count = Call::admin("GET", "/config/history").query("count", "many");
     assert!(admin.send(count).await.status >= 400);
     set(&admin, "scanner speed=slow").await;
-    let id = history(&admin).await[0]["restoreId"].as_str().expect("an id").to_string();
-    admin.send(Call::admin("DELETE", &format!("/config/history/{id}"))).await.done();
+    let id = history(&admin).await[0]["restoreId"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+    admin
+        .send(Call::admin("DELETE", &format!("/config/history/{id}")))
+        .await
+        .done();
     assert!(history(&admin).await.is_empty());
 }
 
@@ -93,11 +132,17 @@ async fn the_exported_config_is_accepted_again() {
 async fn the_help_names_the_keys_of_a_subsystem() {
     let admin = Admin::start("config-help").await;
     let help = |sub_sys: &'static str, key: &'static str| {
-        Call::admin("GET", "/config/help").query("subSys", sub_sys).query("key", key)
+        Call::admin("GET", "/config/help")
+            .query("subSys", sub_sys)
+            .query("key", key)
     };
     let scanner = admin.send(help("scanner", "")).await.done().text();
     assert!(scanner.contains("speed"), "{scanner}");
-    let speed = admin.send(help("scanner", "speed").query("env", "")).await.done().text();
+    let speed = admin
+        .send(help("scanner", "speed").query("env", ""))
+        .await
+        .done()
+        .text();
     assert!(speed.contains("SPEED"), "{speed}");
     admin.send(help("", "")).await.done();
     assert!(admin.send(help("nosuchsubsystem", "")).await.status >= 400);

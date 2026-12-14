@@ -6,7 +6,9 @@ fn decommission(method: &'static str, pool: &'static str) -> Call<'static> {
 }
 
 async fn pool_status(admin: &Admin, pool: &'static str) -> crate::support::Reply {
-    admin.send(Call::admin("GET", &format!("/pools/{pool}")).query("by-id", "true")).await
+    admin
+        .send(Call::admin("GET", &format!("/pools/{pool}")).query("by-id", "true"))
+        .await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -36,7 +38,10 @@ async fn a_decommission_is_started_and_cancelled() {
         assert!(reply.status >= 400, "{}", reply.text());
     }
     assert!(admin.send(decommission("DELETE", "9")).await.status >= 400);
-    assert!(admin.send(decommission("DELETE", "1")).await.status >= 400, "none is running");
+    assert!(
+        admin.send(decommission("DELETE", "1")).await.status >= 400,
+        "none is running"
+    );
     admin.send(decommission("POST", "1")).await.done();
     pool_status(&admin, "1").await.done();
     admin.send(decommission("DELETE", "1")).await;
