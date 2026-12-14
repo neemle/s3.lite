@@ -11,7 +11,7 @@ use std::time::Duration;
 const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\
     \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::photos/*\"]}]}";
 
-fn client(address: &str) -> s3c::Client {
+pub fn client(address: &str) -> s3c::Client {
     let creds = credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, "");
     let options = s3c::Options { creds, region: "us-east-1".to_string(), transport: (), ..Default::default() };
     s3c::new(address, options).expect("a client")
@@ -26,13 +26,14 @@ pub async fn exercise(cluster: &Cluster) {
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
     healing(&node).await;
+    keys(&node).await;
     speed(&node).await;
     streams(&node).await;
     scrapes(first).await;
 }
 
 /// Waits until both nodes are alive and one of them makes a bucket.
-async fn ready(cluster: &Cluster) {
+pub async fn ready(cluster: &Cluster) {
     let http = http_client();
     for address in &cluster.addresses {
         let url = format!("http://{address}/s3lite/health/cluster");
@@ -136,6 +137,16 @@ async fn streams(node: &Node<'_>) {
         let (status, text) = node.streamed("GET", target).await;
         assert_eq!(status, 200, "{target}: {text}");
     }
+}
+
+/// The key service of the server, which has one static key.
+async fn keys(node: &Node<'_>) {
+    for target in ["/kms/status", "/kms/apis", "/kms/version", "/kms/keys/test-key/status"] {
+        node.done("GET", target, "").await;
+    }
+    node.call("GET", "/kms/metrics", "").await;
+    node.call("GET", "/kms/keys?pattern=*", "").await;
+    node.call("POST", "/kms/keys/another-key", "").await;
 }
 
 /// The metrics endpoints of a node, which are public here.
