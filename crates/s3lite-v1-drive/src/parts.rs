@@ -4,6 +4,7 @@ use crate::drive::V1Drive;
 use crate::errors::{found, from_io, from_shards};
 use crate::paths::check_path;
 use crate::records::Object;
+use crate::rename::PART_RECORD_SUFFIX;
 use crate::versions::geometry;
 use s3lite_ports::ports::shards::ShardCoder;
 use s3lite_stored_model::{
@@ -89,6 +90,11 @@ impl V1Drive {
 
     fn part_record(&self, volume: &Path, path: &str) -> Result<Vec<u8>, DriveError> {
         check_path(path)?;
+        // A part record without its part counts for nothing.
+        if let Some(part) = path.strip_suffix(PART_RECORD_SUFFIX) {
+            let part = found(self.files.info(&volume.join(part)))?;
+            part.filter(|info| !info.directory).ok_or(DriveError::PartFileNotFound)?;
+        }
         found(self.files.read(&volume.join(path)))?.ok_or(DriveError::PartFileNotFound)
     }
 

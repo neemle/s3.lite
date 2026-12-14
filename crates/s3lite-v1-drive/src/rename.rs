@@ -2,9 +2,10 @@ use crate::drive::V1Drive;
 use crate::errors::{found, from_io};
 use crate::files::Mode;
 use s3lite_stored_model::{DriveError, Location};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-const PART_RECORD_SUFFIX: &str = ".meta";
+pub(crate) const PART_RECORD_SUFFIX: &str = ".meta";
 
 fn part_record(part: PathBuf) -> PathBuf {
     let mut name = part.into_os_string();
@@ -43,7 +44,11 @@ impl V1Drive {
     pub(crate) fn move_part(&self, from: Location<'_>, to: Location<'_>, mut record: &[u8]) -> Result<(), DriveError> {
         let (source, target) = (self.locate(from)?, self.locate(to)?);
         found(self.files.info(&source))?.ok_or(DriveError::UploadNotFound)?;
-        self.move_into(&source, &target)?;
+        self.make_parent(&target)?;
+        self.files.rename(&source, &target).map_err(|error| match error.kind() {
+            ErrorKind::NotFound => DriveError::UploadNotFound,
+            _ => from_io(&error),
+        })?;
         let record_path = part_record(target);
         self.put(&record_path, &mut record, Mode::Replace)?;
         self.flush(&record_path)?;

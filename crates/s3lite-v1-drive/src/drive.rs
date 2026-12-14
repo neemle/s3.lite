@@ -23,6 +23,8 @@ pub struct DriveSettings {
     pub position: Option<DrivePosition>,
     /// The build time stamp written into new versions.
     pub writer_stamp: u64,
+    /// Every file system is flushed after each upload commit.
+    pub global_sync: bool,
 }
 
 /// What a format record looked like when its identity was last read.

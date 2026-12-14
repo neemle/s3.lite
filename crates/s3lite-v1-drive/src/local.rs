@@ -62,6 +62,11 @@ impl Files for LocalFiles {
         File::open(path).and_then(|file| file.sync_all())
     }
 
+    fn sync_file_systems(&self) {
+        // SAFETY: sync(2) takes no argument and touches no memory of this process.
+        unsafe { libc::sync() }
+    }
+
     fn make_dir(&self, path: &Path) -> io::Result<()> {
         fs::create_dir(path)
     }

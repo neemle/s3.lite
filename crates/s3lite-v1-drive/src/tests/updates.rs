@@ -5,10 +5,10 @@ use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{DriveError, Version};
 
 #[test]
-fn an_update_replaces_a_version_that_exists() {
+fn an_update_changes_a_version_that_exists() {
     let rig = Rig::new();
     rig.write_inline("k", version(1, 10), Some(b"inline"));
-    let changed = Version::Object(Box::new(object(1, 10, 99)));
+    let changed = version(1, 10);
     rig.forget_log();
     rig.drive.update_version(at("k"), changed.clone(), false, &live()).unwrap();
     assert!(!rig.logged().iter().any(|call| call.starts_with("sync ")));

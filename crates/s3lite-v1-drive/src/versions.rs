@@ -48,11 +48,15 @@ fn placed(journal: &Journal, entry: &VersionEntry) -> Result<ReadVersion, DriveE
 }
 
 impl V1Drive {
-    fn moved_away(&self, version: &ObjectVersion) -> bool {
+    pub(crate) fn moved_away(&self, version: &ObjectVersion) -> bool {
+        self.system_is(version, "transition-status", b"complete")
+    }
+
+    fn system_is(&self, version: &ObjectVersion, name: &str, wanted: &[u8]) -> bool {
         let system = version.system.as_deref().unwrap_or_default();
         system.iter().any(|(key, value)| {
             let key = std::str::from_utf8(key).unwrap_or_default();
-            self.formats.layout.internal_name(key) == Some("transition-status") && value == b"complete"
+            self.formats.layout.internal_name(key) == Some(name) && value == wanted
         })
     }
 
@@ -74,7 +78,8 @@ impl V1Drive {
         found(self.files.read(&part))
     }
 
-    /// Where the inline entry and a part file disagree, the part file wins.
+    /// The inline entry of a version marked as held with the record is its data. For any other version a part file
+    /// wins over an inline entry.
     fn data_of(
         &self,
         object: &Object<'_>,
@@ -84,11 +89,11 @@ impl V1Drive {
         let Version::Object(version) = &entry.version else {
             return Ok(None);
         };
-        if let Some(part) = self.small_part(object, version)? {
-            return Ok(Some(part));
+        let inline = self.formats.metadata.inline_shard(journal, entry.listed.id).map(<[u8]>::to_vec);
+        if inline.is_some() && self.system_is(version, "inline-data", b"true") {
+            return Ok(inline);
         }
-        let inline = self.formats.metadata.inline_shard(journal, entry.listed.id);
-        Ok(inline.map(<[u8]>::to_vec))
+        Ok(self.small_part(object, version)?.or(inline))
     }
 
     pub(crate) fn version(

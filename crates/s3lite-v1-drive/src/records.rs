@@ -28,6 +28,11 @@ pub(crate) fn dropped(before: Vec<DataDirectory>, journal: &Journal) -> Vec<Data
     before.into_iter().filter(|directory| !after.contains(directory)).collect()
 }
 
+/// Whether a record is text of the oldest form, which only the reader of that form may replace.
+fn oldest_form(record: &[u8]) -> bool {
+    record.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'{')
+}
+
 /// An object directory of a volume that exists.
 pub(crate) struct Object<'name> {
     pub at: Location<'name>,
@@ -82,6 +87,9 @@ impl V1Drive {
         };
         let journal = match self.formats.metadata.decode(&bytes) {
             Ok(journal) => journal,
+            Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) if oldest_form(&bytes) => {
+                return Err(DriveError::OlderForm);
+            }
             Err(MetadataError::Corrupt(_) | MetadataError::Unrecognized) => Journal::default(),
             Err(error) => return Err(from_metadata(error)),
         };

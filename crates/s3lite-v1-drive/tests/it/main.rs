@@ -18,6 +18,7 @@ fn open(root: &Path) -> V1Drive {
         root: root.to_path_buf(),
         position: None,
         writer_stamp: 0,
+        global_sync: true,
     };
     let formats = Formats {
         layout: Arc::new(FakeLayout::new(fuse.clone())),

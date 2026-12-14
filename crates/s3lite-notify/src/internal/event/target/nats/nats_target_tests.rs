@@ -16,8 +16,11 @@ mod broker;
 
 use broker::{Broker, Delivery};
 
+#[path = "nats_target_tests/nats_target_connect.rs"]
 mod nats_target_connect;
+#[path = "nats_target_tests/nats_target_close.rs"]
 mod nats_target_close;
+#[path = "nats_target_tests/nats_target_replay.rs"]
 mod nats_target_replay;
 use nats_target_close::{nats_test_credentials};
 use nats_target_replay::{ScratchDir, args, assert_not_connected, connected_target, created_event, jetstream_args, silent_logger};

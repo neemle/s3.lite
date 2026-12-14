@@ -5,7 +5,7 @@ use crate::errors::{from_io, from_metadata};
 use crate::files::Mode;
 use crate::records::{Object, alive, directories, dropped};
 use s3lite_stored_model::{
-    DriveError, Journal, Location, NewVersion, ObjectFile, SystemPlace, Version, VersionEntry, VersionKind,
+    DataDirectory, DriveError, Journal, Location, NewVersion, ObjectFile, SystemPlace, Version, VersionEntry, VersionKind,
 };
 use std::io::ErrorKind;
 use std::path::Path;
@@ -29,12 +29,12 @@ fn names_metadata(version: &Version) -> bool {
     }
 }
 
-fn updatable(old: Option<&VersionEntry>) -> Result<(), DriveError> {
+fn updatable(old: Option<&VersionEntry>) -> Result<&VersionEntry, DriveError> {
     let old = old.ok_or(DriveError::VersionNotFound)?;
     if old.listed.kind == VersionKind::Legacy {
         return Err(DriveError::MethodNotAllowed);
     }
-    Ok(())
+    Ok(old)
 }
 
 impl V1Drive {
@@ -89,7 +89,13 @@ impl V1Drive {
         self.stage(&record, &bytes, self.flushes_first_record(object.at))
     }
 
-    fn write_next(&self, object: &Object<'_>, write: NewVersion, cancel: &AtomicBool) -> Result<(), DriveError> {
+    /// The data directories no version refers to any more are answered, and left on the drive.
+    fn write_next(
+        &self,
+        object: &Object<'_>,
+        write: NewVersion,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<DataDirectory>, DriveError> {
         let (_, mut journal) = self.current(&self.record_of(object)?)?;
         let before = directories(&journal);
         self.apply(&mut journal, write.version, write.inline)?;
@@ -98,8 +104,7 @@ impl V1Drive {
             directory: true,
         };
         self.replace_record(object, &journal, flush, cancel)?;
-        self.discard_data(object, &dropped(before, &journal));
-        Ok(())
+        Ok(dropped(before, &journal))
     }
 
     pub(crate) fn add_version(
@@ -107,16 +112,16 @@ impl V1Drive {
         at: Location<'_>,
         write: NewVersion,
         cancel: &AtomicBool,
-    ) -> Result<(), DriveError> {
+    ) -> Result<Vec<DataDirectory>, DriveError> {
         let object = self.object(at)?;
         let marker = matches!(write.version, Version::DeleteMarker(_));
-        if write.first {
-            self.write_first(&object, write, cancel)?;
+        let unused = if write.first {
+            self.write_first(&object, write, cancel).map(|()| Vec::new())?
         } else {
-            self.write_next(&object, write, cancel)?;
-        }
+            self.write_next(&object, write, cancel)?
+        };
         self.count_writes(at.volume, u64::from(marker));
-        Ok(())
+        Ok(unused)
     }
 
     pub(crate) fn change_version(
@@ -132,7 +137,7 @@ impl V1Drive {
         let object = self.object(at)?;
         let journal = self.journal(&self.record_of(&object)?)?;
         let mut journal = journal.ok_or(DriveError::FileNotFound)?;
-        updatable(journal.find(version.id()))?;
+        let version = self.merged(&updatable(journal.find(version.id()))?.version, version)?;
         let format = &self.formats.metadata;
         let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
         format.add(&mut journal, entry).map_err(from_metadata)?;

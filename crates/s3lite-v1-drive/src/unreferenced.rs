@@ -12,10 +12,13 @@ fn unreadable(journal: &Journal) -> bool {
 }
 
 impl V1Drive {
-    /// A name read as a UUID that is not exactly a referred data directory.
-    fn is_unused(&self, name: &str, referred: &[DataDirectory]) -> bool {
+    /// A name read as a UUID that is neither exactly a referred data directory nor the identity of a version.
+    fn is_unused(&self, name: &str, referred: &[DataDirectory], journal: &Journal) -> bool {
         match self.formats.layout.entry(name) {
-            StoredEntry::DataDirectory(data) => !referred.contains(&DataDirectory::Id(data)),
+            StoredEntry::DataDirectory(data) => {
+                let version = journal.versions.iter().any(|entry| entry.listed.id.0 == data.0);
+                !version && !referred.contains(&DataDirectory::Id(data))
+            }
             StoredEntry::OtherUuidSpelling => true,
             _ => false,
         }
@@ -25,7 +28,7 @@ impl V1Drive {
         let referred = directories(journal);
         let directory = object.directory();
         for entry in self.files.entries(&directory).map_err(|error| from_io(&error))? {
-            if entry.directory && self.is_unused(&entry.name, &referred) {
+            if entry.directory && self.is_unused(&entry.name, &referred, journal) {
                 self.discard(&directory.join(entry.name), false)?;
             }
         }

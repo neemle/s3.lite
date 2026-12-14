@@ -8,6 +8,7 @@ mod merge;
 mod object;
 mod parts;
 mod shards;
+mod transform;
 mod version;
 
 pub use drive::{
@@ -28,6 +29,10 @@ pub use parts::Parts;
 pub use shards::{
     BlockSpan, DecodedShards, ScanDepth, SetHash, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
 };
+pub use transform::{
+    CompressedPart, Compression, EncryptionRecord, KeyBinding, KmsContext, KmsDataKey, ObjectAddress, ReadPlan,
+    RestoreState, SealAlgorithm, SealedField, SealedKey, SecretKey, SseKind, TransformError, Transition,
+};
 pub use version::{
     DataDirId, DataDirectory, DeleteMarker, Entries, Fingerprint, LegacyVersion, UnreadableVersion, Version, VersionId,
     VersionKind,
@@ -41,3 +46,5 @@ mod layout_tests;
 mod shards_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transform_tests;

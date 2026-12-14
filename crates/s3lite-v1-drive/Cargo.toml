@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+libc = { workspace = true }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
 uuid = { workspace = true, features = ["v4"] }

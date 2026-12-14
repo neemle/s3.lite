@@ -271,3 +271,25 @@ async fn deep_heal_replaces_the_corrupt_streamed_shard() {
     opened.reader.read_to_end(&mut read).await.unwrap();
     assert_eq!(read, data);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_heal_listing_that_fails_keeps_the_cause_of_the_failure() {
+    let (set, _directories) = heal_drive_set();
+    let listing = crate::HealListing {
+        bucket: "no-such-bucket",
+        prefix: "",
+        recursive: true,
+        scan_mode: crate::admin_types::HEAL_DEEP_SCAN,
+    };
+
+    let error = set
+        .list_and_heal(
+            &Ctx::background(),
+            listing,
+            Arc::new(|_, _, _| panic!("a volume no drive holds has no entry")),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(s3lite_errkit::has(&error, &StorageError::VolumeNotFound), "{error:#}");
+}

@@ -114,7 +114,7 @@ impl Drive for V1Drive {
     }
 
     fn write_version(&self, at: Location<'_>, write: NewVersion, cancel: &AtomicBool) -> Result<(), DriveError> {
-        self.add_version(at, write, cancel)
+        self.add_version(at, write, cancel).map(|_| ())
     }
 
     fn update_version(

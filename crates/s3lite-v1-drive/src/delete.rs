@@ -16,6 +16,8 @@ struct Change {
     /// The data directories its versions referred to before.
     before: Vec<DataDirectory>,
     restore: Option<DataDirId>,
+    /// Data a version still names, that is to go all the same.
+    expired: Vec<DataDirectory>,
     flush: Flush,
 }
 
@@ -24,6 +26,8 @@ struct Change {
 struct Done {
     removed: u64,
     marked: u64,
+    restores: u64,
+    expired: Vec<DataDirectory>,
 }
 
 impl V1Drive {
@@ -58,6 +62,7 @@ impl V1Drive {
             }
         }
         self.discard_data(object, &dropped(change.before, &change.journal));
+        self.discard_data(object, &change.expired);
         if emptied {
             self.prune(&object.directory(), &object.volume);
         }
@@ -87,6 +92,7 @@ impl V1Drive {
             journal,
             before,
             restore,
+            expired: Vec::new(),
             flush,
         };
         self.settle(&object, change, cancel)?;
@@ -96,6 +102,26 @@ impl V1Drive {
             self.count_deletes(1);
         }
         Ok(())
+    }
+
+    fn expire_one(&self, at: Location<'_>, id: VersionId, cancel: &AtomicBool) -> Result<(), DriveError> {
+        let object = self.object(at)?;
+        let journal = self.journal(&self.record_of(&object)?)?;
+        let mut journal = journal.ok_or(DriveError::FileNotFound)?;
+        let before = directories(&journal);
+        let expired = self.expire(&mut journal, id)?.ok_or(DriveError::VersionNotFound)?;
+        let flush = Flush {
+            contents: true,
+            directory: false,
+        };
+        let change = Change {
+            journal,
+            before,
+            restore: None,
+            expired,
+            flush,
+        };
+        self.settle(&object, change, cancel)
     }
 
     pub(crate) fn remove_version(
@@ -116,8 +142,11 @@ impl V1Drive {
                     inline: None,
                     first: false,
                 };
-                self.add_version(at, write, cancel)
+                let unused = self.add_version(at, write, cancel)?;
+                self.discard_data(&object, &unused);
+                Ok(())
             }
+            Deletion::ExpireRestored { id } => self.expire_one(at, id, cancel),
         }
     }
 
@@ -136,6 +165,12 @@ impl V1Drive {
                 done.marked += 1;
             }
             Deletion::Mark { .. } => return Err(DriveError::FileNotFound),
+            Deletion::ExpireRestored { id } => {
+                if let Some(unused) = self.expire(journal, id)? {
+                    done.restores += 1;
+                    done.expired.extend(unused);
+                }
+            }
         }
         Ok(())
     }
@@ -151,7 +186,7 @@ impl V1Drive {
         for deletion in request.deletions {
             self.delete_from(&mut journal, deletion, exists, &mut done)?;
         }
-        if done.removed + done.marked == 0 {
+        if done.removed + done.marked + done.restores == 0 {
             return Ok(());
         }
         let flush = Flush {
@@ -162,6 +197,7 @@ impl V1Drive {
             journal,
             before,
             restore: None,
+            expired: done.expired,
             flush,
         };
         self.settle(&object, change, cancel)?;
