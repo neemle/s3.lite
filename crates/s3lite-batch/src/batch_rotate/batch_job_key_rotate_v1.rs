@@ -5,6 +5,7 @@ use crate::{
     is_err_bucket_not_found, notify_endpoint,
 };
 use crate::batch_ports::BatchSlots;
+use crate::batch_handlers::ensure_local_bucket_name;
 use s3lite_service_core::internal::crypto::Type;
 use crate::prelude::Result;
 use std::sync::Arc;
@@ -143,6 +144,7 @@ impl BatchJobKeyRotateV1 {
         if self.api_version != BATCH_KEY_ROTATE_API_VERSION || self.bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
+        ensure_local_bucket_name(&self.bucket)?;
         if let Err(error) = object_layer.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
             if is_err_bucket_not_found(&error) {
                 return Err(BatchKeyRotationJobError::new("The specified source bucket does not exist").into());

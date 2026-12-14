@@ -25,11 +25,14 @@ pub fn refused(&self) -> bool {
         !self.failure_reason.is_empty()
     }
 
-// Why the job must not start: the submitter is refused, or the job does not define exactly one job type.
+// Why the job must not start: the submitter is refused, the job does not define exactly one job type, or it names a
+    // bucket of this server that the S3 front would refuse (a job may have been stored by a release that did not look).
     async fn submitter_error(app: &'static AppState, ctx: &Ctx, job: &BatchJobRequest) -> Option<Error> {
         let reqs = job.start_authz_requests();
         let refusal = job.submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
-        refusal.or_else(|| (job.job_sections() != 1).then(|| (*ERR_BATCH_JOB_SECTIONS).clone().into()))
+        refusal
+            .or_else(|| (job.job_sections() != 1).then(|| (*ERR_BATCH_JOB_SECTIONS).clone().into()))
+            .or_else(|| job.ensure_local_bucket_names().err())
     }
 
 // The submitter is allowed: the job is no longer paused, and the report version is persisted before acting. Older
