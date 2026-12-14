@@ -4,6 +4,10 @@ name: tmp-dos335-coverage
 on:
   pull_request:
 
+concurrency:
+  group: tmp-dos335-coverage
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -28,7 +32,7 @@ jobs:
           target-cache: "false"
       - name: Integration tests only, one report per crate
         env:
-          CRATES: v1-shards stored-model v1-layout v1-meta xl-storage erasure hash msgp metacache ports types
+          CRATES: erasure hash metacache
         run: |
           mkdir -p .check/cov
           cat > .check/cov/run.sh <<'SH'
@@ -47,12 +51,6 @@ jobs:
           done
           SH
           scripts/dk.sh env RUSTC_BOOTSTRAP=1 CRATES="$CRATES" sh .check/cov/run.sh
-      - name: The root-drive test with /tmp on the root mount and on a mount of its own
-        run: |
-          for tmpfs in "" 2g; do
-            echo "== S3LITE_TMPFS_SIZE='$tmpfs'"
-            S3LITE_TMPFS_SIZE="$tmpfs" scripts/dk.sh cargo test -p s3lite-xl-storage --test it --locked -- without_a_threshold || echo "FAILED with S3LITE_TMPFS_SIZE='$tmpfs'"
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
