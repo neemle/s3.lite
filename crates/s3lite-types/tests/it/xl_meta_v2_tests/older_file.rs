@@ -1,4 +1,4 @@
-use s3lite_types::cmd::XL_HEADER;
+use crate::stored_constants::XL_HEADER;
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::XlMetaV1Object;

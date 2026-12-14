@@ -1,9 +1,6 @@
 use s3lite_types::reloc::locking::{LockContext, NsObjects};
-use s3lite_types::reloc::misc::{
-    HTTPS_SCHEME, HTTP_SCHEME, ROLLBACK_ID_KEY, clean_metadata, clean_metadata_keys,
-    extract_e_tag, get_url_scheme, kms_key_id_from_metadata, must_get_uuid, must_get_uuid_bytes,
-    remove_standard_storage_class,
-};
+use s3lite_types::reloc::misc::{ROLLBACK_ID_KEY, clean_metadata, clean_metadata_keys, extract_e_tag, get_url_scheme, kms_key_id_from_metadata, must_get_uuid, must_get_uuid_bytes, remove_standard_storage_class};
+use crate::stored_constants::{HTTPS_SCHEME, HTTP_SCHEME};
 use s3lite_types::reloc::replication::{ReplicationState, replication_statuses_map, version_purge_statuses_map};
 use s3lite_types::reloc::usage::{
     AdminError, DeleteMarkerMTime, DeletedObject, ERR_TIER_BACKEND_IN_USE,

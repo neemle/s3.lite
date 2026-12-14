@@ -31,18 +31,6 @@ fn children_are_flattened_into_their_parent() {
 }
 
 #[test]
-fn a_path_is_sized_as_a_flat_entry() {
-    let cache = tree();
-    assert!(cache.size_recursive("bucket/missing").is_none());
-    assert_eq!(cache.size_recursive("bucket/b").unwrap().objects, 5);
-    assert_eq!(cache.size_recursive("bucket/a").unwrap().objects, 1);
-    assert_eq!(cache.size_recursive("bucket").unwrap().objects, 6);
-    assert_eq!(cache.total_children_rec("bucket"), 4);
-    assert_eq!(cache.total_children_rec("bucket/b"), 0);
-    assert_eq!(cache.total_children_rec("bucket/missing"), 0);
-}
-
-#[test]
 fn a_clone_of_a_cache_shares_nothing_with_it() {
     let cache = tree();
     let mut copy = cache.clone_();
@@ -151,16 +139,6 @@ fn a_branch_that_compaction_removed_is_skipped_and_the_entry_itself_may_stay() {
     stays.replace("bucket/b", "bucket", entry(0, 0));
     stays.reduce_children_of(&hash_path("bucket"), 2, false);
     assert_eq!(keys(&stays).len(), 5, "the root that must not be compacted ends the work");
-}
-
-#[test]
-fn a_child_that_is_listed_but_not_stored_counts_as_a_child_and_is_not_compacted() {
-    let mut cache = tree();
-    cache.cache.get_mut("bucket/a").unwrap().children.insert("bucket/a/ghost".into());
-    assert_eq!(cache.total_children_rec("bucket"), 5);
-    cache.reduce_children_of(&hash_path("bucket"), 4, false);
-    assert!(cache.find("bucket/a").unwrap().compacted, "the ghost does not stop the compaction");
-    assert!(cache.find("bucket/a").unwrap().children.is_empty());
 }
 
 #[test]

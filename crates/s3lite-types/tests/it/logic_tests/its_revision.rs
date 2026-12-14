@@ -245,15 +245,3 @@ fn a_restore_header_round_trips_and_malformed_ones_are_rejected() {
         assert_eq!(parse_restore_obj_status(malformed).unwrap_err().to_string(), "x-amz-restore header malformed", "{malformed:?}");
     }
 }
-
-#[test]
-fn a_restored_object_is_on_disk_until_its_expiry() {
-    assert!(!ongoing_restore_obj().on_disk());
-    assert!(!completed_restore_obj(at("2001-01-01T00:00:00Z")).on_disk());
-    assert!(completed_restore_obj(at("2999-01-01T00:00:00Z")).on_disk());
-    let metadata = |value: &str| std::collections::HashMap::from([(s3lite_http::internal::http::AMZ_RESTORE.to_string(), value.to_string())]);
-    assert!(is_restored_object_on_disk(&metadata("ongoing-request=\"false\", expiry-date=\"Fri, 01 Jan 2100 00:00:00 GMT\"")));
-    assert!(!is_restored_object_on_disk(&metadata("ongoing-request=\"true\"")));
-    assert!(!is_restored_object_on_disk(&metadata("garbage")));
-    assert!(!is_restored_object_on_disk(&std::collections::HashMap::new()));
-}

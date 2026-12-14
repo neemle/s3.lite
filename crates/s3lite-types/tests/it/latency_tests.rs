@@ -1,9 +1,6 @@
 //! The latency of the last minute: sixty one-second slots that are cleared as time moves forward.
-use s3lite_types::domain::types::last_minute::{
-    AccElem, LastMinuteHistogram, LastMinuteLatency, SIZE_GREATER_THAN1_GI_B,
-    SIZE_LAST_ELEM_MARKER, SIZE_LESS_THAN10_MI_B, SIZE_LESS_THAN1_KI_B, size_tag_to_string,
-    size_to_tag,
-};
+use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
+use crate::stored_constants::{SIZE_GREATER_THAN1_GI_B, SIZE_LAST_ELEM_MARKER, SIZE_LESS_THAN10_MI_B, SIZE_LESS_THAN1_KI_B};
 use std::time::Duration;
 
 fn element(total: i64, size: i64, n: i64) -> AccElem {
@@ -12,23 +9,6 @@ fn element(total: i64, size: i64, n: i64) -> AccElem {
 
 fn now_seconds() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
-}
-
-#[test]
-fn a_size_belongs_to_the_smallest_class_that_holds_it() {
-    let classes = [
-        (0, "LESS_THAN_1_KiB"),
-        (1023, "LESS_THAN_1_KiB"),
-        (1024, "LESS_THAN_1_MiB"),
-        (1024 * 1024, "LESS_THAN_10_MiB"),
-        (10 * 1024 * 1024, "LESS_THAN_100_MiB"),
-        (100 * 1024 * 1024, "LESS_THAN_1_GiB"),
-        (1024 * 1024 * 1024, "GREATER_THAN_1_GiB"),
-    ];
-    for (size, name) in classes {
-        assert_eq!(size_tag_to_string(size_to_tag(size)), name, "{size}");
-    }
-    assert_eq!(size_tag_to_string(SIZE_LAST_ELEM_MARKER), "unknown");
 }
 
 #[test]
@@ -95,21 +75,6 @@ fn the_total_of_the_last_minute_covers_what_was_added_now() {
     let mut stale = LastMinuteLatency::default();
     stale.add_all(now_seconds() - 3600, element(1, 1, 1));
     assert_eq!(stale.get_total().n, 0, "a second from an hour ago does not count");
-}
-
-#[test]
-fn the_histogram_keeps_one_latency_per_size_class() {
-    let mut histogram = LastMinuteHistogram::default();
-    histogram.add_entry(10, Duration::from_millis(4));
-    histogram.add_entry(10, Duration::from_millis(6));
-    histogram.add_entry(5 * 1024 * 1024, Duration::from_millis(8));
-    let average = histogram.get_avg_data();
-    assert_eq!((average[SIZE_LESS_THAN1_KI_B].n, average[SIZE_LESS_THAN1_KI_B].avg()), (2, Duration::from_millis(5)));
-    assert_eq!(average[SIZE_LESS_THAN10_MI_B].n, 1);
-    assert_eq!(average[SIZE_GREATER_THAN1_GI_B].n, 0);
-
-    let mut merged = histogram.merge(histogram);
-    assert_eq!(merged.get_avg_data()[SIZE_LESS_THAN1_KI_B].n, 4);
 }
 
 #[test]

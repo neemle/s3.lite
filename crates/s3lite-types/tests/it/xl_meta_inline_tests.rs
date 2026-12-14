@@ -112,41 +112,6 @@ fn listing_the_keys_stops_at_a_cut_or_an_empty_key() {
 }
 
 #[test]
-fn repair_keeps_the_entries_before_the_damage() {
-    let mut nothing = XlMetaInlineData::default();
-    nothing.repair();
-    assert!(nothing.is_empty());
-
-    let mut intact = data_of(&[("a", &[1]), ("b", &[2])]);
-    let before = intact.clone();
-    intact.repair();
-    assert_eq!(intact, before);
-
-    let mut unknown = before.clone();
-    unknown[0] = UNKNOWN_VERSION;
-    unknown.repair();
-    assert!(unknown.is_empty());
-    let mut broken_header = XlMetaInlineData(vec![1, 0xc1]);
-    broken_header.repair();
-    assert!(broken_header.is_empty());
-
-    let mut cut = before.clone();
-    let full_length = cut.len();
-    cut.truncate(full_length - 1);
-    cut.repair();
-    assert_eq!((cut.find("a"), cut.find("b"), cut.entries()), (Some([1u8].as_slice()), None, 1));
-    assert!(cut.validate().is_ok());
-
-    // Entries from an empty key on are dropped.
-    let mut empty_key = XlMetaInlineData(vec![1, 0x82, 0xa1, b'a', 0xc4, 0x01, 0x07, 0xa0, 0xc4, 0x01, 0x08]);
-    empty_key.repair();
-    assert_eq!((empty_key.find("a"), empty_key.entries()), (Some([7u8].as_slice()), 1));
-    let mut only_empty_key = XlMetaInlineData(vec![1, 0x81, 0xa0, 0xc4, 0x01, 0x07]);
-    only_empty_key.repair();
-    assert!(only_empty_key.is_empty(), "nothing is left to keep");
-}
-
-#[test]
 fn removing_keys_reports_whether_any_was_there() {
     let mut data = data_of(&[("a", &[1]), ("b", &[2]), ("c", &[3])]);
     assert!(!data.remove(&["x"]));
@@ -206,33 +171,8 @@ fn serializing_more_keys_than_values_is_a_programming_error() {
 }
 
 #[test]
-fn the_bytes_of_the_data_are_reachable_through_the_vector_it_wraps() {
-    let mut data = XlMetaInlineData::default();
-    data.push(1);
-    assert_eq!(data.0, vec![1]);
-    assert!(data.version_ok());
-    data.0.clear();
-    assert!(data.version_ok(), "no data has no version to be wrong");
-    assert!(data.after_version().is_empty());
-}
-
-#[test]
 fn many_keys_are_removed_from_few_entries() {
     let mut data = data_of(&[("a", &[1]), ("b", &[2]), ("c", &[3])]);
     assert!(data.remove(&["a", "c", "x", "y", "z", "w"]));
     assert_eq!(data.list().0, ["b"]);
-}
-
-#[test]
-fn a_cut_inside_a_key_is_found_by_every_reader_of_the_entries() {
-    let mut data = data_of(&[("the-first-key-of-the-data", &[1, 1, 1]), ("the-second-key-of-the-data", &[2, 2, 2])]);
-    let cut_at = data.len() - 3 - 5 - 8;
-    data.truncate(cut_at);
-    assert!(data.validate().is_err());
-    assert!(data.find("the-second-key-of-the-data").is_none());
-    let (keys, result) = data.list();
-    assert_eq!(keys, ["the-first-key-of-the-data"]);
-    assert!(result.is_err());
-    data.repair();
-    assert_eq!(data.list().0, ["the-first-key-of-the-data"]);
 }

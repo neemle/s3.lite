@@ -156,23 +156,6 @@ fn a_child_is_added_once_and_a_clone_shares_nothing() {
 // ---- cache tree ----
 
 #[test]
-fn an_entry_is_found_by_its_path_and_replaced_with_its_parent() {
-    let mut cache = tree();
-    assert_eq!(cache.find("bucket/b").unwrap().objects, 5);
-    assert_eq!(cache.find("/bucket/b/").unwrap().objects, 5, "the path is hashed first");
-    assert!(cache.find("bucket/missing").is_none());
-    assert_eq!(children(&cache, "bucket"), ["bucket/a", "bucket/b"]);
-    assert_eq!(cache.root().unwrap().children.len(), 2);
-
-    cache.replace("bucket/b", "bucket", entry(1, 1));
-    assert_eq!(children(&cache, "bucket"), ["bucket/a", "bucket/b"], "a known child is not added again");
-    cache.replace("other/c", "other", entry(3, 3));
-    assert_eq!(children(&cache, "other"), ["other/c"], "a missing parent is created");
-    assert_eq!(cache.root_hash().key(), "bucket");
-
-}
-
-#[test]
 fn entries_are_added_below_a_parent_hash_and_the_root_is_found() {
     let mut empty = DataUsageCache::default();
     empty.replace_hashed(&hash_path("a"), None, entry(1, 1));

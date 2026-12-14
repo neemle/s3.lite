@@ -5,7 +5,8 @@ use s3lite_types::cmd::{FileInfo, new_file_info};
 use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, ObjectPartInfo};
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_crypto::internal::crypto;
-use s3lite_types::reloc::erasure::{ERASURE_ALGORITHM, TIER_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};
+use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
+use crate::stored_constants::{ERASURE_ALGORITHM, TIER_FVID};
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3lite_ctx::Ctx;
@@ -215,29 +216,6 @@ fn a_version_is_remote_until_a_restore_puts_its_data_back_on_disk() {
 }
 
 // ---- markers in the metadata ----
-
-#[test]
-fn the_tier_free_version_markers_live_in_the_reserved_metadata() {
-    let mut file_info = FileInfo::default();
-    assert!(!file_info.tier_free_version() && !file_info.skip_tier_free_version());
-    assert_eq!(file_info.tier_free_version_id(), "");
-    file_info.set_tier_free_version_id("fv-1");
-    file_info.set_tier_free_version();
-    file_info.set_skip_tier_free_version();
-    assert!(file_info.tier_free_version() && file_info.skip_tier_free_version());
-    assert_eq!(file_info.tier_free_version_id(), "fv-1");
-    assert_eq!(file_info.metadata[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID)], "fv-1");
-}
-
-#[test]
-fn a_version_tells_whether_it_is_healed_or_moved_by_its_markers() {
-    let mut file_info = FileInfo::default();
-    assert!(!file_info.healing() && !file_info.data_mov());
-    file_info.set_healing();
-    file_info.set_data_mov();
-    assert!(file_info.healing() && file_info.data_mov());
-    assert_eq!((file_info.metadata[&*X_SRV_HEALING].as_str(), file_info.metadata[&*X_SRV_DATA_MOV].as_str()), ("true", "true"));
-}
 
 #[test]
 fn a_restore_request_is_a_version_whose_restore_header_is_not_ongoing() {

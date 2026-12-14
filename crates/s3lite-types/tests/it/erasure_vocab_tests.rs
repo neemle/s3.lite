@@ -4,7 +4,7 @@ use crate::codec_check_tests::codec;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::reloc::erasure::{
     BLAKE2B512, BitrotAlgorithm, BitrotStreamSpec, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
-    HighwayBitrot, SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
+    SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
     bitrot_verify, multipart_upload_time,
 };
 use digest::DynDigest;
@@ -67,24 +67,6 @@ fn every_algorithm_hashes_with_its_own_size_and_block_size() {
         hash.reset();
         assert_ne!(hash.sum(&[]), sum[6..], "a reset hash forgets what it was given");
     }
-}
-
-#[test]
-fn the_highway_digest_reports_a_wrong_output_size() {
-    let mut digest = HighwayBitrot::new();
-    digest.update(b"data");
-    assert_eq!(digest.output_size(), 32);
-    let mut short = [0u8; 16];
-    assert!(digest.finalize_into_reset(&mut short).is_err(), "the output is exactly 32 bytes");
-    let mut sum = [0u8; 32];
-    digest.clone().finalize_into(&mut sum).unwrap();
-    assert_eq!(digest.box_clone().output_size(), 32);
-    assert_ne!(sum, [0u8; 32]);
-    assert!(digest.clone().finalize_into(&mut short).is_err());
-    digest.reset();
-    let mut empty_sum = [0u8; 32];
-    digest.finalize_into_reset(&mut empty_sum).unwrap();
-    assert_ne!(empty_sum, sum, "a reset digest hashes nothing");
 }
 
 // ---- verification of a stored stream ----

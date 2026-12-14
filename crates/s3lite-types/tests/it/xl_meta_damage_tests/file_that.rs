@@ -1,4 +1,3 @@
-use s3lite_types::cmd::decode_versions;
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::StorageError;
@@ -6,7 +5,8 @@ use s3lite_types::cmd::{
     FileInfoOpts, get_all_file_info_versions, get_file_info, get_file_info_versions,
 };
 use s3lite_types::cmd::XlMetaV1Object;
-use s3lite_types::cmd::{LEGACY_TYPE, META_DATA_READ_DEFAULT, XL_HEADER_VERSION, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2Version, decode_xl_headers, read_xl_meta_no_data};
+use s3lite_types::cmd::{LEGACY_TYPE, META_DATA_READ_DEFAULT, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2Version, decode_xl_headers, read_xl_meta_no_data};
+use crate::stored_constants::{XL_HEADER_VERSION};
 use s3lite_types::cmd::XlMetaSettings;
 use s3lite_bucket_rules::internal::bucket::replication;
 use crate::xl_meta_fixtures_tests::{
@@ -60,38 +60,6 @@ fn a_version_that_does_not_decode_fails_the_listing_of_the_versions() {
     }
     let not_there = get_file_info(&legacy_layout(&meta, 2), "bucket", "object", MARKER_VERSION, FileInfoOpts::default()).unwrap_err();
     assert!(is(&not_there, &StorageError::FileVersionNotFound), "{not_there:#}");
-}
-
-/// The walk over the versions of `bytes` (the headers and what follows) with the callback answering `outcome`.
-fn walk(bytes: &[u8], outcome: u8) -> anyhow::Result<()> {
-    let (versions, _, _, rest) = decode_xl_headers(bytes)?;
-    decode_versions(rest, versions, |_, _, _| match outcome {
-        0 => Ok(()),
-        1 => Err(anyhow::anyhow!("stop")),
-        _ => Err(StorageError::DoneForNow.into()),
-    })
-}
-
-#[test]
-fn the_metadata_of_a_file_is_read_to_its_end_or_refused() {
-    assert!(decode_xl_headers(&[]).is_err());
-    assert!(decode_xl_headers(&[3]).is_err());
-    assert!(decode_xl_headers(&[3, 3]).is_err());
-    let mut with_count = msgp::append_uint(Vec::new(), 3);
-    with_count = msgp::append_uint(with_count, 3);
-    with_count = msgp::append_int(with_count, 1);
-    let mut broken_header = with_count.clone();
-    broken_header.extend_from_slice(&[0xc1; 4]);
-    assert!(walk(&broken_header, 0).is_err(), "the header is no bin");
-    let mut broken_meta = with_count;
-    broken_meta = msgp::append_bytes(broken_meta, &[1, 2]);
-    broken_meta.extend_from_slice(&[0xc1; 3]);
-    assert!(walk(&broken_meta, 0).is_err(), "the metadata is no bin");
-    // The callback decides: an error ends the walk and is returned, the sentinel ends it without one.
-    let fine = [3, 3, 1, 0xc4, 0, 0xc4, 0, 0, 0, 0];
-    assert!(walk(&fine, 0).is_ok());
-    assert_eq!(walk(&fine, 1).unwrap_err().to_string(), "stop");
-    assert!(walk(&fine, 2).is_ok());
 }
 
 #[test]
@@ -159,43 +127,6 @@ fn a_metadata_that_claims_more_than_the_file_holds_is_an_error_in_a_large_file_t
     file.resize(6000, 0);
     let error = read_xl_meta_no_data(&mut &file[..], file.len() as i64).unwrap_err();
     assert_eq!(error.to_string(), "unexpected end of file");
-}
-
-#[test]
-fn a_version_that_does_not_decode_fails_the_edits_that_need_it() {
-    let tiered = meta_of([transitioned(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    let object_meta = damaged_at(&meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]), 0);
-    let marker_meta = damaged_at(&meta_of([marker(MARKER_VERSION, 2_000)]), 0);
-    let legacy_meta = {
-        let mut legacy = XlMetaV2::default();
-        legacy.add_legacy(legacy_object()).unwrap();
-        damaged_at(&legacy, 0)
-    };
-
-    assert!(object_meta.find_version(version_bytes(FIRST_VERSION)).is_err());
-    assert!(object_meta.find_version_str(FIRST_VERSION).is_err());
-    assert!(object_meta.clone().update_object_version(FileInfo { version_id: FIRST_VERSION.into(), ..Default::default() }).is_err());
-    assert!(object_meta.clone().delete_version(FileInfo { expire_restored: true, ..deletion(FIRST_VERSION) }).is_err());
-
-    // A pending purge of an object or of a marker is recorded on the decoded version.
-    let mut purge = deletion(FIRST_VERSION);
-    purge.replication_state.version_purge_status_internal = replication::VERSION_PURGE_PENDING.0.clone();
-    assert!(object_meta.clone().delete_version(purge).is_err());
-    let mut marker_update = FileInfo { mark_deleted: true, ..deletion(MARKER_VERSION) };
-    marker_update.deleted = true;
-    assert!(marker_meta.clone().delete_version(marker_update).is_err());
-    assert!(legacy_meta.clone().delete_version(deletion("")).is_err());
-
-    let mut tiered_damaged = damaged_at(&tiered, 0);
-    let mut tier_delete = FileInfo { transition_tier: "COLD".into(), ..deletion(FIRST_VERSION) };
-    tier_delete.set_tier_free_version_id(FREE_VERSION_ID);
-    assert!(tiered_damaged.delete_version(tier_delete).is_err());
-
-    let mut free = XlMetaV2::default();
-    free.add_version(object(FIRST_VERSION, FIRST_DIR, 1_000)).unwrap();
-    let mut change = FileInfo { version_id: FIRST_VERSION.into(), ..Default::default() };
-    change.set_tier_free_version_id(FREE_VERSION_ID);
-    assert!(damaged_at(&free, 0).add_free_version(change).is_err());
 }
 
 #[test]

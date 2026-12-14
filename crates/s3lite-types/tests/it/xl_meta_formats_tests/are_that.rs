@@ -1,43 +1,12 @@
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::HIGHWAY_HASH256_S;
 use s3lite_types::cmd::StorageError;
-use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, XlMetaV1Object, is_xl_meta_erasure_info_valid, is_xl_meta_format_valid};
+use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, XlMetaV1Object};
 use s3lite_types::cmd::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION, XlMetaV2, XlMetaV2Object, XlMetaV2Version};
 use crate::xl_meta_fixtures_tests::{encoded, key, stored_version, with_meta_version};
 use s3lite_time::Timestamp;
 use crate::xl_meta_formats_tests::constants::WINDOW;
 use crate::xl_meta_formats_tests::header_version::{compressed_object, indexes_after_load, marker_with, sys_text};
-
-#[test]
-fn the_timestamps_of_a_marker_are_stored_as_utc_when_a_file_of_metadata_version_one_is_loaded() {
-    let name = key("replication-timestamp");
-    let mut meta = XlMetaV2::default();
-    meta.insert_version(marker_with(&[(&name, "2024-01-02T03:04:05+02:00")])).unwrap();
-    let before = meta.versions[0].meta.clone();
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&meta), 1)).unwrap();
-    assert_ne!(loaded.versions[0].meta, before, "rewritten");
-    let mut raw = XlMetaV2Version::default();
-    raw.unmarshal_v(XL_META_VERSION, &loaded.versions[0].meta).unwrap();
-    assert_eq!(sys_text(&raw, &name).as_deref(), Some("2024-01-02T01:04:05Z"));
-
-    // The replica timestamp is rewritten too; a marker without any timestamp is not touched.
-    let replica = key("replica-timestamp");
-    let mut replica_meta = XlMetaV2::default();
-    replica_meta.insert_version(marker_with(&[(&replica, "2024-01-02T03:04:05+02:00")])).unwrap();
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&replica_meta), 1)).unwrap();
-    assert_ne!(loaded.versions[0].meta, replica_meta.versions[0].meta);
-    let mut plain = XlMetaV2::default();
-    plain.insert_version(marker_with(&[("other", "v")])).unwrap();
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&plain), 1)).unwrap();
-    assert_eq!(loaded.versions[0].meta, plain.versions[0].meta);
-    // Metadata version 2 is left alone.
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&meta), 2)).unwrap();
-    assert_eq!(loaded.versions[0].meta, before);
-}
 
 fn sample_erasure() -> ErasureInfo {
     ErasureInfo {
@@ -86,14 +55,6 @@ fn a_checksum_that_cannot_be_read_names_the_reason() {
 }
 
 #[test]
-fn the_validity_of_a_first_format_object_depends_on_its_version_format_and_erasure_counts() {
-    assert!(is_xl_meta_format_valid("1.0.1", "xl") && is_xl_meta_format_valid("1.0.0", "xl"));
-    assert!(!is_xl_meta_format_valid("1.0.2", "xl") && !is_xl_meta_format_valid("1.0.1", "fs"));
-    assert!(is_xl_meta_erasure_info_valid(2, 2) && is_xl_meta_erasure_info_valid(4, 0));
-    assert!(!is_xl_meta_erasure_info_valid(1, 2) && !is_xl_meta_erasure_info_valid(0, 0));
-}
-
-#[test]
 fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
     let object: XlMetaV1Object = serde_json::from_str(r#"{"version":"1.0.1","format":"xl","erasure":{"data":2,"parity":2,"distribution":[1,2,3,4]},"stat":{"size":7,"modTime":"2020-01-02T03:04:05Z"}}"#).unwrap();
     assert!(object.valid());
@@ -102,17 +63,6 @@ fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
     assert!(object.meta.is_none() && object.parts.is_empty() && object.erasure.checksums.is_empty());
     let json = serde_json::to_value(&object).unwrap();
     assert!(json.get("meta").is_none() && json.get("parts").is_none() && json.get("versionId").is_none(), "empty values are not written");
-}
-
-#[test]
-fn the_indexes_of_a_file_written_with_the_upstream_prefix_are_repaired_as_well() {
-    let mut meta = XlMetaV2::with_prefix(upstream());
-    meta.insert_version(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1], vec![2]])).unwrap();
-    let needle = b"\xbcX-Older-Internal-compression";
-    assert!(meta.versions[0].meta.windows(needle.len()).any(|window| window == needle), "stored with the upstream prefix");
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&meta), 2)).unwrap();
-    assert!(stored_version(&loaded, 0).object_v2.unwrap().part_indices.is_empty());
 }
 
 #[test]

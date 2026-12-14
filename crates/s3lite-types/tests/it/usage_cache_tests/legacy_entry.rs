@@ -1,5 +1,6 @@
 use s3lite_msgp as msgp;
-use s3lite_types::reloc::usage_cache::{AllTierStats, CurrentScannerCycle, DATA_USAGE_BUCKET_LEN, DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V7, DataUsageCache, DataUsageEntry, SizeHistogram, SizeSummary, VersionsHistogram};
+use s3lite_types::reloc::usage_cache::{AllTierStats, CurrentScannerCycle, DATA_USAGE_BUCKET_LEN, DataUsageCache, DataUsageEntry, SizeHistogram, SizeSummary, VersionsHistogram};
+use crate::stored_constants::{DATA_USAGE_CACHE_VER_V2, DATA_USAGE_CACHE_VER_V3, DATA_USAGE_CACHE_VER_V4, DATA_USAGE_CACHE_VER_V7};
 use s3lite_time::Timestamp;
 use crate::usage_cache_tests::entry_its::{entry, tiers};
 use crate::usage_cache_tests::cache_file::{compressed, histogram, legacy_file, string_array, tuple_header, version_seven_root_entry};

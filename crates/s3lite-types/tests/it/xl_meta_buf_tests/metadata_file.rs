@@ -1,6 +1,7 @@
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::{get_all_file_info_versions, get_file_info_versions};
-use s3lite_types::cmd::{DELETE_TYPE, META_DATA_READ_DEFAULT, XL_HEADER_VERSION, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2VersionHeader, read_xl_meta_no_data};
+use s3lite_types::cmd::{DELETE_TYPE, META_DATA_READ_DEFAULT, XL_META_VERSION, XlMetaBuf, XlMetaV2, XlMetaV2VersionHeader, read_xl_meta_no_data};
+use crate::stored_constants::{XL_HEADER_VERSION};
 use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, Faulty, encoded, legacy_layout, legacy_payload, meta_of, object, version_bytes, with_free_version};
 use crate::xl_meta_buf_tests::constants::SECOND;
 use crate::xl_meta_buf_tests::read_versions::{metadata_only, read_metadata};

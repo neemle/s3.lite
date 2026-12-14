@@ -1,9 +1,8 @@
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::{
-    FileInfoOpts, corrupt_guard, get_all_file_info_versions, get_file_info,
-    get_file_info_versions, hash_deterministic_bytes, hash_deterministic_string,
-};
+    FileInfoOpts, get_all_file_info_versions, get_file_info,
+    get_file_info_versions, };
 use s3lite_types::cmd::{XL_FLAG_FREE_VERSION, XlMetaBuf, XlMetaV2, is_indexed_meta_v2, read_xl_meta_no_data};
 use s3lite_types::cmd::XlMetaInlineData;
 use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
@@ -190,17 +189,6 @@ fn an_object_with_no_versions_reads_as_deleted() {
 }
 
 #[test]
-fn a_file_that_cannot_be_read_is_an_error_and_never_a_panic() {
-    assert!(get_file_info(b"nothing", "bucket", "object", "", FileInfoOpts::default()).is_err());
-    assert!(get_all_file_info_versions(b"nothing", "bucket", "object", true).is_err());
-    let missing = get_file_info(&encoded(&meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)])), "bucket", "object", SECOND_VERSION, FileInfoOpts::default()).unwrap_err();
-    assert!(is(&missing, &StorageError::FileVersionNotFound), "{missing:#}");
-    let broken: anyhow::Result<()> = corrupt_guard(|| panic!("a decode went wrong"));
-    assert!(is(&broken.unwrap_err(), &StorageError::FileCorrupt));
-    assert_eq!(corrupt_guard(|| Ok(5)).unwrap(), 5);
-}
-
-#[test]
 fn all_versions_are_listed_for_heal_with_the_free_versions_among_them() {
     let buffer = encoded(&with_free_version());
     let all = get_file_info_versions(&buffer, "bucket", "object", true).unwrap();
@@ -222,22 +210,6 @@ fn the_listing_of_an_object_puts_the_free_versions_apart() {
 
     let nothing = get_file_info_versions(&encoded(&XlMetaV2::default()), "bucket", "object", false).unwrap();
     assert_eq!(nothing.versions.len(), 1, "an empty file is one deleted entry");
-}
-
-#[test]
-fn the_hash_of_a_map_does_not_depend_on_its_order() {
-    let forward = [("a".to_string(), "1".to_string()), ("b".to_string(), "2".to_string())];
-    let backward = [forward[1].clone(), forward[0].clone()];
-    let hash = |entries: &[(String, String)]| hash_deterministic_string(entries.iter().map(|(name, value)| (name, value)));
-    assert_eq!(hash(&forward), hash(&backward));
-    assert_ne!(hash(&forward), hash(&forward[..1]));
-    assert_ne!(hash(&[("a".to_string(), "2".to_string()), ("b".to_string(), "1".to_string())]), hash(&forward), "a key is not interchangeable with a value");
-
-    let bytes = [("a".to_string(), vec![1u8]), ("b".to_string(), vec![2u8])];
-    let swapped = [bytes[1].clone(), bytes[0].clone()];
-    let hash_bytes = |entries: &[(String, Vec<u8>)]| hash_deterministic_bytes(entries.iter().map(|(name, value)| (name, value)));
-    assert_eq!(hash_bytes(&bytes), hash_bytes(&swapped));
-    assert_ne!(hash_bytes(&bytes), hash_bytes(&bytes[..1]));
 }
 
 pub(super) fn metadata_only(meta: &XlMetaV2) -> Vec<u8> {

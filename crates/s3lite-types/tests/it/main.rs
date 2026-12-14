@@ -21,6 +21,7 @@ mod reloc_vocab_tests;
 mod replication_tests;
 mod replication_vocab_tests;
 mod storage_error_tests;
+mod stored_constants;
 mod stored_versions_tests;
 mod usage_cache_tests;
 mod usage_tests;

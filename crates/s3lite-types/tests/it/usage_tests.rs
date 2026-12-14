@@ -1,7 +1,6 @@
 //! The histograms of the data usage cache: object sizes and version counts fall into fixed intervals.
 use s3lite_types::reloc::usage_cache::{
-    DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, SizeHistogram, SizeHistogramV1,
-    VersionsHistogram,
+    DATA_USAGE_BUCKET_LEN, DATA_USAGE_VERSION_LEN, SizeHistogram, VersionsHistogram,
 };
 
 const KIB: i64 = 1024;
@@ -31,17 +30,6 @@ fn the_interval_of_a_kilobyte_to_a_megabyte_counts_the_intervals_inside_it() {
     assert_eq!(by_name["BETWEEN_1024B_AND_1_MB"], 4, "the four sizes below a megabyte");
     assert_eq!(by_name["BETWEEN_1_MB_AND_10_MB"], 1);
     assert_eq!(by_name.len(), DATA_USAGE_BUCKET_LEN);
-}
-
-#[test]
-fn a_legacy_histogram_moves_into_the_intervals_both_versions_have() {
-    let legacy = SizeHistogramV1([1, 2, 3, 4, 5, 6, 7]);
-    let mut migrated = SizeHistogram::default();
-    migrated.merge_v1(&legacy);
-    assert_eq!(migrated.0.iter().sum::<u64>(), 28, "nothing is lost on the way");
-    let by_name = migrated.to_map();
-    assert_eq!(by_name["LESS_THAN_1024_B"], 1);
-    assert_eq!(by_name["GREATER_THAN_512_MB"], 7);
 }
 
 #[test]

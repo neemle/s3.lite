@@ -6,7 +6,7 @@ use s3lite_types::cmd::XL_VERSION_CURRENT;
 use s3lite_types::cmd::XlMetaBuf;
 use s3lite_types::cmd::XlMetaV2;
 use s3lite_types::cmd::XlMetaV2Version;
-use s3lite_types::cmd::XL_HEADER;
+use crate::stored_constants::XL_HEADER;
 use s3lite_types::cmd::HIGHWAY_HASH256_S;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
@@ -150,11 +150,6 @@ pub(crate) fn with_meta_version(buffer: &[u8], meta_version: u8) -> Vec<u8> {
     let crc = xxhash_rust::xxh64::xxh64(&patched[13..13 + length], 0) as u32;
     patched[14 + length..18 + length].copy_from_slice(&crc.to_be_bytes());
     patched
-}
-
-/// The version that `add_version` stored at `index`, decoded (as `get_idx` returns it).
-pub(crate) fn stored_version(meta: &XlMetaV2, index: usize) -> XlMetaV2Version {
-    meta.get_idx(index as isize).unwrap()
 }
 
 /// Two object versions of which the older one is tiered, and the free version that tracks its remote content between

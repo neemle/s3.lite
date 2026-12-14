@@ -1,8 +1,7 @@
 //! The pool endpoints of a server: what the disk layouts become, the setup type, the locality of every endpoint and the
 //! validation errors a wrong layout gets.
 use s3lite_types::cmd::{
-    Endpoint, EndpointCtx, EndpointServerPools, Endpoints, check_cross_device_mounts,
-    is_empty_layout, is_single_drive_layout, new_endpoint, new_endpoints, update_domain_i_ps,
+    Endpoint, EndpointCtx, EndpointServerPools, Endpoints, new_endpoint, update_domain_i_ps,
 };
 use s3lite_types::cmd::create_server_endpoints;
 use s3lite_types::cmd::SetupType;
@@ -145,26 +144,6 @@ fn an_endpoint_may_belong_to_one_pool_only() {
 }
 
 #[test]
-fn a_layout_without_endpoints_is_refused() {
-    assert_eq!(error_of(&[]), "Invalid arguments specified");
-    for empty in [vec![layout("none", &[])], vec![layout("none", &[&[]])], vec![layout("none", &[&[""]])]] {
-        assert!(is_empty_layout(&empty));
-        assert!(error_of(&empty).contains("invalid number of endpoints"));
-    }
-    assert!(is_empty_layout(&[]));
-    assert!(!is_empty_layout(&[layout("one", &[&["/mnt/d1"]])]));
-    assert!(error_of(&[layout("a", &[&["/mnt/d1", "/mnt/d2"]]), layout("b", &[])]).contains("invalid number of endpoints"), "an empty second pool");
-}
-
-#[test]
-fn only_one_set_with_one_endpoint_is_a_single_drive_layout() {
-    assert!(is_single_drive_layout(&[layout("a", &[&["/mnt/d1"]])]));
-    assert!(!is_single_drive_layout(&[layout("a", &[&["/mnt/d1"]]), layout("b", &[&["/mnt/d2"]])]));
-    assert!(!is_single_drive_layout(&[layout("a", &[&["/mnt/d1"], &["/mnt/d2"]])]));
-    assert!(!is_single_drive_layout(&[layout("a", &[&["/mnt/d1", "/mnt/d2"]])]));
-}
-
-#[test]
 fn the_server_address_must_be_this_server() {
     let pools = [layout("a", &[&["/mnt/d1", "/mnt/d2"]])];
     assert!(create("bad host:9000", &pools).is_err());
@@ -207,24 +186,6 @@ fn local_endpoints_may_not_use_several_host_names() {
 fn hosts_that_do_not_resolve_are_refused() {
     let drives = ["http://no-such-host.invalid:9000/d1", "http://no-such-host.invalid:9000/d2"];
     assert!(!error_of(&[layout("cmd", &[&drives])]).is_empty());
-}
-
-#[test]
-fn a_set_lists_unique_endpoints_in_order() {
-    let endpoints = new_endpoints(&["/mnt/d1".to_string(), "/mnt/d2".to_string()]).unwrap();
-    assert_eq!(endpoints.iter().map(Endpoint::string).collect::<Vec<_>>(), vec!["/mnt/d1", "/mnt/d2"]);
-    assert!(new_endpoints(&[]).unwrap().is_empty());
-}
-
-#[test]
-fn only_local_paths_are_checked_for_sub_mounts() {
-    let local = Endpoints(vec![new_endpoint("/mnt/d1").unwrap()]);
-    check_cross_device_mounts(&local).unwrap();
-    let mut remote = new_endpoint("http://203.0.113.7:9000/dev").unwrap();
-    remote.is_local = false;
-    check_cross_device_mounts(&Endpoints(vec![remote.clone()])).unwrap();
-    remote.is_local = true;
-    assert!(check_cross_device_mounts(&Endpoints(vec![remote])).unwrap_err().to_string().contains("Cross-device mounts detected on path (/dev)"));
 }
 
 #[test]

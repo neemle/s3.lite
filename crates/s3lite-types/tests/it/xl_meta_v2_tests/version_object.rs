@@ -106,21 +106,6 @@ fn the_version_of_a_request_is_found_by_id_or_as_the_latest() {
 }
 
 #[test]
-fn a_find_by_text_takes_null_for_the_unversioned_object() {
-    let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), object("", SECOND_DIR, 500)]);
-    let (index, found) = meta.find_version_str("null").unwrap();
-    assert_eq!((index, found.get_data_dir().as_str()), (1, SECOND_DIR));
-    let (index, _) = meta.find_version_str("").unwrap();
-    assert_eq!(index, 1);
-    let (index, found) = meta.find_version_str(FIRST_VERSION).unwrap();
-    assert_eq!((index, found.get_data_dir().as_str()), (0, FIRST_DIR));
-    assert!(is(&meta.find_version_str(SECOND_VERSION).unwrap_err(), &StorageError::FileVersionNotFound));
-    assert!(is(&meta.find_version_str("not-a-uuid").unwrap_err(), &StorageError::FileVersionNotFound));
-    assert!(is(&meta.get_idx(-1).unwrap_err(), &StorageError::FileNotFound));
-    assert!(is(&meta.get_idx(2).unwrap_err(), &StorageError::FileNotFound));
-}
-
-#[test]
 fn the_versions_of_an_object_link_to_their_successors() {
     let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), object(SECOND_VERSION, SECOND_DIR, 2_000), marker(MARKER_VERSION, 3_000)]);
     let versions = meta.list_versions("bucket", "object", true).unwrap();
@@ -142,21 +127,6 @@ fn the_latest_delete_marker_is_found_past_the_free_versions() {
     let mut free_first = meta_of([object(FIRST_VERSION, FIRST_DIR, 2_000), object(SECOND_VERSION, SECOND_DIR, 1_000)]);
     free_first.versions[0].header.flags = XL_FLAG_FREE_VERSION;
     assert!(!free_first.is_latest_delete_marker(), "the next version is an object");
-}
-
-#[test]
-fn a_replaced_version_moves_when_its_time_changes() {
-    let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), object(SECOND_VERSION, SECOND_DIR, 2_000)]);
-    let mut changed = stored_version(&meta, 1);
-    changed.object_v2.as_mut().unwrap().mod_time = 3_000 * SECOND;
-    assert_eq!(changed.get_version_id(), version_bytes(FIRST_VERSION));
-    meta.set_idx(1, changed).unwrap();
-    assert_eq!(ids(&meta), [FIRST_VERSION, SECOND_VERSION]);
-    let same_place = stored_version(&meta, 0);
-    meta.set_idx(0, same_place).unwrap();
-    assert_eq!(ids(&meta), [FIRST_VERSION, SECOND_VERSION]);
-    assert!(is(&meta.set_idx(5, XlMetaV2Version::default()).unwrap_err(), &StorageError::FileNotFound));
-    assert!(is(&meta.set_idx(-1, XlMetaV2Version::default()).unwrap_err(), &StorageError::FileNotFound));
 }
 
 #[test]

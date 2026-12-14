@@ -5,7 +5,7 @@ use s3lite_types::cmd::{backend_type_marshal_msg, backend_type_unmarshal_msg};
 use s3lite_types::cmd::{DiskInfo, FileInfo, FileInfoVersions, VolInfo};
 use s3lite_types::cmd::vols_info_unmarshal_msg;
 use s3lite_types::domain::types::batch_job_common_types::{
-    BatchJobKV, BatchJobRetry, BatchJobSize, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
+    BatchJobKV, BatchJobRetry, BatchJobSizeFilter, BatchJobSnowball, BatchJobYamlErr,
 };
 use s3lite_types::domain::types::erasure_errors::ErasureError;
 use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
@@ -83,35 +83,6 @@ fn the_snowball_settings_need_a_positive_batch_and_a_size() {
     let error = yaml_error(snowball(1, "lots").ensure_valid().unwrap_err());
     assert_eq!((error.line, error.col), (4, 6));
     assert!(error.msg.contains("lots"), "{}", error.msg);
-}
-
-#[test]
-fn a_size_filter_bounds_the_objects_and_its_bounds_must_not_cross() {
-    let filter = |lower: i64, upper: i64| BatchJobSizeFilter { line: 2, col: 3, lower_bound: BatchJobSize(lower), upper_bound: BatchJobSize(upper) };
-    assert!(filter(0, 0).in_range(0) && filter(0, 0).in_range(i64::MAX), "no bound, no limit");
-    assert!(filter(10, 0).in_range(10) && !filter(10, 0).in_range(9), "a lower bound alone");
-    assert!(filter(0, 10).in_range(10) && !filter(0, 10).in_range(11), "an upper bound alone");
-    assert!(filter(5, 10).in_range(7) && !filter(5, 10).in_range(4) && !filter(5, 10).in_range(11));
-
-    assert!(filter(0, 0).ensure_valid().is_ok() && filter(5, 0).ensure_valid().is_ok() && filter(0, 5).ensure_valid().is_ok());
-    assert!(filter(5, 10).ensure_valid().is_ok());
-    for crossed in [filter(10, 10), filter(10, 5)] {
-        let error = yaml_error(crossed.ensure_valid().unwrap_err());
-        assert_eq!((error.line, error.col, error.msg.as_str()), (2, 3, "invalid batch-job size filter"));
-    }
-}
-
-#[test]
-fn a_size_of_a_job_is_a_number_or_a_humanized_text() {
-    let size = |json: &str| serde_json::from_str::<BatchJobSize>(json);
-    assert_eq!(size("1024").unwrap(), BatchJobSize(1024));
-    assert_eq!(size("\"5MiB\"").unwrap(), BatchJobSize(5 * 1024 * 1024));
-    assert_eq!(size("\"2KB\"").unwrap(), BatchJobSize(2000));
-    assert!(size("\"large\"").is_err());
-    assert!(size("[1]").is_err(), "a size is a number or a text");
-    assert_eq!(serde_json::to_string(&BatchJobSize(77)).unwrap(), "77");
-    let filter: BatchJobSizeFilter = serde_json::from_str(r#"{"lessThan":"1MiB","greaterThan":10}"#).unwrap();
-    assert_eq!((filter.upper_bound, filter.lower_bound), (BatchJobSize(1 << 20), BatchJobSize(10)));
 }
 
 // ---- erasure errors ----

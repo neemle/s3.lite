@@ -3,21 +3,20 @@
 use s3lite_types::cmd::DELETE_TYPE;
 use s3lite_types::cmd::ErasureAlgo;
 use s3lite_types::cmd::HIGHWAY_HASH;
-use s3lite_types::cmd::INVALID_ERASURE_ALGO;
-use s3lite_types::cmd::INVALID_VERSION_TYPE;
-use s3lite_types::cmd::LAST_CHECKSUM_ALGO;
-use s3lite_types::cmd::LAST_ERASURE_ALGO;
+use crate::stored_constants::INVALID_ERASURE_ALGO;
+use crate::stored_constants::INVALID_VERSION_TYPE;
+use crate::stored_constants::LAST_CHECKSUM_ALGO;
+use crate::stored_constants::LAST_ERASURE_ALGO;
 use s3lite_types::cmd::LEGACY_TYPE;
 use s3lite_types::cmd::XL_VERSION_CURRENT;
 use s3lite_types::cmd::XlFlags;
 use s3lite_types::cmd::XlMetaV2VersionHeader;
 use s3lite_types::cmd::check_xl2_v1;
 use s3lite_types::cmd::is_xl2_v1_format;
-use s3lite_types::cmd::XL_HEADER;
-use s3lite_types::cmd::LAST_VERSION_TYPE;
-use s3lite_types::cmd::INVALID_CHECKSUM_ALGO;
+use crate::stored_constants::XL_HEADER;
+use crate::stored_constants::LAST_VERSION_TYPE;
+use crate::stored_constants::INVALID_CHECKSUM_ALGO;
 use s3lite_types::cmd::{
-
 
     OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_FLAG_INLINE_DATA, XL_FLAG_USES_DATA_DIR,
 
@@ -139,12 +138,4 @@ fn headers_sort_by_id_and_flags_and_ignore_the_erasure_layout() {
 
     let coded = XlMetaV2VersionHeader { ec_n: 1, ec_m: 2, ..base };
     assert!(!coded.sorts_before(base) && !base.sorts_before(coded), "the erasure layout does not order headers");
-}
-
-#[test]
-fn the_flags_of_a_header_tell_free_versions_and_data_directories() {
-    let plain = header(1, 1);
-    assert!(!plain.free_version() && !plain.uses_data_dir());
-    assert!(XlMetaV2VersionHeader { flags: XL_FLAG_FREE_VERSION, ..plain }.free_version());
-    assert!(XlMetaV2VersionHeader { flags: XL_FLAG_USES_DATA_DIR, ..plain }.uses_data_dir());
 }

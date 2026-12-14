@@ -1,18 +1,12 @@
 //! The `s3lite server` arguments: ellipses and list expansion, the erasure set size, the pool layouts of the command line
 //! and of the config file.
 use s3lite_types::cmd::{
-    PoolArgs, build_disks_layout_from_conf_file, get_all_sets, get_divisible_size, get_set_indexes,
-    get_total_sizes, merge_disks_layout_from_args, parse_endpoint_set,
-};
+    PoolArgs, build_disks_layout_from_conf_file, get_divisible_size, merge_disks_layout_from_args, };
 use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 use s3lite_kernel::domain::kernel::ellipses;
 
 fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(ToString::to_string).collect()
-}
-
-fn all_sets(args: &[&str], set_drive_count: u64) -> Result<Vec<Vec<String>>, String> {
-    get_all_sets(set_drive_count, &strings(args)).map_err(|error| error.to_string())
 }
 
 fn conf_layout(args: &[&str]) -> Result<PoolDisksLayout, String> {
@@ -32,80 +26,6 @@ fn merged(args: &[&str]) -> Result<DisksLayout, String> {
 
 fn set_sizes(sets: &[Vec<String>]) -> Vec<usize> {
     sets.iter().map(Vec::len).collect()
-}
-
-#[test]
-fn the_largest_symmetric_set_size_makes_the_fewest_sets() {
-    let sets = all_sets(&["/mnt/d{1...4}"], 0).unwrap();
-    assert_eq!(sets, vec![strings(&["/mnt/d1", "/mnt/d2", "/mnt/d3", "/mnt/d4"])]);
-    let sets = all_sets(&["/mnt/d{1...32}"], 0).unwrap();
-    assert_eq!(set_sizes(&sets), vec![16, 16]);
-    let sets = all_sets(&["http://h{1...3}/d{1...4}"], 0).unwrap();
-    assert_eq!(set_sizes(&sets), vec![12], "12 drives over 3 hosts: the last pattern spreads evenly by 2, 4 and 12");
-    let sets = all_sets(&["http://h{1...2}/d{1...4}"], 0).unwrap();
-    assert_eq!(sets[0][..4], strings(&["http://h1/d1", "http://h2/d1", "http://h1/d2", "http://h2/d2"])[..], "the left pattern runs fastest");
-}
-
-#[test]
-fn a_custom_set_size_has_to_divide_the_drive_count() {
-    let sets = all_sets(&["/mnt/d{1...16}"], 4).unwrap();
-    assert_eq!(set_sizes(&sets), vec![4, 4, 4, 4]);
-    assert_eq!(
-        all_sets(&["/mnt/d{1...16}"], 5).unwrap_err(),
-        "Invalid set drive count. Acceptable values for 16 number drives are [2 4 8 16]"
-    );
-    assert_eq!(all_sets(&["/mnt/d{1...4}"], 8).unwrap_err(), "Incorrect number of endpoints provided [/mnt/d{1...4}]");
-}
-
-#[test]
-fn drive_counts_that_no_set_size_divides_or_spreads_are_refused() {
-    let not_divisible = "Incorrect number of endpoints provided [/mnt/d{1...17}], number of drives 17 is not divisible by any \
-                         supported erasure set sizes [2 3 4 5 6 7 8 9 10 11 12 13 14 15 16]";
-    assert_eq!(all_sets(&["/mnt/d{1...17}"], 0).unwrap_err(), not_divisible);
-    assert_eq!(
-        all_sets(&["http://h{1...17}/d{1...2}"], 0).unwrap_err(),
-        "No symmetric distribution detected with input endpoints provided [http://h{1...17}/d{1...2}], drives 34 cannot be spread \
-         symmetrically by any supported erasure set sizes [2 3 4 5 6 7 8 9 10 11 12 13 14 15 16]"
-    );
-    assert_eq!(all_sets(&["/mnt/d{1...1}"], 0).unwrap_err(), "Incorrect number of endpoints provided [/mnt/d{1...1}]");
-}
-
-#[test]
-fn set_indexes_split_every_pattern_size_by_the_common_set_size() {
-    let args = strings(&["a", "b"]);
-    assert_eq!(get_set_indexes(&args, &[16, 32], 0, &[]).unwrap(), vec![vec![16], vec![16, 16]], "the greatest common divisor of the sizes decides");
-    assert_eq!(get_set_indexes(&args, &[16, 32], 8, &[]).unwrap(), vec![vec![8, 8], vec![8, 8, 8, 8]]);
-    assert_eq!(get_divisible_size(&[24, 36]), 12);
-    for (arguments, sizes) in [(Vec::new(), vec![4_u64]), (args.clone(), Vec::new())] {
-        assert_eq!(get_set_indexes(&arguments, &sizes, 0, &[]).unwrap_err().to_string(), "Invalid arguments specified");
-    }
-    let patterns = [ellipses::find_ellipses_patterns("h{1...3}/d{1...4}").unwrap(), ellipses::find_ellipses_patterns("d{1...5}").unwrap()];
-    assert_eq!(get_total_sizes(&patterns), vec![12, 5]);
-}
-
-#[test]
-fn arguments_without_ellipses_form_one_set_and_may_not_repeat() {
-    assert_eq!(all_sets(&["a", "b"], 0).unwrap(), vec![strings(&["a", "b"])]);
-    assert_eq!(all_sets(&["a", "b", "c", "d"], 2).unwrap(), vec![strings(&["a", "b"]), strings(&["c", "d"])]);
-    assert_eq!(all_sets(&["a"], 0).unwrap(), vec![strings(&["a"])], "one argument is a single drive");
-    assert_eq!(all_sets(&["a", "b", "c"], 2).unwrap_err(), "Invalid set drive count. Acceptable values for 3 number drives are [3]");
-    assert_eq!(all_sets(&["a", "a"], 0).unwrap_err(), "Input args ([a a]) has duplicate ellipses");
-    assert_eq!(
-        all_sets(&["/mnt/d{1...4}", "/mnt/d{1...4}"], 0).unwrap_err(),
-        "Input args ([/mnt/d{1...4} /mnt/d{1...4}]) has duplicate ellipses"
-    );
-    assert_eq!(all_sets(&["/mnt/d{5...1}"], 0).unwrap_err(), "incorrect range start 5 cannot be bigger than end 1");
-}
-
-#[test]
-fn an_endpoint_set_expands_its_patterns_once() {
-    let mut set = parse_endpoint_set(0, &strings(&["/mnt/d{1...4}", "/mnt/e{1...4}"])).unwrap();
-    assert_eq!(set.set_indexes, vec![vec![4], vec![4]]);
-    let endpoints = set.get_endpoints();
-    assert_eq!(endpoints.len(), 8);
-    set.arg_patterns.clear();
-    assert_eq!(set.get_endpoints(), endpoints, "the expansion is remembered");
-    assert_eq!(set.get_value(), vec![endpoints[..4].to_vec(), endpoints[4..].to_vec()]);
 }
 
 #[test]

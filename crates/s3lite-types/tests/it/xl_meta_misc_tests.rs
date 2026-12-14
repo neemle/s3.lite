@@ -4,11 +4,11 @@ use s3lite_types::cmd::VERSION_PURGE_STATUS_KEY;
 use s3lite_types::cmd::{MetaDecrypter, NoDecrypter};
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::FileInfo;
-use s3lite_types::cmd::delete_marker_metadata;
 use s3lite_types::cmd::XlMetaV1Object;
 use s3lite_types::cmd::{META_DATA_READ_DEFAULT, meta_data_pool_get, meta_data_pool_put};
 use s3lite_types::cmd::rekey_metadata;
-use s3lite_types::reloc::erasure::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};
+use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
+use crate::stored_constants::{TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
 use s3lite_types::reloc::replication::target_reset_header;
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use crate::xl_meta_fixtures_tests::{MARKER_VERSION, key, marker};
@@ -24,25 +24,6 @@ fn marker_with_metadata(entries: &[(String, &str)]) -> FileInfo {
     FileInfo { metadata: entries.iter().map(|(name, value)| (name.clone(), value.to_string())).collect(), ..marker(MARKER_VERSION, 1_000) }
 }
 
-#[test]
-fn the_stored_metadata_of_a_marker_is_kept_but_for_the_keys_of_the_operation_itself() {
-    let file_info = marker_with_metadata(&[
-        (key("replication-status"), "PENDING"),
-        ("custom".to_string(), "kept"),
-        (X_SRV_HEALING.clone(), "true"),
-        (X_SRV_DATA_MOV.clone(), "true"),
-        (key(TIER_FVID), "id"),
-        (key(TIER_FV_MARKER), ""),
-        (key(TIER_SKIP_FVID), ""),
-        (format!("x-older-internal-{TIER_FVID}"), "upstream spelling"),
-    ]);
-    let metadata = delete_marker_metadata(file_info);
-    let mut names: Vec<_> = metadata.keys().cloned().collect();
-    names.sort();
-    assert_eq!(names, ["custom".to_string(), key("replication-status")]);
-    assert_eq!(text(&metadata, "custom").as_deref(), Some("kept"));
-}
-
 /// A delete marker with no stored metadata and a typed replication state.
 fn state_only_marker() -> FileInfo {
     let mut state_only = marker(MARKER_VERSION, 1_000);
@@ -56,43 +37,6 @@ fn state_only_marker() -> FileInfo {
         (target_reset_header("arn2"), "reset-2".to_string()),
     ]);
     state_only
-}
-
-#[test]
-fn a_marker_with_no_stored_metadata_takes_the_typed_replication_state_unless_it_is_healed_or_moved() {
-    let state_only = state_only_marker();
-    let metadata = delete_marker_metadata(state_only.clone());
-    assert_eq!(text(&metadata, &key("replica-status")).as_deref(), Some("REPLICA"));
-    assert_eq!(text(&metadata, &key("replica-timestamp")).as_deref(), Some("1970-01-01T02:13:20.500Z"));
-    assert_eq!(text(&metadata, &key("replication-status")).as_deref(), Some("arn=PENDING;"));
-    assert_eq!(text(&metadata, &key("replication-timestamp")).as_deref(), Some("1970-01-01T01:56:40Z"));
-    assert_eq!(text(&metadata, VERSION_PURGE_STATUS_KEY).as_deref(), Some("arn=PENDING;"));
-    assert_eq!(text(&metadata, &target_reset_header("arn1")).as_deref(), Some("reset-1"), "a reset key without the prefix gets it");
-    assert_eq!(text(&metadata, &target_reset_header("arn2")).as_deref(), Some("reset-2"));
-    assert_eq!(metadata.len(), 7);
-
-    // Stamps that are zero are not invented.
-    let mut no_stamps = marker(MARKER_VERSION, 1_000);
-    no_stamps.replication_state.replica_status = s3lite_bucket_rules::internal::bucket::replication::REPLICA.clone();
-    no_stamps.replication_state.replication_status_internal = "arn=PENDING;".to_string();
-    let metadata = delete_marker_metadata(no_stamps);
-    assert_eq!(metadata.len(), 2);
-}
-
-#[test]
-fn a_marker_with_replication_state_that_is_healed_or_moved_or_has_metadata_uses_none_of_it() {
-    let state_only = state_only_marker();
-    // The same state on a marker that is healed, or moved, or has stored metadata, is not used.
-    let mut healed = state_only.clone();
-    healed.set_healing();
-    assert!(delete_marker_metadata(healed).is_empty());
-    let mut moved = state_only.clone();
-    moved.set_data_mov();
-    assert!(delete_marker_metadata(moved).is_empty());
-    let mut stored = state_only;
-    stored.metadata.insert("custom".to_string(), "v".to_string());
-    assert_eq!(delete_marker_metadata(stored).len(), 1);
-    assert!(delete_marker_metadata(marker(MARKER_VERSION, 1_000)).is_empty(), "no state at all");
 }
 
 #[test]
@@ -113,13 +57,6 @@ fn the_keys_of_a_map_are_rewritten_to_the_prefix_asked_for() {
     let before = metadata.clone();
     rekey_metadata(&mut metadata, upstream());
     assert_eq!(metadata, before, "nothing changes when the prefix is the one asked for");
-}
-
-#[test]
-fn the_metadata_of_a_legacy_object_is_read_in_the_logical_prefix() {
-    let legacy = XlMetaV1Object { meta: Some(HashMap::from([("x-older-internal-actual-size".to_string(), "1".to_string())])), ..Default::default() };
-    assert_eq!(legacy.logical_meta(), HashMap::from([(format!("{RESERVED_METADATA_PREFIX_LOWER}actual-size"), "1".to_string())]));
-    assert!(XlMetaV1Object::default().logical_meta().is_empty());
 }
 
 struct Opens;

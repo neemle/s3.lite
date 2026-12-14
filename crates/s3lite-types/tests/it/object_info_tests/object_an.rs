@@ -6,7 +6,8 @@ use s3lite_bucket_rules::internal::bucket::replication::{StatusType, VersionPurg
 use s3lite_crypto::internal::crypto;
 use s3lite_hash::internal::hash;
 use s3lite_types::reloc::api_errors::TamperError;
-use s3lite_types::reloc::misc::{COMPRESSION_ALGORITHM_V1, COMPRESSION_ALGORITHM_V2};
+use s3lite_types::reloc::misc::{COMPRESSION_ALGORITHM_V2};
+use crate::stored_constants::{COMPRESSION_ALGORITHM_V1};
 use s3lite_types::reloc::replication::REPLICATION_RESET;
 use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3lite_time::Timestamp;

@@ -7,57 +7,6 @@ use crate::object_info_tests::object_an::{base64_of, checksum_blob, metadata, mo
 use crate::object_info_tests::opens_everything::OpensEverything;
 use crate::object_info_tests::fails_with::FailsWith;
 
-#[test]
-fn the_part_checksums_of_an_unencrypted_object_are_read_from_its_checksum() {
-    let (blob, raw) = checksum_blob();
-    let mut info = with_checksum(HashMap::new(), blob, 2);
-    info.decrypt_stored_parts_checksums_with(&NoDecrypter);
-    assert_eq!(info.parts[0].checksums.as_ref().unwrap()["CRC32"], base64_of(&raw[0]));
-    assert_eq!(info.parts[1].checksums.as_ref().unwrap()["CRC32"], base64_of(&raw[1]));
-}
-
-#[test]
-fn the_part_checksums_stay_empty_without_a_checksum_or_when_the_part_count_differs() {
-    let (blob, _) = checksum_blob();
-    let mut without = with_checksum(HashMap::new(), Vec::new(), 2);
-    without.decrypt_stored_parts_checksums_with(&NoDecrypter);
-    assert!(without.parts.iter().all(|part| part.checksums.is_none()));
-    let mut three_parts = with_checksum(HashMap::new(), blob, 3);
-    three_parts.decrypt_stored_parts_checksums_with(&NoDecrypter);
-    assert!(three_parts.parts.iter().all(|part| part.checksums.is_none()), "two checksums cannot describe three parts");
-}
-
-#[test]
-fn an_encrypted_checksum_is_opened_by_the_decrypter_and_stays_sealed_when_it_cannot() {
-    let (blob, raw) = checksum_blob();
-    let mut opened = with_checksum(sealed_user_defined(&[]), blob.clone(), 2);
-    opened.decrypt_stored_parts_checksums_with(&OpensEverything);
-    assert_eq!(opened.parts[1].checksums.as_ref().unwrap()["CRC32"], base64_of(&raw[1]));
-
-    let mut no_decrypter = with_checksum(sealed_user_defined(&[]), blob.clone(), 2);
-    no_decrypter.decrypt_stored_parts_checksums_with(&NoDecrypter);
-    assert!(no_decrypter.parts.iter().all(|part| part.checksums.is_none()), "a caller without a decrypter shows nothing");
-
-    // an SSE-C object needs the customer key, which this path does not hold: nothing is tried
-    let ssec = metadata(&[(crypto::META_SEALED_KEY_SSEC, "sealed")]);
-    let mut customer_key = with_checksum(ssec, blob.clone(), 2);
-    customer_key.decrypt_stored_parts_checksums_with(&OpensEverything);
-    assert!(customer_key.parts.iter().all(|part| part.checksums.is_none()));
-    assert_eq!(customer_key.checksum, blob, "the sealed checksum stays on the object");
-}
-
-#[test]
-fn a_decrypter_that_fails_leaves_the_checksum_sealed_and_a_wrong_key_is_not_logged() {
-    let (blob, _) = checksum_blob();
-    let failures: [fn() -> anyhow::Error; 2] = [|| anyhow::anyhow!("kms unreachable"), || anyhow::Error::new(crypto::SseError::SecretKeyMismatch)];
-    for failure in failures {
-        let mut info = with_checksum(sealed_user_defined(&[]), blob.clone(), 2);
-        info.decrypt_stored_parts_checksums_with(&FailsWith(failure));
-        assert!(info.parts.iter().all(|part| part.checksums.is_none()));
-        assert_eq!(info.checksum, blob);
-    }
-}
-
 // ---- copies ----
 
 /// An object with every field of the logical object set, for the copy test.

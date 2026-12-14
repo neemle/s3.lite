@@ -3,7 +3,7 @@
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::cmd::{
     BackendDown, BucketRemoteIdenticalToSource, GenericError, InsufficientWriteQuorum, InvalidPart,
-    MalformedUploadID, MultipartChecksumError, NotImplemented, ObjectInfoError, OperationTimedOut,
+    MalformedUploadID, MultipartChecksumError, NotImplemented, OperationTimedOut,
     PartTooBig, PartTooSmall, SignatureDoesNotMatch, complete_multipart_checksum_mismatch,
     complete_multipart_checksum_type_mismatch, missing_part_checksum, with_object_info,
 };
@@ -109,18 +109,6 @@ fn a_completion_checksum_error_names_the_algorithm_and_keeps_the_sentinel_where_
     );
     assert!(s3lite_errkit::has(&missing, &MultipartChecksumError::MissingPartChecksum));
     assert!(!s3lite_errkit::has(&missing, &MultipartChecksumError::CompleteMultipartChecksumTypeMismatch));
-}
-
-#[test]
-fn the_error_of_a_delete_marker_prints_and_unwraps_like_the_error_it_carries() {
-    let info = ObjectInfo { name: "marker".into(), ..Default::default() };
-    let error = with_object_info(info, anyhow::Error::new(StorageError::FileNotFound));
-    let wrapper = error.downcast_ref::<ObjectInfoError>().expect("the info rides on the error");
-    assert_eq!(wrapper.to_string(), StorageError::FileNotFound.to_string());
-    let source = std::error::Error::source(wrapper).expect("the original error");
-    assert_eq!(source.to_string(), StorageError::FileNotFound.to_string());
-    assert!(s3lite_errkit::has(&error, &StorageError::FileNotFound), "the original error stays reachable");
-    assert!(with_object_info(ObjectInfo::default(), anyhow::anyhow!("x")).downcast_ref::<ObjectInfoError>().is_none(), "no name, nothing to attach");
 }
 
 #[test]

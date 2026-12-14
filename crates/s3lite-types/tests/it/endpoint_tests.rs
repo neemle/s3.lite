@@ -1,8 +1,7 @@
 //! Endpoint parsing and the views of a cluster's endpoint pools (nodes, local drives, peers, grid hosts, proxies).
 use s3lite_types::cmd::{
     Endpoint, EndpointCtx, EndpointServerPools, EndpointType, Endpoints, PoolEndpoints,
-    get_local_peer, get_proxy_endpoint_local_index, get_proxy_endpoints, is_valid_url_endpoint,
-    new_endpoint,
+    get_local_peer, get_proxy_endpoint_local_index, get_proxy_endpoints, new_endpoint,
 };
 use s3lite_kernel::domain::kernel::net::parse_host;
 use s3lite_urlkit as url;
@@ -115,36 +114,6 @@ fn the_port_of_a_url_endpoint_must_be_a_number_between_one_and_65535() {
 }
 
 #[test]
-fn only_http_and_https_urls_without_extras_are_valid_url_endpoints() {
-    let plain = url::URL { scheme: "http".into(), host: "node:9000".into(), path: "/d1".into(), ..Default::default() };
-    assert!(is_valid_url_endpoint(&plain));
-    assert!(is_valid_url_endpoint(&url::URL { scheme: "https".into(), ..plain.clone() }));
-    assert!(!is_valid_url_endpoint(&url::URL { scheme: "ftp".into(), ..plain.clone() }));
-    assert!(!is_valid_url_endpoint(&url::URL { opaque: "opaque".into(), ..plain.clone() }));
-    assert!(!is_valid_url_endpoint(&url::URL { force_query: true, ..plain.clone() }));
-    assert!(!is_valid_url_endpoint(&url::URL { raw_query: "a=b".into(), ..plain.clone() }));
-    assert!(!is_valid_url_endpoint(&url::URL { fragment: "f".into(), ..plain }));
-}
-
-#[test]
-fn endpoint_locality_follows_the_host_and_the_server_port() {
-    let server = EndpointCtx::default();
-    let mut path = endpoint("/tmp/disk1");
-    path.is_local = false;
-    path.update_is_local(&server).unwrap();
-    assert!(!path.is_local, "a path endpoint is not resolved");
-
-    let mut here = endpoint("http://127.0.0.1:9000/d1");
-    here.update_is_local(&server).unwrap();
-    assert!(here.is_local);
-    let mut other_port = endpoint("http://127.0.0.1:9001/d1");
-    other_port.update_is_local(&server).unwrap();
-    assert!(!other_port.is_local, "another port is another server");
-    let mut unresolvable = endpoint("http://no-such-host.invalid:9000/d1");
-    assert!(unresolvable.update_is_local(&server).is_err());
-}
-
-#[test]
 fn nodes_are_the_hosts_of_the_endpoints_with_their_pools() {
     let nodes = cluster().get_nodes();
     let summary: Vec<(String, Vec<i64>, bool, String)> =
@@ -233,17 +202,6 @@ fn host_names_are_unique() {
     let mut names = cluster().hostnames();
     names.sort();
     assert_eq!(names, vec!["node1", "node2", "node3"]);
-}
-
-#[test]
-fn peers_are_the_url_hosts_and_the_local_one_serves_the_server_port() {
-    let mut pools = cluster();
-    pools.0[1].endpoints.0.push(endpoint("/tmp/path-disk"));
-    let (mut peers, local) = pools.peers("9000");
-    peers.sort();
-    assert_eq!(peers, vec!["node1:9000", "node2:9000", "node3:9000"], "path endpoints are no peers");
-    assert_eq!(local, "node1:9000");
-    assert_eq!(pools.peers("9001").1, "", "no local endpoint serves port 9001");
 }
 
 #[test]

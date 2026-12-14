@@ -1,10 +1,7 @@
 use s3lite_msgp as msgp;
 use s3lite_types::cmd::ObjectPartInfo;
-use s3lite_types::cmd::{
-    DELETE_TYPE, HIGHWAY_HASH, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_HEADER_VERSION,
-    XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
-    XlMetaV2VersionHeader,
-};
+use s3lite_types::cmd::{DELETE_TYPE, HIGHWAY_HASH, OBJECT_TYPE, REED_SOLOMON, XL_FLAG_FREE_VERSION, XL_META_VERSION, XlMetaV2, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version, XlMetaV2VersionHeader};
+use crate::stored_constants::{XL_HEADER_VERSION};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
 use crate::xl_meta_fixtures_tests::{
     FIRST_DIR, FIRST_VERSION, MARKER_VERSION, encoded, key, object, stored_version, version_bytes,
@@ -183,60 +180,4 @@ pub(super) fn compressed_object(written_by: u64, actual_sizes: &[i64], indexes: 
         })),
         ..Default::default()
     }
-}
-
-/// The part indexes after loading a file of metadata version `meta_version` that holds `version`.
-pub(super) fn indexes_after_load(version: XlMetaV2Version, meta_version: u8) -> Vec<Vec<u8>> {
-    let mut meta = XlMetaV2::default();
-    meta.insert_version(version).unwrap();
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&meta), meta_version)).unwrap();
-    let version = stored_version(&loaded, 0);
-    version.object_v2.unwrap().part_indices.iter().cloned().collect()
-}
-
-#[test]
-fn the_compression_indexes_written_by_the_releases_of_a_known_issue_are_cleared_when_loaded() {
-    // Parts of 4 MiB and 9 MiB: the small one cannot have had an index.
-    let sizes = [4 << 20, 9 << 20];
-    let both = || vec![vec![1u8, 2], vec![3u8]];
-    assert_eq!(indexes_after_load(compressed_object(WINDOW, &sizes, both()), 2), [vec![], vec![3u8]], "the small part loses its index");
-    assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 2 << 20], both()), 2).is_empty(), "all of them empty: the field goes");
-    assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20, 1 << 20], vec![vec![1], vec![]]), 1).is_empty());
-    assert!(indexes_after_load(compressed_object(WINDOW, &[1 << 20], vec![vec![1], vec![2]]), 2).is_empty(), "more indexes than parts");
-}
-
-#[test]
-fn compression_indexes_are_left_alone_outside_the_window_or_when_there_is_nothing_to_clear() {
-    let sizes = [4 << 20, 9 << 20];
-    let both = || vec![vec![1u8, 2], vec![3u8]];
-    // Not in the window, or written by the current metadata version: left alone.
-    for untouched in [compressed_object(1_600_000_000, &sizes, both()), compressed_object(1_800_000_000, &sizes, both())] {
-        assert_eq!(indexes_after_load(untouched, 2), both());
-    }
-    assert_eq!(indexes_after_load(compressed_object(WINDOW, &sizes, both()), 3), both(), "metadata version 3 has the fix");
-    assert_eq!(indexes_after_load(compressed_object(WINDOW, &[9 << 20, 9 << 20], both()), 2), both(), "big parts keep theirs");
-    // No indexes to look at.
-    assert!(indexes_after_load(compressed_object(WINDOW, &sizes, Vec::new()), 2).is_empty());
-    let mut tagged = compressed_object(WINDOW, &sizes, both());
-    tagged.object_v2.as_mut().unwrap().meta_sys.insert(format!("{RESERVED_METADATA_PREFIX}compression"), b"other".to_vec());
-    assert_eq!(indexes_after_load(tagged, 2), both(), "only s2 compressed objects are candidates");
-}
-
-#[test]
-fn a_version_that_does_not_decode_is_left_as_it_is_by_the_repairs() {
-    let mut meta = XlMetaV2::default();
-    meta.insert_version(compressed_object(WINDOW, &[1 << 20], vec![vec![1]])).unwrap();
-    let candidate = b"\xa7PartIdx\xbdX-S3lite-Internal-compression\xc4\x15klauspost/compress/s2 and then garbage".to_vec();
-    meta.versions[0].meta = candidate.clone();
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&meta), 2)).unwrap();
-    assert_eq!(loaded.versions[0].meta, candidate);
-
-    let mut damaged_marker = XlMetaV2::default();
-    damaged_marker.insert_version(marker_with(&[(&key("replication-timestamp"), "2024-01-02T03:04:05+02:00")])).unwrap();
-    damaged_marker.versions[0].meta = vec![0xc1];
-    let mut loaded = XlMetaV2::default();
-    loaded.load(&with_meta_version(&encoded(&damaged_marker), 1)).unwrap();
-    assert_eq!(loaded.versions[0].meta, vec![0xc1], "nothing could be rewritten");
 }

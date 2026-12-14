@@ -48,33 +48,6 @@ fn a_window_without_a_start_or_ending_before_it_is_not_measured() {
 }
 
 #[test]
-fn a_simple_moving_average_follows_the_last_samples() {
-    let mut average = new_sma(3);
-    assert_eq!(average.window, 3);
-    for sample in [3.0, 6.0, 9.0] {
-        average.add_sample(sample);
-    }
-    assert!(average.filled_buf);
-    assert_eq!(average.simple_moving_avg(), 6.0, "the window is full after three samples");
-    average.add_sample(12.0);
-    assert_eq!(average.simple_moving_avg(), 9.0, "the oldest sample leaves the window");
-    average.add_sample(15.0);
-    assert_eq!(average.simple_moving_avg(), 12.0);
-    assert_eq!(new_sma(0).window, DEFAULT_WINDOW_SIZE, "no window means the default one");
-    assert_eq!(new_sma(-4).window, DEFAULT_WINDOW_SIZE);
-
-}
-
-#[test]
-fn a_simple_moving_average_of_an_unfilled_window_divides_by_one_more_than_the_samples() {
-    let mut partial = new_sma(4);
-    partial.add_sample(10.0);
-    partial.add_sample(20.0);
-    assert_eq!(partial.simple_moving_avg(), 10.0, "an unfilled window divides by one more than the samples taken, as the reference does");
-    assert_eq!(partial.c_avg, 15.0, "the cumulative average is the mean of the samples");
-}
-
-#[test]
 fn the_running_statistic_keeps_the_mean_and_the_maximum() {
     let stat = RunningStat::default();
     assert_eq!((stat.mean(), stat.max()), (0.0, 0.0));

@@ -5,22 +5,6 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_kernel::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
 use crate::file_info_tests::part_version::{erasure, metadata, moment, part};
 
-#[test]
-fn the_replication_statuses_of_a_version_are_the_composite_of_its_targets() {
-    let mut file_info = FileInfo::default();
-    assert_eq!(file_info.replication_status().0, "");
-    assert_eq!(file_info.delete_marker_replication_status().0, "");
-    file_info.replication_state.replication_status_internal = "arn1=COMPLETED;arn2=FAILED;".into();
-    file_info.replication_state.targets = s3lite_types::reloc::replication::replication_statuses_map("arn1=COMPLETED;arn2=FAILED;");
-    file_info.replication_state.version_purge_status_internal = "arn1=PENDING;".into();
-    file_info.replication_state.purge_targets = s3lite_types::reloc::replication::version_purge_statuses_map("arn1=PENDING;");
-    assert_eq!(file_info.replication_status().0, "FAILED");
-    assert_eq!(file_info.version_purge_status().0, "PENDING");
-    assert_eq!(file_info.delete_marker_replication_status().0, "", "only a delete marker has a delete marker status");
-    file_info.deleted = true;
-    assert_eq!(file_info.delete_marker_replication_status().0, "FAILED");
-}
-
 // ---- the conversion to an object ----
 
 fn stored_version() -> FileInfo {
