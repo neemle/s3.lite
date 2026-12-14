@@ -14,7 +14,7 @@ use crate::batch_handlers::replication_run::{RemoteEndpoint, ReplicationEnv, Rep
 use crate::batch_handlers::constants::BATCH_REPL_JOB_API_VERSION;
 use crate::batch_handlers::batch_object::notify_endpoint;
 use crate::batch_handlers::batch_spawn::{local_bucket_versioning, remote_bucket_versioning};
-use crate::batch_handlers::batch_job_request::BatchJobRequest;
+use crate::batch_handlers::batch_job_request::{BatchJobRequest, ensure_local_bucket_name};
 use crate::batch_handlers::pull_copy::PullCopy;
 use crate::batch_handlers::push_copy::PushCopy;
 
@@ -83,6 +83,7 @@ impl BatchJobReplicateV1 {
 // Validate validates the job definition input
     pub async fn ensure_valid(&mut self, replication: &ReplState, ctx: &Ctx, job: &BatchJobRequest, object_layer: &dyn ObjectLayer) -> Result<()> {
         self.ensure_buckets_and_endpoints_set()?;
+        self.ensure_local_bucket_names()?;
 
         let remote_to_local = !self.source.endpoint.is_empty();
         let local_bucket = if remote_to_local { &self.target.bucket } else { &self.source.bucket };
@@ -108,6 +109,14 @@ impl BatchJobReplicateV1 {
 
         self.clnt = Some(Arc::new(core));
         Ok(())
+    }
+
+/// The side the run takes from this server, and a side without an endpoint, name a bucket of this server; the name of the
+    /// other one is for its own server to judge.
+    pub(crate) fn ensure_local_bucket_names(&self) -> Result<()> {
+        let pulls = self.remote_to_local();
+        let sides = [(&self.source.endpoint, &self.source.bucket, !pulls), (&self.target.endpoint, &self.target.bucket, pulls)];
+        sides.into_iter().filter(|(endpoint, _, local)| *local || endpoint.is_empty()).try_for_each(|(_, bucket, _)| ensure_local_bucket_name(bucket))
     }
 
 // The API version, the endpoints, the credentials and the bucket names of the job make sense together.

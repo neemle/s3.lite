@@ -4,6 +4,7 @@ use crate::{
     ObjectLayer, ReplState, is_err_bucket_not_found,
 };
 use crate::batch_ports::BatchSlots;
+use crate::batch_handlers::ensure_local_bucket_name;
 use crate::prelude::Result;
 use std::sync::Arc;
 use bytes::Bytes;
@@ -130,6 +131,7 @@ impl BatchJobExpire {
         if self.bucket.is_empty() {
             return Err(BatchExpireJobError::new("Bucket argument missing").into());
         }
+        ensure_local_bucket_name(&self.bucket)?;
         self.ensure_bucket_exists(ctx, object_layer).await?;
         if self.rules.len() > MAX_BATCH_RULES {
             return Err(BatchExpireJobError::new(format!("Too many rules. Batch expire job can't have more than {MAX_BATCH_RULES} rules")).into());

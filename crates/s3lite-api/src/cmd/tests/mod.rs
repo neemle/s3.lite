@@ -3,6 +3,7 @@
 mod account_info_flows;
 mod admin_support;
 mod admin_units;
+mod batch_bucket_names;
 mod batch_edges;
 mod batch_flows;
 mod bootstrap_config;
