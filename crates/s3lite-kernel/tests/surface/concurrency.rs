@@ -18,6 +18,18 @@ fn a_disabled_batch_worker_count_has_a_configuration_error() {
     assert_eq!(workers::new(0_usize).unwrap_err().to_string(), "n must be > 0");
 }
 
+/// One attempt at an initialization: counted, held until released when `wait`, failed when `fail`.
+async fn counted_attempt(release: &tokio::sync::Notify, attempts: &std::cell::Cell<usize>, fail: bool, wait: bool) -> anyhow::Result<()> {
+    attempts.set(attempts.get() + 1);
+    if wait {
+        release.notified().await;
+    }
+    if fail {
+        return Err(anyhow!("configuration reply incomplete"));
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn queued_initializers_retry_a_failed_attempt_and_share_the_first_success() {
     let init = Init::default();
@@ -25,18 +37,8 @@ async fn queued_initializers_retry_a_failed_attempt_and_share_the_first_success(
     let release = tokio::sync::Notify::new();
     let attempts = std::cell::Cell::new(0);
     let initialize = |fail, wait| {
-        let release = &release;
-        let attempts = &attempts;
-        move |_| async move {
-            attempts.set(attempts.get() + 1);
-            if wait {
-                release.notified().await;
-            }
-            if fail {
-                return Err(anyhow!("configuration reply incomplete"));
-            }
-            Ok(())
-        }
+        let (release, attempts) = (&release, &attempts);
+        move |_| counted_attempt(release, attempts, fail, wait)
     };
 
     let interrupted = init.do_with_context(request.clone(), initialize(true, true));

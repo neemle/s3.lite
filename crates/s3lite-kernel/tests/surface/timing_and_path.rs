@@ -1,5 +1,27 @@
-use s3lite_kernel::domain::kernel::dynamic_timeouts::{DYNAMIC_TIMEOUT_LOG_SIZE, DynamicTimeoutOpts, new_dynamic_timeout, new_dynamic_timeout_with_opts};
+use std::time::Duration;
+
+use s3lite_kernel::domain::kernel::dynamic_timeouts::{DYNAMIC_TIMEOUT_LOG_SIZE, DynamicTimeout, DynamicTimeoutOpts, new_dynamic_timeout, new_dynamic_timeout_with_opts};
 use s3lite_kernel::domain::kernel::{amztime, arn, dynamic_sleeper::new_dynamic_sleeper, pathx, trie::new_trie};
+
+/// One observation made at the same moment as the others of the window.
+fn observe_at_once(timeout: &DynamicTimeout, start: &std::sync::Barrier, failed: bool) {
+    start.wait();
+    if failed {
+        timeout.log_failure();
+    } else {
+        timeout.log_success(Duration::from_secs(4));
+    }
+}
+
+/// One full window: `failures` timeouts, then successes of `took`.
+fn observe_window(timeout: &DynamicTimeout, failures: usize, took: Duration) {
+    for _ in 0..failures {
+        timeout.log_failure();
+    }
+    for _ in failures..DYNAMIC_TIMEOUT_LOG_SIZE {
+        timeout.log_success(took);
+    }
+}
 
 #[test]
 fn simultaneous_lock_observations_are_all_counted_in_the_timeout_window() {
@@ -10,14 +32,7 @@ fn simultaneous_lock_observations_are_all_counted_in_the_timeout_window() {
         for attempt in 0..DYNAMIC_TIMEOUT_LOG_SIZE {
             let timeout = &timeout;
             let start = &start;
-            scope.spawn(move || {
-                start.wait();
-                if attempt < 6 {
-                    timeout.log_failure();
-                } else {
-                    timeout.log_success(Duration::from_secs(4));
-                }
-            });
+            scope.spawn(move || observe_at_once(timeout, start, attempt < 6));
         }
     });
     assert_eq!(timeout.timeout(), Duration::from_millis(12_500));
@@ -25,7 +40,6 @@ fn simultaneous_lock_observations_are_all_counted_in_the_timeout_window() {
 use s3lite_ctx::Ctx;
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
 
 #[test]
 fn timeouts_adapt_only_after_a_window_and_respect_the_configured_limits() {
@@ -45,21 +59,11 @@ fn timeouts_adapt_only_after_a_window_and_respect_the_configured_limits() {
     timeout.log_success(Duration::from_secs(4));
     assert_eq!(timeout.timeout(), Duration::from_secs(10));
 
-    for _ in 0..2 {
-        timeout.log_failure();
-    }
-    for _ in 2..DYNAMIC_TIMEOUT_LOG_SIZE {
-        timeout.log_success(Duration::from_secs(4));
-    }
+    observe_window(&timeout, 2, Duration::from_secs(4));
     assert_eq!(timeout.timeout(), Duration::from_secs(10));
-
-    for _ in 0..DYNAMIC_TIMEOUT_LOG_SIZE {
-        timeout.log_success(Duration::from_secs(4));
-    }
+    observe_window(&timeout, 0, Duration::from_secs(4));
     assert_eq!(timeout.timeout(), Duration::from_millis(7500));
-    for _ in 0..DYNAMIC_TIMEOUT_LOG_SIZE {
-        timeout.log_success(Duration::from_secs(1));
-    }
+    observe_window(&timeout, 0, Duration::from_secs(1));
     assert_eq!(timeout.timeout(), Duration::from_secs(6));
 
     let slow = new_dynamic_timeout(Duration::from_secs(23 * 3600), Duration::from_secs(30));
