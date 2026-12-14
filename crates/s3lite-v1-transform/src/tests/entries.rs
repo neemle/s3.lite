@@ -1,4 +1,4 @@
-use super::support::{entries, transform, transform_named};
+use super::support::{entries, transform};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use s3lite_ports::ports::transform::EncryptionFormat;
@@ -6,10 +6,10 @@ use s3lite_stored_model::{
     EncryptionRecord, Entries, KmsContext, KmsDataKey, SealAlgorithm, SealedKey, SseKind, TransformError,
 };
 
-const PREFIX: &str = "X-S3lite-Internal-";
-const IV: &str = "Server-Side-Encryption-Iv";
+pub(super) const PREFIX: &str = "X-S3lite-Internal-";
+pub(super) const IV: &str = "Server-Side-Encryption-Iv";
 const ALGORITHM: &str = "Server-Side-Encryption-Seal-Algorithm";
-const CUSTOMER: &str = "Server-Side-Encryption-Sealed-Key";
+pub(super) const CUSTOMER: &str = "Server-Side-Encryption-Sealed-Key";
 const MANAGED: &str = "Server-Side-Encryption-S3-Sealed-Key";
 const KMS: &str = "Server-Side-Encryption-Kms-Sealed-Key";
 const KEY_ID: &str = "Server-Side-Encryption-S3-Kms-Key-Id";
@@ -17,7 +17,7 @@ const DATA_KEY: &str = "Server-Side-Encryption-S3-Kms-Sealed-Key";
 const CONTEXT: &str = "Server-Side-Encryption-Context";
 const MULTIPART: &str = "Encrypted-Multipart";
 
-fn record(kind: SseKind) -> EncryptionRecord {
+pub(super) fn record(kind: SseKind) -> EncryptionRecord {
     let data_key = KmsDataKey {
         key_id: "my-key".to_string(),
         ciphertext: vec![9; 76],
@@ -35,12 +35,12 @@ fn record(kind: SseKind) -> EncryptionRecord {
     }
 }
 
-fn named(prefix: &str, pairs: &[(&str, String)]) -> Entries {
+pub(super) fn named(prefix: &str, pairs: &[(&str, String)]) -> Entries {
     let owned = |(name, value): &(&str, String)| (format!("{prefix}{name}").into_bytes(), value.clone().into_bytes());
     pairs.iter().map(owned).collect()
 }
 
-fn base(sealed_name: &'static str) -> Vec<(&'static str, String)> {
+pub(super) fn base(sealed_name: &'static str) -> Vec<(&'static str, String)> {
     vec![
         (IV, STANDARD.encode([1; 32])),
         (ALGORITHM, "DAREv2-HMAC-SHA256".to_string()),
@@ -52,7 +52,7 @@ fn data_key_entries() -> Vec<(&'static str, String)> {
     vec![(KEY_ID, "my-key".to_string()), (DATA_KEY, STANDARD.encode([9; 76]))]
 }
 
-fn read(stored: &Entries) -> Result<Option<EncryptionRecord>, TransformError> {
+pub(super) fn read(stored: &Entries) -> Result<Option<EncryptionRecord>, TransformError> {
     transform().read_encryption(stored)
 }
 
@@ -119,58 +119,6 @@ fn an_empty_client_context_is_not_written() {
     given.context = Some(KmsContext::new());
     let written = transform().encryption_entries(&given).expect("entries");
     assert_eq!(written.len(), 5);
-}
-
-#[test]
-fn the_alternate_naming_writes_its_prefix_and_either_name_is_read_in_the_capitalised_form() {
-    let alternate = transform_named("minio", "Minio");
-    let written = alternate
-        .encryption_entries(&record(SseKind::Customer))
-        .expect("entries");
-    assert_eq!(written, named("X-Minio-Internal-", &base(CUSTOMER)));
-    for prefix in ["X-S3lite-Internal-", "X-Minio-Internal-"] {
-        let stored = named(prefix, &base(CUSTOMER));
-        assert_eq!(read(&stored), Ok(Some(record(SseKind::Customer))), "{prefix}");
-        assert_eq!(alternate.read_encryption(&stored), read(&stored), "{prefix}");
-    }
-}
-
-#[test]
-fn an_encryption_entry_of_any_other_casing_is_not_read() {
-    let others = [
-        "x-s3lite-internal-",
-        "x-minio-internal-",
-        "X-MINIO-Internal-",
-        "X-s3lite-Internal-",
-        "X-S3lite-internal-",
-    ];
-    for prefix in others {
-        assert_eq!(read(&named(prefix, &base(CUSTOMER))), Ok(None), "{prefix}");
-    }
-    let mut stored = named("x-s3lite-internal-", &[(IV, "not base64".to_string())]);
-    stored.extend(named(PREFIX, &base(CUSTOMER)));
-    assert_eq!(read(&stored), Ok(Some(record(SseKind::Customer))));
-}
-
-#[test]
-fn of_two_names_the_default_one_is_read_whatever_is_configured() {
-    let mut stored = named("X-Minio-Internal-", &[(IV, "not base64".to_string())]);
-    stored.extend(named(PREFIX, &base(CUSTOMER)));
-    let alternate = transform_named("minio", "Minio");
-    let wanted = Ok(Some(record(SseKind::Customer)));
-    assert_eq!(alternate.read_encryption(&stored), wanted);
-    assert_eq!(read(&stored), wanted);
-}
-
-#[test]
-fn without_the_default_name_the_first_key_in_byte_order_is_read() {
-    let mut stored = named("X-Minio-Internal-", &[(IV, "not base64".to_string())]);
-    stored.extend(named("X-Acme-Internal-", &base(CUSTOMER)));
-    let alternate = transform_named("minio", "Minio");
-    let wanted = Ok(Some(record(SseKind::Customer)));
-    assert_eq!(alternate.read_encryption(&stored), wanted);
-    stored.reverse();
-    assert_eq!(alternate.read_encryption(&stored), wanted);
 }
 
 #[test]
