@@ -88,6 +88,9 @@ impl S3Access for IamAccess {
         let (bucket, key) = split(context.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
+        if needs_storage(&op) {
+            require_storage(self.state)?;
+        }
         check_region(self.state.host_ports(), &prepared.head, &op)?;
         let access_key = context.credentials().map(|credentials| credentials.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
@@ -101,6 +104,18 @@ impl S3Access for IamAccess {
         context.extensions_mut().insert(prepared);
         Ok(())
     }
+}
+
+/// The original server looks for its object layer in the handler of every operation it serves, deleting the website of a
+/// bucket excepted; an operation it does not serve is NotImplemented in any state.
+fn needs_storage(op: &str) -> bool {
+    op != "DeleteBucketWebsite" && (op == "ListBuckets" || SELF_AUTHORIZING.contains(&op) || !actions_of(op).is_empty())
+}
+
+/// The server listens before it has its object layer: until then an operation is refused ahead of authorization, as the
+/// original does. An operation that got further would find no object layer and panic (`Cx::of`).
+pub(crate) fn require_storage(state: &AppState) -> S3Result<()> {
+    state.infra.object_layer().map(|_| ()).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))
 }
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.

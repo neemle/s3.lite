@@ -7,7 +7,7 @@
 //! s3s 0.17.0 hands the operation only the form fields it has a typed slot for (no `tagging`, no `x-amz-security-token`, no
 //! legacy extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
-use crate::access::{check_form_region, identify};
+use crate::access::{check_form_region, identify, require_storage};
 use crate::call::Call;
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use crate::errors::from_code;
@@ -151,13 +151,14 @@ async fn sign_in(request: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let head = head_of(&request.method, &request.uri, &request.headers, &conn_of(&request.extensions));
     let call = Call::of(&request.extensions);
     let state = call.state;
-    if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
-        check_form_region(state.host_ports(), credential)?; // the form is signed for the region of the site
-    }
     let ctx = new_ctx(state.host_ports(), state.host_ports(), Origin::POST.api, (&request.input.bucket, &request.input.key), &head, id);
     let access_key = request.credentials.as_ref().map(|credentials| credentials.access_key.clone());
     let prepared = Prepared { ctx, head: Arc::new(head), state, host: state.host_ports() };
     call.identify(&prepared, Origin::POST.api, &request.input.bucket);
+    require_storage(state)?;
+    if let Some(credential) = request.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
+        check_form_region(state.host_ports(), credential)?; // the form is signed for the region of the site
+    }
     let caller = identify(state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
     request.extensions.insert(caller);
     request.extensions.insert(prepared);
