@@ -70,18 +70,24 @@ async fn the_server_reads_preferred_shards_before_the_others() {
     assert_eq!(read_by_the_server(&[false, false, true, true]).await, [2, 3]);
 }
 
-/// What the crate says of each shard of a 2+2 part after reading it whole with shard `damaged` flipped.
-fn states_with_damage(damaged: usize) -> Vec<ShardState> {
+/// The shards a whole-part read of the crate asks: those whose damage it notices.
+fn read_by_the_crate(prefer: &[bool]) -> Vec<usize> {
     let new = new_coder(2, 2);
-    let mut files = new.encode_part(&pattern(PART)).unwrap();
-    files[damaged][40] ^= 1;
-    let shards: Vec<_> = files.iter().map(|file| ShardSource::Drive(file)).collect();
-    new.decode_part(PART as u64, &shards).unwrap().states
+    let notices = |damaged: &usize| {
+        let mut files = new.encode_part(&pattern(PART)).unwrap();
+        files[*damaged][40] ^= 1;
+        let shards: Vec<_> = files.iter().map(|file| ShardSource::Drive(file)).collect();
+        let read = new.decode_range_preferring(PART as u64, 0..PART as u64, &shards, prefer);
+        read.unwrap().states[*damaged] == ShardState::Damaged
+    };
+    (0..4).filter(notices).collect()
 }
 
-/// A whole-part read of the crate takes no preference: it starts at the first shard, wherever that one is stored.
-#[test]
-fn difference_a_whole_part_read_of_the_crate_takes_shards_in_their_order() {
-    assert_eq!(states_with_damage(0)[0], ShardState::Damaged);
-    assert_eq!(states_with_damage(3)[3], ShardState::Sound);
+#[tokio::test]
+async fn both_read_the_same_shards_under_every_preference() {
+    for mask in 0..16u32 {
+        let prefer: Vec<_> = (0..4).map(|i| mask & (1 << i) != 0).collect();
+        let old = read_by_the_server(&prefer).await;
+        assert_eq!(read_by_the_crate(&prefer), old, "{mask:04b}");
+    }
 }

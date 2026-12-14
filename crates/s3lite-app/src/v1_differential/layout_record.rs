@@ -65,10 +65,10 @@ fn difference_the_crate_refuses_records_the_server_reads() {
 }
 
 #[test]
-fn difference_the_crate_reads_records_the_server_refuses() {
+fn both_refuse_an_unknown_member_no_value_can_hold() {
     for unknown in ["1e400", "\"\\ud800\""] {
         let record = altered("{\"version\"", &format!("{{\"extra\":{unknown},\"version\""));
-        assert_eq!(accepted(&record), (false, true), "{unknown}");
+        assert_eq!(accepted(&record), (false, false), "{unknown}");
     }
 }
 
@@ -88,11 +88,11 @@ fn both_writers_give_the_same_bytes_for_a_record_of_plain_identities() {
 }
 
 #[test]
-fn difference_the_writers_escape_identities_differently() {
+fn both_writers_escape_identities_alike() {
     let marked = altered("\"this\":\"9fda9dc5-898a-4bc9-af3d-72f3128280b5\"", "\"this\":\"<&>\"");
     let (old, new) = rewritten(&marked);
-    assert!(old.contains("\\u003c\\u0026\\u003e"), "{old}");
-    assert!(new.contains("<&>"), "{new}");
+    assert!(new.contains("\\u003c\\u0026\\u003e"), "{new}");
+    assert_eq!(new, old);
 }
 
 #[test]
