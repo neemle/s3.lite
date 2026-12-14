@@ -85,8 +85,10 @@ fn a_probe_that_cannot_reach_a_server_fails() {
         let output = run(&directory, &["healthcheck", bad[0], bad[1]]);
         assert_ne!(output.status.code(), Some(0), "{bad:?}: {}", text(&output));
     }
-    let output = run(&directory, &["healthcheck", "no-such-check"]);
-    assert_ne!(output.status.code(), Some(0), "{}", text(&output));
+    expect(&directory, &["healthcheck", "no-such-check"], 1, "unknown check");
+    expect(&directory, &["healthcheck", "live", "ready"], 1, "too many arguments");
+    expect(&directory, &["healthcheck", "--maintenance", "ready"], 1, "cluster check only");
+    expect(&directory, &["healthcheck", "--timeout", "soon"], 1, "soon");
 }
 
 struct Server(Child);
