@@ -16,6 +16,8 @@ use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+#[path = "delete_replication_tests/delete_replication_decisions.rs"]
 mod delete_replication_decisions;
+#[path = "delete_replication_tests/delete_replication_targets.rs"]
 mod delete_replication_targets;
 use delete_replication_decisions::{BUCKET, decision, marker, replica_head, replicated_node};

@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 #[macro_use]
+#[path = "reader_tests/reader_columns.rs"]
 mod reader_columns;
+#[path = "reader_tests/reader_damaged_files.rs"]
 mod reader_damaged_files;
 use reader_columns::{open, put, rows, text};
