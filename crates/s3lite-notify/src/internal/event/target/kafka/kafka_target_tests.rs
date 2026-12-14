@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use store::Store;
 
+#[path = "kafka_target_tests/kafka_target_arguments.rs"]
 mod kafka_target_arguments;
+#[path = "kafka_target_tests/kafka_target_replay.rs"]
 mod kafka_target_replay;
 use kafka_target_arguments::{args, created_object};
 

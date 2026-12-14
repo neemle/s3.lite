@@ -47,8 +47,14 @@ impl ErasureObjects {
 
         let listed = list_path_raw(&ctx, options).await;
         cancel.cancel();
-        listed.map_err(|err| anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"))
+        listed.map_err(listing_failed)
     }
+}
+
+// The listing's error, under the reference's message, with the cause left to be looked up.
+fn listing_failed(err: anyhow::Error) -> anyhow::Error {
+    let message = format!("listPathRaw returned {err}: opts(listPathRawOptions)");
+    err.context(message)
 }
 
 impl ErasureObjects {

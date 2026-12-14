@@ -1,0 +1,97 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-v1-transform",
+ "gate": 100,
+ "lines": {
+  "covered": 693,
+  "total": 693,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 140,
+  "total": 140,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 858,
+  "total": 858,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 108,
+  "total": 108,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {
+  "crates/s3lite-v1-transform/src/compression.rs": {
+   "lines": [115, 115],
+   "functions": [20, 20],
+   "regions": [143, 143],
+   "branches": [32, 32]
+  },
+  "crates/s3lite-v1-transform/src/context.rs": {
+   "lines": [65, 65],
+   "functions": [11, 11],
+   "regions": [74, 74],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-v1-transform/src/encryption.rs": {
+   "lines": [100, 100],
+   "functions": [16, 16],
+   "regions": [145, 145],
+   "branches": [24, 24]
+  },
+  "crates/s3lite-v1-transform/src/entries.rs": {
+   "lines": [23, 23],
+   "functions": [10, 10],
+   "regions": [30, 30],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-v1-transform/src/etags.rs": {
+   "lines": [29, 29],
+   "functions": [7, 7],
+   "regions": [39, 39],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-v1-transform/src/keys.rs": {
+   "lines": [96, 96],
+   "functions": [13, 13],
+   "regions": [107, 107],
+   "branches": [6, 6]
+  },
+  "crates/s3lite-v1-transform/src/lib.rs": {
+   "lines": [121, 121],
+   "functions": [33, 33],
+   "regions": [133, 133],
+   "branches": [0, 0]
+  },
+  "crates/s3lite-v1-transform/src/ranges.rs": {
+   "lines": [76, 76],
+   "functions": [17, 17],
+   "regions": [85, 85],
+   "branches": [14, 14]
+  },
+  "crates/s3lite-v1-transform/src/restore.rs": {
+   "lines": [38, 38],
+   "functions": [7, 7],
+   "regions": [51, 51],
+   "branches": [8, 8]
+  },
+  "crates/s3lite-v1-transform/src/tiering.rs": {
+   "lines": [30, 30],
+   "functions": [6, 6],
+   "regions": [51, 51],
+   "branches": [4, 4]
+  }
+ },
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 6,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-14"
+}

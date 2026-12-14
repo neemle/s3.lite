@@ -144,7 +144,7 @@ impl ErasureServerPools {
 // Walks the bucket for one object, within a minute.
     pub(super) async fn verify_bucket_empty(&self, ctx: Ctx, bucket: String) -> Result<()> {
         let bucket = bucket.as_str();
-        let (results, mut results_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+        let (results, results_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
         // context.WithTimeout(ctx, time.Minute)
         let timeout_ctx = ctx.with_timeout(Duration::from_secs(60));
@@ -155,16 +155,23 @@ impl ErasureServerPools {
                 return Err(to_object_err(err, &[bucket]));
             }
 
-            tokio::select! {
-                _ = timeout_ctx.cancelled() => Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled)),
-                found = results_rx.recv() => match found {
-                    Some(found) => Err(self.bucket_not_empty_error(&timeout_ctx, bucket, found)),
-                    None => Ok(()),
-                },
-            }
+            self.walk_verdict(&timeout_ctx, bucket, results_rx).await
         }.await;
         timeout_ctx.cancel();
         verify
+    }
+
+// The bucket is empty only when the walk ran to its end and sent nothing.
+    pub(super) async fn walk_verdict(&self, ctx: &Ctx, bucket: &str, mut results_rx: tokio::sync::mpsc::Receiver<ItemOrErr<ObjectInfo>>) -> Result<()> {
+        let found = tokio::select! {
+            _ = ctx.cancelled() => None,
+            found = results_rx.recv() => found,
+        };
+        // A walk that its context cut short closes the results just as a completed one does.
+        if let Some(ended) = ctx.err() {
+            return Err(anyhow::Error::from(ended));
+        }
+        found.map_or(Ok(()), |found| Err(self.bucket_not_empty_error(ctx, bucket, found)))
     }
 
 // The error of a bucket in which the walk found an object, or failed to look.
