@@ -224,3 +224,31 @@ fn a_page_with_no_delete_marker_is_written_by_s3s() {
     assert!(!own, "there is nothing to add to the document");
     assert!(!document.contains("<ETag></ETag>"), "{document}");
 }
+
+#[test]
+fn a_delete_marker_entry_carries_the_size_and_the_storage_class() {
+    let (document, _) = wire_document(scripted());
+
+    let markers = entries(&document, "DeleteMarker");
+    assert_eq!(markers.len(), 1, "{document}");
+    assert!(markers[0].contains("<Size>0</Size>"), "{document}");
+    assert!(markers[0].contains(&format!("<StorageClass>{GLOBAL_SRV_DEFAULT_STORAGE_CLASS}</StorageClass>")), "{document}");
+}
+
+#[test]
+fn versions_and_delete_markers_follow_each_other_in_the_order_of_the_listing() {
+    let mut script = scripted();
+    let after = ObjectInfo { name: "a/3".to_string(), version_id: "v-4".to_string(), e_tag: "77ae0f1".to_string(), ..Default::default() };
+    script.versions.objects.push(after);
+
+    let (document, _) = wire_document(script);
+
+    assert_eq!(entries(&document, "VersionId"), ["v-2", NULL_VERSION_ID, "v-3", "v-4"], "{document}");
+    let marker = document.find("<DeleteMarker>").expect("the marker is listed");
+    assert!(document[marker..].contains("<Version>"), "a version follows the marker: {document}");
+    // what surrounds the entries is kept
+    for kept in ["<Name>bucket</Name>", "<CommonPrefixes><Prefix>b/</Prefix></CommonPrefixes>", "<NextVersionIdMarker>v-7</NextVersionIdMarker>"] {
+        assert!(document.contains(kept), "{kept} in {document}");
+    }
+    assert!(document.ends_with("</Version></ListVersionsResult>"), "{document}");
+}
