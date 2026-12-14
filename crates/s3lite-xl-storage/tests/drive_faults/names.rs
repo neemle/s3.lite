@@ -5,11 +5,10 @@ use s3lite_ports::ports::storage::{DeleteVersionOpts, FileSlice, FileSource, Ren
 use s3lite_types::cmd::CHECK_PART_SUCCESS;
 use s3lite_types::cmd::storage_errors::StorageError;
 
-/// Every writing operation on the given volume and path: the names of those that did not fail.
+/// Every writing operation that stays in place on the given volume and path: the names of those that did not fail.
 async fn accepted_writes(drive: &Drive, volume: &str, path: &str) -> Vec<&'static str> {
     let api = drive.api();
     let at = || StoragePath::new(volume, path);
-    let good = || StoragePath::new(BUCKET, "notes");
     let info = || version("obj", FIRST, 100);
     let owned = || (volume.to_string(), path.to_string());
     let mut reader = &b"data"[..];
@@ -22,6 +21,17 @@ async fn accepted_writes(drive: &Drive, volume: &str, path: &str) -> Vec<&'stati
         ("write_metadata", api.write_metadata(&ctx(), String::new(), at(), info()).await.is_ok()),
         ("update_metadata", api.update_metadata(&ctx(), at(), info(), Default::default()).await.is_ok()),
         ("delete_version", api.delete_version(&ctx(), at(), info(), delete_options).await.is_ok()),
+    ];
+    outcomes.into_iter().filter(|(_, ok)| *ok).map(|(name, _)| name).collect()
+}
+
+/// Every rename from or to the given volume and path: the names of those that did not fail.
+async fn accepted_renames(drive: &Drive, volume: &str, path: &str) -> Vec<&'static str> {
+    let api = drive.api();
+    let at = || StoragePath::new(volume, path);
+    let good = || StoragePath::new(BUCKET, "notes");
+    let info = || version("obj", FIRST, 100);
+    let outcomes = [
         ("rename_file from", api.rename_file(&ctx(), RenameMove { src: at(), dst: good() }).await.is_ok()),
         ("rename_file to", api.rename_file(&ctx(), RenameMove { src: good(), dst: at() }).await.is_ok()),
         ("rename_data from", api.rename_data(&ctx(), RenameMove { src: at(), dst: good() }, info(), Default::default()).await.is_ok()),
@@ -55,6 +65,7 @@ async fn accepted_reads(drive: &Drive, volume: &str, path: &str) -> Vec<&'static
 /// The operations that accept a volume and a path, described; nothing when every operation refuses them.
 async fn taken(drive: &Drive, volume: &str, path: &str) -> Option<String> {
     let mut names = accepted_writes(drive, volume, path).await;
+    names.extend(accepted_renames(drive, volume, path).await);
     names.extend(accepted_reads(drive, volume, path).await);
     let described = || format!("volume of {} and path of {} characters ({volume:.8}): {names:?}", volume.len(), path.len());
     (!names.is_empty()).then(described)
