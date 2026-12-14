@@ -1,7 +1,6 @@
 //! What a helper worker does when it is stopped, and the replay of a stored batch whose count is part of its key.
 use crate::common::{clean, ctx};
 use s3lite_logsink::internal::logger::target::http;
-use s3lite_logsink::internal::logger::LogSink;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 use crate::http_faults::answer::Answer;

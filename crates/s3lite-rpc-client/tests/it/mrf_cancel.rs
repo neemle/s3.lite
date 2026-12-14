@@ -1,5 +1,5 @@
 //! The reader of the replication MRF entries while its consumer does not read.
-use crate::common::*;
+use crate::common::{env, FakeServer, Reply};
 use s3lite_admin_types as admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;
@@ -34,7 +34,7 @@ async fn an_entry_waiting_for_room_is_dropped_when_the_context_ends() {
     let ctx = grid::Ctx::from(Ctx::background().to_token());
     let mut entries = client_of(&server.host()).get_replication_mrf(&ctx, "b").await.unwrap();
     // the channel holds one entry; nobody reads, so the second one waits for room
-    while entries.len() < 1 {
+    while entries.is_empty() {
         tokio::task::yield_now().await;
     }
 

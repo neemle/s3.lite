@@ -1,6 +1,6 @@
 //! A lock that misses its quorum and cannot give back what it was granted.
-use crate::common::*;
-use s3lite_dsync::*;
+use crate::common::{dsync_of, lockers, token};
+use s3lite_dsync::{lock, LockAttempt, LockRequest};
 
 #[tokio::test(start_paused = true)]
 async fn grants_that_cannot_be_released_keep_their_marker() {
