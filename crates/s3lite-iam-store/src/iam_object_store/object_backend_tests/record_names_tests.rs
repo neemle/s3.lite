@@ -15,12 +15,12 @@ fn user_request() -> admin_types::AddOrUpdateUserReq {
 }
 
 fn account(key: &str, parent: &str) -> auth::Credentials {
-    let secret = "object-test-service-secret";
+    let secret = auth::generate_credentials().1;
     let mut claims = serde_json::Map::from_iter([
         (PARENT_CLAIM.to_owned(), serde_json::json!(parent)),
         (iam_policy_claim_name_sa(), serde_json::json!(INHERITED_POLICY_TYPE)),
     ]);
-    let mut credentials = auth::create_new_credentials_with_metadata(key, secret, &mut claims, secret).unwrap();
+    let mut credentials = auth::create_new_credentials_with_metadata(key, &secret, &mut claims, &secret).unwrap();
     credentials.parent_user = parent.to_owned();
     credentials
 }
