@@ -238,6 +238,15 @@ async fn a_browser_form_before_the_object_layer_is_not_initialized_and_does_not_
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+#[tokio::test]
+async fn a_form_for_the_wrong_region_before_the_object_layer_is_still_not_initialized() {
+    let (state, stack) = starting_server();
+    state.cells.cfg.site.write().region = "eu-west-1".into();
+    let reply = answer(&stack, form(state)).await;
+    let wrong = faults(state, ("PostObject", "POST"), &reply);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// The original server answers these two without its storage.
 #[tokio::test]
 async fn deleting_a_bucket_website_and_an_unimplemented_operation_need_no_object_layer() {
