@@ -1,0 +1,24 @@
+[package]
+name = "s3lite-v1-shards"
+description = "Erasure sharding and integrity hashes of stored data in the current on-disk format: placement, coding, shard files; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+crc32fast = { workspace = true }
+highway = { workspace = true }
+reed-solomon-erasure = { workspace = true }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+siphasher = { workspace = true }
+
+[dev-dependencies]
+flate2 = { workspace = true }
+md-5 = { workspace = true }
+xxhash-rust = { workspace = true, features = ["xxh64"] }
+
+[lints]
+workspace = true

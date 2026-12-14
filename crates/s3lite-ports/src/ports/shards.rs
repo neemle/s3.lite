@@ -1,0 +1,58 @@
+use s3lite_stored_model::{
+    BlockSpan, DecodedShards, ScanDepth, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+};
+use std::ops::Range;
+
+/// How the stored bytes of a part are spread over the drives of a set.
+pub trait ShardFormat: Send + Sync {
+    /// The set of a pool that holds an object; `name` is the encoded object key.
+    fn set_of(&self, name: &[u8], placement: &SetPlacement) -> Result<usize, ShardError>;
+
+    /// The shard number (from 1) held by each drive position of the set.
+    fn distribution(&self, bucket: &str, name: &[u8], drives: usize) -> Result<Vec<u8>, ShardError>;
+
+    fn coder(&self, geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError>;
+}
+
+/// Coding of one geometry. Shard files and chunks are indexed by shard number less one, not by drive position. A chunk
+/// is the piece of one block in a shard file, its integrity hash included.
+pub trait ShardCoder: Send + Sync {
+    /// Shard bytes in one shard file, hashes not counted; an unknown length stays unknown.
+    fn data_length(&self, stored_length: Option<u64>) -> Result<Option<u64>, ShardError>;
+
+    /// Length of one shard file as stored; an unknown length stays unknown.
+    fn file_length(&self, stored_length: Option<u64>) -> Result<Option<u64>, ShardError>;
+
+    /// Where block `block` of a part lies in each shard file; `None` past the last block.
+    fn block_span(&self, stored_length: u64, block: u64) -> Result<Option<BlockSpan>, ShardError>;
+
+    fn encode_block(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
+
+    fn encode_part(&self, part: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
+
+    /// One block from the chunks at hand. A caller that reads block by block gives no chunk of a shard reported as
+    /// anything but sound before, nor of a drive shard shorter than `read_length`.
+    fn decode_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError>;
+
+    /// How long a shard file on a drive must be to take part in a read of the bytes `wanted` of a part.
+    fn read_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError>;
+
+    /// The bytes `wanted` of a part. A shard that fails is dropped for the rest of the read; a drive shard shorter than
+    /// `read_length` is not used at all, a shard in memory serves the blocks it holds in full.
+    fn decode_range(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+    ) -> Result<DecodedShards, ShardError>;
+
+    /// The whole part, as `decode_range` reads it.
+    fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError>;
+
+    /// What a heal scan makes of one shard: a shard in memory is verified in full by every scan, a drive shard by a
+    /// deep scan; a normal scan of a drive shard checks its size only.
+    fn scan(&self, stored_length: u64, depth: ScanDepth, shard: ShardSource<'_>) -> Result<ShardState, ShardError>;
+
+    /// The normal scan of a drive shard from its length alone.
+    fn check_size(&self, stored_length: u64, file_length: u64) -> ShardState;
+}
