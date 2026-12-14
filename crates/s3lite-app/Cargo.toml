@@ -51,3 +51,4 @@ s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server"] }
 s3lite-sets = { path = "../s3lite-sets" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
 s3lite-v1-layout = { path = "../s3lite-v1-layout" }
+s3lite-v1-meta = { path = "../s3lite-v1-meta" }
