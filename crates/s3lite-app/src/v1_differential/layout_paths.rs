@@ -50,7 +50,7 @@ fn both_name_the_system_places_alike() {
         (SystemPlace::Multipart, old.multipart().to_string()),
         (SystemPlace::Trash, old.trash().to_string()),
         (SystemPlace::Config, old.config().to_string()),
-        (SystemPlace::Buckets, old.buckets().to_string()),
+        (SystemPlace::Buckets, String::from(old.buckets())),
         (SystemPlace::FormatRecord, format!("{}/format.json", old.meta())),
     ];
     for (place, expected) in places {
