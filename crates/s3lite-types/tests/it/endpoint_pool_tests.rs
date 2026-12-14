@@ -1,6 +1,8 @@
 //! The pool endpoints of a server: what the disk layouts become, the setup type, the locality of every endpoint and the
 //! validation errors a wrong layout gets.
-use s3lite_types::cmd::{EndpointCtx, EndpointServerPools, update_domain_i_ps};
+use s3lite_types::cmd::{
+    Endpoint, EndpointCtx, EndpointServerPools, Endpoints, new_endpoint, update_domain_i_ps,
+};
 use s3lite_types::cmd::create_server_endpoints;
 use s3lite_types::cmd::SetupType;
 use s3lite_types::reloc::layout::PoolDisksLayout;

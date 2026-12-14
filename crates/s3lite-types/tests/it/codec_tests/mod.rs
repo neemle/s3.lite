@@ -13,7 +13,10 @@ mod object_api_codecs;
 
 use s3lite_types::cmd::{BaseOptions, CheckPartsHandlerParams, CheckPartsResp, DeleteBulkReq, DeleteFileHandlerParams, DeleteOptions, DeleteVersionHandlerParams, DeleteVersionsErrsResp, DiskInfo, DiskInfoOptions, DiskMetrics, FileInfo, FileInfoVersions, FilesInfo, ListDirResult, LocalDiskIDs, MetadataHandlerParams, RawFileInfo, ReadAllHandlerParams, ReadPartsReq, ReadPartsResp, RenameDataHandlerParams, RenameDataInlineHandlerParams, RenameDataResp, RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo, WriteAllHandlerParams};
 use s3lite_types::cmd::{ErasureInfo, ObjectPartInfo};
-use s3lite_types::domain::types::batch_job_common_types::{BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSnowball};
+use s3lite_types::domain::types::batch_job_common_types::{
+    BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSizeFilter,
+    BatchJobSnowball,
+};
 use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
 use crate::codec_check_tests::codec;
 use std::collections::HashMap;
@@ -46,6 +49,8 @@ codec!(batch_job_snowball_set, BatchJobSnowball, BatchJobSnowball {
 });
 
 codec!(batch_job_snowball_unset, BatchJobSnowball, BatchJobSnowball::default());
+
+
 
 codec!(file_info_full, FileInfo, file_info());
 

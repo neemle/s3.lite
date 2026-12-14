@@ -5,7 +5,11 @@ use s3lite_types::cmd::{
     new_bucket_replication_stats,
 };
 use s3lite_types::cmd::r_metric_name_marshal_msg;
-use s3lite_types::reloc::replication::{ActiveWorkerStat, BETA, InQueueMetric, MIN_LARGE_OBJ_SIZE, QStat, RunningStat, XferStats, calc_avg, exponential_moving_average, new_rate_measurement, new_sma, new_xfer_stats, target_reset_header};
+use s3lite_types::reloc::replication::{
+    ActiveWorkerStat, BETA, DEFAULT_WINDOW_SIZE, InQueueMetric, MIN_LARGE_OBJ_SIZE, QStat,
+    RunningStat, XferStats, calc_avg, exponential_moving_average, new_rate_measurement, new_sma,
+    new_xfer_stats, target_reset_header,
+};
 use s3lite_time::Timestamp;
 use std::time::Duration;
 

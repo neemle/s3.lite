@@ -1,5 +1,6 @@
 //! The latency of the last minute: sixty one-second slots that are cleared as time moves forward.
-use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteLatency};
+use s3lite_types::domain::types::last_minute::{AccElem, LastMinuteHistogram, LastMinuteLatency};
+use crate::stored_constants::{SIZE_GREATER_THAN1_GI_B, SIZE_LAST_ELEM_MARKER, SIZE_LESS_THAN10_MI_B, SIZE_LESS_THAN1_KI_B};
 use std::time::Duration;
 
 fn element(total: i64, size: i64, n: i64) -> AccElem {

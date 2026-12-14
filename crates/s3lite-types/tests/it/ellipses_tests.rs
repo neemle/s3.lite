@@ -1,7 +1,9 @@
 //! The `s3lite server` arguments: ellipses and list expansion, the erasure set size, the pool layouts of the command line
 //! and of the config file.
-use s3lite_types::cmd::{PoolArgs, build_disks_layout_from_conf_file, merge_disks_layout_from_args};
+use s3lite_types::cmd::{
+    PoolArgs, build_disks_layout_from_conf_file, get_divisible_size, merge_disks_layout_from_args, };
 use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
+use s3lite_kernel::domain::kernel::ellipses;
 
 fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(ToString::to_string).collect()

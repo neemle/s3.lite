@@ -1,5 +1,7 @@
 //! Merging the version lists that the drives of a set hold into the list that a quorum of them agrees on.
-use s3lite_types::cmd::{OBJECT_TYPE, XL_FLAG_FREE_VERSION, XlMetaV2ShallowVersion, XlMetaV2VersionHeader, merge_xlv2_versions};
+use s3lite_types::cmd::{
+    DELETE_TYPE, OBJECT_TYPE, XL_FLAG_FREE_VERSION, XlMetaV2ShallowVersion, XlMetaV2VersionHeader,
+    merge_xlv2_versions, };
 
 type Stream = Vec<XlMetaV2ShallowVersion>;
 

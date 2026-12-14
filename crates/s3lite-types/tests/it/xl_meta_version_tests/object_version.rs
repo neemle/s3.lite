@@ -4,13 +4,21 @@ use crate::stored_constants::INVALID_ERASURE_ALGO;
 use s3lite_types::cmd::LEGACY_TYPE;
 use s3lite_types::cmd::REED_SOLOMON;
 use s3lite_types::cmd::VersionType;
+use s3lite_types::cmd::XL_FLAG_INLINE_DATA;
+use s3lite_types::cmd::XlFlags;
 use s3lite_types::cmd::XlMetaV2DeleteMarker;
+use crate::stored_constants::SIGNATURE_ERR;
 use crate::stored_constants::INVALID_CHECKSUM_ALGO;
 use s3lite_http::internal::http as xhttp;
 use s3lite_msgp as msgp;
-use s3lite_types::cmd::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object};
-use s3lite_types::cmd::{OBJECT_TYPE, XlMetaV2Object, XlMetaV2Version};
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, version_bytes};
+use s3lite_types::cmd::{ErasureInfo, ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV1ObjectSrv};
+use s3lite_types::cmd::{
+
+    META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, OBJECT_TYPE,
+
+    XlMetaV2Object, XlMetaV2Version,
+};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, transitioned, version_bytes};
 use indexmap::IndexMap;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;

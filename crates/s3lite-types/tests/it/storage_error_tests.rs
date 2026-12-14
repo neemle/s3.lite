@@ -1,6 +1,12 @@
 //! The conversion of operating system errors to storage errors, the object errors that carry no fields of the bucket, and
 //! the tuple codecs of the storage options that leave a field out.
-use s3lite_types::cmd::{BackendDown, BucketRemoteIdenticalToSource, GenericError, InsufficientWriteQuorum, InvalidPart, MalformedUploadID, MultipartChecksumError, NotImplemented, OperationTimedOut, PartTooBig, PartTooSmall, SignatureDoesNotMatch, complete_multipart_checksum_mismatch, complete_multipart_checksum_type_mismatch, missing_part_checksum};
+use s3lite_types::cmd::ObjectInfo;
+use s3lite_types::cmd::{
+    BackendDown, BucketRemoteIdenticalToSource, GenericError, InsufficientWriteQuorum, InvalidPart,
+    MalformedUploadID, MultipartChecksumError, NotImplemented, OperationTimedOut,
+    PartTooBig, PartTooSmall, SignatureDoesNotMatch, complete_multipart_checksum_mismatch,
+    complete_multipart_checksum_type_mismatch, missing_part_checksum, with_object_info,
+};
 use s3lite_types::cmd::{DeleteOptions, DiskMetrics};
 use s3lite_types::cmd::{StorageError, os_err_to_file_err};
 use s3lite_types::cmd::is_sys_err_path_not_found;

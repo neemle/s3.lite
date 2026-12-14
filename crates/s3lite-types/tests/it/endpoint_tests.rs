@@ -4,6 +4,7 @@ use s3lite_types::cmd::{
     get_local_peer, get_proxy_endpoint_local_index, get_proxy_endpoints, new_endpoint,
 };
 use s3lite_kernel::domain::kernel::net::parse_host;
+use s3lite_urlkit as url;
 
 fn endpoint(arg: &str) -> Endpoint {
     new_endpoint(arg).unwrap()

@@ -3,7 +3,13 @@ CHECK_PART_DISK_NOT_FOUND, CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND,
 CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
 };
 use s3lite_types::cmd::StorageError;
-use s3lite_types::reloc::erasure::{BLAKE2B512, HIGHWAY_HASH256, HIGHWAY_HASH256_S, HealthResult, HealthResultESHealth, SHA256, bitrot_shard_file_size, conv_part_err_to_int, multipart_marker_time, multipart_upload_time};
+use s3lite_types::reloc::erasure::{
+BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
+HealthResult, HealthResultESHealth, SHA256, VERSION_PURGE_STATUS_KEY,
+bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int, multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
+};
+use s3lite_bucket_rules::internal::bucket::replication as status;
+use std::collections::HashMap;
 
 #[test]
 fn a_health_result_lists_the_sets() {

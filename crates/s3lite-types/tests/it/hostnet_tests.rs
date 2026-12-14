@@ -1,8 +1,16 @@
 //! The host helpers of the endpoint code: host:port splitting, local addresses, DNS lookups and the `--address` check.
 use s3lite_logger::internal::logger;
-use s3lite_types::reloc::hostnet::{check_local_server_addr, get_host_ip, is_local_host, must_split_host_port};
+use s3lite_types::reloc::hostnet::{
+    LOCAL_IP4, LOCAL_IP6, LOCAL_LOOPBACKS, check_local_server_addr, get_host_ip, is_local_host, must_get_local_ip4,
+    must_split_host_port,
+};
+use s3lite_s3client::pkg::set::{StringSet, create_string_set};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
+
+fn addresses(values: &[&str]) -> StringSet {
+    create_string_set(values.iter().map(ToString::to_string).collect::<Vec<_>>())
+}
 
 /// Runs `body` with the process exit of the logger replaced by a recorder of the exit codes (a fatal error does not end the test).
 fn recording_exits(body: impl FnOnce()) -> i32 {
