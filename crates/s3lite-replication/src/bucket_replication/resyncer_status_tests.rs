@@ -16,7 +16,9 @@ use std::sync::Arc;
 /// cannot be read.
 use crate::bucket_replication::resync_replication::read_resync_meta;
 
+#[path = "resyncer_status_tests/resyncer_status_runs.rs"]
 mod resyncer_status_runs;
+#[path = "resyncer_status_tests/resyncer_status_registration.rs"]
 mod resyncer_status_registration;
 use resyncer_status_runs::{BUCKET, OTHER_ARN, RESET, config_for, opts, resync_file, resyncer, seed, seed_one, seed_stamps, stamp, state_of, writes_of};
 pub(super) use resyncer_status_runs::{with_resync_metrics};

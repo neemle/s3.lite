@@ -17,6 +17,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod heal_replication_resync_status;
+#[path = "heal_replication_tests/heal_replication_decisions.rs"]
 mod heal_replication_decisions;
+#[path = "heal_replication_tests/heal_replication_existing_off.rs"]
 mod heal_replication_existing_off;
 use heal_replication_resync_status::{BUCKET, RESET, VEEAM_REPORTS, after, disabled_rule, heal, heal_with, held, resynced, rule, stamp, version};
