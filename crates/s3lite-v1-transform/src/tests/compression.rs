@@ -28,7 +28,7 @@ fn a_version_is_compressed_when_it_names_a_known_scheme() {
     let read = |system: &[(&str, &str)]| transform().read_compression(&entries(system));
     assert_eq!(read(&[]), Ok(None));
     assert_eq!(read(&[SCHEME]), Ok(Some(Compression::S2)));
-    let snappy = ("x-minio-internal-compression", "golang/snappy/LZ77");
+    let snappy = ("X-Minio-Internal-compression", "golang/snappy/LZ77");
     assert_eq!(read(&[snappy]), Ok(Some(Compression::Snappy)));
     let other = ("X-S3lite-Internal-compression", "zstd");
     assert_eq!(read(&[other]), Err(TransformError::Unsupported("compression scheme")));
@@ -43,13 +43,21 @@ fn a_writer_adds_the_scheme_and_the_client_size() {
 
 #[test]
 fn a_recorded_actual_size_goes_first() {
-    let system = entries(&[SCHEME, ("x-s3lite-internal-actual-size", "7")]);
+    let system = entries(&[SCHEME, ("X-S3lite-Internal-actual-size", "7")]);
     assert_eq!(size_of(system, Parts::default(), 3), Ok(7));
     let system = entries(&[("X-S3lite-Internal-actual-size", "-7")]);
     assert_eq!(
         size_of(system, Parts::default(), 3),
         Err(TransformError::Damaged("actual size"))
     );
+}
+
+#[test]
+fn lower_case_compression_entries_are_not_read() {
+    let scheme = ("x-s3lite-internal-compression", SCHEME.1);
+    assert_eq!(transform().read_compression(&entries(&[scheme])), Ok(None));
+    let system = entries(&[scheme, ("x-s3lite-internal-actual-size", "7")]);
+    assert_eq!(size_of(system, Parts::default(), 3), Ok(3));
 }
 
 #[test]
@@ -205,6 +213,23 @@ fn an_unusable_index_means_reading_from_the_start_of_the_part() {
         let read = transform().plan_compressed_read(&parts, false, 1_500_000);
         assert_eq!(read, Ok(plan(0, 0, 1_000, (0, 0, 1_500_000))));
     }
+}
+
+#[test]
+fn a_read_from_the_first_byte_of_a_part_takes_no_index() {
+    let index = index(2 * MIB, &[100, 5_000]);
+    let parts = [part(200, 10, None), part(10_000, 2 << 20, Some(&index))];
+    let read = |offset| transform().plan_compressed_read(&parts, false, offset);
+    assert_eq!(read(10), Ok(plan(1, 200, 10_000, (0, 0, 0))));
+    assert_eq!(read(11), Ok(plan(1, 300, 9_900, (0, 0, 1))));
+}
+
+#[test]
+fn an_empty_compressed_object_is_read_as_nothing_from_its_start() {
+    let parts = [part(10, 0, None)];
+    let read = |offset| transform().plan_compressed_read(&parts, false, offset);
+    assert_eq!(read(0), Ok(plan(0, 0, 0, (0, 0, 0))));
+    assert_eq!(read(1), Err(TransformError::OutOfRange));
 }
 
 #[test]

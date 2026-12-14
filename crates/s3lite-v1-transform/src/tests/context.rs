@@ -47,14 +47,14 @@ fn a_named_key_is_asked_with_the_client_entries_and_the_object_path() {
 }
 
 #[test]
-fn an_address_no_key_can_be_sealed_to_is_not_asked_about() {
+fn a_path_keeps_the_climbs_above_its_start() {
     let climbing = ObjectAddress {
         bucket: "photos",
         object: "../../other",
     };
     assert_eq!(
         transform().kms_context(SseKind::Kms, &KmsContext::new(), climbing),
-        None
+        Some(context(&[("photos", "../other")]))
     );
 }
 

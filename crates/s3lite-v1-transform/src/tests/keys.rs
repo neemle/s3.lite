@@ -71,6 +71,11 @@ fn the_sealing_path_is_cleaned() {
         ("photos", "/o", "photos/o"),
         ("photos", "", "photos"),
         ("", "o", "o"),
+        ("", "", ""),
+        ("photos", "../../other", "../other"),
+        ("photos", "..", "."),
+        ("..", "..", "../.."),
+        ("", "/../o", "/o"),
     ];
     for (bucket, object, path) in cases {
         let address = ObjectAddress { bucket, object };
@@ -83,24 +88,6 @@ fn the_sealing_path_is_cleaned() {
             "{path}"
         );
     }
-}
-
-#[test]
-fn a_path_that_climbs_above_its_start_is_refused() {
-    let address = ObjectAddress {
-        bucket: "photos",
-        object: "../../other",
-    };
-    let climbing = binding(SseKind::Managed, address);
-    let refused = Err(TransformError::Invalid("object path"));
-    assert_eq!(transform().seal_object_key(&climbing, &object_key(), iv()), refused);
-    let sealed = SealedKey {
-        algorithm: SealAlgorithm::DareHmacSha256,
-        iv: iv(),
-        sealed: [0; 64],
-    };
-    let opened = transform().open_object_key(&climbing, &sealed);
-    assert_eq!(opened, Err(TransformError::Invalid("object path")));
 }
 
 #[test]
@@ -203,13 +190,28 @@ fn a_value_written_with_either_cipher_is_read() {
 }
 
 #[test]
+fn a_value_of_the_older_package_version_is_read() {
+    let fields = [
+        (SealedField::ETag, "SSE-etag"),
+        (SealedField::Checksum, "object-checksum"),
+        (SealedField::CompressionIndex, "compression-index"),
+    ];
+    for (field, label) in fields {
+        let key = hmac(&object_key().0, &[label.as_bytes()]);
+        let sealed = seal_package(DARE_1, AES, &key, b"value");
+        let opened = transform().open_value(&object_key(), field, &sealed);
+        assert_eq!(opened, Ok(b"value".to_vec()), "{label}");
+    }
+}
+
+#[test]
 fn a_value_of_another_field_version_or_shape_is_not_authentic() {
     let sealed = transform()
         .seal_value(&object_key(), SealedField::ETag, b"value")
         .expect("seal");
     let key = hmac(&object_key().0, &[b"SSE-etag"]);
-    let older = seal_package(DARE_1, AES, &key, b"value");
-    for wrong in [older, sealed[..sealed.len() - 1].to_vec(), vec![1, 2, 3]] {
+    let unknown = seal_package(0x30, AES, &key, b"value");
+    for wrong in [unknown, sealed[..sealed.len() - 1].to_vec(), vec![1, 2, 3]] {
         let opened = transform().open_value(&object_key(), SealedField::ETag, &wrong);
         assert_eq!(opened, Err(TransformError::NotAuthentic));
     }

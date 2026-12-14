@@ -26,8 +26,22 @@ fn a_version_is_on_a_tier_only_when_the_move_is_complete() {
     assert_eq!(read(&[]), Ok(None));
     let pending = ("x-s3lite-internal-transition-status", "pending");
     assert_eq!(read(&[pending, OBJECT, TIER]), Ok(None));
+    let cased = ("x-s3lite-internal-transition-status", "Complete");
+    assert_eq!(read(&[cased, OBJECT, TIER]), Ok(None));
     assert_eq!(read(&[STATUS, OBJECT, REMOTE, TIER]), Ok(Some(moved("v7"))));
     assert_eq!(read(&[STATUS, OBJECT, TIER]), Ok(Some(moved(""))));
+}
+
+#[test]
+fn a_move_is_read_under_either_name_and_not_in_the_capitalised_form() {
+    let other = [
+        ("x-minio-internal-transition-status", "complete"),
+        ("x-Minio-Internal-transitioned-object", "a/b/c/d"),
+        ("x-minio-internal-transition-tier", "COLD"),
+    ];
+    assert_eq!(read(&other), Ok(Some(moved(""))));
+    let capitalised = ("X-S3lite-Internal-transition-status", "complete");
+    assert_eq!(read(&[capitalised, OBJECT, TIER]), Ok(None));
 }
 
 #[test]
@@ -67,6 +81,9 @@ fn a_tier_prefix_is_joined_with_one_slash() {
     assert_eq!(key(""), "h/aa/bb/u");
     assert_eq!(key("cold"), "cold/h/aa/bb/u");
     assert_eq!(key("cold/"), "cold/h/aa/bb/u");
+    assert_eq!(key("cold///"), "cold/h/aa/bb/u");
+    assert_eq!(key("///"), "h/aa/bb/u");
+    assert_eq!(key("/a//b"), "/a//b/h/aa/bb/u");
 }
 
 #[test]
@@ -86,6 +103,19 @@ fn a_restore_entry_states_a_running_or_finished_restore() {
 }
 
 #[test]
+fn the_day_name_and_the_quotes_of_a_date_are_not_checked_against_it() {
+    let done = Some(RestoreState::Restored { expires_unix: NEW_YEAR });
+    let values = [
+        r#"ongoing-request="false", expiry-date="Thu, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date=Fri, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date=""Fri, 01 Jan 2100 00:00:00 GMT"#,
+    ];
+    for value in values {
+        assert_eq!(transform().read_restore(value), done, "{value}");
+    }
+}
+
+#[test]
 fn any_other_restore_value_states_nothing() {
     let cases = [
         "",
@@ -97,7 +127,9 @@ fn any_other_restore_value_states_nothing() {
         r#"ongoing-request="false", expiry-date"#,
         r#"ongoing-request="false", until="Fri, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date= "Fri, 01 Jan 2100 00:00:00 GMT""#,
-        r#"ongoing-request="false", expiry-date="Thu, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="Xyz, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="fri, 01 Jan 2100 00:00:00 GMT""#,
+        r#"ongoing-request="false", expiry-date="Fri 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="Friday, 01 Jan 2100 00:00:00 GMT""#,
         r#"ongoing-request="false", expiry-date="tomorrow""#,
     ];

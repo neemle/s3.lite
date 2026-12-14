@@ -120,6 +120,17 @@ fn a_range_outside_the_object_is_refused() {
 }
 
 #[test]
+fn an_empty_object_takes_the_empty_range() {
+    let sizes: [&[u64]; 2] = [&[], &[0]];
+    for stored in sizes {
+        let read = transform().plan_encrypted_read(stored, 0..0);
+        assert_eq!(read, Ok(plan(0, 0, 0, 0, 0)));
+        let past = transform().plan_encrypted_read(stored, 0..1);
+        assert_eq!(past, Err(TransformError::OutOfRange));
+    }
+}
+
+#[test]
 fn a_part_of_an_impossible_size_is_damaged() {
     let read = transform().plan_encrypted_read(&[PART, 7], 0..1);
     assert_eq!(read, Err(TransformError::Damaged("encrypted size")));
