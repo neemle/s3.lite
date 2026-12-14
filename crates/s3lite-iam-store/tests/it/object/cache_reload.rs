@@ -1,4 +1,3 @@
-use std::io;
 use s3lite_iam_store::{IAMObjectStore, INHERITED_POLICY_TYPE, PARENT_CLAIM, admin_types, iam_policy_claim_name_sa, new_iam_object_store, with_iam_expiration_cleanup};
 use s3lite_ports::cmd::iam_cache::new_iam_cache;
 use s3lite_types::reloc::iam::{
