@@ -42,15 +42,6 @@ fn an_inline_block_beyond_the_signed_range_is_refused() {
     assert!(error.to_string().contains("exceeds the maximum representable size"), "{error}");
 }
 
-mod internal {
-    pub mod widget {
-        #[derive(Default, serde::Serialize, serde::Deserialize)]
-        pub struct Settings {
-            pub version: String,
-        }
-    }
-}
-
 struct NoStore;
 
 #[async_trait::async_trait]
@@ -68,7 +59,7 @@ impl quick::ConfigStore for NoStore {
 fn a_document_that_is_a_boolean_names_the_package_of_the_expected_type() {
     let file = scratch("quick_boolean").join("flag.json");
     std::fs::write(&file, "true").unwrap();
-    let mut settings = internal::widget::Settings::default();
+    let mut settings = crate::internal::widget::Settings::default();
     let none: Option<Arc<NoStore>> = None;
     let error = quick::load_config(&file.to_string_lossy(), &none, &mut settings).unwrap_err().to_string();
     assert!(error.contains("bool") && error.contains("widget.Settings"), "{error}");
@@ -80,7 +71,7 @@ fn a_file_that_may_not_be_read_reports_permission_denied() {
     // a write-only kernel setting: reading it is refused to every user, the superuser included
     let path = "/proc/sys/vm/compact_memory";
     let none: Option<Arc<NoStore>> = None;
-    let mut settings = internal::widget::Settings::default();
+    let mut settings = crate::internal::widget::Settings::default();
     let error = quick::load_config(path, &none, &mut settings).unwrap_err().to_string();
     assert_eq!(error, format!("open {path}: permission denied"));
 }

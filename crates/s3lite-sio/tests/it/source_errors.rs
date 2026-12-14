@@ -1,7 +1,7 @@
 //! What the stream reader does with the errors of its source: an interrupted read is retried, an operating system
 //! error keeps its code on every later read.
-use crate::common::*;
-use s3lite_sio::*;
+use crate::common::{data, key};
+use s3lite_sio::AES_256_GCM;
 use std::io::{self, Read};
 
 const NONCE: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];

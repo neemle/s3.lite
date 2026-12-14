@@ -15,6 +15,15 @@ mod common;
 mod reflect_decode;
 mod console;
 mod edges;
+/// A type below `internal`: messages name it by the module under it, as the original names its packages.
+mod internal {
+    pub mod widget {
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        pub struct Settings {
+            pub version: String,
+        }
+    }
+}
 mod kvs;
 mod limits;
 mod misc;

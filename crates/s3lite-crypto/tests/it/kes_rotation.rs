@@ -1,5 +1,5 @@
 //! A KES client certificate that is replaced on disk and reloaded (SIGHUP) is used by the next request.
-use super::common::*;
+use super::common::{env_with, text};
 use super::kes::start_mock;
 use s3lite_crypto::internal::kms::{self, KMS};
 use std::path::{Path, PathBuf};

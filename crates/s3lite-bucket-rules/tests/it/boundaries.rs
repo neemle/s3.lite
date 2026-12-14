@@ -2,7 +2,7 @@
 //! outside the single types.
 use crate::common::at;
 use s3lite_bucket_rules::internal::bucket::lifecycle::expected_expiry_time;
-use s3lite_bucket_rules::internal::bucket::object::lock::parse_object_legal_hold;
+use s3lite_bucket_rules::internal::bucket::object::lock::{LEGAL_HOLD_ON, parse_object_legal_hold};
 use s3lite_bucket_rules::internal::event::Name;
 
 #[test]
@@ -15,6 +15,13 @@ fn a_legal_hold_that_ends_before_its_root_element_closes_is_refused() {
     let mut document = "<LegalHold><Status>ON</Status>".as_bytes();
     let error = parse_object_legal_hold(&mut document).expect_err("truncated");
     assert!(error.to_string().contains("unexpected EOF"), "{error}");
+}
+
+#[test]
+fn a_comment_inside_a_legal_hold_is_skipped() {
+    let mut document = "<LegalHold><!-- kept --><Status>ON</Status></LegalHold>".as_bytes();
+    let hold = parse_object_legal_hold(&mut document).expect("a comment is no element");
+    assert_eq!(hold.status, *LEGAL_HOLD_ON);
 }
 
 #[test]

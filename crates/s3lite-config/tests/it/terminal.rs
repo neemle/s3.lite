@@ -60,6 +60,10 @@ fn child_entry() {
             con::debugf("to a terminal\n");
             println!("SHOWN<<{:?}>>", read_line_from(master));
         }
+        "percent" => {
+            con::debugf_("SHOWN<<%d%% at the end %", &[&7]);
+            eprintln!(">>");
+        }
         "narrow" => {
             attach_terminal(1, 3);
             let file = scratch("narrow_tty").join("bad.json");
@@ -101,6 +105,12 @@ fn a_terminal_gets_plain_text_with_no_color_or_without_a_color() {
         let line = shown(case, no_color);
         assert!(line.contains("<DEBUG> to a terminal") && !line.contains("\\u{1b}"), "{case}: {line}");
     }
+}
+
+#[test]
+fn a_percent_sign_at_the_end_of_a_format_is_printed_as_it_is() {
+    let line = shown("percent", false);
+    assert_eq!(line.trim_end(), "7% at the end %");
 }
 
 #[test]

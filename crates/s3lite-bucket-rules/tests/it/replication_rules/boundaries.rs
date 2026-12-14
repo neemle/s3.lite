@@ -1,4 +1,4 @@
-use s3lite_bucket_rules::internal::bucket::replication::*;
+use s3lite_bucket_rules::internal::bucket::replication::Destination;
 use crate::replication_rules::are_validated::{parse, rule_xml};
 
 #[test]

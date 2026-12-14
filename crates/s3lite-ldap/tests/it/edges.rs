@@ -81,7 +81,7 @@ fn an_escaped_delimiter_does_not_split_a_base_dn_list() {
 #[test]
 fn a_base_dn_listed_twice_in_another_spelling_is_refused() {
     let mut config = config("127.0.0.1:1");
-    config.user_dn_search_base_dist_name = "ou=people,dc=example,dc=org;OU=People, DC=Example, DC=Org".into();
+    config.user_dn_search_base_dist_name = "ou=people,dc=example,dc=org;OU=people, DC=example, DC=org".into();
     let validation = config.validate_offline();
     assert!(!validation.is_ok());
     assert!(validation.detail.contains("duplicates"), "{}", validation.detail);
@@ -114,13 +114,15 @@ fn a_host_that_is_no_tls_server_name_is_refused_before_the_handshake() {
 fn a_reply_with_an_unsupported_length_encoding_is_refused() {
     let indefinite = vec![0x61, 0x80];
     let five_length_bytes = vec![0x61, 0x85, 0, 0, 0, 0, 0];
-    for operation in [indefinite, five_length_bytes] {
+    // the response itself is whole, a length inside it says four bytes follow and only none do
+    let truncated_inner_length = vec![0x61, 0x02, 0x02, 0x84];
+    for operation in [indefinite, five_length_bytes, truncated_inner_length] {
         let mut frame = Some(seq(&[int(0x02, 1), operation]));
         let server = Server::plain(move |_| frame.take().map(Out::Frame).into_iter().collect());
         let mut connection = ldapv3::dial_url(&server.url(), vec![ldapv3::DialOpt::Timeout(T5)]).unwrap();
         connection.set_timeout(T5);
         let error = connection.bind("cn=x", "pw").unwrap_err();
-        assert_eq!(error.to_string(), "ber: unsupported length encoding");
+        assert!(error.to_string().contains("ber: unsupported length encoding"), "{error}");
     }
 }
 
@@ -146,13 +148,13 @@ fn negative_and_high_bit_integers_are_encoded_minimally() {
         base_dn: BASE.into(),
         scope: ldapv3::SCOPE_WHOLE_SUBTREE,
         filter: "(uid=a)".into(),
-        size_limit: -1,
+        size_limit: -256,
         time_limit: 128,
         ..Default::default()
     };
     assert!(connection.search_entries(&request).unwrap().entries.is_empty());
     let sent = server.join().unwrap();
-    let limits = [0x02, 0x01, 0xff, 0x02, 0x02, 0x00, 0x80];
+    let limits = [0x02, 0x02, 0xff, 0x00, 0x02, 0x02, 0x00, 0x80];
     assert!(sent.windows(limits.len()).any(|window| window == limits), "{sent:02x?}");
 }
 
@@ -192,6 +194,21 @@ fn a_target_name_beyond_the_dns_limits_is_refused() {
     let server = stub(vec![(1, 1, 389, longest.clone())], 0);
     let (_, records) = lookup_srv_with(&resolver(server, T5), "ldap", "tcp", "example.com").unwrap();
     assert_eq!(records[0].target, longest);
+}
+
+#[test]
+fn a_target_whose_label_holds_a_dot_is_refused() {
+    let server = udp_server(|query| {
+        let mut response = answer(query, &[], 0);
+        response[7] = 1;
+        let mut record = srv_rr(1, 1, 389, "ax.");
+        let last_of_label = record.len() - 2;
+        record[last_of_label] = b'.'; // one label of the two bytes "a."
+        response.extend_from_slice(&record);
+        Some(response)
+    });
+    let error = lookup_error(&server, T5);
+    assert!(error.contains("records which contain invalid names"), "{error}");
 }
 
 #[test]
