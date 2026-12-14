@@ -106,7 +106,7 @@ fn drive_on(host: &str, disk: i64) -> Drive {
 #[tokio::test]
 async fn a_set_that_crowds_one_host_is_still_formatted() {
     // Parity 2 of 4: three drives on one host are more than a host failure may take, which is a warning, not an error.
-    for hosts in [["", "", "", "node1"], ["node1", "node1", "node1", ""]] {
+    for hosts in [["", "", "", "node1"], ["node1", "node1", "node1", ""], ["node1", "node1", "node2", "node2"]] {
         let drives: Vec<Drive> = hosts.iter().zip(0..).map(|(host, disk)| drive_on(host, disk)).collect();
         let layout = FormatLayout { set_count: 1, set_drive_count: 4, deployment_id: "" };
         let format = init_format_erasure(&ctx(), &apis(&drives), &layout, &sys()).await.unwrap();
