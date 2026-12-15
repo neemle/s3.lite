@@ -5,7 +5,7 @@ use crate::ctx::{event_params, Cx};
 use crate::reply::Sink;
 use s3lite_http::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
+use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions, SrBucketDelete};
 use s3lite_services::cmd::{
     authorize_request_with, EventArgs, GLOBAL_SRV_DEFAULT_REGION, extract_resp_elements, get_sr_bucket_delete_op, is_valid_location, repl_log_if,
     send_event_to, AuthCtx,
@@ -108,16 +108,25 @@ pub(crate) async fn delete_bucket(request: S3Request<DeleteBucketInput>) -> S3Re
     let bucket = request.input.bucket.clone();
     let context = Cx::of(&request);
     context.objects.get_bucket_info(&context.ctx, &bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
-    let options = DeleteBucketOptions {
-        sr_delete_op: get_sr_bucket_delete_op(context.state.repl.site_replication_sys.is_enabled()),
-        ..Default::default()
-    };
+    let options = delete_options(&context).await?;
     if let Err(error) = context.objects.delete_bucket(&context.ctx, &bucket, options).await {
         return Err(not_empty_hint(&context, &bucket, &error).await);
     }
     cleanup_metadata(&context, &bucket).await;
     announce(&context, &bucket, event::BUCKET_REMOVED).await;
     Ok(S3Response::new(DeleteBucketOutput::default()))
+}
+
+/// With site replication the delete is recorded for the peers, and needs the site group it belongs to.
+async fn delete_options(context: &Cx) -> S3Result<DeleteBucketOptions> {
+    let site = &context.state.repl.site_replication_sys;
+    let enabled = site.is_enabled();
+    let scope = if enabled { site.bucket_delete_scope().await.map_err(|error| context.fail(&error))? } else { String::new() };
+    Ok(DeleteBucketOptions {
+        sr_delete_op: get_sr_bucket_delete_op(enabled),
+        sr_delete: (!scope.is_empty()).then(|| SrBucketDelete::local(scope)),
+        ..Default::default()
+    })
 }
 
 /// The error of a failed delete; a bucket that still holds versions says so (a client sees no object in a listing).

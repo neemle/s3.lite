@@ -133,12 +133,20 @@ async fn the_creation_time_sent_with_a_bucket_is_the_one_the_site_knows_first() 
 }
 
 #[tokio::test]
-async fn a_deleted_bucket_is_deleted_on_the_peers_with_the_kind_of_deletion_it_had() {
+async fn a_delete_this_site_committed_is_told_to_the_peers_with_the_identity_of_the_bucket() {
     let (world, peer) = world_with_peer().await;
     world.site.delete_bucket_hook("photos", false).await.unwrap();
-    world.site.delete_bucket_hook("photos", true).await.unwrap();
-    assert_eq!(bucket_ops(&peer), vec![("photos".to_string(), admin_types::DELETE_BUCKET_BKT_OP), ("photos".to_string(), admin_types::FORCE_DELETE_BUCKET_BKT_OP)]);
+    assert!(bucket_ops(&peer).is_empty(), "nothing is told of a bucket whose delete this site did not commit");
 
+    world.owe_bucket_delete("photos").await;
+    world.site.delete_bucket_hook("photos", true).await.unwrap();
+    assert_eq!(bucket_ops(&peer), vec![("photos".to_string(), admin_types::SITE_DELETE_BUCKET_BKT_OP)], "a force delete is told as any other");
+    let Some(Call::Bucket(told)) = peer.calls().into_iter().next() else { panic!("the peer was told of the delete") };
+    assert!(!told.scope.is_empty() && told.target_created_at.is_some() && told.deleted_at.is_some(), "the delete names the site group, the creation time and the deletion time: {told:?}");
+    world.site.delete_bucket_hook("photos", false).await.unwrap();
+    assert_eq!(bucket_ops(&peer).len(), 1, "a delete every peer heard of is not told again");
+
+    world.owe_bucket_delete("photos").await;
     peer.refuse("bucket");
     assert!(world.site.delete_bucket_hook("photos", false).await.is_err());
     let offline = url::Url::parse(&world.site.cluster_info().sites[0].endpoint).unwrap();

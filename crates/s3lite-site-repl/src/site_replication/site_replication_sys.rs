@@ -72,6 +72,9 @@ impl SiteReplicationHooks for SiteReplicationSys {
     async fn delete_bucket_hook(&self, bucket: &str, force_delete: bool) -> Result<()> {
         SiteReplicationSys::delete_bucket_hook(self, bucket, force_delete).await
     }
+    async fn bucket_delete_scope(&self) -> Result<String> {
+        SiteReplicationSys::bucket_delete_scope(self).await
+    }
 }
 
 #[async_trait::async_trait]

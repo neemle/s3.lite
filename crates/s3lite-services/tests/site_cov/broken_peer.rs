@@ -1,6 +1,6 @@
 //! A site whose setup names a peer that is marked offline: every call that makes a client for that peer fails
 //! before anything is sent, and says so.
-use crate::fixture::{Linked, linked, system};
+use crate::fixture::{Linked, delete_bucket, linked, system};
 use crate::status_info::{Report, id_of, status};
 use base64::Engine;
 use s3lite_services::admin_types::{self, PeerInfo, SREditOptions, SRBucketMeta, SRIAMItem, SRRemoveReq, SRStatusOptions};
@@ -24,6 +24,7 @@ async fn the_hooks_and_the_status_name_a_peer_that_cannot_be_called() {
     let policy = SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.into(), name: "readonly".into(), updated_at: Timestamp::now(), ..Default::default() };
     let _ = sys.iam_change_hook(policy).await;
     assert!(sys.make_bucket_hook("fresh", Default::default()).await.is_err());
+    delete_bucket(&first, "photos").await;
     assert!(sys.delete_bucket_hook("photos", true).await.is_err());
     let options = SRStatusOptions { buckets: true, users: true, ..Default::default() };
     let _ = sys.compute_site_replication_status(repl, &first.server.objects(), options).await;
@@ -44,7 +45,7 @@ async fn the_heal_steps_name_a_peer_that_cannot_be_called() {
     let gone = status("photos", &[(&first, Report::gone(10, 30)), (&second, Report::gone(10, 20))]);
     assert!(sys.heal_bucket(&objects, "photos", &gone).await.is_err());
     let marked = status("photos", &[(&first, Report::live(10).with(|info| info.deleted_at = crate::status_info::at(30))), (&second, Report::gone(10, 20).has(true))]);
-    assert!(sys.heal_bucket(&objects, "photos", &marked).await.is_err());
+    assert!(sys.heal_bucket(&objects, "photos", &marked).await.is_ok(), "a status that says a bucket is deleted asks nobody to delete it");
     let cors = |info: &mut s3lite_services::admin_types::SRBucketInfo| {
         info.cors_config = Some(base64::engine::general_purpose::STANDARD.encode("<CORSConfiguration><CORSRule><AllowedOrigin>https://example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>"));
         info.cors_config_updated_at = crate::status_info::ahead(30);

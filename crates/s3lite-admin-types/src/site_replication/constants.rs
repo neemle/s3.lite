@@ -14,6 +14,9 @@ pub const DELETE_BUCKET_BKT_OP: BktOp = BktOp::from_static("delete-bucket");
 
 pub const FORCE_DELETE_BUCKET_BKT_OP: BktOp = BktOp::from_static("force-delete-bucket");
 
+/// A delete that names the site group and the one bucket it may remove.
+pub const SITE_DELETE_BUCKET_BKT_OP: BktOp = BktOp::from_static("silo-delete-bucket");
+
 pub const PURGE_DELETED_BUCKET_OP: BktOp = BktOp::from_static("purge-deleted-bucket");
 
 // Supported site resync operations

@@ -177,10 +177,15 @@ async fn a_bucket_operation_a_peer_asks_for_is_done_here() {
     site.peer_bucket_op(layer, &operation("photos", admin_types::CONFIGURE_REPL_BKT_OP)).await.unwrap();
     assert_eq!(world.targets.set_calls().len(), 1, "a replication target towards the other site is set");
 
-    site.peer_bucket_op(layer, &operation("photos", admin_types::DELETE_BUCKET_BKT_OP)).await.unwrap();
-    assert!(!world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket is deleted");
+    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::DELETE_BUCKET_BKT_OP)).await.is_err(), "a delete that only names the bucket is refused");
+    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::FORCE_DELETE_BUCKET_BKT_OP)).await.is_err(), "a force delete is refused");
+    assert!(world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket is kept");
+    let scope = site.bucket_delete_scope().await.unwrap();
+    let time = |seconds| Some(pb::Time { seconds: at(seconds).unix(), nanos: 0 });
+    let delete = pb::BucketOpRequest { scope, target_created_at: time(1), deleted_at: time(2), ..operation("photos", admin_types::SITE_DELETE_BUCKET_BKT_OP) };
+    site.peer_bucket_op(layer, &delete).await.unwrap();
+    assert!(!world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket the delete names is deleted");
     site.peer_bucket_op(layer, &operation("photos", admin_types::PURGE_DELETED_BUCKET_OP)).await.unwrap();
-    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::FORCE_DELETE_BUCKET_BKT_OP)).await.is_err(), "there is no bucket to delete");
     assert!(site.peer_bucket_op(layer, &pb::BucketOpRequest { bucket: "photos".into(), operation: "Frobnicate".into(), ..Default::default() }).await.is_err());
 
     world.objects.fail("make_bucket");
@@ -188,6 +193,22 @@ async fn a_bucket_operation_a_peer_asks_for_is_done_here() {
     world.objects.heal("make_bucket");
     world.meta.refuse("save");
     assert!(site.peer_bucket_op(layer, &make).await.is_err());
+}
+
+#[tokio::test]
+async fn a_delete_of_a_peer_names_a_bucket_before_anything_is_kept_of_it() {
+    let (world, _peer) = world_with_peer().await;
+    let scope = world.site.bucket_delete_scope().await.unwrap();
+    let time = |seconds| Some(pb::Time { seconds: at(seconds).unix(), nanos: 0 });
+    for name in ["../escape", "a/b", ".minio.sys", ""] {
+        let delete = pb::BucketOpRequest { scope: scope.clone(), target_created_at: time(1), deleted_at: time(2), ..operation(name, admin_types::SITE_DELETE_BUCKET_BKT_OP) };
+        assert!(world.site.peer_bucket_op(&world.layer, &delete).await.is_err(), "{name:?} is no bucket name");
+        let kept = crate::read_config(&crate::GLOBAL_CONTEXT, &world.layer, &crate::SrBucketDelete::path(name)).await;
+        assert!(kept.is_err(), "nothing is kept of the delete of {name:?}");
+    }
+    let delete = pb::BucketOpRequest { scope, target_created_at: time(1), deleted_at: time(2), ..operation("not-yet-made", admin_types::SITE_DELETE_BUCKET_BKT_OP) };
+    world.site.peer_bucket_op(&world.layer, &delete).await.unwrap();
+    assert!(crate::read_config(&crate::GLOBAL_CONTEXT, &world.layer, &crate::SrBucketDelete::path("not-yet-made")).await.is_ok(), "a delete that arrives before the bucket is kept");
 }
 
 #[tokio::test]
@@ -246,4 +267,14 @@ async fn an_iam_item_a_peer_sends_is_routed_to_the_change_it_is() {
     let mapping = admin_types::SRPolicyMapping { user_or_group: "bob".into(), user_type: crate::REG_USER as i32, policy: String::new(), ..Default::default() };
     site.peer_replicate_iam_item(admin_types::SRIAMItem { policy_mapping: Some(mapping), ..item(admin_types::SRIAM_ITEM_POLICY_MAPPING) }).await.unwrap();
     assert!(site.peer_replicate_iam_item(item(admin_types::SRIAM_ITEM_STS_ACC)).await.is_err(), "an STS item without credentials is refused");
+}
+
+#[tokio::test]
+async fn a_site_group_that_cannot_be_told_from_the_stored_state_deletes_no_bucket() {
+    let (world, _peer) = world_with_peer().await;
+    assert!(world.site.bucket_delete_scope().await.is_ok());
+    let foreign = br#"{"ID":"other","StateHash":[1,2,3]}"#;
+    crate::save_config(&crate::GLOBAL_CONTEXT, &world.layer, "config/silo/site-replication/scope.json", foreign).await.unwrap();
+    let error = world.site.bucket_delete_scope().await.unwrap_err();
+    assert!(error.to_string().contains("identity is unknown or changed"), "the original refuses every delete of a site that cannot name its group: {error}");
 }
