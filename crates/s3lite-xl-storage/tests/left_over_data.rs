@@ -79,3 +79,24 @@ fn every_entry_is_looked_at_not_only_the_first() {
     let tree = Tree::with("several", &[&part, "key/second/xl.meta", "key/third/xl.meta"]);
     assert!(!tree.only_left_overs("key", &mut HashSet::new()));
 }
+
+#[test]
+fn parts_and_metadata_backups_of_any_data_directory_are_left_overs_of_their_key() {
+    let other = "22222222-2222-4222-8222-222222222222";
+    let files = [format!("key/{DATA_DIR}/part.1"), format!("key/{other}/xl.meta.bkp"), "key/legacy/part.1".to_string()];
+    let names: Vec<&str> = files.iter().map(String::as_str).collect();
+    let tree = Tree::with("several-data", &names);
+    let mut seen = HashSet::new();
+    assert!(tree.only_left_overs(&format!("key/{other}"), &mut seen), "a backup of the metadata is left over data");
+    assert!(tree.only_left_overs("key/legacy", &mut seen), "the data directory of the old format has a fixed name");
+    assert!(tree.only_left_overs("key", &mut seen), "no entry of the key holds anything else");
+    assert!(seen.is_empty(), "nothing on the way to a key: {seen:?}");
+}
+
+#[test]
+fn a_directory_with_the_name_of_metadata_keeps_the_directory_above_it() {
+    let tree = Tree::with("named", &["current/xl.meta/entry", "old/xl.json/entry"]);
+    for key in ["current", "old"] {
+        assert!(!tree.only_left_overs(key, &mut HashSet::new()), "{key}: it may be metadata that cannot be read");
+    }
+}

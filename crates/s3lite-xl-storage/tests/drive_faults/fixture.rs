@@ -19,6 +19,8 @@ pub const SECOND: &str = "22222222-2222-4222-8222-222222222222";
 pub struct Plan {
     pub call: OsCall,
     pub after: usize,
+    /// The errno it fails with.
+    pub errno: i32,
 }
 
 #[derive(Default)]
@@ -78,7 +80,7 @@ impl XlStorageHost for FaultyHost {
             return None;
         }
         self.switches.fired.store(true, Ordering::SeqCst);
-        Some(std::io::Error::from_raw_os_error(libc::EIO))
+        Some(std::io::Error::from_raw_os_error(plan.errno))
     }
 }
 
