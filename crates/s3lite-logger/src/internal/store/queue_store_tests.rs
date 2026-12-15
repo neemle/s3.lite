@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 #[test]
-fn a_missing_queue_file_releases_its_capacity() {
+fn a_missing_queue_file_keeps_its_entry_and_its_capacity() {
     let directory = QueueDirectory::new();
     let queue = directory.store(1, ".log");
     let old_key = queue.put("pending event".to_owned()).unwrap();
@@ -13,13 +13,12 @@ fn a_missing_queue_file_releases_its_capacity() {
 
     assert_missing(&queue, &old_key);
 
-    assert!(queue.list_all().is_empty());
-    let replacement = queue.put("new event".to_owned()).unwrap();
-    assert_eq!(queue.get_value(&replacement).unwrap(), "new event");
+    assert_eq!(queue.list_all(), [old_key]);
+    assert!(queue.put("new event".to_owned()).is_err(), "the entry still holds the only slot");
 }
 
 #[test]
-fn an_empty_queue_file_is_discarded_after_a_restart() {
+fn an_empty_queue_file_is_reported_missing_and_kept_after_a_restart() {
     let directory = QueueDirectory::new();
     let queue = directory.store(1, ".log");
     let key = queue.put("pending event".to_owned()).unwrap();
@@ -30,8 +29,8 @@ fn an_empty_queue_file_is_discarded_after_a_restart() {
 
     assert_missing(&reopened, &key);
 
-    assert!(!path.exists());
-    assert_eq!(reopened.length(), 0);
+    assert!(path.exists());
+    assert_eq!(reopened.length(), 1);
 }
 
 #[test]
@@ -130,7 +129,7 @@ fn queue_reports_empty_malformed_and_missing_payloads_at_the_read_boundary() {
     assert!(queue.get_multiple(&key).unwrap_err().downcast_ref::<serde_json::Error>().is_some());
     std::fs::remove_file(path).unwrap();
     assert_eq!(queue.get_value(&key).unwrap_err().downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::NotFound);
-    assert!(queue.list_all().is_empty());
+    assert_eq!(queue.list_all(), [key], "a file that is gone does not remove its entry");
 }
 
 #[test]

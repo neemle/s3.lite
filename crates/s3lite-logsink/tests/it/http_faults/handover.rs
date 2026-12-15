@@ -8,7 +8,7 @@ use crate::http_faults::scripted::Scripted;
 use crate::http_faults::target_that::{config, stop};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_stopped_helper_worker_moves_its_batch_to_the_global_buffer() {
+async fn a_stopped_helper_worker_hands_the_global_buffer_nothing_of_a_memory_queue_batch() {
     let _e = clean();
     let transport = Scripted::new(vec![]);
     let mut batching = config(&transport, "helper");
@@ -23,7 +23,7 @@ async fn a_stopped_helper_worker_moves_its_batch_to_the_global_buffer() {
     tokio::task::spawn_blocking(move || helper.start_queue_processor(cancelled, false)).await.unwrap();
 
     let name = "s3lite-http-helper";
-    assert_eq!(http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.len(), 1, "the entry it had taken is not lost");
+    assert_eq!(http::LOG_CH_BUFFERS.lock().get(name).unwrap().1.len(), 0, "the reference keeps the entries of a directory queue only: the batch of a memory queue in flight is dropped");
     assert_eq!(target.stats().queue_length, 0);
     assert!(transport.requests.lock().is_empty(), "an unfinished batch is not sent");
     http::LOG_CH_BUFFERS.lock().remove(name);

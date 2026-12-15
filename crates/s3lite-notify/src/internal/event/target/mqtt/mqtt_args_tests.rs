@@ -19,3 +19,14 @@ fn enabled_mqtt_targets_reject_qos_values_outside_the_protocol_range() {
         assert!(args.ensure_valid().is_ok(), "qos {qos}");
     }
 }
+
+#[test]
+fn an_enabled_mqtt_target_rejects_a_broker_address_that_does_not_parse() {
+    let args = MQTTArgs {
+        enable: true,
+        broker: crate::pkg::net::URL { scheme: "tcp".to_string(), host: "[::1".to_string(), ..Default::default() },
+        ..Default::default()
+    };
+
+    assert!(args.ensure_valid().is_err());
+}

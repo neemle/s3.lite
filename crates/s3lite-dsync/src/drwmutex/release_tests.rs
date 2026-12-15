@@ -6,9 +6,9 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test(start_paused = true)]
-async fn a_refused_release_keeps_its_slot_pending_for_retry() {
+async fn a_failed_release_keeps_its_slot_pending_for_retry() {
     let locker = Arc::new(Locker::default());
-    locker.reply(Operation::WriteUnlock, [Reply::Refuse, Reply::Grant]);
+    locker.reply(Operation::WriteUnlock, [Reply::Error, Reply::Grant]);
     let ds = client(vec![Some(locker.clone())]);
     let (peers, owner) = (ds.get_lockers)();
     let target = ReleaseTarget {
@@ -57,17 +57,12 @@ async fn a_mutex_cannot_release_the_same_acquisition_twice() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_empty_locker_set_cannot_grant_a_read_lock() {
+async fn an_empty_locker_set_grants_a_read_quorum_of_zero_and_refuses_a_write() {
     let mutex = new_drw_mutex(client(Vec::new()), vec!["bucket/object".into()]);
-    let owner = LockOwner {
-        id: "reader",
-        source: "object read",
-    };
-    let options = Options {
-        timeout: Duration::from_millis(12),
-        retry_interval: Duration::from_millis(4),
-    };
-    let started = tokio::time::Instant::now();
-    assert!(!mutex.get_r_lock(CancellationToken::new(), None, owner, options).await);
-    assert_eq!(started.elapsed(), options.timeout);
+    let owner = LockOwner { id: "reader", source: "object read" };
+    let options = Options { timeout: Duration::from_millis(12), retry_interval: Duration::from_millis(4) };
+    assert!(mutex.get_r_lock(CancellationToken::new(), None, owner, options).await);
+    let writer = new_drw_mutex(client(Vec::new()), vec!["bucket/object".into()]);
+    let owner = LockOwner { id: "writer", source: "object write" };
+    assert!(!writer.get_lock(CancellationToken::new(), None, owner, options).await);
 }
