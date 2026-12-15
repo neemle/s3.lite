@@ -6,6 +6,7 @@ mod holding;
 mod matrix;
 mod parity;
 mod placement;
+mod rebuilding;
 mod samples;
 mod scan;
 mod support;

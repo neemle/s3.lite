@@ -30,6 +30,17 @@ pub trait ShardCoder: Send + Sync {
 
     fn encode_part(&self, part: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
 
+    /// The shards of a block of any length, data shards first then parity, as bytes without integrity hashes: what a
+    /// writer that frames the shards itself takes. No bytes give no shards, empty ones.
+    fn split_block(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
+
+    /// Fills in the empty data shards of a full set of shards, an empty one standing for a lost one; the parity shards
+    /// are left as they are.
+    fn rebuild_data(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError>;
+
+    /// Fills in every empty shard of a full set of shards, an empty one standing for a lost one.
+    fn rebuild_all(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError>;
+
     /// One block from the chunks at hand. A caller that reads block by block gives no chunk of a shard reported as
     /// anything but sound before, nor of a drive shard shorter than `read_length`.
     fn decode_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError>;

@@ -4,9 +4,8 @@ use super::*;
 fn shard_counts_that_overflow_the_total_are_rejected() {
     let result = new_erasure(&Ctx::background(), usize::MAX, 1, 1024);
     assert!(
-        matches!(result, Err(error) if matches!(error.downcast_ref::<ShardError>(), Some(ShardError::MaxShardNum)))
+        matches!(result, Err(error) if matches!(error.downcast_ref::<ShardError>(), Some(ShardError::Invalid("more than 256 shards"))))
     );
-    assert!(matches!(ShardCoder::new(usize::MAX, 1), Err(ShardError::MaxShardNum)));
 }
 
 #[test]
@@ -85,14 +84,14 @@ fn coding_surfaces_invalid_empty_engines_and_missing_shard_sets() {
     let ctx = Ctx::background();
     let empty = Erasure::default();
     let error = empty.encode_data(&ctx, b"nonempty").unwrap_err();
-    assert!(s3lite_errkit::has(&error, &ShardError::InvShardNum));
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("no data shards")));
     let error = empty.decode_data_blocks(&mut [b"ab".to_vec(), Vec::new()]).unwrap_err();
-    assert!(s3lite_errkit::has(&error, &ShardError::InvShardNum));
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("no data shards")));
     let error = empty.decode_data_and_parity_blocks(&ctx, &mut []).unwrap_err();
-    assert!(s3lite_errkit::has(&error, &ShardError::InvShardNum));
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("no data shards")));
 
     let erasure = new_erasure(&ctx, 2, 1, 4).unwrap();
     let mut data = [b"ab".to_vec(), Vec::new(), Vec::new()];
     let error = erasure.decode_data_and_parity_blocks(&ctx, &mut data).unwrap_err();
-    assert!(s3lite_errkit::has(&error, &ShardError::TooFewShards));
+    assert!(s3lite_errkit::has(&error, &ShardError::TooFewShards { sound: 1, needed: 2 }));
 }

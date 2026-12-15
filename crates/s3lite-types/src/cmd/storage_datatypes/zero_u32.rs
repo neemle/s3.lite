@@ -1,5 +1,5 @@
 use crate::cmd::xl_storage_format_v1::ErasureInfo;
-use crate::reloc::erasure::{ERASURE_ALGORITHM, hash_order};
+use crate::reloc::erasure::ERASURE_ALGORITHM;
 use crate::reloc::misc::BLOCK_SIZE_V2;
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_datatypes::RenameDataHandlerParams;
@@ -9,15 +9,16 @@ pub(crate) fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
 
-// newFileInfo - initializes new FileInfo, allocates a fresh erasure info.
-pub fn new_file_info(object: &str, data_blocks: isize, parity_blocks: isize) -> FileInfo {
+// newFileInfo - initializes new FileInfo, allocates a fresh erasure info. The drives hold the shards in order: the
+// disk format that numbers the shards of an object by its name sets the distribution of a version it writes.
+pub fn new_file_info(_object: &str, data_blocks: isize, parity_blocks: isize) -> FileInfo {
     let mut file_info = FileInfo::default();
     file_info.erasure = ErasureInfo {
         algorithm: ERASURE_ALGORITHM.to_string(),
         data_blocks: data_blocks as usize,
         parity_blocks: parity_blocks as usize,
         block_size: BLOCK_SIZE_V2,
-        distribution: hash_order(object, (data_blocks + parity_blocks) as i64),
+        distribution: (1..=(data_blocks + parity_blocks).max(0) as usize).collect(),
         ..Default::default()
     };
     file_info

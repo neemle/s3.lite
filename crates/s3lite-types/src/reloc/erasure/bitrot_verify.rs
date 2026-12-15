@@ -31,28 +31,6 @@ use crate::reloc::erasure::BitrotStreamSpec;
 
 // 1970 used for special cases when xlmeta.version == 0
 
-// hashOrder - hashes input key to return consistent
-// hashed integer slice. Returned integer order is salted
-// with an input key. This results in consistent order.
-// NOTE: collisions are fine, we are not looking for uniqueness
-// in the slices returned.
-pub(crate) fn hash_order(key: &str, cardinality: i64) -> Vec<usize> {
-    if cardinality <= 0 {
-        // Returns an empty int slice for cardinality < 0.
-        return Vec::new();
-    }
-
-    let cardinality = cardinality as usize;
-    let mut nums: Vec<usize> = vec![0; cardinality];
-    let key_crc = crc32fast::hash(key.as_bytes()); // crc32.Checksum(.., crc32.IEEETable)
-
-    let start = (key_crc % (cardinality as u32)) as usize;
-    for i in 1..=cardinality {
-        nums[i - 1] = 1 + ((start + i) % cardinality);
-    }
-    nums
-}
-
 // multipartUploadTime is shared by stored records and continuation markers.
 // The time is part of the immutable upload ID, so a removed marker still
 // identifies the same ordering boundary.

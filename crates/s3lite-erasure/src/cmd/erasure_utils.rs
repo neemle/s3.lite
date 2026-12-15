@@ -12,7 +12,7 @@ pub(crate) async fn write_data_blocks(destination: &mut (dyn AsyncWrite + Unpin 
     let data = &en_blocks[..data_blocks];
     let available: usize = data.iter().map(Vec::len).sum();
     if (available as i64) < offset.saturating_add(length) {
-        return Err(ShardError::ShortData.into());
+        return Err(ShardError::Invalid("not enough data to fill the requested span").into());
     }
 
     let mut write = length;
