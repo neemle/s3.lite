@@ -177,10 +177,15 @@ async fn a_bucket_operation_a_peer_asks_for_is_done_here() {
     site.peer_bucket_op(layer, &operation("photos", admin_types::CONFIGURE_REPL_BKT_OP)).await.unwrap();
     assert_eq!(world.targets.set_calls().len(), 1, "a replication target towards the other site is set");
 
-    site.peer_bucket_op(layer, &operation("photos", admin_types::DELETE_BUCKET_BKT_OP)).await.unwrap();
-    assert!(!world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket is deleted");
+    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::DELETE_BUCKET_BKT_OP)).await.is_err(), "a delete that only names the bucket is refused");
+    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::FORCE_DELETE_BUCKET_BKT_OP)).await.is_err(), "a force delete is refused");
+    assert!(world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket is kept");
+    let scope = site.bucket_delete_scope().await.unwrap();
+    let time = |seconds| Some(pb::Time { seconds: at(seconds).unix(), nanos: 0 });
+    let delete = pb::BucketOpRequest { scope, target_created_at: time(1), deleted_at: time(2), ..operation("photos", admin_types::SITE_DELETE_BUCKET_BKT_OP) };
+    site.peer_bucket_op(layer, &delete).await.unwrap();
+    assert!(!world.objects.buckets.lock().unwrap().contains_key("photos"), "the bucket the delete names is deleted");
     site.peer_bucket_op(layer, &operation("photos", admin_types::PURGE_DELETED_BUCKET_OP)).await.unwrap();
-    assert!(site.peer_bucket_op(layer, &operation("photos", admin_types::FORCE_DELETE_BUCKET_BKT_OP)).await.is_err(), "there is no bucket to delete");
     assert!(site.peer_bucket_op(layer, &pb::BucketOpRequest { bucket: "photos".into(), operation: "Frobnicate".into(), ..Default::default() }).await.is_err());
 
     world.objects.fail("make_bucket");

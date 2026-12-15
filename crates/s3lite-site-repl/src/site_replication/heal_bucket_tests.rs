@@ -89,13 +89,22 @@ fn peer_url(world: &World) -> url::Url {
 }
 
 #[tokio::test]
-async fn a_bucket_deleted_here_is_deleted_at_the_peers_that_still_have_it() {
+async fn what_the_status_says_of_a_delete_removes_no_bucket_at_the_peers_or_here() {
     let (world, peer) = world_with_peer().await;
     world.objects.add_bucket(BUCKET, at(100));
     let info = status_of(reported(LOCAL_ID, 100, 300), reported("west", 200, 0));
     heal(&world, &info).await.unwrap();
-    assert_eq!(operations(&peer), vec![format!("force-delete-bucket:{BUCKET}")]);
-    assert!(world.layer.list_buckets(&crate::GLOBAL_CONTEXT, crate::BucketOptions::default()).await.unwrap().iter().all(|bucket| bucket.name != BUCKET), "the bucket of this site is deleted too");
+    assert!(operations(&peer).is_empty(), "no delete is inferred from the timestamps of the status");
+    assert!(world.layer.list_buckets(&crate::GLOBAL_CONTEXT, crate::BucketOptions::default()).await.unwrap().iter().any(|bucket| bucket.name == BUCKET), "the bucket of this site is kept");
+
+    // a site that has no bucket and no record of a delete of its own tells nobody to delete
+    heal(&world, &status_of(reported(LOCAL_ID, 0, 300), reported("west", 200, 0))).await.unwrap();
+    assert!(operations(&peer).is_empty());
+
+    // a delete this site committed is told again, with the identity of the bucket
+    world.owe_bucket_delete(BUCKET).await;
+    heal(&world, &status_of(reported(LOCAL_ID, 0, 300), reported("west", 200, 0))).await.unwrap();
+    assert_eq!(operations(&peer), vec![format!("silo-delete-bucket:{BUCKET}")]);
 
     // every site holds the bucket marked as deleted: there is nothing left to do
     let (world, peer) = world_with_peer().await;
@@ -104,22 +113,18 @@ async fn a_bucket_deleted_here_is_deleted_at_the_peers_that_still_have_it() {
 }
 
 #[tokio::test]
-async fn a_deletion_that_failed_at_a_peer_or_here_is_reported() {
+async fn a_delete_a_peer_refused_or_could_not_be_reached_is_reported() {
     let (world, peer) = world_with_peer().await;
-    let info = status_of(reported(LOCAL_ID, 100, 300), reported("west", 200, 0));
-    let error = heal(&world, &info).await.unwrap_err();
-    assert!(error.to_string().contains("error healing bucket for site replication"), "there is no bucket here to delete: {error}");
-
-    world.objects.add_bucket(BUCKET, at(100));
+    let info = status_of(reported(LOCAL_ID, 0, 300), reported("west", 200, 0));
+    world.owe_bucket_delete(BUCKET).await;
     peer.refuse("bucket");
     let error = heal(&world, &info).await.unwrap_err();
-    assert!(error.to_string().contains("London->Dublin") && error.to_string().contains("bucket refused by the peer"), "{error}");
+    assert!(error.to_string().contains("bucket refused by the peer"), "{error}");
 
     let (world, peer) = world_with_peer().await;
-    world.objects.add_bucket(BUCKET, at(100));
+    world.owe_bucket_delete(BUCKET).await;
     world.targets.mark_offline(&peer_url(&world));
-    let error = heal(&world, &info).await.unwrap_err();
-    assert!(error.to_string().contains("unable to use site client for west"), "{error}");
+    assert!(heal(&world, &info).await.is_err(), "a peer that cannot be dialed fails the delete");
     assert!(operations(&peer).is_empty());
 }
 

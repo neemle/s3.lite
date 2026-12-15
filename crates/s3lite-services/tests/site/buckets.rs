@@ -1,5 +1,5 @@
 //! Buckets made and deleted on one site, and the bucket operations a site asks of its peer.
-use crate::fixture::{Linked, linked, make_bucket, rpc, system};
+use crate::fixture::{Linked, delete_bucket, linked, make_bucket, rpc, system};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions, ObjectLayer};
 use s3lite_sitepb::pb;
@@ -51,7 +51,7 @@ async fn making_a_bucket_again_changes_nothing_on_the_peer() {
 async fn a_bucket_deleted_on_one_site_is_deleted_on_the_other() {
     let Linked { first, second, .. } = linked("bucket-delete").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    first.server.objects().delete_bucket(&Ctx::background(), "photos", DeleteBucketOptions::default()).await.unwrap();
+    delete_bucket(&first, "photos").await;
     system(&first).delete_bucket_hook("photos", false).await.unwrap();
     assert!(!has_bucket(&second, "photos").await);
 }
@@ -80,8 +80,10 @@ async fn the_peer_runs_the_bucket_operations_a_site_asks_for() {
     let make = pb::BucketOpRequest { versioning_enabled: true, ..operation("tapes", "make-with-versioning") };
     client.clone().bucket_op(make).await.unwrap();
     assert!(has_bucket(&second, "tapes").await);
-    client.clone().bucket_op(operation("tapes", "force-delete-bucket")).await.unwrap();
-    assert!(!has_bucket(&second, "tapes").await);
+    assert!(client.clone().bucket_op(operation("tapes", "force-delete-bucket")).await.is_err(), "a force delete is refused");
+    assert!(client.clone().bucket_op(operation("tapes", "delete-bucket")).await.is_err(), "a delete that only names the bucket is refused");
+    assert!(has_bucket(&second, "tapes").await, "the bucket is kept");
+    second.server.objects().delete_bucket(&Ctx::background(), "tapes", DeleteBucketOptions::default()).await.unwrap();
     client.clone().bucket_op(operation("tapes", "purge-deleted-bucket")).await.unwrap();
     let refused = client.clone().bucket_op(operation("tapes", "no-such-operation")).await.unwrap_err();
     assert_eq!(refused.code(), tonic::Code::InvalidArgument);
@@ -91,7 +93,7 @@ async fn the_peer_runs_the_bucket_operations_a_site_asks_for() {
 async fn a_stale_create_does_not_bring_back_a_deleted_bucket() {
     let Linked { first, second, .. } = linked("bucket-stale").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    first.server.objects().delete_bucket(&Ctx::background(), "photos", DeleteBucketOptions::default()).await.unwrap();
+    delete_bucket(&first, "photos").await;
     system(&first).delete_bucket_hook("photos", false).await.unwrap();
     let stale = pb::BucketOpRequest {
         created_at: Some(pb::Time { seconds: 1_000, nanos: 0 }),
