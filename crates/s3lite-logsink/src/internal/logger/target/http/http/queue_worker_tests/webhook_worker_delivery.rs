@@ -156,8 +156,7 @@ fn batch_waits_for_more_entries_or_the_flush_tick() {
     let entry = json!({"message": "first event in a batch"});
     target.deliver_entry(context.clone(), entry.clone()).unwrap();
     assert!(matches!(worker.collect(), Step::Wait));
-    assert_eq!(worker.buf, format!("{entry}\n").into_bytes());
-    assert!(worker.entries.is_empty(), "a memory queue keeps no copy of the entries");
+    assert_eq!((worker.buf.clone(), worker.entries.len()), (format!("{entry}\n").into_bytes(), 0), "a memory queue keeps no copy of the entries");
 
     worker.last_batch_process -= Duration::from_secs(1);
     flush_tick.send(Instant::now()).unwrap();
