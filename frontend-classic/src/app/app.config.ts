@@ -9,7 +9,7 @@
 // <http://www.gnu.org/licenses/>.
 //
 // Modified (AGPL-3.0 section 5(a)): ported from React to Angular and adapted to the s3.lite server by the s3.lite authors,
-// last changed 2026-11-21.
+// last changed 2026-12-15.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   ApplicationConfig,
