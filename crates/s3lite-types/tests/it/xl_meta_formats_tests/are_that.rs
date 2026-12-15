@@ -1,0 +1,89 @@
+use s3lite_msgp as msgp;
+use s3lite_types::cmd::HIGHWAY_HASH256_S;
+use s3lite_types::cmd::StorageError;
+use s3lite_types::cmd::{ChecksumInfo, ErasureInfo, XlMetaV1Object};
+use s3lite_types::cmd::{DELETE_TYPE, OBJECT_TYPE, XL_META_VERSION, XlMetaV2Object, XlMetaV2Version};
+use s3lite_time::Timestamp;
+
+fn sample_erasure() -> ErasureInfo {
+    ErasureInfo {
+        algorithm: "ReedSolomon".into(),
+        data_blocks: 4,
+        parity_blocks: 2,
+        block_size: 1 << 20,
+        index: 1,
+        distribution: vec![1, 2, 3, 4, 5, 6],
+        checksums: Vec::new(),
+    }
+}
+
+#[test]
+fn erasure_layouts_are_equal_when_algorithm_blocks_size_and_distribution_agree() {
+    let layout = sample_erasure();
+    let other_drive = ErasureInfo { index: 5, checksums: vec![ChecksumInfo { part_number: 1, algorithm: HIGHWAY_HASH256_S, hash: vec![1] }], ..layout.clone() };
+    assert!(layout.equal(&other_drive), "the drive and the checksums are not part of it");
+    assert!(!layout.equal(&ErasureInfo { algorithm: "other".into(), ..layout.clone() }));
+    assert!(!layout.equal(&ErasureInfo { data_blocks: 5, ..layout.clone() }));
+    assert!(!layout.equal(&ErasureInfo { parity_blocks: 3, ..layout.clone() }));
+    assert!(!layout.equal(&ErasureInfo { block_size: 1 << 10, ..layout.clone() }));
+    assert!(!layout.equal(&ErasureInfo { distribution: vec![1, 2, 3], ..layout.clone() }));
+    assert!(!layout.equal(&ErasureInfo { distribution: vec![1, 2, 3, 4, 6, 5], ..layout.clone() }));
+}
+
+#[test]
+fn a_checksum_is_written_and_read_as_json_with_the_part_in_its_name() {
+    let checksum = ChecksumInfo { part_number: 3, algorithm: HIGHWAY_HASH256_S, hash: vec![0xde, 0xad] };
+    let json = serde_json::to_string(&checksum).unwrap();
+    assert_eq!(json, r#"{"name":"part.3","algorithm":"highwayhash256S","hash":"dead"}"#);
+    let back: ChecksumInfo = serde_json::from_str(&json).unwrap();
+    assert_eq!((back.part_number, back.algorithm, back.hash), (3, HIGHWAY_HASH256_S, vec![0xde, 0xad]));
+}
+
+#[test]
+fn a_checksum_that_cannot_be_read_names_the_reason() {
+    let read = |json: &str| ChecksumInfo::default().unmarshal_json(json.as_bytes()).unwrap_err().to_string();
+    assert_eq!(read(r#"{"name":"file.1","algorithm":"highwayhash256S","hash":"dead"}"#), "input does not match format");
+    assert!(read(r#"{"name":"part.x","algorithm":"highwayhash256S","hash":"dead"}"#).contains("invalid digit"));
+    assert!(read(r#"{"name":"part.1","algorithm":"highwayhash256S","hash":"zz"}"#).contains("Invalid character"));
+    assert!(read("not json").contains("expected"));
+    assert_eq!(read(r#"{"name":"part.1","algorithm":"unknown","hash":"dead"}"#), StorageError::BitrotHashAlgoInvalid.to_string());
+    let error = serde_json::from_str::<ChecksumInfo>(r#"{"name":"part.1","algorithm":"unknown","hash":"dead"}"#).unwrap_err();
+    assert!(error.to_string().contains(&StorageError::BitrotHashAlgoInvalid.to_string()), "{error}");
+}
+
+#[test]
+fn the_older_object_is_read_from_its_json_with_missing_keys_as_zero() {
+    let object: XlMetaV1Object = serde_json::from_str(r#"{"version":"1.0.1","format":"xl","erasure":{"data":2,"parity":2,"distribution":[1,2,3,4]},"stat":{"size":7,"modTime":"2020-01-02T03:04:05Z"}}"#).unwrap();
+    assert!(object.valid());
+    assert_eq!(object.stat.size, 7);
+    assert_eq!(object.stat.mod_time, Timestamp::from_secs_nanos(1_577_934_245, 0));
+    assert!(object.meta.is_none() && object.parts.is_empty() && object.erasure.checksums.is_empty());
+    let json = serde_json::to_value(&object).unwrap();
+    assert!(json.get("meta").is_none() && json.get("parts").is_none() && json.get("versionId").is_none(), "empty values are not written");
+}
+
+#[test]
+fn a_version_header_that_is_decoded_again_loses_the_state_of_the_first_decode_in_every_field() {
+    let mut reused = XlMetaV2Version::default();
+    let first = XlMetaV2Version { type_: OBJECT_TYPE, object_v2: Some(Box::new(XlMetaV2Object { part_indices: msgp::Nilable::new(vec![vec![1]]), ..Default::default() })), ..Default::default() };
+    reused.unmarshal_v(XL_META_VERSION, &first.encode_msg(Vec::new())).unwrap();
+    let second = XlMetaV2Version { type_: OBJECT_TYPE, object_v2: Some(Box::new(XlMetaV2Object::default())), ..Default::default() };
+    reused.unmarshal_v(XL_META_VERSION, &second.encode_msg(Vec::new())).unwrap();
+    assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty());
+    reused.unmarshal_v(XL_META_VERSION, &second.encode_msg(Vec::new())).unwrap();
+    assert!(reused.object_v2.as_ref().unwrap().part_indices.is_empty(), "nothing to clear");
+}
+
+#[test]
+fn a_checksum_of_json_that_is_not_one_is_refused() {
+    assert!(serde_json::from_str::<ChecksumInfo>("{}").is_err());
+    assert!(serde_json::from_str::<ChecksumInfo>("[1]").is_err());
+}
+
+#[test]
+fn a_marker_type_with_no_marker_is_left_alone_by_the_timestamp_repair() {
+    let hollow = XlMetaV2Version { type_: DELETE_TYPE, ..Default::default() };
+    let mut decoded = XlMetaV2Version::default();
+    decoded.unmarshal_v(1, &hollow.encode_msg(Vec::new())).unwrap();
+    assert!(decoded.delete_marker.is_none());
+}
