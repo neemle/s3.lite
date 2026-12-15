@@ -132,7 +132,7 @@ pub(super) async fn read_destination(&self) -> Result<ObjectInfo> {
         let storage_disks = self.erasure_objects.get_disks();
         let mut user_defined = clone_mss(&self.options.user_defined);
         let layout = self.drive_layout(&storage_disks, &mut user_defined)?;
-        let file_info = self.new_object_file_info(&layout, &mut user_defined);
+        let file_info = self.new_object_file_info(&layout, &mut user_defined)?;
         let parts_metadata = vec![file_info.clone(); storage_disks.len()];
         // Order disks according to erasure distribution
         let (online_disks, parts_metadata) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &file_info);
@@ -186,8 +186,8 @@ pub(super) async fn read_destination(&self) -> Result<ObjectInfo> {
         Ok(upgraded)
     }
 
-pub(super) fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &mut HashMap<String, String>) -> FileInfo {
-        let mut file_info = self.erasure_objects.deps.place_shards(new_file_info(&path_join(&[self.bucket, self.object]), layout.data_drives, layout.parity_drives), self.bucket, self.object);
+pub(super) fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &mut HashMap<String, String>) -> Result<FileInfo> {
+        let mut file_info = self.erasure_objects.deps.place_shards(new_file_info(&path_join(&[self.bucket, self.object]), layout.data_drives, layout.parity_drives), self.bucket, self.object)?;
         file_info.version_id = self.options.version_id.clone();
         if self.options.versioned && file_info.version_id.is_empty() {
             file_info.version_id = must_get_uuid();
@@ -200,7 +200,7 @@ pub(super) fn new_object_file_info(&self, layout: &DriveLayout, user_defined: &m
             }
             user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
         }
-        file_info
+        Ok(file_info)
     }
 
 pub(super) fn erasure_coder(&self, file_info: &FileInfo) -> Result<Erasure> {

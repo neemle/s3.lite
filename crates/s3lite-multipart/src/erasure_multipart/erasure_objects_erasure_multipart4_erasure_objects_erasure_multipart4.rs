@@ -128,7 +128,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
         }
         let online_disks = self.get_disks();
         let drive_counts = self.upload_drive_counts(bucket, object, &online_disks, &mut user_defined)?;
-        let file_info = self.deps.place_shards(new_upload_file_info(bucket, object, options, drive_counts, &mut user_defined), bucket, object);
+        let file_info = self.deps.place_shards(new_upload_file_info(bucket, object, options, drive_counts, &mut user_defined), bucket, object)?;
         complete_upload_metadata(object, options, &mut user_defined);
 
         // Initialize erasure metadata.

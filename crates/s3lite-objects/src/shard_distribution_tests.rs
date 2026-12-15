@@ -26,21 +26,31 @@ impl ShardFormat for Reversed {
     }
 }
 
-fn placed(deps: &ObjectLayerDeps, bucket: &str) -> Vec<usize> {
+fn placed(deps: &ObjectLayerDeps, bucket: &str) -> anyhow::Result<Vec<usize>> {
     let file_info = new_file_info("bucket/object", 2, 2);
-    deps.place_shards(file_info, bucket, "object").erasure.distribution
+    deps.place_shards(file_info, bucket, "object").map(|placed| placed.erasure.distribution)
 }
 
 #[test]
-fn a_chosen_format_places_the_shards_and_without_one_the_file_info_stays() {
-    let made = new_file_info("bucket/object", 2, 2).erasure.distribution;
+fn the_format_the_object_layer_was_given_places_the_shards() {
     let plain = ObjectLayerDeps::standalone();
-    assert_eq!(placed(&plain, "bucket"), made);
-    let shard_format = Some(Arc::new(Reversed) as Arc<dyn ShardFormat>);
+    assert_eq!(placed(&plain, "bucket").unwrap(), new_file_info("bucket/object", 2, 2).erasure.distribution);
+    let shard_format = Arc::new(Reversed) as Arc<dyn ShardFormat>;
     let chosen = ObjectLayerDeps {
         shard_format,
         ..(*plain).clone()
     };
-    assert_eq!(placed(&chosen, "bucket"), [4, 3, 2, 1]);
-    assert_eq!(placed(&chosen, "refused"), made);
+    assert_eq!(placed(&chosen, "bucket").unwrap(), [4, 3, 2, 1]);
+}
+
+#[test]
+fn a_set_the_format_cannot_number_is_an_error_and_not_a_default() {
+    let chosen = ObjectLayerDeps {
+        shard_format: Arc::new(Reversed),
+        ..(*ObjectLayerDeps::standalone()).clone()
+    };
+    let refused = placed(&chosen, "refused").unwrap_err();
+    assert!(format!("{refused:#}").contains("refused"), "{refused:#}");
+    let too_wide = ObjectLayerDeps::standalone().place_shards(new_file_info("bucket/object", 200, 100), "bucket", "object");
+    assert!(too_wide.is_err(), "300 drives hold more shards than a shard number can name");
 }

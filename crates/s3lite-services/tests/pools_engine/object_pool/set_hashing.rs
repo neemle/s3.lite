@@ -5,6 +5,21 @@ fn deployment_id() -> [u8; 16] {
     std::array::from_fn(|index| index as u8)
 }
 
+/// The set the running server picks for `name` under `algorithm`, asked of the format the object layer is given.
+fn hash_key(algorithm: &str, name: &str, cardinality: i32, deployment: [u8; 16]) -> i32 {
+    static FORMAT: std::sync::OnceLock<std::sync::Arc<dyn s3lite_ports::ports::shards::ShardFormat>> = std::sync::OnceLock::new();
+    let format = FORMAT.get_or_init(|| ObjectLayerDeps::standalone().shard_format.clone());
+    set_index(format.as_ref(), algorithm, name, cardinality, deployment)
+}
+
+fn sip_hash_mod(name: &str, cardinality: i32, deployment: [u8; 16]) -> i32 {
+    hash_key(FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3, name, cardinality, deployment)
+}
+
+fn crc_hash_mod(name: &str, cardinality: i32) -> i32 {
+    hash_key(FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, name, cardinality, deployment_id())
+}
+
 #[test]
 fn siphash_places_a_name_by_the_deployment_id() {
     // computed with an independent SipHash-2-4 (checked against its reference vector)

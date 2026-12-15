@@ -1,8 +1,11 @@
 //! Which set holds a name and which shard each drive of the set holds, uncleaned names included.
+//!
+//! The set of a name is pinned to the values the replaced server code gave (SipHash-2-4 keyed by the deployment, or
+//! the CRC-32 of the name, reduced to the number of sets), computed once with an independent implementation of both.
 
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::ports::shards::ShardFormat;
-use s3lite_sets::{crc_hash_mod, hash_key, set_index, sip_hash_mod};
+use s3lite_sets::set_index;
 use s3lite_stored_model::{SetHash, SetPlacement};
 use s3lite_types::cmd::new_file_info;
 use s3lite_v1_shards::V1Shards;
@@ -21,52 +24,41 @@ const NAMES: [&str; 10] = [
     "uni/ünï/файл.txt",
 ];
 
-fn new_set(hash: SetHash, name: &str, sets: usize) -> Option<i32> {
-    let placement = SetPlacement {
-        hash,
-        deployment: DEPLOYMENT,
-        sets,
-    };
-    let set = V1Shards.set_of(name.as_bytes(), &placement);
-    set.ok().map(|set| set as i32)
-}
-
-/// The set by both set hashes, as the server computes it and as the crate does.
-fn sets_of(name: &str, sets: usize) -> ([Option<i32>; 2], [Option<i32>; 2]) {
-    let cardinality = sets as i32;
-    let sip = sip_hash_mod(name, cardinality, DEPLOYMENT);
-    let crc = crc_hash_mod(name, cardinality);
-    let new = [SetHash::SipHash, SetHash::Crc32].map(|hash| new_set(hash, name, sets));
-    ([Some(sip), Some(crc)], new)
-}
-
-#[test]
-fn both_put_every_name_into_the_same_set() {
-    for name in NAMES.into_iter().chain(["", "dir/"]) {
-        for sets in (1..=16).chain([1000]) {
-            let (old, new) = sets_of(name, sets);
-            assert_eq!(new, old, "{name:?} {sets}");
-        }
-    }
-}
+/// The names of `NAMES`, then the empty name and a folder name: the set by SipHash and by CRC-32 over each number of sets.
+const SET_NAMES: [&str; 12] = ["a", "a/b", "a//b", "a/./b", "a/x/../b", "../x", "../../x", "/a", "dir__XLDIR__", "uni/ünï/файл.txt", "", "dir/"];
+const PINNED_SETS: [(i32, [(i32, i32); 12]); 4] = [
+    (1, [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]),
+    (7, [(4, 4), (0, 2), (0, 6), (4, 0), (5, 6), (6, 4), (6, 1), (0, 3), (5, 4), (2, 6), (0, 0), (1, 4)]),
+    (16, [(10, 3), (0, 12), (10, 14), (4, 11), (0, 14), (7, 8), (12, 8), (13, 12), (12, 4), (3, 8), (12, 0), (5, 10)]),
+    (1000, [(882, 907), (152, 708), (210, 806), (340, 139), (256, 294), (295, 760), (780, 312), (685, 292), (284, 164), (931, 984), (932, 0), (781, 674)]),
+];
 
 /// What the running server calls: the algorithm name of the format record, answered by the crate.
 #[test]
-fn the_wired_set_computation_answers_like_the_one_it_replaces() {
-    for algo in ["CRCMOD", "SIPMOD", "SIPMOD+PARITY", "XXHASH", ""] {
-        for (name, sets) in NAMES.into_iter().flat_map(|name| [0, 1, 7, 16].map(|sets| (name, sets))) {
-            let expected = hash_key(algo, name, sets, DEPLOYMENT);
-            let wired = set_index(&V1Shards, algo, name, sets, DEPLOYMENT);
-            assert_eq!(wired, expected, "{algo} {name:?} {sets}");
+fn the_wired_set_computation_places_every_name_where_the_replaced_one_did() {
+    for (sets, expected) in PINNED_SETS {
+        for (name, (sip, crc)) in SET_NAMES.into_iter().zip(expected) {
+            for algo in ["SIPMOD", "SIPMOD+PARITY"] {
+                assert_eq!(set_index(&V1Shards, algo, name, sets, DEPLOYMENT), sip, "{algo} {name:?} {sets}");
+            }
+            assert_eq!(set_index(&V1Shards, "CRCMOD", name, sets, DEPLOYMENT), crc, "CRCMOD {name:?} {sets}");
         }
     }
 }
 
-/// The server answers a pool without sets with -1, the crate with an error.
+/// A name of no set: an algorithm the format does not know, or a pool without sets.
 #[test]
-fn neither_places_a_name_in_a_pool_without_sets() {
-    assert_eq!(sip_hash_mod("a", 0, DEPLOYMENT), -1);
-    assert_eq!(new_set(SetHash::SipHash, "a", 0), None);
+fn no_set_holds_a_name_of_an_unknown_algorithm_or_in_a_pool_without_sets() {
+    for algo in ["XXHASH", ""] {
+        assert_eq!(set_index(&V1Shards, algo, "a", 16, DEPLOYMENT), -1, "{algo:?}");
+    }
+    for algo in ["CRCMOD", "SIPMOD", "SIPMOD+PARITY"] {
+        for sets in [0, -1] {
+            assert_eq!(set_index(&V1Shards, algo, "a", sets, DEPLOYMENT), -1, "{algo} {sets}");
+        }
+    }
+    let placement = SetPlacement { hash: SetHash::SipHash, deployment: DEPLOYMENT, sets: 0 };
+    assert!(V1Shards.set_of(b"a", &placement).is_err());
 }
 
 fn old_distribution(name: &str, drives: usize) -> Vec<usize> {

@@ -189,15 +189,9 @@ pub(crate) async fn supervise(boot: Pin<&mut dyn Future<Output = BootResult<()>>
     }
 }
 
-// The one place that names the `s3lite-v1-*` crates: what the server takes from them instead of its own code.
-fn with_v1_formats(deps: &ObjectLayerDeps) -> Arc<ObjectLayerDeps> {
-    let shard_format = Some(Arc::new(s3lite_v1_shards::V1Shards) as _);
-    Arc::new(ObjectLayerDeps { shard_format, ..deps.clone() })
-}
-
 // Initialize object layer with the supplied disks, objectLayer is nil upon any error.
 pub(crate) async fn create_object_layer(app: &'static AppState, ctx: &Ctx, endpoint_server_pools: EndpointServerPools) -> Result<Arc<dyn ObjectLayer>> {
-    let deps = with_v1_formats(&ObjectLayerDeps::from_state(app));
+    let deps = ObjectLayerDeps::from_state(app);
     refuse_foreign_volumes(&endpoint_server_pools, &deps.sys, s3lite_kernel::domain::kernel::vendor::active())?;
     let parts = new_erasure_server_pools(ctx, endpoint_server_pools, deps).await?;
     Ok(parts.install(app))

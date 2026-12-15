@@ -38,7 +38,7 @@ async fn the_replicated_ssec_checksum_moves_out_of_the_metadata_into_the_file_in
     let layout = DriveLayout { data_drives: 2, parity_drives: 2, write_quorum: 2 };
     let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), STANDARD.encode(b"the replicated checksum"))]);
 
-    let file_info = put.new_object_file_info(&layout, &mut user_defined);
+    let file_info = put.new_object_file_info(&layout, &mut user_defined).unwrap();
 
     assert_eq!(file_info.checksum.as_deref(), Some(&b"the replicated checksum"[..]));
     assert!(!file_info.version_id.is_empty(), "a versioned bucket mints a version for the new object");
@@ -53,7 +53,7 @@ async fn a_replicated_ssec_checksum_that_is_not_base64_is_dropped() {
     let layout = DriveLayout { data_drives: 2, parity_drives: 2, write_quorum: 2 };
     let mut user_defined = HashMap::from([(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), "not base64 at all !!".to_string())]);
 
-    let file_info = put.new_object_file_info(&layout, &mut user_defined);
+    let file_info = put.new_object_file_info(&layout, &mut user_defined).unwrap();
 
     assert!(file_info.checksum.is_none(), "an unreadable checksum is not stored as bytes");
     assert_eq!(file_info.version_id, "the-version");
