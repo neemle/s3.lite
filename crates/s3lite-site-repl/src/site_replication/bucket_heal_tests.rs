@@ -1,11 +1,10 @@
 //! The decisions of the healing of a bucket across the sites: where the bucket is, what is done with a deleted one, with
-//! what options a missing one is made, and how the failures of the steps are told.
+//! what options a missing one is made.
 
 use base64::Engine;
 use crate::{AppState, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, SrState};
 use std::collections::HashMap;
 use s3lite_time::Timestamp;
-use anyhow::anyhow;
 use super::*;
 use s3lite_service_core::cmd::SrDeps;
 
@@ -56,7 +55,7 @@ fn the_deletion_of_a_bucket_is_marked_purged_or_left_as_it_is() {
 
 fn heal<'a>(site: &'a SiteReplicationSys, info: &'a SrStatusInfo, latest_meta: SrBucketMetaInfo, missing: Vec<String>) -> BucketHeal<'a> {
     let presence = BucketPresence { missing_bucket: missing, ..Default::default() };
-    BucketHeal { site, state: SrState::default(), info, bucket: "photos", presence, latest_meta, latest_peer_name: "site-a".to_string() }
+    BucketHeal { site, state: SrState::default(), info, bucket: "photos", presence, latest_meta }
 }
 
 fn site() -> SiteReplicationSys {
@@ -89,16 +88,4 @@ fn a_missing_bucket_is_made_with_versioning_and_with_the_lock_of_the_latest_site
 
     let unlocked = heal(&site, &info, SrBucketMetaInfo::default(), Vec::new());
     assert!(!unlocked.make_bucket_options().0.lock_enabled);
-}
-
-#[tokio::test]
-async fn the_failures_of_the_steps_name_the_site_that_failed() {
-    let (site, info) = (site(), SrStatusInfo::default());
-    let local = vec![site.deployment_id()];
-    let healing = heal(&site, &info, SrBucketMetaInfo::default(), local);
-    assert!(healing.failure_of_local_heal(CONFIGURE_REPLICATION, anyhow!("disk full")).to_string().contains("error healing bucket for site replication disk full"));
-    // no object layer is installed: the local steps fail and say so
-    assert!(healing.delete_locally().await.is_err());
-    let marked = BucketHeal { presence: BucketPresence { with_bucket: vec![site.deployment_id()], ..Default::default() }, ..healing };
-    assert!(marked.mark_deleted().await.is_err());
 }

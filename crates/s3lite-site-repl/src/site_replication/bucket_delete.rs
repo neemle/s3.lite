@@ -6,6 +6,7 @@ use crate::{
     admin_types, get_sr_bucket_delete_op, invalid_request, read_config, save_config, time_from_pb, wrap_sr_err,
 };
 use futures::FutureExt;
+use s3lite_kernel::domain::kernel::bucketname::check_valid_bucket_name;
 use s3lite_sitepb::pb;
 use s3lite_time::Timestamp;
 use std::collections::HashMap;
@@ -38,6 +39,8 @@ impl SiteReplicationSys {
         }
         let record = self.received_delete(request).await?;
         let bucket = request.bucket.as_str();
+        // The name makes the path of the record kept for it: it is checked before anything is read or kept.
+        check_valid_bucket_name(bucket).map_err(|_| invalid_request())?;
         // The object layer takes the bucket-name lock of the delete and reads the creation time under it again.
         let physical = BucketOptions { no_metadata: true, ..Default::default() };
         match obj_api.get_bucket_info(&GLOBAL_CONTEXT, bucket, physical).await {
