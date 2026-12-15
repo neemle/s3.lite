@@ -34,9 +34,8 @@ fn placed(deps: &ObjectLayerDeps, bucket: &str) -> anyhow::Result<Vec<usize>> {
 #[test]
 fn the_format_the_object_layer_was_given_places_the_shards() {
     let plain = ObjectLayerDeps::standalone();
-    let mut by_default = placed(&plain, "bucket").unwrap();
-    by_default.sort_unstable();
-    assert_eq!(by_default, [1, 2, 3, 4], "the V1 format numbers every drive once");
+    // the first drive is the CRC-32 of "bucket/object" over four drives (2), computed independently
+    assert_eq!(placed(&plain, "bucket").unwrap(), [4, 1, 2, 3]);
     let shard_format = Arc::new(Reversed) as Arc<dyn ShardFormat>;
     let chosen = ObjectLayerDeps {
         shard_format,
