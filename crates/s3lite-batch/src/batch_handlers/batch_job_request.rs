@@ -5,9 +5,11 @@ use crate::{
     RequestError, admin_types, delete_config, read_config,
     save_config,
 };
+use s3lite_types::cmd::BucketNameInvalid;
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use anyhow::anyhow;
+use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::vendor::{self, Vendor};
 use crate::batch_replicate::BATCH_JOB_REPLICATE_RESOURCE_REMOTE_NAME;
@@ -16,6 +18,12 @@ use s3lite_ctx::Ctx;
 use crate::batch_handlers::constants::{BATCH_JOB_ENVELOPE, BATCH_JOB_REPORTS_PREFIX, BATCH_REPL_NAME};
 use crate::batch_handlers::batch_object::{get_job_path, redact};
 use crate::batch_handlers::batch_spawn::invalid_manifest;
+
+/// Refuses a name for a bucket of this server that the S3 front refuses. The exemption of the system volume in
+/// `check_bucket_name` is for the calls of the server itself, not for a name a job definition gives.
+pub(crate) fn ensure_local_bucket_name(bucket: &str) -> Result<()> {
+    bucketname::validate_strict(bucket).map_err(|_| BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into())
+}
 
 // BatchJobRequest this is an internal data structure not for external consumption.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -133,6 +141,17 @@ impl BatchJobRequest {
             return expire.ensure_valid(ctx, &job, object_layer).await;
         }
         Err(RequestError::InvalidArgument.into())
+    }
+
+/// The names of the buckets of this server that the job works on.
+    pub(crate) fn ensure_local_bucket_names(&self) -> Result<()> {
+        if let Some(replicate) = self.replicate.as_ref() {
+            replicate.ensure_local_bucket_names()?;
+        }
+        if let Some(key_rotate) = self.key_rotate.as_ref() {
+            ensure_local_bucket_name(&key_rotate.bucket)?;
+        }
+        self.expire.as_ref().map_or(Ok(()), |expire| ensure_local_bucket_name(&expire.bucket))
     }
 
 pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {

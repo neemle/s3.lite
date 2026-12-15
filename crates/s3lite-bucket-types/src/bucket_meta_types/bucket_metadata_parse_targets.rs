@@ -201,6 +201,14 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
 // Save config to supplied ObjectLayer api.
     pub async fn save(&mut self, config: HostPorts<'_>, ctx: &Ctx, api: &dyn ObjectIO) -> Result<()> {
         self.parse_all_configs(config).await?;
+        let data = self.stored_document(api)?;
+
+        let config_file = pathx::join(&[BUCKET_META_PREFIX, &self.name, BUCKET_METADATA_FILE]);
+        save_config(ctx, api, &config_file, &data).await
+    }
+
+// The bytes that are saved: the header and the encoded metadata. A kept CORS error refuses the save.
+    fn stored_document(&self, api: &dyn ObjectIO) -> Result<Vec<u8>> {
         if let Some(error) = &self.cors_config_err {
             return Err(error.error());
         }
@@ -212,13 +220,13 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
 
         // Marshal the bucket metadata; only a volume that is not the product's native one is read by another server too
         if api.store_sys_dirs() != &SysDirs::for_vendor(&Vendor::default()) && self.never_had_cors() {
-            data.extend(without_cors_keys(&self.encode_msg(Vec::new()))?);
-        } else {
-            data = self.encode_msg(data);
+            // the result is returned as it is: the encoder's own output is never refused, so there is no error to add here
+            return without_cors_keys(&self.encode_msg(Vec::new())).map(|body| {
+                data.extend(body);
+                data
+            });
         }
-
-        let config_file = pathx::join(&[BUCKET_META_PREFIX, &self.name, BUCKET_METADATA_FILE]);
-        save_config(ctx, api, &config_file, &data).await
+        Ok(self.encode_msg(data))
     }
 
 // Whether no bucket CORS was ever stored or removed: there is no document and no time of one. A removal is remembered by

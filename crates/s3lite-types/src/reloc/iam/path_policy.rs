@@ -1,5 +1,6 @@
 use s3lite_time::Timestamp;
 use s3lite_auth::auth;
+use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_policy::domain::policy;
 use std::collections::HashMap;
@@ -16,22 +17,53 @@ pub(super) fn utc_now() -> Timestamp {
     Timestamp::now()
 }
 
+// The file that holds a record, directly below the folder of each kind: where a name made of "/" and "." only leads.
+const IAM_ROOT_RECORDS: [(&str, &str); 9] = [
+    (IAM_CONFIG_USERS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_STS_PREFIX, IAM_IDENTITY_FILE),
+    (IAM_CONFIG_GROUPS_PREFIX, IAM_GROUP_MEMBERS_FILE),
+    (IAM_CONFIG_POLICIES_PREFIX, IAM_POLICY_FILE),
+    (IAM_CONFIG_POLICY_DB_USERS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, ".json"),
+    (IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, ".json"),
+];
+
+/// Whether `path` is that of a record with no name of its own.
+pub fn is_iam_root_record_path(path: &str) -> bool {
+    IAM_ROOT_RECORDS.iter().any(|(folder, file)| path.strip_prefix(folder) == Some(*file))
+}
+
+// The path of the record that `parts` name below the folder `prefix`. A name with a "." or ".." segment that would
+// lead to another record is kept as written, for the write of the record to refuse it. One that leads to the root of
+// the folder is resolved, so that a record stored there is still read.
+fn iam_record_path(prefix: &str, parts: &[&str]) -> String {
+    let relative = parts.join("/");
+    let resolved = path_join(&[prefix, &relative]);
+    let at_own_root = resolved.starts_with(prefix) && is_iam_root_record_path(&resolved);
+    if has_bad_path_component(&relative) && !at_own_root {
+        return format!("{prefix}{relative}");
+    }
+    resolved
+}
+
 pub fn get_group_info_path(group: &str) -> String {
-    path_join(&[IAM_CONFIG_GROUPS_PREFIX, group, IAM_GROUP_MEMBERS_FILE])
+    iam_record_path(IAM_CONFIG_GROUPS_PREFIX, &[group, IAM_GROUP_MEMBERS_FILE])
 }
 
 pub fn get_policy_doc_path(name: &str) -> String {
-    path_join(&[IAM_CONFIG_POLICIES_PREFIX, name, IAM_POLICY_FILE])
+    iam_record_path(IAM_CONFIG_POLICIES_PREFIX, &[name, IAM_POLICY_FILE])
 }
 
 pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool) -> String {
     if is_group {
-        return path_join(&[IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, &(name.to_string() + ".json")]);
+        return iam_record_path(IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, &[&(name.to_string() + ".json")]);
     }
     match user_type {
-        SVC_USER => path_join(&[IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, &(name.to_string() + ".json")]),
-        STS_USER => path_join(&[IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, &(name.to_string() + ".json")]),
-        _ => path_join(&[IAM_CONFIG_POLICY_DB_USERS_PREFIX, &(name.to_string() + ".json")]),
+        SVC_USER => iam_record_path(IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, &[&(name.to_string() + ".json")]),
+        STS_USER => iam_record_path(IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, &[&(name.to_string() + ".json")]),
+        _ => iam_record_path(IAM_CONFIG_POLICY_DB_USERS_PREFIX, &[&(name.to_string() + ".json")]),
     }
 }
 
@@ -100,7 +132,7 @@ pub fn get_user_identity_path(user: &str, user_type: IAMUserType) -> String {
             IAM_CONFIG_USERS_PREFIX
         }
     };
-    path_join(&[base_path, user, IAM_IDENTITY_FILE])
+    iam_record_path(base_path, &[user, IAM_IDENTITY_FILE])
 }
 
 pub fn iam_mapping_parent_path(path: &str) -> String {

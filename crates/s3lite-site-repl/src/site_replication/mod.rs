@@ -68,6 +68,8 @@ mod peer_make_edges_tests;
 #[cfg(test)]
 mod peer_service_edges_tests;
 #[cfg(test)]
+mod replicated_name_tests;
+#[cfg(test)]
 mod adapter_edges_tests;
 #[cfg(test)]
 mod state_edges_tests;

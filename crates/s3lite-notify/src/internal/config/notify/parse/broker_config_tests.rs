@@ -6,6 +6,8 @@ use s3lite_kernel::pkg::{env, envname};
 use std::collections::HashMap;
 use std::time::Duration;
 
+#[path = "broker_config_tests/broker_config_checks.rs"]
 mod broker_config_checks;
+#[path = "broker_config_tests/broker_config_kafka_mqtt_nsq.rs"]
 mod broker_config_kafka_mqtt_nsq;
 use broker_config_checks::{enabled};

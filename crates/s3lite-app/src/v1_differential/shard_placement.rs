@@ -90,13 +90,20 @@ fn both_spread_the_shards_of_a_name_over_the_drives_alike() {
 }
 
 #[test]
-fn difference_the_crate_drops_a_trailing_slash_before_spreading_shards() {
-    let differs = |drives| old_distribution("dir/", drives) != new_distribution("dir/", drives);
-    assert!((1..=16).any(differs));
+fn both_keep_a_trailing_slash_in_the_distribution_path() {
+    for name in ["dir/", "a/b/", "a/x/../b/"] {
+        for drives in 1..=16 {
+            assert_eq!(new_distribution(name, drives), old_distribution(name, drives), "{name} {drives}");
+        }
+    }
 }
 
+/// The configuration keeps a set at 16 drives; the distribution of both takes any count a shard number can name.
 #[test]
-fn difference_the_crate_refuses_a_set_of_more_than_sixteen_drives() {
-    assert_eq!(old_distribution("a", 17).len(), 17);
-    assert!(V1Shards.distribution("bucket", b"a", 17).is_err());
+fn both_spread_the_shards_over_sets_beyond_sixteen_drives_alike() {
+    for name in ["a", "dir/", "a/x/../b"] {
+        for drives in [17, 32, 100, 255] {
+            assert_eq!(new_distribution(name, drives), old_distribution(name, drives), "{name} {drives}");
+        }
+    }
 }

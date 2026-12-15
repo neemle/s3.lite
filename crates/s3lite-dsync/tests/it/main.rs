@@ -11,5 +11,6 @@ mod helpers;
 mod panics;
 mod quorum;
 mod refresh;
+mod release_failure;
 mod unlock;
 mod wire;
