@@ -1,8 +1,5 @@
 //! The validation of every kind of batch job refuses a bucket of this server whose name breaks the S3 naming rules.
-use crate::batch_handlers::constants::BATCH_REPL_JOB_API_VERSION;
 use crate::batch_objects_tests::BatchObjects;
-use crate::batch_rotate::constants::BATCH_KEY_ROTATE_API_VERSION;
-use crate::batch_expire::constants::BATCH_EXPIRE_API_VERSION;
 use crate::{
     AppState, BatchJobExpire, BatchJobKeyRotateV1, BatchJobReplicateCredentials, BatchJobReplicateSource,
     BatchJobReplicateTarget, BatchJobReplicateV1, BatchJobRequest,
@@ -10,6 +7,8 @@ use crate::{
 use s3lite_ctx::Ctx;
 use s3lite_types::cmd::BucketNameInvalid;
 
+/// The one API version every kind of job accepts.
+const API_VERSION: &str = "v1";
 const BAD: &str = "Not_A_Bucket";
 
 fn refused(outcome: anyhow::Result<()>) {
@@ -23,7 +22,7 @@ async fn an_expiry_job_refuses_an_invalid_bucket_name() {
     let store = BatchObjects::default();
     let job = BatchJobRequest::default();
     let expire = BatchJobExpire {
-        api_version: BATCH_EXPIRE_API_VERSION.to_string(),
+        api_version: API_VERSION.to_string(),
         bucket: BAD.to_string(),
         ..Default::default()
     };
@@ -37,7 +36,7 @@ async fn a_key_rotation_job_refuses_an_invalid_bucket_name() {
     let store = BatchObjects::default();
     let job = BatchJobRequest::default();
     let rotate = BatchJobKeyRotateV1 {
-        api_version: BATCH_KEY_ROTATE_API_VERSION.to_string(),
+        api_version: API_VERSION.to_string(),
         bucket: BAD.to_string(),
         ..Default::default()
     };
@@ -55,7 +54,7 @@ async fn a_replication_job_refuses_an_invalid_name_of_its_local_bucket() {
         ..Default::default()
     };
     let mut replicate = BatchJobReplicateV1 {
-        api_version: BATCH_REPL_JOB_API_VERSION.to_string(),
+        api_version: API_VERSION.to_string(),
         source: BatchJobReplicateSource { bucket: BAD.to_string(), ..Default::default() },
         target: BatchJobReplicateTarget {
             bucket: "archive".to_string(),
