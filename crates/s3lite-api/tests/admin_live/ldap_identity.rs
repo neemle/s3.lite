@@ -2,7 +2,12 @@
 use crate::support::{Admin, Call, Keys, Reply, element, keys_of_login};
 use s3lite_testkit::ldap_server::fake::Server as LdapServer;
 use s3lite_testkit::ldap_server::standard_directory::{self, ALICE, BOB, GROUPS, PEOPLE, SVC_DN, SVC_PW};
+use s3lite_types::reloc::misc::must_get_uuid;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
+
+/// The password of Alice in the directory of this run, generated so that none is written in the source.
+static ALICE_PASSWORD: LazyLock<String> = LazyLock::new(must_get_uuid);
 
 /// The config line that points the LDAP identity at the directory server.
 fn identity_line(directory: &LdapServer) -> String {
@@ -16,7 +21,7 @@ fn identity_line(directory: &LdapServer) -> String {
 
 /// The server and its directory, which stays up with it.
 async fn start(tag: &str) -> (Admin, LdapServer) {
-    let directory = LdapServer::dir(standard_directory::standard());
+    let directory = LdapServer::dir(standard_directory::standard().user(ALICE, &ALICE_PASSWORD));
     let admin = Admin::start_configured(tag, &[identity_line(&directory)]).await;
     (admin, directory)
 }
@@ -32,18 +37,13 @@ async fn mapping(admin: &Admin, operation: &str, body: &Value) -> Reply {
     admin.send(Call::admin("POST", &path).json(body)).await
 }
 
-/// The password a user of the standard directory has: the name of its entry and "pw".
-fn password_of(user: &str) -> String {
-    format!("{user}pw")
-}
-
 /// Alice with the readwrite policy, logged in.
 async fn alice_logged_in(tag: &str) -> (Admin, LdapServer, Keys) {
     let (admin, directory) = start(tag).await;
     mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": ALICE}))
         .await
         .done();
-    let keys = keys_of_login(&login(&admin, "alice", &password_of("alice")).await.done());
+    let keys = keys_of_login(&login(&admin, "alice", &ALICE_PASSWORD).await.done());
     (admin, directory, keys)
 }
 
@@ -65,9 +65,9 @@ async fn a_user_with_a_policy_logs_in_and_lists_its_own_keys() {
 async fn logins_that_the_directory_or_the_policies_refuse_say_why() {
     let (admin, _directory) = start("ldap-refused").await;
     for (user, password) in [
-        ("alice", password_of("bob")),
-        ("nobody", password_of("nobody")),
-        ("alice", password_of("alice")),
+        ("alice", must_get_uuid()),
+        ("nobody", must_get_uuid()),
+        ("alice", ALICE_PASSWORD.clone()),
         ("", String::new()),
     ] {
         let reply = login(&admin, user, &password).await;
