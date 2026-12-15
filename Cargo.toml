@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*"]
+# patched third-party crates keep their own manifests and are not members
+exclude = ["third_party"]
 resolver = "2"
 
 [workspace.package]
@@ -212,3 +214,7 @@ debug = false
 
 [profile.test]
 inherits = "dev"
+
+# rumqttc 0.25.1 accepts only rustls-webpki 0.102; this copy differs in that one requirement (third_party/rumqttc).
+[patch.crates-io]
+rumqttc = { path = "third_party/rumqttc" }
