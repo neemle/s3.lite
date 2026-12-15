@@ -38,16 +38,17 @@ fn expected_parity(case: &Value) -> Vec<String> {
 }
 
 fn check_reedsolomon_case(case: &Value, bad: &mut Vec<String>) {
-    use s3lite_erasure::cmd::ShardCoder;
+    use s3lite_ctx::Ctx;
+    use s3lite_erasure::cmd::new_erasure;
     let (k, parity, n) = (case["k"].as_u64().unwrap() as usize, case["m"].as_u64().unwrap() as usize, case["n"].as_u64().unwrap() as usize);
     let data = pseudo_random_data(case["seed"].as_u64().unwrap() as u32, n);
-    let enc = ShardCoder::new(k, parity).unwrap();
-    let mut shards = enc.split(&data).unwrap();
+    let ctx = Ctx::background();
+    let enc = new_erasure(&ctx, k, parity, 1 << 30).unwrap();
+    let mut shards = enc.encode_data(&ctx, &data).unwrap();
     if shards[0].len() as u64 != case["shard"].as_u64().unwrap() {
         bad.push(format!("k={} m={} n={}: shard size rust {} go {}", k, parity, n, shards[0].len(), case["shard"]));
         return;
     }
-    enc.encode(&mut shards).unwrap();
     if parity_digests(&shards[k..]) != expected_parity(case) {
         bad.push(format!("k={} m={} n={}: parity differs from klauspost/reedsolomon", k, parity, n));
     }
@@ -56,7 +57,7 @@ fn check_reedsolomon_case(case: &Value, bad: &mut Vec<String>) {
     for shard in shards.iter_mut().take(parity.min(k)) {
         *shard = Vec::new();
     }
-    enc.reconstruct(&mut shards).unwrap();
+    enc.decode_data_and_parity_blocks(&ctx, &mut shards).unwrap();
     if shards != orig {
         bad.push(format!("k={} m={} n={}: reconstruct mismatch", k, parity, n));
     }
