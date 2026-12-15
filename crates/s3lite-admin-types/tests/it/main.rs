@@ -8,5 +8,6 @@ mod helpers;
 mod metrics;
 mod msgp;
 mod newtypes;
+mod refusals;
 mod small_logic;
 mod sr_json_diff;
