@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# Temporary: normalises the lock file of frontend-classic/ with npm 11 in a container and runs its checks.
+# Temporary: resolves the lock-file updates in containers.
 set -euo pipefail
 git config --global --add safe.directory /w
-export CI=true NG_CLI_ANALYTICS=false
-export npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false
 mkdir -p /w/out
-cd /w/frontend-classic
-node --version
-npx --yes npm@11.21.2 install --package-lock-only --before=2026-11-30T23:00:00Z
-cp package.json package-lock.json /w/out/
+case "$1" in
+npm)
+    cd /w/frontend-classic
+    export npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false
+    npx --yes npm@11.21.2 update css-what --package-lock-only
+    cp package-lock.json /w/out/
+    npx --yes npm@11.21.2 audit || true
+    ;;
+cargo)
+    cd /w
+    cargo update -p curve25519-dalek@5.0.0 --precise 5.1.0
+    cargo update -p p521@0.14.0 --precise 0.14.1
+    cargo update -p pin-project-lite@0.2.17 --precise 0.2.19
+    cp Cargo.lock /w/out/
+    ;;
+esac
 git -C /w diff --stat
-npx --yes npm@11.21.2 audit || true
-bash ../scripts/console_classic_ci.sh
-echo "RESULT final: console check ok"
+git -C /w diff
