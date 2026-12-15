@@ -1,0 +1,36 @@
+# TEMPORARY: probe of the DOS-347 tests. Lives only on this branch, never merged.
+name: tmp-gaps-main
+on:
+  push:
+    branches: ['tmp/land-1215c-gaps-main']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  S3LITE_TMPFS_SIZE: 10g
+jobs:
+  verify:
+    name: tmp / dos347
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: "false"
+      - name: probe
+        run: |
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test --locked --no-fail-fast -p s3lite-services --test site_gaps >> probe.log 2>&1 || true
+          grep -aE "FAILED|panicked|^error|test result|Running" probe.log | grep -av "\.\.\. ok" | head -80
+          grep -aA6 "^failures:" probe.log | head -60 || true
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
