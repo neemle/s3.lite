@@ -57,7 +57,7 @@ impl SiteReplicationSys {
     async fn remember_delete(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, record: &SrBucketDelete) -> Result<()> {
         if let Some(previous) = read_delete_record(obj_api, bucket).await?
             && previous.scope == record.scope
-            && (record.target_created_at <= previous.deleted_at || record.deleted_at <= previous.deleted_at)
+            && record.target_created_at <= previous.deleted_at
         {
             return Ok(());
         }

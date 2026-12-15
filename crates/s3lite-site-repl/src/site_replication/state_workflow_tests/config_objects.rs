@@ -275,6 +275,7 @@ impl ObjectLayer for ConfigObjects {
         options: ObjectOptions,
     ) -> Result<GetObjectReader> {
         assert_eq!(object.bucket, self.sys.meta());
+        self.failing("read")?;
         if self.fail_read.load(Ordering::SeqCst) {
             return Err(StorageError::FaultyDisk.into());
         }

@@ -44,6 +44,8 @@ mod peer_service_tests;
 #[cfg(test)]
 mod peer_bucket_tests;
 #[cfg(test)]
+mod bucket_delete_tests;
+#[cfg(test)]
 mod edit_peer_tests;
 #[cfg(test)]
 mod join_tests;
