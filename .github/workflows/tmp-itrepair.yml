@@ -1,0 +1,46 @@
+# TEMPORARY: probe of the integration targets. Lives only on this branch, never merged.
+name: tmp-itrepair
+on:
+  push:
+    branches: ['tmp/it-repair-probe']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  S3LITE_TMPFS_SIZE: 10g
+jobs:
+  verify:
+    name: tmp / itrepair
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: "false"
+      - name: probe
+        run: |
+          : > probe.log
+          for d in crates/*/; do p=$(basename "$d")
+            case "$p" in s3lite-services|s3lite-s3-api|s3lite-api|s3lite-app) continue;; esac
+            [ -d "$d/tests" ] || continue
+            echo "=== PKG $p" >> probe.log
+            scripts/dk.sh env CARGO_TERM_COLOR=never timeout 2400 cargo test --locked --no-fail-fast -p "$p" --test '*' >> probe.log 2>&1 || true
+          done
+          grep -aE "^=== PKG|FAILED|panicked at|test result: FAILED|^error" probe.log | grep -av "\.\.\. ok" | head -300
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-log
+          path: probe.log
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
