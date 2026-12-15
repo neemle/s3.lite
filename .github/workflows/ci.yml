@@ -588,18 +588,18 @@ jobs:
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
           mkdir -p .check/cov/z
-          for n in 1 2 3 4 5 6 7 8; do
-            case $n in 1|2|3|4) args=();; 5|6) args=(-- --test-threads=64);; *) args=(-- --test-threads=2);; esac
-            rm -f .check/cov/s3lite-pools.lcov
-            scripts/cov_run.sh pkg s3lite-pools --unit --lcov --no-ratchet --keep "${args[@]}" || true
-            awk -F'[:,]' '/^SF:/{sf=$2} /^BRDA:/{ if ($5=="0" || $5=="-") print sf ":" $2 "," $3 "," $4 }' .check/cov/s3lite-pools.lcov | sort -u > .check/cov/z/$n.txt
-            echo "run $n (${args[*]:-default}): $(wc -l < .check/cov/z/$n.txt) zero-hit branches"
+          for n in 1 2 3 4 5; do
+            case $n in 1|2|3) args=();; *) args=(-- --test-threads=64);; esac
+            rm -f .check/cov/workspace.lcov
+            scripts/cov_run.sh workspace workspace --lcov --keep "${args[@]}" || true
+            awk -F'[:,]' '/^SF:/{sf=$2} /^BRDA:/{ if (sf ~ /crates\/s3lite-pools\// && ($5=="0" || $5=="-")) print sf ":" $2 "," $3 "," $4 }' .check/cov/workspace.lcov | sort -u > .check/cov/z/$n.txt
+            echo "run $n (${args[*]:-default}): $(wc -l < .check/cov/z/$n.txt) zero-hit pools branches"
           done
           cat .check/cov/z/*.txt | sort | uniq -c | awk '{print $1, $2}' | sort -n > .check/cov/z/all.txt
-          echo "=== zero in some runs but not all (count of runs in which it was zero, out of 8) ==="
-          awk '$1<8' .check/cov/z/all.txt
+          echo "=== zero in some runs but not all (number of runs, of 5, in which it was zero) ==="
+          awk '$1<5' .check/cov/z/all.txt
           echo "=== zero in every run ==="
-          awk '$1==8' .check/cov/z/all.txt | head -60
+          awk '$1==5' .check/cov/z/all.txt | head -60
       - name: Own run and ratchet check of s3lite-testkit
         if: ${{ matrix.group == 'testkit' }}
         run: |
