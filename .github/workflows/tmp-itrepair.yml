@@ -2,7 +2,7 @@
 name: tmp-itrepair
 on:
   push:
-    branches: ['tmp/it-repair-probe']
+    branches: ['tmp/it-repair-probe2']
 permissions:
   contents: read
 defaults:
@@ -35,6 +35,8 @@ jobs:
             echo "=== PKG $p" >> probe.log
             scripts/dk.sh env CARGO_TERM_COLOR=never timeout 2400 cargo test --locked --no-fail-fast -p "$p" --test '*' >> probe.log 2>&1 || true
           done
+          echo "=== PKG s3lite-s3-api audit" >> probe.log
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test --locked --no-fail-fast -p s3lite-s3-api --test it -- audit >> probe.log 2>&1 || true
           grep -aE "^=== PKG|FAILED|panicked at|test result: FAILED|^error" probe.log | grep -av "\.\.\. ok" | head -300
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
