@@ -192,7 +192,7 @@ fn replicated_delete(stored: Option<&str>) -> (S3Request<DeleteBucketInput>, Arc
     let script = ScriptedObjects {
         bucket: Some(BucketInfo::default()),
         stored_object: stored.map(|state| StoredObject {
-            info: ObjectInfo { bucket: meta, name: "config/silo/site-replication/state.json".into(), size: state.len() as i64, ..Default::default() },
+            info: ObjectInfo { bucket: meta, name: "config/site-replication/state.json".into(), size: state.len() as i64, ..Default::default() },
             data: state.as_bytes().to_vec(),
         }),
         ..Default::default()
