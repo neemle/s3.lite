@@ -32,13 +32,18 @@ async fn mapping(admin: &Admin, operation: &str, body: &Value) -> Reply {
     admin.send(Call::admin("POST", &path).json(body)).await
 }
 
+/// The password a user of the standard directory has: the name of its entry and "pw".
+fn password_of(user: &str) -> String {
+    format!("{user}pw")
+}
+
 /// Alice with the readwrite policy, logged in.
 async fn alice_logged_in(tag: &str) -> (Admin, LdapServer, Keys) {
     let (admin, directory) = start(tag).await;
     mapping(&admin, "attach", &json!({"policies": ["readwrite"], "user": ALICE}))
         .await
         .done();
-    let keys = keys_of_login(&login(&admin, "alice", "alicepw").await.done());
+    let keys = keys_of_login(&login(&admin, "alice", &password_of("alice")).await.done());
     (admin, directory, keys)
 }
 
@@ -60,12 +65,12 @@ async fn a_user_with_a_policy_logs_in_and_lists_its_own_keys() {
 async fn logins_that_the_directory_or_the_policies_refuse_say_why() {
     let (admin, _directory) = start("ldap-refused").await;
     for (user, password) in [
-        ("alice", "wrong"),
-        ("nobody", "whatever"),
-        ("alice", "alicepw"),
-        ("", ""),
+        ("alice", password_of("bob")),
+        ("nobody", password_of("nobody")),
+        ("alice", password_of("alice")),
+        ("", String::new()),
     ] {
-        let reply = login(&admin, user, password).await;
+        let reply = login(&admin, user, &password).await;
         assert!(reply.status >= 400, "{user}: {}", reply.text());
         assert!(!element(&reply.text(), "Code").is_empty());
     }
