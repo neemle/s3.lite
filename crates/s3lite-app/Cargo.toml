@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
 # workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
@@ -50,4 +51,3 @@ s3lite-testkit = { path = "../s3lite-testkit", features = ["ldap-server"] }
 s3lite-sets = { path = "../s3lite-sets" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
 s3lite-v1-layout = { path = "../s3lite-v1-layout" }
-s3lite-v1-shards = { path = "../s3lite-v1-shards" }

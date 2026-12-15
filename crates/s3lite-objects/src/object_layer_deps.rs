@@ -32,6 +32,9 @@ pub struct ObjectLayerDeps {
     /// What the erasure engine needs from its host: the drive timeout, the drive factory, the renamer and the healing
     /// tracker store (`s3lite_erasure::env::EngineHost`).
     pub engine: Arc<dyn EngineHost>,
+    /// Which set of a pool holds an object, when the composition root has chosen a disk format crate; `None` computes it
+    /// in the erasure sets.
+    pub shard_format: Option<Arc<dyn s3lite_ports::ports::shards::ShardFormat>>,
     /// What the inter-node clients (remote drives, lock clients) need from their host (`RpcClientHost`).
     pub rpc: Arc<dyn RpcClientHost>,
     /// The heal state the engine queues partial operations on and heals through (MRF, background heal state).
@@ -140,6 +143,7 @@ impl ObjectLayerDeps {
             listing_operation_timeout: new_listing_operation_timeout(),
             byte_pool: new_shard_buffer_pool(256),
             engine: Arc::new(DefaultEngineHost),
+            shard_format: None,
             rpc: Arc::new(DefaultRpcClientHost),
             heal: &a.heal,
             scanner: &a.scanner,
