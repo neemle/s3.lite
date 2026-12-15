@@ -2,8 +2,8 @@
 //! the end of the context and on the results at once and takes whichever is ready first; when both are ready, which of them
 //! is polled first is random, so each state is asked many times and the verdict has to be the same every time.
 use crate::erasure_server_pool::pool_fixture_tests::{WRITABLE_BUCKET, writable_pools};
-use crate::prelude::*;
-use crate::*;
+use crate::{BucketNotEmpty, ErasureServerPools, ItemOrErr, ObjectInfo};
+use anyhow::Result;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc::{Receiver, channel};
 
