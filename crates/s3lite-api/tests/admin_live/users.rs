@@ -151,5 +151,8 @@ async fn a_user_with_a_read_policy_sees_the_bucket_of_its_account() {
         .await
         .done()
         .json();
-    assert!(account.to_string().contains("photos"), "{account}");
+    assert!(
+        account.to_string().contains("photos"),
+        "the account does not list the bucket its policy reads"
+    );
 }
