@@ -45,7 +45,7 @@ async fn the_heal_steps_name_a_peer_that_cannot_be_called() {
     let gone = status("photos", &[(&first, Report::gone(10, 30)), (&second, Report::gone(10, 20))]);
     assert!(sys.heal_bucket(&objects, "photos", &gone).await.is_err());
     let marked = status("photos", &[(&first, Report::live(10).with(|info| info.deleted_at = crate::status_info::at(30))), (&second, Report::gone(10, 20).has(true))]);
-    assert!(sys.heal_bucket(&objects, "photos", &marked).await.is_err());
+    assert!(sys.heal_bucket(&objects, "photos", &marked).await.is_ok(), "a status that says a bucket is deleted asks nobody to delete it");
     let cors = |info: &mut s3lite_services::admin_types::SRBucketInfo| {
         info.cors_config = Some(base64::engine::general_purpose::STANDARD.encode("<CORSConfiguration><CORSRule><AllowedOrigin>https://example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod></CORSRule></CORSConfiguration>"));
         info.cors_config_updated_at = crate::status_info::ahead(30);

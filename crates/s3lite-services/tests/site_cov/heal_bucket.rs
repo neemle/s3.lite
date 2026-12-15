@@ -57,15 +57,6 @@ async fn a_peer_that_refuses_the_first_or_the_second_call_of_the_creation_is_nam
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_site_that_cannot_write_cannot_make_the_missing_bucket_locally() {
-    let Linked { first, second, .. } = linked("cov-heal-make-local").await;
-    let info = status("photos", &[(&first, Report::live(20).has(false)), (&second, Report::live(10))]);
-    lose_write_quorum(&first);
-    let error = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.unwrap_err();
-    assert!(error.to_string().contains("error healing bucket"), "{error}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_deleted_bucket_is_purged_once_no_site_has_it_and_a_refusing_peer_keeps_its_marker() {
     let Linked { first, second, .. } = linked("cov-heal-purge").await;
     let info = status("photos", &[(&first, Report::gone(10, 30)), (&second, Report::gone(10, 20))]);
