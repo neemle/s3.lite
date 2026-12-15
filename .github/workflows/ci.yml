@@ -36,18 +36,15 @@ jobs:
         with:
           target: cov-workspace
           target-cache: "false"
+      - name: Full export instead of the summary (probe only)
+        run: sed -i 's/--json --summary-only --output-path/--json --output-path/' scripts/cov_run.sh
       - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace --keep
-      - name: Full export and list of the gaps
+          scripts/cov_run.sh workspace workspace
+      - name: List of the gaps
         if: always()
-        run: |
-          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-workspace CARGO_TERM_COLOR=never \
-            cargo llvm-cov --branch report --json --output-path /work/.check/cov/full.json \
-            --ignore-filename-regex '(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
-          python3 scripts/cov_gaps.py .check/cov/full.json > .check/cov/gaps.txt
-          cat .check/cov/gaps.txt
+        run: python3 scripts/cov_gaps.py .check/cov/workspace.summary.json | tee .check/cov/gaps.txt
       - name: Ratchet check of every crate against its baseline
         if: always()
         run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json
