@@ -1,6 +1,6 @@
 //! The healing of a bucket on a status that is built by hand: which site makes, purges or marks the bucket, and what a
 //! peer that refuses at the first or at the second call makes of it.
-use crate::fixture::{Linked, linked, lose_write_quorum, system};
+use crate::fixture::{Linked, linked, system};
 use crate::status_info::{Report, status};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{BucketOptions, ObjectLayer};
