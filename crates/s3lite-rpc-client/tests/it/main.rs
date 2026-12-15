@@ -8,6 +8,7 @@ mod grid_lock;
 mod grid_peer;
 mod grid_peer_s3;
 mod grid_storage;
+mod mrf_cancel;
 mod offline_online;
 mod panics;
 mod peer_calls;
