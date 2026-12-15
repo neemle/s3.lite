@@ -163,7 +163,7 @@ fn an_amqp_queue_retries_initial_connection_refusals_and_keeps_events_until_ackn
     let [key]: [_; 1] = queue.list_all().try_into().unwrap();
 
     let refused = replay.send_from_store(key.clone()).unwrap_err();
-    assert_eq!(refused.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(crate::pkg::net::is_conn_refused_err(&refused), "the refusal itself reaches the replay: {refused}");
     assert_eq!(queue.length(), 1);
     let nack = replay.send_from_store(key.clone()).unwrap_err();
     assert!(nack.to_string().contains("failed delivery"));
@@ -171,7 +171,7 @@ fn an_amqp_queue_retries_initial_connection_refusals_and_keeps_events_until_ackn
     replay.send_from_store(key.clone()).unwrap();
     assert_eq!(queue.length(), 0);
     replay.send_from_store(key).unwrap();
-    assert!(reports.lock().unwrap().is_empty());
+    assert_eq!(reports.lock().unwrap().len(), 1, "the refusal of the first start is logged once");
     broker.assert_calls(&[
         "dial", "dial",
         "open channel", "enable confirms", "declare exchange", "publish", "await confirmation", "close channel",

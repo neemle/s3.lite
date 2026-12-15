@@ -122,7 +122,7 @@ impl NSQTarget {
             drop(slot);
             log_unless_offline(&self.logger_once, &self.id, &error);
             producer.stop();
-            return Err(not_connected_if_refused(error));
+            return Err(error);
         }
         *slot = Some(producer);
         drop(slot);

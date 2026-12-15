@@ -1,5 +1,5 @@
 use super::{
-    existing_only, log_unless_offline, not_connected_if_conn_err, not_connected_if_down,
+    existing_only, log_if_offline, log_unless_offline, not_connected_if_conn_err, not_connected_if_down,
     not_connected_if_refused,
 };
 use crate::internal::{event, logger, store};
@@ -42,4 +42,20 @@ fn notification_startup_logs_configuration_failures_and_retries_broker_disconnec
     log_unless_offline(&logger, &id, &anyhow::anyhow!("invalid credential file"));
 
     assert_eq!(*reports.lock(), [("archive:amqp".into(), "invalid credential file".into())]);
+}
+
+#[test]
+fn a_start_logs_a_refusal_or_a_reset_and_nothing_else() {
+    let reports = Arc::new(Mutex::new(Vec::new()));
+    let recorded = reports.clone();
+    let logger: logger::LogOnce = Arc::new(move |_, error, id, _| {
+        recorded.lock().push((id.to_owned(), error.unwrap().to_string()));
+    });
+    let id = event::TargetID { id: "archive".into(), name: "amqp".into() };
+    log_if_offline(&logger, &id, &io::Error::from(ErrorKind::ConnectionRefused).into());
+    log_if_offline(&logger, &id, &io::Error::from(ErrorKind::ConnectionReset).into());
+    log_if_offline(&logger, &id, &anyhow::anyhow!("invalid credential file"));
+
+    assert_eq!(reports.lock().len(), 2);
+    assert!(reports.lock().iter().all(|(target, _)| target == "archive:amqp"));
 }

@@ -41,6 +41,14 @@ pub fn log_unless_offline(logger_once: &logger::LogOnce, id: &event::TargetID, e
     }
 }
 
+/// Logs (once) the failure of a start only when the service refused or reset the connection; any other failure is for the
+/// caller alone.
+pub fn log_if_offline(logger_once: &logger::LogOnce, id: &event::TargetID, error: &Error) {
+    if is_offline_error(error) {
+        logger_once(&Ctx::background(), Some(error), &id.string(), &[]);
+    }
+}
+
 /// Whether the service refused or reset the connection: it is not there, which is not worth a log line.
 pub fn is_offline_error(error: &Error) -> bool {
     xnet::is_conn_refused_err(error) || xnet::is_conn_reset_err(error)

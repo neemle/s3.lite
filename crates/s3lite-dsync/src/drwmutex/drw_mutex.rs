@@ -3,7 +3,7 @@ use crate::dsync::Dsync;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-use crate::drwmutex::log_lock::{lock_quorum, log, with_timeout};
+use crate::drwmutex::log_lock::{is_locked, lock_quorum, log, with_timeout};
 use crate::drwmutex::drw_mutex_state::{HeldLock, LockerSnapshot};
 use crate::drwmutex::release_lock::lock_on_snapshot;
 use crate::drwmutex::constants::{DRW_MUTEX_INFINITE, LOCK_RETRY_BACK_OFF};
@@ -158,7 +158,8 @@ impl DRWMutex {
     fn take_held_lock(&self, is_read_lock: bool) -> HeldLock {
         let mut guard = self.state.lock();
         let held = if is_read_lock { &mut guard.read_lock } else { &mut guard.write_lock };
-        held.take().unwrap_or_else(|| {
+        // Minimally a single slot must carry a uid: a grant over zero lockers holds nothing.
+        held.take().filter(|held| held.slots.iter().any(|uid| is_locked(uid))).unwrap_or_else(|| {
             let (unlock, lock) = if is_read_lock { ("RUnlock()", "RLock()") } else { ("Unlock()", "Lock()") };
             panic!("Trying to {unlock} while no {lock} is active");
         })

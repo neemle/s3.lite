@@ -121,14 +121,15 @@ async fn heal_without_enough_readers_or_without_writers_fails() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn heal_cannot_rebuild_from_shards_of_different_lengths() {
-    let mut behaviours = serving();
-    behaviours[0] = Some(Behaviour::ServeAtMost(8));
-    let shelf = Shelf::new(&shards_of(&payload(300)), &behaviours);
+async fn heal_rebuilds_around_a_truncated_shard_and_reports_it() {
+    let mut shards = shards_of(&payload(300));
+    shards[0].truncate(8);
+    let shelf = Shelf::new(&shards, &serving());
     let (_, mut writers) = memory_writers(&[5]);
     let plan = ReadPlan { total_length: 300, prefer: &[] };
     let error = erasure().heal(&ctx(), &mut writers, shelf.readers.clone(), &plan).await.unwrap_err();
-    assert!(error.to_string().contains("shard sizes do not match"), "{error}");
+    assert!(s3lite_errkit::has(&error, &SE::FileCorrupt), "{error:?}");
+    assert!(writers[5].is_some(), "the writer is handed back");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

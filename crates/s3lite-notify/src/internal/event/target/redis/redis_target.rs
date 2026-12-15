@@ -133,7 +133,6 @@ pub(crate) fn init_redis(&self) -> Result<()> {
                     .and_then(|()| self.args.validate_format(connection.as_mut()).inspect_err(|error| (self.logger_once)(&Ctx::background(), Some(error), &self.id().string(), &[])))
             })
             .and_then(|()| self.check_active())
-            .map_err(not_connected_if_refused)
     }
 }
 

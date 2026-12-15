@@ -44,9 +44,10 @@ fn a_refused_redis_dial_is_reported_as_offline() {
     let errors = [
         target.check_active().unwrap_err(),
         target.send(record.clone()).unwrap_err(),
-        target.save(record).unwrap_err(),
     ];
 
+    let saved = target.save(record).unwrap_err();
+    assert!(crate::pkg::net::is_conn_refused_err(&saved), "the first connection reaches the caller as refused: {saved}");
     for error in errors {
         assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
     }
@@ -180,7 +181,7 @@ fn redis_logs_a_conflicting_existing_key_and_returns_it_as_an_initialization_err
 
 
 #[test]
-fn a_redis_server_that_refuses_the_first_ping_keeps_the_target_offline() {
+fn a_redis_server_that_refuses_the_first_ping_returns_the_refusal() {
     let mut target = target("");
     let refused = ::redis::RedisError::from(io::Error::from(io::ErrorKind::ConnectionRefused));
     let broker = Script::expect([Exchange::rejects(&["PING"], refused)]);
@@ -190,7 +191,7 @@ fn a_redis_server_that_refuses_the_first_ping_keeps_the_target_offline() {
 
     let failure = target.init().unwrap_err();
 
-    assert_eq!(failure.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(crate::pkg::net::is_conn_refused_err(&failure), "the refusal itself reaches the caller: {failure}");
     broker.assert_finished();
 }
 

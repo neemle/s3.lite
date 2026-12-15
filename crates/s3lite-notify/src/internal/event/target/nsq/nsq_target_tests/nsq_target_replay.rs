@@ -95,7 +95,7 @@ fn nsq_replay_keeps_failed_delivery_and_acknowledges_success_once() {
 }
 
 #[test]
-fn refused_nsq_bootstrap_is_reported_as_offline() {
+fn refused_nsq_bootstrap_returns_the_refusal_without_a_log() {
     let broker = Arc::new(MemoryProducer {
         ping_error: Some(io::ErrorKind::ConnectionRefused),
         ..Default::default()
@@ -114,7 +114,7 @@ fn refused_nsq_bootstrap_is_reported_as_offline() {
 
     let error = target.save(created_event()).unwrap_err();
 
-    assert_eq!(error.downcast_ref(), Some(&store::StoreError::NotConnected));
+    assert!(crate::pkg::net::is_conn_refused_err(&error), "the refusal itself reaches the caller: {error}");
     assert_eq!(logs.load(Ordering::SeqCst), 0);
     assert_eq!(broker.stops.load(Ordering::SeqCst), 1);
 }
