@@ -24,7 +24,7 @@ pub use constants::{
     MAGIC_HIGHWAY_HASH256_KEY, SHA256, TIME_SENTINEL1970, VERSION_PURGE_STATUS_KEY,
     X_SRV_DATA_MOV, X_SRV_HEALING,
 };
-pub(crate) use bitrot_verify::{hash_order, parse_internal_replication_state};
+pub(crate) use bitrot_verify::parse_internal_replication_state;
 pub use bitrot_verify::{
     bitrot_algorithm_from_string, bitrot_shard_file_size, bitrot_verify, conv_part_err_to_int,
     multipart_marker_time, multipart_upload_time, new_bitrot_verifier,

@@ -187,10 +187,7 @@ fn a_new_file_info_holds_a_fresh_erasure_layout_for_the_object() {
     assert_eq!((file_info.erasure.data_blocks, file_info.erasure.parity_blocks), (4, 2));
     assert_eq!(file_info.erasure.algorithm, ERASURE_ALGORITHM);
     assert_eq!(file_info.erasure.block_size, BLOCK_SIZE_V2);
-    let mut distribution = file_info.erasure.distribution.clone();
-    distribution.sort_unstable();
-    assert_eq!(distribution, vec![1, 2, 3, 4, 5, 6], "every drive position is used once");
-    assert_eq!(file_info.erasure.distribution, new_file_info("photos/cat.png", 4, 2).erasure.distribution, "the order depends on the name only");
+    assert_eq!(file_info.erasure.distribution, vec![1, 2, 3, 4, 5, 6], "every drive position is used once, in order");
 }
 
 #[test]

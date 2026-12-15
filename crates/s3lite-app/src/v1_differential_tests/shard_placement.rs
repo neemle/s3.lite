@@ -11,20 +11,7 @@ use s3lite_types::cmd::new_file_info;
 use s3lite_v1_shards::V1Shards;
 
 const DEPLOYMENT: [u8; 16] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 12, 13, 14, 15, 16];
-const NAMES: [&str; 10] = [
-    "a",
-    "a/b",
-    "a//b",
-    "a/./b",
-    "a/x/../b",
-    "../x",
-    "../../x",
-    "/a",
-    "dir__XLDIR__",
-    "uni/ünï/файл.txt",
-];
-
-/// The names of `NAMES`, then the empty name and a folder name: the set by SipHash and by CRC-32 over each number of sets.
+/// The names the set is pinned for, the empty name and a folder name among them: the set by SipHash and by CRC-32 over each number of sets.
 const SET_NAMES: [&str; 12] = ["a", "a/b", "a//b", "a/./b", "a/x/../b", "../x", "../../x", "/a", "dir__XLDIR__", "uni/ünï/файл.txt", "", "dir/"];
 const PINNED_SETS: [(i32, [(i32, i32); 12]); 4] = [
     (1, [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]),
@@ -61,41 +48,52 @@ fn no_set_holds_a_name_of_an_unknown_algorithm_or_in_a_pool_without_sets() {
     assert!(V1Shards.set_of(b"a", &placement).is_err());
 }
 
-fn old_distribution(name: &str, drives: usize) -> Vec<usize> {
-    let object = path_join(&["bucket", name]);
-    new_file_info(&object, drives as isize, 0).erasure.distribution
-}
+/// The names and the drive counts the first drive of the distribution is pinned for.
+const DISTRIBUTION_NAMES: [&str; 13] = [
+    "a", "a/b", "a//b", "a/./b", "a/x/../b", "../x", "../../x", "/a", "dir__XLDIR__", "uni/ünï/файл.txt", "dir/", "a/b/", "a/x/../b/",
+];
+/// The configuration keeps a set at 16 drives; the distribution takes any count a shard number can name.
+const DRIVE_COUNTS: [usize; 6] = [1, 4, 7, 16, 100, 255];
+
+/// Where each name starts its distribution: the CRC-32 of `bucket/name`, cleaned, over the drive count, computed once
+/// with an independent implementation of the rules the replaced code applied (a final slash of the name stays).
+const PINNED_STARTS: [[usize; 6]; 13] = [
+    [0, 1, 1, 5, 97, 157],
+    [0, 2, 2, 6, 86, 231],
+    [0, 2, 2, 6, 86, 231],
+    [0, 2, 2, 6, 86, 231],
+    [0, 2, 2, 6, 86, 231],
+    [0, 3, 1, 3, 23, 3],
+    [0, 0, 4, 8, 60, 30],
+    [0, 1, 1, 5, 97, 157],
+    [0, 0, 2, 0, 20, 170],
+    [0, 0, 0, 4, 76, 96],
+    [0, 3, 0, 3, 27, 162],
+    [0, 2, 0, 2, 42, 142],
+    [0, 2, 0, 2, 42, 142],
+];
 
 fn new_distribution(name: &str, drives: usize) -> Vec<usize> {
     let shards = V1Shards.distribution("bucket", name.as_bytes(), drives).unwrap();
     shards.into_iter().map(usize::from).collect()
 }
 
+/// The shards in turn from the one after the start: the drive at `start + 1` holds the first shard.
+fn rotation(start: usize, drives: usize) -> Vec<usize> {
+    (1..=drives).map(|i| 1 + (start + i) % drives).collect()
+}
+
 #[test]
-fn both_spread_the_shards_of_a_name_over_the_drives_alike() {
-    for name in NAMES {
-        for drives in 1..=16 {
-            let expected = old_distribution(name, drives);
-            assert_eq!(new_distribution(name, drives), expected, "{name} {drives}");
+fn the_shards_of_a_name_are_spread_over_the_drives_as_the_replaced_code_did() {
+    for (name, starts) in DISTRIBUTION_NAMES.into_iter().zip(PINNED_STARTS) {
+        for (drives, start) in DRIVE_COUNTS.into_iter().zip(starts) {
+            assert_eq!(new_distribution(name, drives), rotation(start, drives), "{name} {drives}");
         }
     }
 }
 
 #[test]
-fn both_keep_a_trailing_slash_in_the_distribution_path() {
-    for name in ["dir/", "a/b/", "a/x/../b/"] {
-        for drives in 1..=16 {
-            assert_eq!(new_distribution(name, drives), old_distribution(name, drives), "{name} {drives}");
-        }
-    }
-}
-
-/// The configuration keeps a set at 16 drives; the distribution of both takes any count a shard number can name.
-#[test]
-fn both_spread_the_shards_over_sets_beyond_sixteen_drives_alike() {
-    for name in ["a", "dir/", "a/x/../b"] {
-        for drives in [17, 32, 100, 255] {
-            assert_eq!(new_distribution(name, drives), old_distribution(name, drives), "{name} {drives}");
-        }
-    }
+fn the_default_distribution_of_a_new_file_info_is_the_drives_in_order() {
+    let object = path_join(&["bucket", "a"]);
+    assert_eq!(new_file_info(&object, 3, 2).erasure.distribution, [1, 2, 3, 4, 5]);
 }

@@ -69,7 +69,7 @@ async fn a_coder_cannot_be_built_for_a_version_without_data_blocks() {
 
     let error = put.erasure_coder(&file_info).err().unwrap();
 
-    assert!(s3lite_errkit::has(&error, &ShardError::InvShardNum), "{error:#}");
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("no data shards")), "{error:#}");
 }
 
 #[tokio::test]

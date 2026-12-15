@@ -6,28 +6,12 @@ use crate::cmd::storage_errors::StorageError;
 use crate::reloc::erasure::{
 BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
 HealthResult, HealthResultESHealth, SHA256, VERSION_PURGE_STATUS_KEY,
-bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int, hash_order,
+bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int,
 multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
 parse_internal_replication_state,
 };
 use s3lite_bucket_rules::internal::bucket::replication as status;
 use std::collections::HashMap;
-
-#[test]
-fn the_distribution_of_a_key_is_a_rotation_of_one_to_cardinality() {
-    assert!(hash_order("object", 0).is_empty());
-    assert!(hash_order("object", -3).is_empty());
-    for cardinality in [1usize, 4, 16] {
-        let order = hash_order("bucket/object", cardinality as i64);
-        let mut sorted = order.clone();
-        sorted.sort_unstable();
-        assert_eq!(sorted, (1..=cardinality).collect::<Vec<_>>());
-        for pair in order.windows(2) {
-            assert_eq!(pair[1], pair[0] % cardinality + 1, "consecutive drives follow each other");
-        }
-    }
-    assert_eq!(hash_order("same", 8), hash_order("same", 8));
-}
 
 #[test]
 fn a_health_result_lists_the_sets() {
