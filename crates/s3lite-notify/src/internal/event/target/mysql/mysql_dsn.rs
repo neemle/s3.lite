@@ -20,6 +20,18 @@ pub(super) fn mysql_fmt(tmpl: &str, table: &str) -> String {
 // mysql.ParseDSN: [user[:password]@][net[(addr)]]/dbname[?param1=value1&...]
 #[cfg(feature = "mysql")]
 pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
+    parse_dsn(dsn, false)
+}
+
+// The parse a connection needs: the port of a TCP address must be one a connection can use, which the parse of a DSN alone
+// does not ask (a DSN with a port of no use is valid, and its connection fails).
+#[cfg(feature = "mysql")]
+pub(super) fn mysql_parse_dsn_for_dial(dsn: &str) -> Result<::mysql::Opts> {
+    parse_dsn(dsn, true)
+}
+
+#[cfg(feature = "mysql")]
+fn parse_dsn(dsn: &str, dialing: bool) -> Result<::mysql::Opts> {
     let Some(slash) = dsn.rfind('/') else {
         return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
     };
@@ -48,7 +60,13 @@ pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
     if let Some(socket) = netaddr.strip_prefix("unix(").and_then(|addr| addr.strip_suffix(')')) {
         return Ok(builder.socket(Some(socket)).into());
     }
-    let (host, port) = mysql_host_port(mysql_net_addr(netaddr)?)?;
+    let address = mysql_net_addr(netaddr)?;
+    let (host, port) = match mysql_host_port(address) {
+        Err(error) if dialing => return Err(error),
+        // the address keeps its host, the connection cannot be made; a parse alone takes the default port
+        Err(_) => (address.rsplit_once(':').map_or(address, |(host, _)| host), DEFAULT_PORT),
+        Ok(parts) => parts,
+    };
     Ok(builder.ip_or_hostname(Some(host)).tcp_port(port).into())
 }
 
@@ -66,8 +84,10 @@ fn mysql_net_addr(netaddr: &str) -> Result<&str> {
 }
 
 #[cfg(feature = "mysql")]
+const DEFAULT_PORT: u16 = 3306;
+
+#[cfg(feature = "mysql")]
 fn mysql_host_port(address: &str) -> Result<(&str, u16)> {
-    const DEFAULT_PORT: u16 = 3306;
     if address.starts_with('[') && address.ends_with(']') {
         return Ok((address, DEFAULT_PORT));
     }

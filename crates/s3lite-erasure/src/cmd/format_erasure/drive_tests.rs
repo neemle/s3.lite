@@ -116,6 +116,20 @@ fn healing_formats_a_replacement_and_preserves_the_report_of_the_healthy_drive()
     assert!(should_init_erasure_disks(&fresh));
 }
 
+#[test]
+fn a_report_is_taken_only_from_a_drive_that_loaded_without_an_error() {
+    let reference = new_format_erasure_v3(1, 2);
+    let mut loaded = reference.duplicate();
+    loaded.info.endpoint = "/data/loaded".into();
+    let mut failed = reference.duplicate();
+    failed.info.endpoint = "/data/failed".into();
+    let formats = [Some(loaded), Some(failed)];
+    let errors = [None, Some(StorageError::FaultyDisk.into())];
+    let (_, reports) = new_heal_format_sets(&reference, 1, 2, &formats, &errors);
+    assert_eq!(reports[0][0].endpoint, "/data/loaded");
+    assert!(reports[0][1].endpoint.is_empty());
+}
+
 /// Formats with a fixed parity. [`init_format_erasure`] takes it from the storage class variable, which another test of
 /// this binary overrides for the whole process; a test that is not about the variable must not read it.
 async fn init_format_on_single_drive_sets(

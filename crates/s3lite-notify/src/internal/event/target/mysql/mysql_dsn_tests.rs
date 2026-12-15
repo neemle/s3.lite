@@ -1,4 +1,4 @@
-use super::{MySQLArgs, mysql_parse_dsn, new_my_sql_target};
+use super::{MySQLArgs, mysql_parse_dsn, mysql_parse_dsn_for_dial, new_my_sql_target};
 use crate::internal::event::target::test_queue_directory::QueueDirectory;
 use crate::pkg::net::parse_url;
 use std::sync::Arc;
@@ -13,12 +13,17 @@ fn mysql_uses_the_default_port_for_a_bracketed_ipv6_host() {
 }
 
 #[test]
-fn mysql_rejects_an_explicit_port_outside_the_tcp_range() {
-    let error = mysql_parse_dsn("notify@tcp(mysql.example:65536)/objects")
-        .err()
-        .expect("an explicit port must fit in a TCP port field");
+fn mysql_accepts_a_port_outside_the_tcp_range_in_a_dsn_and_cannot_connect_with_it() {
+    let parsed = mysql_parse_dsn("notify@tcp(mysql.example:65536)/objects").unwrap();
+    assert_eq!((parsed.get_ip_or_hostname(), parsed.get_tcp_port()), ("mysql.example", 3306));
 
-    assert!(error.to_string().contains("invalid MySQL TCP port"));
+    for port in ["65536", "port"] {
+        let error = mysql_parse_dsn_for_dial(&format!("notify@tcp(mysql.example:{port})/objects"))
+            .err()
+            .expect("a port that no TCP connection can use must fail the connection");
+        assert!(error.to_string().contains("invalid MySQL TCP port"));
+    }
+    assert_eq!(mysql_parse_dsn_for_dial("notify@tcp(mysql.example:3307)/objects").unwrap().get_tcp_port(), 3307);
 }
 
 #[test]

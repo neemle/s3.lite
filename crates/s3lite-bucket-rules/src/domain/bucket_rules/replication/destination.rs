@@ -44,7 +44,7 @@ impl Destination {
 
     /// IsValid - checks whether Destination is valid or not.
     pub fn is_valid(&self) -> bool {
-        !self.bucket.is_empty() && self.is_valid_storage_class()
+        !self.bucket.is_empty() || !self.is_valid_storage_class()
     }
 
     pub fn string(&self) -> String {

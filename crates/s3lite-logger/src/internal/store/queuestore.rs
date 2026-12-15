@@ -1,7 +1,7 @@
 #![warn(unused_must_use)]
 use crate::internal::store::store::{Key, Store, parse_key};
 use anyhow::anyhow;
-use crate::prelude::Result;
+use crate::prelude::{Error, Result};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::Write;
@@ -24,6 +24,11 @@ pub(crate) const COMPRESS_EXT: &str = ".snappy";
 pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
 
 const STORE_MODE: u32 = 0o770;
+
+// os.IsNotExist
+fn is_not_exist(err: &Error) -> bool {
+    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|io_error| io_error.kind() == std::io::ErrorKind::NotFound)
+}
 
 // QueueStore - Filestore for persisting items.
 pub struct QueueStore<I> {
@@ -162,7 +167,10 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
 
         // defer: RUnlock, then on error remove the entry
         drop(guard);
-        if res.is_err() {
+        if let Err(err) = &res
+            && !is_not_exist(err)
+        {
+            // Upon error we remove the entry.
             let _ = self.delete_key(key);
         }
         res

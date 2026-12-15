@@ -10,7 +10,7 @@ use crate::internal::event::target::mysql::SqlStmt;
 use crate::internal::event::target::mysql::constants::{MYSQL_CREATE_ACCESS_TABLE, MYSQL_CREATE_NAMESPACE_TABLE, MYSQL_DELETE_ROW, MYSQL_INSERT_ROW, MYSQL_TABLE_EXISTS, MYSQL_UPDATE_ROW};
 use crate::internal::event::target::mysql::mysql_dsn::{mysql_fmt, prepared};
 #[cfg(feature = "mysql")]
-use crate::internal::event::target::mysql::mysql_parse_dsn;
+use crate::internal::event::target::mysql::mysql_dsn::mysql_parse_dsn_for_dial;
 #[cfg(feature = "mysql")]
 use s3lite_notify_adapters::mysql::{Connection, Dial, connect};
 use crate::internal::event::target::mysql::MySQLArgs;
@@ -204,7 +204,7 @@ pub(crate) fn init_my_sql(&self) -> Result<()> {
     fn open_pool(&self) -> Result<Connection> {
         let args = &self.args;
         let constraints = ::mysql::PoolConstraints::new(0, if args.max_open_connections > 0 { args.max_open_connections as usize } else { 100 }).unwrap_or_default();
-        mysql_parse_dsn(&args.dsn)
+        mysql_parse_dsn_for_dial(&args.dsn)
             .and_then(|options| {
                 let pool_options = ::mysql::PoolOpts::default().with_constraints(constraints);
                 let options = ::mysql::OptsBuilder::from_opts(options).pool_opts(pool_options);

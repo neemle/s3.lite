@@ -191,6 +191,7 @@ pub fn new_heal_format_sets(ref_format: &FormatErasureV3, set_count: usize, set_
                     new_formats[i][j] = Some(nf);
                 }
             if let Some(format) = &formats[i * set_drive_count + j]
+                    && errs[i * set_drive_count + j].is_none()
                     && format.info.endpoint != "" {
                         current_disks_info[i][j] = format.info.clone();
                     }

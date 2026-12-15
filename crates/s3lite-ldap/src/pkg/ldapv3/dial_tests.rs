@@ -28,12 +28,11 @@ fn filter_compile() {
 }
 
 #[test]
-fn filter_assertions_accept_the_utf8_replacement_character() {
-    let expected = compile_filter(r"(displayName=Marie\ef\bf\bd)").unwrap();
+fn filter_assertions_refuse_the_utf8_replacement_character_but_take_its_escape() {
+    let error = compile_filter("(displayName=Marie\u{fffd})").unwrap_err();
+    assert!(error.to_string().contains("error reading rune at position"), "{error}");
 
-    let actual = compile_filter("(displayName=Marie\u{fffd})").unwrap();
-
-    assert_eq!(actual, expected);
+    assert!(compile_filter(r"(displayName=Marie\ef\bf\bd)").is_ok());
 }
 
 #[test]
