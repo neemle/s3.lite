@@ -44,6 +44,7 @@ pub use batch_object::{
 pub use batch_spawn::{lookup_style, new_batch_job_pool, spawn_resume_and_cleanup};
 pub use batch_random_wait::BatchRandomWait;
 pub use batch_job_request::BatchJobRequest;
+pub(crate) use batch_job_request::ensure_local_bucket_name;
 pub use copied_lock::CopiedLock;
 pub use pull_write::PullWrite;
 pub(crate) use source_listing::SourceListing;

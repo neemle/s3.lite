@@ -49,20 +49,32 @@ pub(crate) fn volume(name: &str, system_directory: &str) -> Result<(), LayoutErr
     })
 }
 
+/// An object key or its stored name as joined into a path: the one leading `/` a key may have is dropped.
+fn joinable(name: &str) -> &str {
+    name.strip_prefix('/').unwrap_or(name)
+}
+
+/// A leading `/` is kept in the stored name; only [`check_write`] refuses it.
 pub(crate) fn stored_name(key: &str) -> Result<String, LayoutError> {
     let (body, suffix) = match key.strip_suffix('/') {
         Some(body) => (body, FOLDER_SUFFIX),
         None => (key, ""),
     };
-    clean(body)?;
+    // the key `/` has nothing before its final slash
+    if key != "/" {
+        clean(joinable(body))?;
+    }
     let stored = format!("{body}{suffix}");
-    clean(&stored)?;
+    clean(joinable(&stored))?;
     Ok(stored)
 }
 
 pub(crate) fn check_write(key: &str) -> Result<(), LayoutError> {
     if key.len() > KEY_LIMIT {
         return Err(LayoutError::KeyTooLong);
+    }
+    if key.starts_with('/') {
+        return Err(LayoutError::InvalidPath);
     }
     stored_name(key).map(drop)
 }
@@ -76,5 +88,5 @@ pub(crate) fn object_key(stored: &str) -> String {
 
 pub(crate) fn object_directory(system_directory: &str, bucket: &str, key: &str) -> Result<String, LayoutError> {
     volume(bucket, system_directory)?;
-    Ok(format!("{bucket}/{}", stored_name(key)?))
+    Ok(format!("{bucket}/{}", joinable(&stored_name(key)?)))
 }

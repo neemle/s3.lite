@@ -112,11 +112,13 @@ fn both_read_a_prefix_setting_alike() {
 }
 
 #[test]
-fn difference_a_prefix_setting_with_two_dashes_is_refused_by_the_crate() {
-    for value in ["x-s3lite-internal--", "s3lite--"] {
-        let (old, new) = prefixes("s3lite", value);
-        assert_eq!(old.as_deref(), Some("x-s3lite-internal-"), "{value}");
-        assert_eq!(new, None, "{value}");
+fn both_read_a_prefix_setting_with_trailing_dashes_alike() {
+    let values = ["x-s3lite-internal--", "s3lite--", "x-s3lite-internal---", "x-minio-internal--", "upstream--"];
+    for name in ["s3lite", "minio"] {
+        for value in values {
+            let (old, new) = prefixes(name, value);
+            assert_eq!(old, new, "{name} {value:?}");
+        }
     }
 }
 

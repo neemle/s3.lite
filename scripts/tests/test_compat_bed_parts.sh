@@ -85,8 +85,8 @@ test_metadata_names_keep_the_case_of_the_server() {
 }
 
 
-test_a_delete_marker_lists_only_what_sdk_clients_show() {
-  eq "a marker" '{"Key":"a b","VersionId":"v","marker":true}' \
+test_a_delete_marker_lists_what_the_server_wrote() {
+  eq "a marker" '{"Key":"a b","VersionId":"v","ETag":"","Size":"0","StorageClass":"S","marker":true}' \
     "$(jq -cn -L "$BED" 'include "xml"; {Key: "a+b", VersionId: "v", ETag: "", Size: "0", StorageClass: "S"} | listed_entry(true)')"
   eq "a version" '{"Key":"k","ETag":"e","marker":false}' \
     "$(jq -cn -L "$BED" 'include "xml"; {Key: "k", ETag: "e"} | listed_entry(false)')"
@@ -101,5 +101,21 @@ test_a_retention_date_reads_as_the_cli_shows_it() {
 2031-06-01T00:00:00.000Z 2031-06-01T00:00:00+00:00
 2031-06-01T01:02:03.120Z 2031-06-01T01:02:03.120000+00:00
 DATES
+}
+
+test_the_time_of_each_phase_is_added_up() {
+  local PHASES=$TMP/phases.a
+  : >"$PHASES"
+  took "1-write start" "$((${EPOCHREALTIME/./} - 2500000))"
+  has "tenths of a second" $'1-write start\t2.5' "$(cat "$PHASES")"
+  printf '%s\t%s\n' '1-write start' 1.5 '1-write write: data' 80.0 '3-continue start' 2.0 >"$TMP/phases.a"
+  printf '%s\t%s\n' '1-write start' 2.5 '3-continue start' 3.0 '1-write start' 1.0 >"$TMP/phases.b"
+  run phase_table "$TMP/phases.a" "$TMP/phases.b"
+  eq "by phase, then by kind" "      1.5      3.5       5.0  1-write start
+     80.0      0.0      80.0  1-write write: data
+      2.0      3.0       5.0  3-continue start
+summed over the turns:
+      3.5      6.5      10.0  start
+     80.0      0.0      80.0  write: data" "$OUT"
 }
 run_tests

@@ -95,15 +95,16 @@ fn refusal(data_shards: u8, parity_shards: u8, block_size: i64) -> Option<ShardE
     V1Shards.coder(geometry).err()
 }
 
+/// What the server codes: at least one data shard, at most 256 shards of both kinds, a positive block size.
 #[test]
 fn a_geometry_no_version_record_may_hold_is_refused() {
     let invalid = |what| Some(ShardError::Invalid(what));
     assert_eq!(refusal(0, 0, BLOCK), invalid("no data shards"));
-    assert_eq!(refusal(2, 3, BLOCK), invalid("more parity than data shards"));
-    assert_eq!(refusal(9, 8, BLOCK), invalid("more shards than a set has drives"));
-    assert_eq!(refusal(255, 255, BLOCK), invalid("more shards than a set has drives"));
+    assert_eq!(refusal(200, 57, BLOCK), invalid("more than 256 shards"));
+    assert_eq!(refusal(255, 255, BLOCK), invalid("more than 256 shards"));
     assert_eq!(refusal(2, 2, 0), invalid("block size not positive"));
     assert_eq!(refusal(2, 2, -1), invalid("block size not positive"));
-    assert_eq!(refusal(8, 8, BLOCK), None);
-    assert_eq!(refusal(1, 0, 1), None);
+    for (data_shards, parity_shards) in [(1, 0), (2, 3), (8, 8), (9, 8), (128, 128)] {
+        assert_eq!(refusal(data_shards, parity_shards, BLOCK), None, "{data_shards}+{parity_shards}");
+    }
 }

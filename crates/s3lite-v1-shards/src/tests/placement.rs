@@ -80,17 +80,29 @@ fn the_distribution_of_every_set_size_is_a_permutation() {
     }
 }
 
-#[test]
-fn a_set_holds_one_to_sixteen_drives() {
-    for drives in [0, 17, 256] {
-        let refused = V1Shards.distribution("bucket", b"name", drives);
-        assert_eq!(refused, Err(ShardError::Invalid("a set holds 1 to 16 drives")));
-    }
+/// The shard numbers of a set of any size: they run on from the CRC-32 of the path.
+fn rotation(path: &str, drives: usize) -> Vec<u8> {
+    let start = crc32fast::hash(path.as_bytes()) as usize % drives;
+    (1..=drives).map(|i| 1 + ((start + i) % drives) as u8).collect()
 }
 
+/// The configuration keeps sets at 16 drives; the distribution itself takes what a shard number can name, and a set
+/// without drives has none.
+#[test]
+fn a_set_holds_one_to_sixteen_drives() {
+    for drives in [1, 16, 17, 255] {
+        let expected = rotation("bucket/name", drives);
+        assert_eq!(distribution("bucket", "name", drives), expected, "{drives}");
+    }
+    assert_eq!(V1Shards.distribution("bucket", b"name", 0), Ok(Vec::new()));
+    let refused = V1Shards.distribution("bucket", b"name", 256);
+    assert_eq!(refused, Err(ShardError::Invalid("more drives than a shard number can name")));
+}
+
+/// The path is cleaned, but a name that ends in a slash keeps it.
 #[test]
 fn the_distribution_key_is_the_joined_path_cleaned() {
-    let spellings = ["a//b", "a/./b", "a/x/../b", "a/b/", "/a/b"];
+    let spellings = ["a//b", "a/./b", "a/x/../b", "/a/b"];
     for drives in 1..=16 {
         for name in spellings {
             assert_eq!(
@@ -99,6 +111,8 @@ fn the_distribution_key_is_the_joined_path_cleaned() {
                 "{name}"
             );
         }
+        let slashed = rotation("bucket/a/b/", drives);
+        assert_eq!(distribution("bucket", "a/x/../b/", drives), slashed, "{drives}");
     }
 }
 

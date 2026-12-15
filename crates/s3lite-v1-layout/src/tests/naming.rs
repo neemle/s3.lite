@@ -116,8 +116,8 @@ fn the_internal_prefix_may_be_set_to_the_default_one_in_either_naming() {
 
 #[test]
 fn only_the_alternate_naming_may_set_the_alternate_prefix() {
-    for value in ["upstream", "x-minio-internal-"] {
-        assert_eq!(prefix("minio", value).unwrap(), "x-minio-internal-");
+    for value in ["upstream", "x-minio-internal-", "x-minio-internal--", "upstream--"] {
+        assert_eq!(prefix("minio", value).unwrap(), "x-minio-internal-", "{value}");
         assert_eq!(prefix("", value).err(), Some(LayoutError::InvalidInternalPrefix));
     }
     for value in ["upstream", "x-acme-internal-"] {
@@ -127,14 +127,7 @@ fn only_the_alternate_naming_may_set_the_alternate_prefix() {
         prefix("acme", "x-minio-internal-").err(),
         Some(LayoutError::InvalidInternalPrefix)
     );
-    for value in [
-        "",
-        "minio",
-        "x-acme-internal-",
-        "x-minio",
-        "x-minio-internal--",
-        "upstream-x",
-    ] {
+    for value in ["", "minio", "x-acme-internal-", "x-minio", "upstream-x"] {
         let refused = prefix("minio", value).err();
         assert_eq!(refused, Some(LayoutError::InvalidInternalPrefix), "{value}");
     }

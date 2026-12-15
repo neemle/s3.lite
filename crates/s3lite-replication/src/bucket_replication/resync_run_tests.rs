@@ -18,6 +18,8 @@ use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+#[path = "resync_run_tests/resync_run_configuration.rs"]
 mod resync_run_configuration;
+#[path = "resync_run_tests/resync_run_cancellation.rs"]
 mod resync_run_cancellation;
 use resync_run_configuration::{BUCKET, FIRST, RESET, SECOND, after, config_to, node, opts, target, version};

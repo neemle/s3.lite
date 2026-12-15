@@ -139,28 +139,30 @@ fn a_missing_or_empty_deployment_reads_as_none() {
     }
 }
 
+/// The text is kept as it is. A text that is no UUID names no 16 bytes: they are all zero, and a server does not start
+/// on such a record.
 #[test]
 fn a_deployment_is_a_uuid_in_any_of_its_text_forms_and_keeps_its_text() {
-    for spelled in [
+    let uuids = [
         "EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88",
         "ec71db4eb81d4b28b8b63882b0ba8a88",
         "{ec71db4e-b81d-4b28-b8b6-3882b0ba8a88}",
         "urn:uuid:ec71db4e-b81d-4b28-b8b6-3882b0ba8a88",
         "URN:UUID:EC71DB4E-B81D-4B28-B8B6-3882B0BA8A88",
-    ] {
-        let read = altered(DEPLOYMENT, spelled).unwrap();
-        let id = read.deployment.clone().unwrap();
-        assert_eq!((id.text.as_str(), id.bytes), (spelled, bytes(DEPLOYMENT)));
-        let written = layout("").encode_format(&read).unwrap();
-        assert_eq!(decode(&written), Ok(read), "{spelled}");
-    }
-    for spelled in [
+    ];
+    let others = [
         "x",
         " ",
         "ec71db4e-b81d-4b28-b8b6-3882b0ba8a8",
         "{ec71db4eb81d4b28b8b63882b0ba8a88}",
-    ] {
-        assert!(corrupted(altered(DEPLOYMENT, spelled)), "{spelled}");
+    ];
+    let named = uuids.map(|spelled| (spelled, bytes(DEPLOYMENT)));
+    for (spelled, expected) in named.into_iter().chain(others.map(|spelled| (spelled, [0; 16]))) {
+        let read = altered(DEPLOYMENT, spelled).unwrap();
+        let id = read.deployment.clone().unwrap();
+        assert_eq!((id.text.as_str(), id.bytes), (spelled, expected));
+        let written = layout("").encode_format(&read).unwrap();
+        assert_eq!(decode(&written), Ok(read), "{spelled}");
     }
 }
 
@@ -201,20 +203,32 @@ fn a_record_that_is_not_one_json_object_is_refused() {
     assert!(corrupted(decode(&[0xff, 0xfe, 0x00])));
 }
 
+/// Only the record itself has to be an object: the pool may be written as an array of its members in their order, the
+/// last ones left out.
 #[test]
 fn an_array_in_place_of_an_object_is_refused() {
     let listed = r#"["1","xl","",["3","a",[],"SIPMOD"]]"#;
     assert!(corrupted(decode(listed.as_bytes())));
-    let inner = r#"{"version":"1","format":"xl-single","id":"","xl":["3","a",[["a"]],"SIPMOD"]}"#;
-    assert!(corrupted(decode(inner.as_bytes())));
+    let pool = |members: &str| format!(r#"{{"version":"1","format":"xl-single","id":"","xl":{members}}}"#);
+    let whole = decode(pool(r#"["3","a",[["a"]],"SIPMOD"]"#).as_bytes()).unwrap();
+    assert_eq!((whole.this.0.as_str(), whole.sets.len()), ("a", 1));
+    assert!(whole.distribution.is_some());
+    let short = decode(pool(r#"["3","a"]"#).as_bytes()).unwrap();
+    assert!(short.sets.is_empty() && short.distribution.is_none());
+    for members in [r#"["3","a",[["a"]],"SIPMOD","more"]"#, r#"["3",null]"#] {
+        assert!(corrupted(decode(pool(members).as_bytes())), "{members}");
+    }
 }
 
+/// An unknown distribution is not refused: the record then names none, like an empty one.
 #[test]
 fn values_outside_the_specification_are_refused() {
     assert!(corrupted(altered("\"format\":\"xl\"", "\"format\":\"fs\"")));
     assert!(corrupted(altered("\"format\":\"xl\"", "\"format\":\"XL\"")));
-    assert!(corrupted(altered("SIPMOD+PARITY", "sipmod+parity")));
-    assert!(corrupted(altered("SIPMOD+PARITY", "XXHASH")));
+    for unknown in ["sipmod+parity", "XXHASH"] {
+        let read = altered("SIPMOD+PARITY", unknown).unwrap();
+        assert_eq!(read.distribution, None, "{unknown}");
+    }
 }
 
 #[test]

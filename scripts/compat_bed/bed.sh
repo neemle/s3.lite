@@ -81,7 +81,7 @@ repair() {
 
 # start <kind> <label> <drive>...
 start() {
-  local kind=$1 label=$2
+  local kind=$1 label=$2 since=${EPOCHREALTIME/./}
   shift 2
   echo "  [$label] start $kind"
   SERVER_LOG="$DIR/$label-$kind.log"
@@ -91,11 +91,13 @@ start() {
   ADMIN_MODE=$(admin_of "$kind")
   [ "$ADMIN_MODE" != client ] || repair "$kind" "$label" "$@"
   [ "$ADMIN_MODE" != client ] || client_alias s
+  took "$label start" "$since"
 }
 
 stop() {
-  local label=$1 scanned step code=0 damaged listed
+  local label=$1 scanned step code=0 damaged listed since=${EPOCHREALTIME/./}
   server_stop "$SERVER_PID"
+  took "$label stop" "$since"
   scanned=$(scan_log "$SERVER_LOG")
   step=$(jq -cn --arg exit "$STOP_CODE" --argjson scanned "$scanned" '{exit: ($exit | tonumber? // $exit)} + $scanned')
   note "$label/stop" "$step"
@@ -110,10 +112,13 @@ stop() {
 
 # look <kind> <label> [<expected look> <what it is>]
 look() {
-  local kind=$1 label=$2 expected=${3:-} against=${4:-} all bad differences refused with_admin=1
+  local kind=$1 label=$2 expected=${3:-} against=${4:-} all bad differences refused with_admin=1 values
   sleep 2
   [ "$ADMIN_MODE" != none ] || with_admin=0
+  TURN=$label
   observe "$DIR/$label.json" "$with_admin"
+  values=$(jq '[paths(scalars)] | length' "$DIR/$label.json")
+  echo "  [$label] observed $values values"
   [ -n "$expected" ] || return 0
   all=$(jq -cn -L "$BED_DIR" --slurpfile a "$expected" --slurpfile b "$DIR/$label.json" \
     'include "bed"; [differences($a[0]; $b[0]; "")]')
@@ -131,16 +136,20 @@ look() {
 
 # write <kind> <label> <turn, or - for the data set>
 write() {
-  local kind=$1 label=$2 turn=$3 refused tier name said operations count
+  local kind=$1 label=$2 turn=$3 refused tier name said operations count since
   OPS="$DIR/ops-$label"
+  TURN=$label
   : >"$OPS"
+  since=${EPOCHREALTIME/./}
+  if [ "$turn" = - ]; then write_initial; else modify "$turn"; fi
+  took "$label write: data" "$since"
+  since=${EPOCHREALTIME/./}
   if [ "$turn" = - ]; then
-    write_initial
     [ "$ADMIN_MODE" = none ] || admin_initial
   else
-    modify "$turn"
     [ "$ADMIN_MODE" = none ] || admin_modify "$turn"
   fi
+  took "$label write: admin" "$since"
   refused=$(jq -cR 'split("\t") | {key: .[0], value: (.[1:] | join(" "))}' "$OPS" |
     jq -cs 'from_entries | with_entries(select(.value != "ok"))')
   [ -s "$OPS" ] # a turn that did nothing has nothing to compare
@@ -210,7 +219,7 @@ copy_drives() {
 }
 
 turns() {
-  local first=$1 second=$2 before after drive bucket bad scratch changed
+  local first=$1 second=$2 before after drive bucket bad scratch changed since
   start "$first" 1-write "${DRIVES[@]}"
   write "$first" 1-write -
   look "$first" 1-write
@@ -239,7 +248,9 @@ turns() {
     done
     start "$second" 2-degraded "${COPIES[@]}"
     scratch=$(mktemp -d)
+    since=${EPOCHREALTIME/./}
     s3_view "$scratch" >"$DIR/2-degraded.json"
+    took "2-degraded look: buckets and uploads" "$since"
     # reduced redundancy has one parity drive: losing two is beyond it
     bad=$(jq -c --slurpfile got "$DIR/2-degraded.json" '[.buckets | to_entries[] | .key as $b | .value.versions | to_entries[]
       | .key as $k | select($k | startswith("rrs") | not) | ($got[0].buckets[$b].versions[$k].body) as $other
@@ -297,6 +308,8 @@ one_case() {
   layout_of "$layout"
   CALLS="$OUT/calls-$layout.tsv"
   prepare "$OUT/$layout-$first-first" "$DRIVES_ROOT/$layout-$first"
+  PHASES="$DIR/phases"
+  : >"$PHASES"
   DRIVES=()
   for ((i = 1; i <= DRIVE_COUNT; i++)); do DRIVES+=("$ROOT_DIR/d$i"); done
   mkdir -p "${DRIVES[@]}" "$ROOT_DIR/helper"
@@ -373,7 +386,7 @@ compare_writers() {
 }
 
 main() {
-  local layout first failed=0 orders started dir states=()
+  local layout first failed=0 orders started dir states=() phases since
   read -ra orders <<<"${BED_FIRST:-original ours}"
   [ "${BED_SELF:-0}" != 1 ] || echo "SELF CHECK: the server under test plays both sides; this proves nothing about compatibility"
   for layout in ${BED_LAYOUTS:-single erasure nokms}; do
@@ -400,7 +413,9 @@ main() {
     compare_writers "$layout" records 1-write 3-continue 4-handback
     for first in "${orders[@]}"; do
       echo "=== $layout, $first writes first, site replication"
+      since=${EPOCHREALTIME/./}
       bash "$BED_DIR/bed.sh" site "$layout" "$first" || failed=1
+      PHASES="$OUT/$layout-$first-first/phases" took "site replication" "$since"
     done
     states=()
     for first in 1-add 2-edit 3-handback; do states+=("state $first siteA" "state $first siteB"); done
@@ -408,6 +423,10 @@ main() {
     echo "=== $layout: calls of each kind"
     CALLS="$OUT/calls-$layout.tsv"
     coverage_of_calls || { failed=1; echo "$layout: FAILED: not every kind of call went through the AWS CLI"; }
+    echo "=== $layout: seconds of each phase; columns: ${orders[*]} writing first, then both together"
+    phases=()
+    for first in "${orders[@]}"; do phases+=("$OUT/$layout-$first-first/phases"); done
+    phase_table "${phases[@]}"
     echo "$layout: took $((SECONDS - started)) s"
   done
   if [ "$failed" != 0 ]; then exit 1; fi

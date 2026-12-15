@@ -2,7 +2,7 @@
 //! continuation tokens travel base64-encoded and the owner is shown on request (`fetch-owner`).
 use crate::ctx::Cx;
 use crate::errors::from_code;
-use crate::list_common::{named, object_of, owner, reveal_etags, View};
+use crate::list_common::{document_of, named, object_of, owner, reveal_etags, with_every_tag, View};
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_ports::ports::object::ListObjectsV2Args;
@@ -68,7 +68,11 @@ pub(crate) async fn list_objects_v2(request: S3Request<ListObjectsV2Input>) -> S
     context.objects.get_bucket_info(&context.ctx, &query.bucket, BucketOptions::default()).await.map_err(|error| context.fail(&error))?;
     let mut info = context.objects.list_objects_v2(&context.ctx, query.args()).await.map_err(|error| context.fail(&error))?;
     reveal_etags(&context, &mut info.objects).await?;
-    Ok(S3Response::new(output(&context, &query, &info)))
+    let mut response = S3Response::new(output(&context, &query, &info));
+    if let Some(contents) = with_every_tag(response.output.contents.as_deref()) {
+        response.extensions.insert(document_of(&ListObjectsV2Output { contents: Some(contents), ..response.output.clone() }));
+    }
+    Ok(response)
 }
 
 fn output(context: &Cx, query: &Query, info: &ListObjectsV2Info) -> ListObjectsV2Output {

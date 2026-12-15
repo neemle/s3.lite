@@ -5,6 +5,17 @@ use rand::seq::SliceRandom;
 use crate::erasure_server_pool::delete_marker::forward_entry;
 use crate::erasure_server_pool::walk_cancel::WalkCancel;
 
+// Fails the walk unless the listing says that it finished: a channel that closes says nothing about that.
+struct Unfinished(Option<Arc<WalkCancel>>);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(cancel) = self.0.take() {
+            cancel.cancel(Some(anyhow!("walk: a set listing ended without finishing")));
+        }
+    }
+}
+
 // SetListing lists one erasure set of a walk into a channel.
 pub(super) struct SetListing {
     pub(super) set: Arc<ErasureObjects>,
@@ -20,6 +31,8 @@ pub(super) struct SetListing {
 impl SetListing {
 pub(super) async fn run(mut self) {
         // defer xioutil.SafeClose(listOut) -- listOut is dropped when the task ends
+        // Declared after the parameter, so a task that dies says so before its channel closes.
+        let mut unfinished = Unfinished(Some(self.cancel.clone()));
         let send = self.sender();
         let (ask_disks, fallback_disks) = self.choose_disks();
 
@@ -30,13 +43,14 @@ pub(super) async fn run(mut self) {
 
         if let Err(err) = list_path_raw(&self.cancel.ctx, lopts).await {
             let message = format!("listPathRaw returned {err}: opts(<listPathRawOptions>)");
-            // A listing that its cancelled request ended answers that cancellation. Any other failure is handed on as its message
-            // alone, without its type: callers cannot tell those apart yet.
+            // A listing that its cancelled request ended answers that cancellation. Any other failure keeps its own type, as
+            // the reference's wrapping does: a missing volume is a missing bucket to the callers.
             self.cancel.cancel(Some(match self.cancel.ctx.err() {
                 Some(s3lite_ctx::CtxError::Canceled) => anyhow::Error::from(s3lite_ctx::CtxError::Canceled).context(message),
-                _ => anyhow!(message),
+                _ => err.context(message),
             }));
         }
+        unfinished.0 = None;
     }
 
 fn listing_options(&mut self, listing_quorum: i32, fallback_disks: Vec<Option<Arc<dyn StorageAPI>>>, send: Arc<dyn Fn(MetaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync>) -> ListPathRawOptions {

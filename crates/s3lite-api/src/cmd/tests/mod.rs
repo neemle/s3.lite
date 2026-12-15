@@ -3,6 +3,7 @@
 mod account_info_flows;
 mod admin_support;
 mod admin_units;
+mod batch_bucket_names;
 mod batch_edges;
 mod batch_flows;
 mod bootstrap_config;
@@ -33,6 +34,7 @@ mod heal_single_node;
 mod health_edges;
 mod health_probes;
 mod iam_failures;
+mod iam_record_names;
 mod iam_import_built_in;
 mod iam_import_flows;
 mod iam_refusals;

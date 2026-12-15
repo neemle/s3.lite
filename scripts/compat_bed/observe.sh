@@ -7,24 +7,24 @@ OBSERVE_GROUPS=${OBSERVE_GROUPS:-4} # buckets and identities side by side
 # body <work directory> <credentials> <bucket> <key> <size> [options...]: length, digest and ranges of an object; a range
 # must equal the same slice of the full body
 body() {
-  local work=$1 credentials=$2 bucket=$3 key=$4 size=$5 answer error length whole want got range first last from count out
-  local ranges=()
+  local work=$1 credentials=$2 bucket=$3 key=$4 size=$5 answer length whole want got range first last from count
+  local ranges=() said=() READ OUTCOME SCRATCH=$1 SCRATCH_OF=$BASHPID
   shift 5
-  answer=$(read_back get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/body" "$@")
-  error=$(error_of "$answer")
-  [ "$error" = ok ] || { printf '%s\n' "$answer"; return 0; }
+  reading get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/body" "$@"
+  outcome "$READ"
+  [ "$OUTCOME" = ok ] || { printf '%s\n' "$READ"; return 0; }
   length=$(wc -c <"$work/body")
   whole=$(digest "$work/body")
-  out=$(jq -cn --argjson len "$length" --arg sha "${whole:0:24}" '{$len, sha256: $sha}')
   if [ "$size" -gt 20 ]; then ranges=(bytes=5-15 bytes=-7); fi
   if [ "$size" -gt 200000 ]; then ranges+=(bytes=65530-65545 "bytes=$((size - 100000))-$((size - 99900))"); fi
   if [ "$size" -gt $((9 * MIB)) ]; then
     ranges+=("bytes=$((5 * MIB - 5))-$((5 * MIB + 5))" "bytes=$((9 * MIB - 3))-$((9 * MIB + 3))")
   fi
   for range in "${ranges[@]}"; do
-    answer=$(read_back get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/range" --range "$range" "$@")
-    error=$(error_of "$answer")
-    if [ "$error" = ok ]; then
+    reading get-object "$ENDPOINT" "$credentials" "$bucket" "$key" "$work/range" --range "$range" "$@"
+    answer=$READ
+    outcome "$answer"
+    if [ "$OUTCOME" = ok ]; then
       first=${range#bytes=}
       last=${first#*-}
       first=${first%-*}
@@ -35,16 +35,19 @@ body() {
       got=$(digest "$work/range")
       if [ "$want" = "$got" ]; then answer='"ok"'; else answer='"WRONG BYTES"'; fi
     fi
-    out=$(jq -c --arg range "$range" --argjson got "$answer" '.[$range] = $got' <<<"$out")
+    said+=("$range" "$answer")
   done
-  printf '%s\n' "$out"
+  # all of it put together at once: ranges and what each said, in turn
+  jq -cn --argjson len "$length" --arg sha "${whole:0:24}" 'reduce range(0; $ARGS.positional | length; 2) as $i
+    ({$len, sha256: $sha}; .[$ARGS.positional[$i]] = ($ARGS.positional[$i + 1] | fromjson))' --args "${said[@]}"
 }
 
 # one_version <bucket> <listed entry as JSON with "marker"> <with object lock: 0|1>: {"key": "<key> @ <version>", value}
 one_version() {
   local bucket=$1 x=$2 lock=$3 work key id size etag marker fields sse ssec=() head data tags retention=null hold=null
-  local parts=null n part
+  local parts=null n part path version READ ENCODED SCRATCH SCRATCH_OF
   work=$(mktemp -d)
+  SCRATCH=$work SCRATCH_OF=$BASHPID
   fields=$(jq -r '.marker, (.Size // 0), (.ETag // ""), .VersionId, .Key' <<<"$x")
   { read -r marker; read -r size; read -r etag; IFS= read -r id; IFS= read -r key; } <<<"$fields"
   if [ "$marker" = true ]; then
@@ -55,23 +58,32 @@ one_version() {
   fi
   sse=$(ssec_key_of "$key")
   [ -z "$sse" ] || ssec=(--sse-customer-algorithm AES256 --sse-customer-key "$sse")
-  head=$(head_object "$ENDPOINT" "$ROOT" "$bucket" "$key" --checksum-mode ENABLED --version-id "$id" "${ssec[@]}")
+  head_into "$ENDPOINT" "$ROOT" "$bucket" "$key" --checksum-mode ENABLED --version-id "$id" "${ssec[@]}"
+  head=$READ
   data=$(body "$work" "$ROOT" "$bucket" "$key" "$size" --version-id "$id" "${ssec[@]}")
   XML_HEADERS=()
-  tags=$(read_xml "$ENDPOINT" "$ROOT" "/$bucket/$(url_path "$key")?tagging&versionId=$(url_value "$id")" \
+  encoded "$key" 1
+  path=/$bucket/$ENCODED
+  encoded "$id" 0
+  version=versionId=$ENCODED
+  xml_reading "$ENDPOINT" "$ROOT" "$path?tagging&$version" \
     'xml | [(.TagSet | section | .Tag) | list[] | {key: (.Key | required), value: (.Value | text)}] | from_entries' \
-    get-object-tagging --bucket "$bucket" --key "$key" --version-id "$id")
+    get-object-tagging --bucket "$bucket" --key "$key" --version-id "$id"
+  tags=$READ
   if [ "$lock" = 1 ]; then
-    retention=$(read_xml "$ENDPOINT" "$ROOT" "/$bucket/$(url_path "$key")?retention&versionId=$(url_value "$id")" xml \
-      get-object-retention --bucket "$bucket" --key "$key" --version-id "$id")
-    hold=$(read_xml "$ENDPOINT" "$ROOT" "/$bucket/$(url_path "$key")?legal-hold&versionId=$(url_value "$id")" xml \
-      get-object-legal-hold --bucket "$bucket" --key "$key" --version-id "$id")
+    xml_reading "$ENDPOINT" "$ROOT" "$path?retention&$version" xml \
+      get-object-retention --bucket "$bucket" --key "$key" --version-id "$id"
+    retention=$READ
+    xml_reading "$ENDPOINT" "$ROOT" "$path?legal-hold&$version" xml \
+      get-object-legal-hold --bucket "$bucket" --key "$key" --version-id "$id"
+    hold=$READ
   fi
   case $etag in
     *-*)
       parts='{}'
       for n in 1 2 3; do
-        part=$(head_object "$ENDPOINT" "$ROOT" "$bucket" "$key" --part-number "$n" --version-id "$id" "${ssec[@]}")
+        head_into "$ENDPOINT" "$ROOT" "$bucket" "$key" --part-number "$n" --version-id "$id" "${ssec[@]}"
+        part=$READ
         parts=$(jq -c --arg n "$n" --argjson part "$part" \
           '.[$n] = ($part | if has("error") then . else {len: .ContentLength, count: .PartsCount} end)' <<<"$parts")
       done ;;
@@ -133,14 +145,16 @@ READS
 }
 
 settings() {
-  local bucket=$1 name query operation filter answer reads out='{}'
+  local bucket=$1 name query operation filter reads said=() READ SCRATCH SCRATCH_OF=
   XML_HEADERS=()
   reads=$(settings_reads)
   while read -r name query operation filter; do
-    answer=$(read_xml "$ENDPOINT" "$ROOT" "/$bucket?$query" "$filter" "$operation" --bucket "$bucket" </dev/null)
-    out=$(jq -c --arg name "$name" --argjson answer "$answer" '.[$name] = $answer' <<<"$out")
+    xml_reading "$ENDPOINT" "$ROOT" "/$bucket?$query" "$filter" "$operation" --bucket "$bucket" </dev/null
+    said+=("$name" "$READ")
   done <<<"$reads"
-  printf '%s\n' "$out"
+  discard "$SCRATCH"
+  jq -cn 'reduce range(0; $ARGS.positional | length; 2) as $i ({};
+    .[$ARGS.positional[$i]] = ($ARGS.positional[$i + 1] | fromjson))' --args "${said[@]}"
 }
 
 # wait_all <pid>...: fails when one of them failed
@@ -301,11 +315,17 @@ credentials_view() {
 
 # observe <file> <with the admin view: 0|1>
 observe() {
-  local file=$1 work identities
+  local file=$1 work identities since
   work=$(mktemp -d)
+  since=${EPOCHREALTIME/./}
   identities=$(credentials_view "$work")
+  took "${TURN:-} look: identities" "$since"
+  since=${EPOCHREALTIME/./}
   s3_view "$work" >"$work/s3"
+  took "${TURN:-} look: buckets and uploads" "$since"
+  since=${EPOCHREALTIME/./}
   if [ "$2" = 1 ]; then admin_dump >"$work/admin"; else echo '{}' >"$work/admin"; fi
+  took "${TURN:-} look: admin" "$since"
   jq -S -n --argjson identities "$identities" --slurpfile s3 "$work/s3" --slurpfile admin "$work/admin" \
     '{$identities} + $s3[0] + {admin: $admin[0]}' >"$file"
   find "$work" -type f -delete

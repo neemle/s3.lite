@@ -6,6 +6,7 @@ mod json_body;
 pub mod kes;
 mod kes_client;
 mod kes_mtls;
+mod kes_rotation;
 mod kms_builtin;
 mod kms_config;
 mod kms_types;

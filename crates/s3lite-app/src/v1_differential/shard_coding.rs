@@ -2,6 +2,7 @@
 
 use super::shard_support::{BLOCK, new_coder, old_coder, old_files, pattern};
 use s3lite_ctx::Ctx;
+use s3lite_erasure::cmd::new_erasure;
 use s3lite_ports::ports::shards::ShardFormat;
 use s3lite_stored_model::ShardGeometry;
 use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, bitrot_shard_file_size};
@@ -82,16 +83,26 @@ fn both_rebuild_a_block_from_any_three_of_five_shards() {
     }
 }
 
+/// More parity than data and more than 16 shards are coded by the server, and now by the crate with the same files.
+#[tokio::test]
+async fn both_code_more_parity_than_data_and_more_than_sixteen_shards() {
+    for (data_shards, parity_shards) in [(2, 3), (1, 5), (9, 8), (20, 12)] {
+        let part = pattern(150);
+        let expected = old_files(&old_coder(data_shards, parity_shards), &part).await;
+        assert_eq!(new_coder(data_shards, parity_shards).encode_part(&part), Ok(expected));
+    }
+}
+
+/// Neither takes a geometry without data shards or with more than 256 shards.
 #[test]
-fn difference_the_crate_refuses_geometries_the_server_codes() {
-    for (data_shards, parity_shards) in [(2, 3), (9, 8)] {
-        let old = old_coder(data_shards, parity_shards);
-        assert!(old.encode_data(&Ctx::background(), &pattern(20)).is_ok());
+fn both_refuse_a_geometry_without_data_or_beyond_256_shards() {
+    for (data_shards, parity_shards) in [(0u8, 0u8), (0, 3), (200, 57), (255, 255)] {
+        let old = new_erasure(&Ctx::background(), data_shards.into(), parity_shards.into(), BLOCK);
         let geometry = ShardGeometry {
             data_shards,
             parity_shards,
             block_size: BLOCK,
         };
-        assert!(V1Shards.coder(geometry).is_err(), "{data_shards}+{parity_shards}");
+        assert!(old.is_err() && V1Shards.coder(geometry).is_err(), "{data_shards}+{parity_shards}");
     }
 }
