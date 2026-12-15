@@ -1,4 +1,5 @@
-//! Each call to the operating system that the host can fail, failed once at each point an operation makes it.
+//! Each call to the operating system that the host can fail, failed once at each point an operation makes it, with each kind of error that does not
+//! say the file is absent.
 use crate::fixture::{Drive, FaultyHost, Plan, committed};
 use crate::ops::{CHANGES, Change, QUERIES, Query, observe};
 use s3lite_xl_storage::host::OsCall;
@@ -17,6 +18,15 @@ const CALLS: [OsCall; 11] = [
     OsCall::RootDiskStat,
     OsCall::DirectProbeWrite,
 ];
+
+/// A failing drive, refused access, exhausted resources and paths the drive cannot take.
+const ERRNOS: [i32; 11] =
+    [libc::EIO, libc::EACCES, libc::EPERM, libc::EROFS, libc::EMFILE, libc::ENOSPC, libc::ENOTDIR, libc::EISDIR, libc::EINVAL, libc::EXDEV, libc::ENAMETOOLONG];
+
+/// Every call with every error.
+fn kinds() -> impl Iterator<Item = (OsCall, i32)> {
+    CALLS.into_iter().flat_map(|call| ERRNOS.into_iter().map(move |errno| (call, errno)))
+}
 
 /// No operation makes one kind of call more often than this.
 const MOST: usize = 40;
@@ -60,16 +70,16 @@ async fn fail_change(host: &Arc<FaultyHost>, change: Change, plan: Plan, sound: 
     }
     let seen = observe(&drive).await;
     let wrong = !may_leave(change, outcome.is_ok(), &seen, sound);
-    Some(wrong.then(|| format!("{change:?}, {:?} #{}: {outcome:?} left {seen}", plan.call, plan.after)))
+    Some(wrong.then(|| format!("{change:?}, {:?} #{} errno {}: {outcome:?} left {seen}", plan.call, plan.after, plan.errno)))
 }
 
 /// The failures of `change`: the drive shows the state before or after it, never something between.
 async fn sweep_change(host: &Arc<FaultyHost>, change: Change, violations: &mut Vec<String>) -> usize {
     let sound = sound_run(host, change).await;
     let mut failures = 0;
-    for call in CALLS {
+    for (call, errno) in kinds() {
         for after in 0..MOST {
-            let Some(violation) = fail_change(host, change, Plan { call, after }, &sound).await else { break };
+            let Some(violation) = fail_change(host, change, Plan { call, after, errno }, &sound).await else { break };
             failures += 1;
             violations.extend(violation);
         }
@@ -89,7 +99,7 @@ async fn fail_query(host: &Arc<FaultyHost>, drive: &Drive, query: Query, plan: P
     }
     let may_report = matches!(query, Query::CheckParts | Query::VerifyFile | Query::DiskInfo);
     let wrong = outcome.ok().filter(|answer| !may_report && Ok(answer) != sound.as_ref());
-    Some(wrong.map(|answer| format!("{query:?}, {:?} #{}: answered {answer}, sound drive: {sound:?}", plan.call, plan.after)))
+    Some(wrong.map(|answer| format!("{query:?}, {:?} #{} errno {}: answered {answer}, sound drive: {sound:?}", plan.call, plan.after, plan.errno)))
 }
 
 /// The failures of `query`: it fails or answers as on a sound drive, and changes nothing.
@@ -98,9 +108,9 @@ async fn sweep_query(host: &Arc<FaultyHost>, query: Query, violations: &mut Vec<
     let before = observe(&drive).await;
     let sound = query.run(&drive).await.map_err(|error| error.to_string());
     let mut failures = 0;
-    for call in CALLS {
+    for (call, errno) in kinds() {
         for after in 0..MOST {
-            let Some(violation) = fail_query(host, &drive, query, Plan { call, after }, &sound).await else { break };
+            let Some(violation) = fail_query(host, &drive, query, Plan { call, after, errno }, &sound).await else { break };
             failures += 1;
             violations.extend(violation);
         }
