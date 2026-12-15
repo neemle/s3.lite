@@ -66,7 +66,7 @@ fn both_read_a_record_with_a_loose_id_distribution_or_pool() {
         pool(r#"["3","a",[["a"]],"SIPMOD","more"]"#).into_bytes(),
         br#"["1","xl","",["3","a",[],"SIPMOD"]]"#.to_vec(),
     ];
-    for (records, expected) in [(read, true), (refused, false)] {
+    for (records, expected) in [(read.to_vec(), true), (refused.to_vec(), false)] {
         for record in records {
             let text = String::from_utf8_lossy(&record).into_owned();
             assert_eq!(accepted(&record), (expected, expected), "{text}");
