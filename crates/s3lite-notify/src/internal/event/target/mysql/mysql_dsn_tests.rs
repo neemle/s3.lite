@@ -15,7 +15,7 @@ fn mysql_uses_the_default_port_for_a_bracketed_ipv6_host() {
 #[test]
 fn mysql_accepts_a_port_outside_the_tcp_range_in_a_dsn_and_cannot_connect_with_it() {
     let parsed = mysql_parse_dsn("notify@tcp(mysql.example:65536)/objects").unwrap();
-    assert_eq!((parsed.get_ip_or_hostname(), parsed.get_tcp_port()), ("mysql.example", 3306));
+    assert_eq!((parsed.get_ip_or_hostname().to_string(), parsed.get_tcp_port()), ("mysql.example".to_string(), 3306));
 
     for port in ["65536", "port"] {
         let error = mysql_parse_dsn_for_dial(&format!("notify@tcp(mysql.example:{port})/objects"))
