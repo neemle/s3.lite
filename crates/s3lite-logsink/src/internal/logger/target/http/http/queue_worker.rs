@@ -167,8 +167,8 @@ impl<'a> QueueWorker<'a> {
             self.buf.extend_from_slice(entry.to_string().as_bytes());
             self.buf.push(b'\n');
         }
-        // A replacement needs the original values if cancellation interrupts this batch.
-        self.entries.push(entry);
+        // Only a directory queue keeps the values: the batch of a memory queue in flight is lost when the worker stops.
+        self.entries.extend(self.is_dir_queue.then_some(entry));
         self.count += 1;
     }
 

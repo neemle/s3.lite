@@ -3,7 +3,6 @@ use crate::pkg::ldapv3::constants_application::{FILTER_AND, FILTER_NOT, FILTER_O
 use crate::pkg::ldapv3::error_fold::hexval;
 use crate::pkg::ldapv3::decode_enc::{close_paren, decode_rune, enc_octets, filter_err};
 use crate::pkg::ldapv3::pkt::Pkt;
-use crate::pkg::ldapv3::read_state::ReadState;
 use crate::pkg::ldapv3::simple_filter::SimpleFilter;
 
 fn compile_filter_set(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
@@ -67,8 +66,7 @@ fn compile_simple_filter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
         if current == ')' {
             break;
         }
-        // U+FFFD is valid UTF-8 in an assertion value. Attribute and rule names are ASCII.
-        if current == '\u{fffd}' && !matches!(simple.state, ReadState::Condition) {
+        if current == '\u{fffd}' {
             return Err(filter_err(format!("ldap: error reading rune at position {}", pos)));
         }
         pos += simple.step(&filter[pos..], current, width);
