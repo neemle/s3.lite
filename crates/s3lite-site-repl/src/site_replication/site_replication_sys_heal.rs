@@ -123,8 +123,7 @@ pub async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
             };
             let info = self.compute_site_replication_status(replication, obj_api, options).await?;
 
-            let dbg = self.heal_bucket(obj_api, &bucket, &info).await;
-            eprintln!("DBG heal {bucket} created={:?} deleted={:?} -> {:?} stats={:?}", bucket_info.created, bucket_info.deleted, dbg, info.bucket_stats.get(&bucket).map(|m| m.iter().map(|(k, v)| (k.clone(), v.has_bucket, v.bucket_marked_deleted)).collect::<Vec<_>>()));
+            let _ = self.heal_bucket(obj_api, &bucket, &info).await;
 
             if time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.deleted < bucket_info.created) {
                 self.heal_live_bucket(obj_api, &bucket, &info, &mut ilm_expiry_cfg_healed).await;

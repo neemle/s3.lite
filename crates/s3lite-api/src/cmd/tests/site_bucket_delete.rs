@@ -156,7 +156,6 @@ async fn a_delete_a_peer_refused_is_told_again_by_healing_until_it_is_done() {
 
     let removed = second.objects().delete_object(&Ctx::background(), BUCKET, OBJECT, ObjectOptions::default()).await;
     removed.expect("object removed");
-    eprintln!("DIRECT {:?} has={} ", tell_peers(&first).await, has_bucket(&second).await);
     first.app.repl.site_replication_sys.heal_buckets(&first.objects()).await.expect("healing");
 
     assert!(!has_bucket(&second).await, "the delete is carried out once the bucket is empty");
