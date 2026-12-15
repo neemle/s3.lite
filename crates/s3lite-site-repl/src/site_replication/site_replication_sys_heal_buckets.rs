@@ -78,7 +78,8 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
         }
         let presence = BucketPresence::survey(bucket_stats);
         // A bucket this site deleted and could not tell every peer of: told again, from its own record.
-        if presence.missing_bucket.contains(&self.deployment_id()) {
+        let deleted_here = bucket_stats.get(&self.deployment_id()).is_some_and(|summary| summary.bucket_marked_deleted);
+        if deleted_here || presence.missing_bucket.contains(&self.deployment_id()) {
             self.delete_bucket_hook(bucket, false).await?;
         }
         let latest_meta = bucket_stats.get(&presence.latest_id).map_or_default(|summary| summary.meta.clone());
