@@ -59,21 +59,38 @@ fn the_distribution_of_every_set_size_numbers_each_shard_once() {
     }
 }
 
+/// The shard numbers run on from the CRC-32 of "bucket/name" (0xeefbe41f), also in a set of more than 16 drives; a
+/// set without drives has none, and a shard number cannot name more than 255 drives.
 #[test]
-fn a_set_holds_one_to_sixteen_drives() {
-    for drives in [0, 17, 256] {
+fn a_set_of_any_size_a_shard_number_can_name_is_distributed() {
+    assert_eq!(V1Shards.distribution("bucket", b"name", 17), Ok((2..=17).chain([1]).collect()));
+    assert_eq!(V1Shards.distribution("bucket", b"name", 255), Ok((240..=255).chain(1..=239).collect()));
+    assert_eq!(V1Shards.distribution("bucket", b"name", 0), Ok(Vec::new()));
+    for drives in [256, 1000] {
         let refused = V1Shards.distribution("bucket", b"name", drives);
-        assert_eq!(refused, Err(ShardError::Invalid("a set holds 1 to 16 drives")));
+        assert_eq!(refused, Err(ShardError::Invalid("more drives than a shard number can name")));
     }
 }
 
 #[test]
 fn spellings_of_one_path_share_a_distribution() {
-    for name in ["a//b", "a/./b", "a/x/../b", "a/b/", "/a/b"] {
+    for name in ["a//b", "a/./b", "a/x/../b", "/a/b"] {
         for drives in 1..=16 {
             assert_eq!(distribution("bucket", name, drives), distribution("bucket", "a/b", drives), "{name}");
         }
     }
+}
+
+/// A name that ends in a slash keeps it in the path that is hashed: CRC-32 of "bucket/a/b/" is 0xdd0de0c2 and of
+/// "bucket/a/b" 0x0ff67b66.
+#[test]
+fn a_trailing_slash_is_part_of_the_distribution_path() {
+    for name in ["a/b/", "a//b/", "a/x/../b/"] {
+        assert_eq!(distribution("bucket", name, 3), [3, 1, 2], "{name}");
+        assert_eq!(distribution("bucket", name, 16), (4..=16).chain(1..=3).collect::<Vec<u8>>(), "{name}");
+    }
+    assert_eq!(distribution("bucket", "a/b", 3), [2, 3, 1]);
+    assert_eq!(distribution("bucket", "a/b", 16), (8..=16).chain(1..=7).collect::<Vec<u8>>());
 }
 
 #[test]

@@ -69,8 +69,10 @@ fn what_is_not_a_json_object_of_the_right_members_is_corrupt() {
     for record in records {
         assert_eq!(decoded(record), corrupt, "{record}");
     }
-    assert_eq!(with_pool("[]"), corrupt);
     assert_eq!(with_pool(r#"{"sets":{}}"#), corrupt);
+    assert_eq!(with_pool(r#"{"this":7}"#), corrupt);
+    // the pool may be written as an array of its members; one without members names no layout version
+    assert_eq!(with_pool("[]"), Err(LayoutError::UnknownFormat));
 }
 
 #[test]
@@ -86,13 +88,16 @@ fn an_older_layout_is_told_apart_from_an_unknown_one() {
 }
 
 #[test]
-fn an_unknown_kind_id_or_distribution_is_named() {
+fn an_unknown_kind_is_named_and_an_unknown_id_or_distribution_is_read_as_it_is() {
     let kind = decoded(r#"{"version":"1","format":"fs","xl":{"version":"3"}}"#);
     assert_eq!(kind, Err(LayoutError::CorruptedFormat("format")));
-    let id = decoded(r#"{"version":"1","format":"xl","id":"nonsense","xl":{"version":"3"}}"#);
-    assert_eq!(id, Err(LayoutError::CorruptedFormat("id")));
-    let distribution = with_pool(r#"{"version":"3","distributionAlgo":"MOD"}"#);
-    assert_eq!(distribution, Err(LayoutError::CorruptedFormat("distributionAlgo")));
+    // an id that is no UUID is kept with all-zero bytes
+    let id = decoded(r#"{"version":"1","format":"xl","id":"nonsense","xl":{"version":"3"}}"#).unwrap();
+    let deployment = id.deployment.expect("the record names one");
+    assert_eq!((deployment.text.as_str(), deployment.bytes), ("nonsense", [0; 16]));
+    // an unknown distribution names none
+    let distribution = with_pool(r#"{"version":"3","distributionAlgo":"MOD"}"#).unwrap();
+    assert_eq!(distribution.distribution, None);
 }
 
 #[test]

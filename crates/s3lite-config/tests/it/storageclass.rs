@@ -147,6 +147,7 @@ fn child_entry() {
 
 #[test]
 fn config_accessors_before_and_after_update() {
+    let _e = clean();
     let cfg = sc::Config::default();
     assert_eq!(cfg.get_parity_for_sc("REDUCED_REDUNDANCY"), -1);
     assert_eq!(cfg.get_parity_for_sc(""), -1);
@@ -179,6 +180,7 @@ fn config_accessors_before_and_after_update() {
 
 #[test]
 fn legacy_migration_writes_the_sub_system() {
+    let _e = clean();
     let mut server_config = config::Config::default();
     sc::set_storage_class(&mut server_config, &sc::Config::default());
     assert!(server_config.is_empty(), "nothing is written for an unset storage class");
@@ -191,6 +193,7 @@ fn legacy_migration_writes_the_sub_system() {
 
 #[test]
 fn legacy_migration_creates_a_missing_sub_system() {
+    let _e = clean();
     // used to panic on a config that had no storage_class entry yet
     let cfg = sc::lookup_config(&with(&[("standard", "EC:2")]), 8).unwrap();
     let mut empty = config::Config::default();

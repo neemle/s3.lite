@@ -114,8 +114,21 @@ fn a_folder_key_is_stored_under_its_marked_name() {
 #[test]
 fn a_key_that_would_leave_its_directory_is_refused() {
     let layout = V1Layout::default();
-    for key in ["", "/", "/a", "a//b", "a/../b", "a/ . /b", "a\\..\\b", "a\0b"] {
+    for key in ["", "//", "a//b", "a/../b", "a/ . /b", "a\\..\\b", "a\0b"] {
         assert_eq!(layout.stored_name(key), Err(LayoutError::InvalidPath), "{key:?}");
+    }
+}
+
+/// A leading slash is kept in the stored name and dropped when the path is joined; only a write refuses it.
+#[test]
+fn a_leading_slash_is_joined_away_and_refused_only_when_writing() {
+    let layout = V1Layout::default();
+    assert_eq!(layout.stored_name("/a"), Ok("/a".to_string()));
+    assert_eq!(layout.stored_name("/"), Ok("__XLDIR__".to_string()));
+    assert_eq!(layout.object_directory("bucket", "/a"), Ok("bucket/a".to_string()));
+    assert_eq!(layout.object_directory("bucket", "/"), Ok("bucket/__XLDIR__".to_string()));
+    for key in ["/", "/a"] {
+        assert_eq!(layout.check_write_key(key), Err(LayoutError::InvalidPath), "{key:?}");
     }
 }
 
