@@ -129,6 +129,23 @@ async fn a_delete_a_peer_refused_or_could_not_be_reached_is_reported() {
 }
 
 #[tokio::test]
+async fn what_is_left_of_a_deleted_bucket_stays_until_every_peer_heard_of_the_delete() {
+    let (world, peer) = world_with_peer().await;
+    let pools = world.install_pools();
+    let info = status_of(reported(LOCAL_ID, 0, 400), reported("west", 0, 300));
+    world.owe_bucket_delete(BUCKET).await;
+    peer.refuse("bucket");
+    assert!(heal(&world, &info).await.is_err(), "the refusal is reported");
+    assert_eq!(operations(&peer), vec![format!("silo-delete-bucket:{BUCKET}")], "no purge follows a delete the peer refused");
+    assert!(pools.deleted_on_peers.lock().is_empty(), "the marker of the deleted bucket stays, so the delete can be told again");
+
+    let (world, peer) = world_with_peer().await;
+    world.owe_bucket_delete(BUCKET).await;
+    heal(&world, &info).await.unwrap();
+    assert_eq!(operations(&peer), vec![format!("silo-delete-bucket:{BUCKET}"), format!("purge-deleted-bucket:{BUCKET}")], "once the peer heard of it the healing goes on to the purge");
+}
+
+#[tokio::test]
 async fn what_is_left_of_a_deleted_bucket_is_purged_once_no_site_has_it() {
     let (world, peer) = world_with_peer().await;
     let pools = world.install_pools();

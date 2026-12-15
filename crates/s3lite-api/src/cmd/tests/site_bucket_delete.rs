@@ -183,3 +183,27 @@ async fn a_peer_delete_keeps_a_bucket_with_object_lock() {
     assert!(tell_peers(&first).await.is_err(), "a bucket with object lock stays at the peer");
     assert!(has_bucket(&second).await);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delete_whose_marker_cannot_be_queued_still_cleans_the_metadata_of_the_bucket() {
+    let (first, _second) = joined_pair("delete-marker").await;
+    replicated_bucket(&first, MakeBucketOptions::default()).await;
+    let meta = first.objects().sys_dirs().meta().to_string();
+    let drives: Vec<PathBuf> = first.app.cells.rt.endpoints.read().local_disks_paths().iter().map(PathBuf::from).collect();
+    let metadata = |drive: &PathBuf| drive.join(&meta).join("buckets").join(BUCKET);
+    assert!(drives.iter().all(|drive| metadata(drive).is_dir()), "the bucket has its metadata on every drive");
+    // The queue of deleted buckets cannot be made: a file sits where its directory belongs.
+    for drive in &drives {
+        let queue = drive.join(&meta).join("buckets").join(".deleted");
+        let _ = std::fs::remove_dir_all(&queue);
+        std::fs::write(&queue, b"in the way").unwrap();
+    }
+
+    let scope = first.app.repl.site_replication_sys.bucket_delete_scope().await.expect("scope");
+    let options = DeleteBucketOptions { sr_delete_op: MARK_DELETE, sr_delete: Some(SrBucketDelete::local(scope)), ..Default::default() };
+    let error = first.objects().delete_bucket(&Ctx::background(), BUCKET, options).await;
+
+    assert!(error.is_err(), "the failure to queue the delete is reported");
+    assert!(!has_bucket(&first).await, "the bucket is gone");
+    assert!(drives.iter().all(|drive| !metadata(drive).exists()), "no metadata of the deleted bucket is left behind");
+}

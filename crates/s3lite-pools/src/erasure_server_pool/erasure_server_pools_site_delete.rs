@@ -27,12 +27,13 @@ impl ErasureServerPools {
         if options.sr_delete_op == MARK_DELETE && !options.force {
             self.restore_unless_gone(ctx, bucket).await?;
         }
+        // Finish cleanup after a committed delete even if the client disconnects: the original cleans the metadata
+        // before it queues the delete for the peers, so a failure of that queue leaves no metadata of a deleted bucket.
+        self.delete_all(&Ctx::background(), self.sys().meta(), &path_join(&[BUCKET_META_PREFIX, bucket])).await;
         // If site replication is configured, hold on to deleted bucket state until sites sync
         if options.sr_delete_op == MARK_DELETE {
             self.mark_bucket_deleted(bucket, record).await?;
         }
-        // Finish cleanup after a committed delete even if the client disconnects.
-        self.delete_all(&Ctx::background(), self.sys().meta(), &path_join(&[BUCKET_META_PREFIX, bucket])).await;
         Ok(())
     }
 
