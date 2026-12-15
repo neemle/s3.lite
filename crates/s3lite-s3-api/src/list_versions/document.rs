@@ -129,3 +129,6 @@ impl SerializeContent for Holder<'_> {
         put(s, "DisplayName", self.0.display_name.as_ref())
     }
 }
+
+#[cfg(test)]
+mod tests;

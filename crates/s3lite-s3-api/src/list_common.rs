@@ -133,3 +133,5 @@ pub(crate) fn named(objects: &[ObjectInfo]) -> impl Iterator<Item = &ObjectInfo>
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod entry_tag_tests;
