@@ -143,7 +143,7 @@ fn an_error_frame_of_the_nsqd_is_an_error_of_the_save() {
     *nsqd.reply.lock() = Reply::Error("E_BAD_TOPIC PUB topic name is not valid");
     let target = target_for(&nsqd.address, |_| {});
     let error = target.save(ev("b", "k")).unwrap_err().to_string();
-    assert!(error.starts_with("E_E_BAD_TOPIC"), "{error}");
+    assert_eq!(error, "E_BAD_TOPIC PUB topic name is not valid", "the frame of the nsqd is the error text of the producer");
 }
 
 #[test]
