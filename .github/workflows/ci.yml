@@ -15,7 +15,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, tmp/DOS-315-pools-probe2]
     tags: ['v*']
 
 concurrency:
@@ -567,7 +567,7 @@ jobs:
   coverage:
     name: coverage / ${{ matrix.group }}
     needs: unit
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 240
     strategy:
@@ -589,10 +589,14 @@ jobs:
         if: ${{ matrix.group == 'workspace' }}
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace
+          scripts/cov_run.sh workspace workspace --lcov
       - name: Ratchet check of every crate against its baseline
         if: ${{ matrix.group == 'workspace' }}
         run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json
+      - name: Probe - hits of the branches of the walk files of s3lite-pools
+        if: ${{ always() && matrix.group == 'workspace' }}
+        run: |
+          awk -F'[:,]' '/^SF:/{sf=$2} /^BRDA:/{ if (sf ~ /crates\/s3lite-pools\/src\/erasure_server_pool\/(erasure_server_pools_delete_complete|set_listing|entry_converter|walk_cancel|listing_merge)\.rs$/) print sf ":" $2 "," $3 "," $4 " taken=" $5 }' .check/cov/workspace.lcov
       - name: Own run and ratchet check of s3lite-testkit
         if: ${{ matrix.group == 'testkit' }}
         run: |
