@@ -1,10 +1,10 @@
 //! The healing loop: what the site that holds the latest state pushes to the peers that differ.
-use crate::fixture::{Linked, linked, make_bucket, system};
+use crate::fixture::{Linked, delete_bucket, linked, make_bucket, system};
 use crate::heal_support::{SCHEDULE, has_bucket, heal_until};
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions, ObjectLayer};
+use s3lite_ports::cmd::{MakeBucketOptions, ObjectLayer};
 use s3lite_services::admin_types::AddOrUpdateUserReq;
-use s3lite_services::cmd::{BUCKET_POLICY_CONFIG, get_sr_bucket_delete_op, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, NewServiceAccountOpts, parse_policy_strict_bytes, update_local_bucket_cors_metadata};
+use s3lite_services::cmd::{BUCKET_POLICY_CONFIG, BUCKET_QUOTA_CONFIG_FILE, BUCKET_SSE_CONFIG, BUCKET_TAGGING_CONFIG, NewServiceAccountOpts, parse_policy_strict_bytes, update_local_bucket_cors_metadata};
 use s3lite_services::cmd::SrDeps;
 use s3lite_testkit::site_pair::SiteNode;
 use std::time::Duration;
@@ -30,8 +30,7 @@ async fn a_bucket_the_peer_misses_is_created_there() {
 async fn a_bucket_deleted_on_one_site_is_deleted_on_the_peer() {
     let Linked { first, second, .. } = linked("heal-delete").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    let options = DeleteBucketOptions { sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
-    first.server.objects().delete_bucket(&Ctx::background(), "photos", options).await.unwrap();
+    delete_bucket(&first, "photos").await;
     heal_until(&first, "bucket gone from the peer", || async { !has_bucket(&second, "photos").await }).await;
 }
 
