@@ -49,3 +49,9 @@ async fn an_unconfigured_site_leaves_objects_alone_during_startup_and_peer_opera
     assert!(storage.lock_paths.lock().is_empty());
     assert!(!sr.is_enabled());
 }
+
+#[tokio::test]
+async fn a_deployment_without_site_replication_has_no_site_group_to_name_in_a_bucket_delete() {
+    let sr = DisabledSiteReplication;
+    assert!(sr.bucket_delete_scope().await.unwrap().is_empty());
+}

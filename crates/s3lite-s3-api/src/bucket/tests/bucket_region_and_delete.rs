@@ -200,6 +200,7 @@ fn replicated_delete(stored: Option<&str>) -> (S3Request<DeleteBucketInput>, Arc
     let input = DeleteBucketInput { bucket: "bucket".into(), ..Default::default() };
     let (request, objects, _) = request("DeleteBucket", Method::DELETE, input, "", script, ScriptPolicy::default(), ScriptMetadata::default());
     let state = Prepared::of(&request.extensions).state;
+    state.repl.replication_pool.set(None);
     install_site_replication(state);
     *site_replication_system(&state.repl).enabled.write() = true;
     (request, objects)
