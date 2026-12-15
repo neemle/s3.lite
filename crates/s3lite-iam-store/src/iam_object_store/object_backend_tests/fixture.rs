@@ -26,7 +26,6 @@ use std::sync::{Arc, Mutex, Once};
 use crate::{admin_types, s3_client::pkg::tags};
 
 mod shared;
-mod default_vendor;
 type ObjectRecords = BTreeMap<String, (ObjectInfo, Vec<u8>)>;
 
 pub(crate) struct MemoryObjects {
