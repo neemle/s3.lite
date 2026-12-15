@@ -60,14 +60,20 @@ fn parse_dsn(dsn: &str, dialing: bool) -> Result<::mysql::Opts> {
     if let Some(socket) = netaddr.strip_prefix("unix(").and_then(|addr| addr.strip_suffix(')')) {
         return Ok(builder.socket(Some(socket)).into());
     }
-    let address = mysql_net_addr(netaddr)?;
-    let (host, port) = match mysql_host_port(address) {
-        Err(error) if dialing => return Err(error),
-        // the address keeps its host, the connection cannot be made; a parse alone takes the default port
-        Err(_) => (address.rsplit_once(':').map_or(address, |(host, _)| host), DEFAULT_PORT),
-        Ok(parts) => parts,
-    };
+    let (host, port) = dsn_endpoint(netaddr, dialing)?;
     Ok(builder.ip_or_hostname(Some(host)).tcp_port(port).into())
+}
+
+// The host and the port of the network address of a DSN.
+#[cfg(feature = "mysql")]
+fn dsn_endpoint(netaddr: &str, dialing: bool) -> Result<(&str, u16)> {
+    let address = mysql_net_addr(netaddr)?;
+    match mysql_host_port(address) {
+        Err(error) if dialing => Err(error),
+        // the address keeps its host, the connection cannot be made; a parse alone takes the default port
+        Err(_) => Ok((address.rsplit_once(':').map_or(address, |(host, _)| host), DEFAULT_PORT)),
+        Ok(parts) => Ok(parts),
+    }
 }
 
 // net(addr) -> addr
