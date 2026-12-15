@@ -28,7 +28,8 @@ jobs:
           target-cache: "false"
       - name: probe
         run: |
-          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test --locked --no-fail-fast -p s3lite-site-repl --lib -p s3lite-api --lib -p s3lite-services --test site --test site_cov > probe.log 2>&1 || true
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test --locked --no-fail-fast -p s3lite-site-repl -p s3lite-api --lib > probe.log 2>&1 || true
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test --locked --no-fail-fast -p s3lite-services --test site --test site_cov >> probe.log 2>&1 || true
           grep -aE "FAILED|panicked|^error|test result|Running" probe.log | grep -av "\.\.\. ok" | head -80
           grep -aA6 "^failures:" probe.log | head -60 || true
       - name: Hand the checkout back to the runner user
