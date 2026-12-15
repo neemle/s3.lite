@@ -85,8 +85,8 @@ test_metadata_names_keep_the_case_of_the_server() {
 }
 
 
-test_a_delete_marker_lists_only_what_sdk_clients_show() {
-  eq "a marker" '{"Key":"a b","VersionId":"v","marker":true}' \
+test_a_delete_marker_lists_what_the_server_wrote() {
+  eq "a marker" '{"Key":"a b","VersionId":"v","ETag":"","Size":"0","StorageClass":"S","marker":true}' \
     "$(jq -cn -L "$BED" 'include "xml"; {Key: "a+b", VersionId: "v", ETag: "", Size: "0", StorageClass: "S"} | listed_entry(true)')"
   eq "a version" '{"Key":"k","ETag":"e","marker":false}' \
     "$(jq -cn -L "$BED" 'include "xml"; {Key: "k", ETag: "e"} | listed_entry(false)')"

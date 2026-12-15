@@ -6,7 +6,7 @@ use crate::pkg::policy;
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use crate::cmd::admin_handlers_users::constants::{ALL_GROUPS_FILE, ALL_POLICIES_FILE, ALL_SVC_ACCTS_FILE, ALL_USERS_FILE, GROUP_POLICY_MAPPINGS_FILE, IAM_ASSETS_DIR, IAM_EXPORT_FILES, MAX_IAM_IMPORT_SIZE, USER_POLICY_MAPPINGS_FILE};
-use crate::cmd::admin_handlers_users::item_account::{exported_user, import_fail, import_failed, imported_session_policy, json_document, mapped_policy_names, zip_entry_json};
+use crate::cmd::admin_handlers_users::item_account::{exported_user, import_fail, import_failed, imported_session_policy, json_document, mapped_policy_names, policy_import_failed, zip_entry_json};
 use crate::cmd::admin_handlers_users::service_policy::imported_service_account_opts;
 use crate::cmd::admin_handlers_users::iam_import::IamImport;
 use crate::cmd::admin_handlers_users::mapping::Mapping;
@@ -110,7 +110,7 @@ impl AdminAPIHandlers {
                 res.added.policies.push(policy_name.clone());
                 self.app.iam.iam_sys.set_policy(&call.ctx, policy_name, pol.clone()).await.map(|_| ())
             };
-            result.map_err(|error| import_failed(call, &error, file, policy_name))?;
+            result.map_err(|error| policy_import_failed(call, &error, file, policy_name))?;
         }
         Ok(())
     }

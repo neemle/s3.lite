@@ -2,6 +2,8 @@ use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::EngineHost;
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_stored_model::{SetHash, SetPlacement};
 use s3lite_rt::supervisor::spawn_supervised;
 use siphasher::sip::SipHasher24;
 use std::hash::Hasher;
@@ -152,6 +154,21 @@ pub fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
         // Unknown algorithm returns -1, also if cardinality is lesser than 0.
         -1
     }
+}
+
+/// [`hash_key`] asked of a disk format crate: the same set, and the same -1 for an unknown algorithm or a pool without sets.
+pub fn set_index(format: &dyn ShardFormat, algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+    let hash = match algo {
+        FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 => SetHash::Crc32,
+        FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 | FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3 => SetHash::SipHash,
+        _ => return -1,
+    };
+    let placement = SetPlacement {
+        hash,
+        deployment: id,
+        sets: usize::try_from(cardinality).unwrap_or(0),
+    };
+    format.set_of(key.as_bytes(), &placement).map_or(-1, |set| set as i32)
 }
 
 // Whether a copy within one set that only changes the metadata is done in place, and whether it only adds a
