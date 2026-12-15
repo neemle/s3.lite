@@ -181,3 +181,48 @@ async fn a_bucket_can_be_deleted_when_background_replication_is_disabled() {
     assert_eq!(objects.asked(), ["get_bucket_info bucket", "delete_bucket bucket"]);
     assert_eq!(*notifier.calls.lock(), [format!("deliver_entry {}", event::BUCKET_REMOVED)]);
 }
+
+/// A DeleteBucket on a site with replication whose stored state is read as `stored`.
+fn replicated_delete(stored: Option<&str>) -> (S3Request<DeleteBucketInput>, Arc<ScriptedObjects>) {
+    use crate::doubles_tests::StoredObject;
+    use s3lite_services::cmd::{install_site_replication, site_replication_system};
+    use s3lite_types::cmd::ObjectInfo;
+
+    let meta = ScriptedObjects::default().sys_dirs().meta().to_string();
+    let script = ScriptedObjects {
+        bucket: Some(BucketInfo::default()),
+        stored_object: stored.map(|state| StoredObject {
+            info: ObjectInfo { bucket: meta, name: "config/silo/site-replication/state.json".into(), size: state.len() as i64, ..Default::default() },
+            data: state.as_bytes().to_vec(),
+        }),
+        ..Default::default()
+    };
+    let input = DeleteBucketInput { bucket: "bucket".into(), ..Default::default() };
+    let (request, objects, _) = request("DeleteBucket", Method::DELETE, input, "", script, ScriptPolicy::default(), ScriptMetadata::default());
+    let state = Prepared::of(&request.extensions).state;
+    install_site_replication(state);
+    *site_replication_system(&state.repl).enabled.write() = true;
+    (request, objects)
+}
+
+#[tokio::test]
+async fn a_delete_on_a_replicated_site_names_the_site_group_it_belongs_to() {
+    let (request, objects) = replicated_delete(Some(r#"{"version":1,"srState":{"name":"London"}}"#));
+
+    Adapter.delete_bucket(request).await.unwrap();
+
+    let deleted = objects.deleted_buckets.lock();
+    let options = &deleted[0].1;
+    assert_eq!(options.sr_delete_op, s3lite_ports::cmd::engine_vocab::MARK_DELETE);
+    let record = options.sr_delete.as_ref().expect("the delete is recorded for the peers");
+    assert!(record.is_local() && !record.scope.is_empty(), "the delete of this site names its site group: {record:?}");
+}
+
+#[tokio::test]
+async fn a_replicated_site_that_cannot_tell_its_site_group_deletes_no_bucket() {
+    let (request, objects) = replicated_delete(None);
+
+    Adapter.delete_bucket(request).await.unwrap_err();
+
+    assert!(objects.deleted_buckets.lock().is_empty());
+}
