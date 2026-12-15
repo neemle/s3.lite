@@ -2,7 +2,7 @@
 use crate::batch_objects_tests::BatchObjects;
 use crate::{
     AppState, BatchJobExpire, BatchJobKeyRotateV1, BatchJobReplicateCredentials, BatchJobReplicateSource,
-    BatchJobReplicateTarget, BatchJobReplicateV1, BatchJobRequest,
+    BatchJobReplicateTarget, BatchJobReplicateV1, BatchJobRequest, batch_job_replicate_resource_remote,
 };
 use s3lite_ctx::Ctx;
 use s3lite_types::cmd::BucketNameInvalid;
@@ -55,8 +55,13 @@ async fn a_replication_job_refuses_an_invalid_name_of_its_local_bucket() {
     };
     let mut replicate = BatchJobReplicateV1 {
         api_version: API_VERSION.to_string(),
-        source: BatchJobReplicateSource { bucket: BAD.to_string(), ..Default::default() },
+        source: BatchJobReplicateSource {
+            type_: batch_job_replicate_resource_remote(),
+            bucket: BAD.to_string(),
+            ..Default::default()
+        },
         target: BatchJobReplicateTarget {
+            type_: batch_job_replicate_resource_remote(),
             bucket: "archive".to_string(),
             endpoint: "http://target.example.com".to_string(),
             creds,
