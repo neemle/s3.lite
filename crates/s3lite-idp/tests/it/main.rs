@@ -29,4 +29,5 @@ mod openid_failures;
 mod panics;
 mod plugin_failures;
 mod plugins;
+mod refusals;
 mod validate;

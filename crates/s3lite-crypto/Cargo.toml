@@ -50,7 +50,7 @@ tokio-util = { workspace = true }
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }
 axum = { workspace = true, default-features = false, features = ["form", "http1", "matched-path", "original-uri", "query", "tokio", "tower-log", "tracing"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "macros", "signal"] }
 x509-parser = { workspace = true, features = ["verify"] }
 
 [lints]
