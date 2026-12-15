@@ -5,6 +5,7 @@
 !.cargo/
 !crates/
 !src/
+!third_party/
 !LICENSE
 !NOTICE
 crates/*/target
