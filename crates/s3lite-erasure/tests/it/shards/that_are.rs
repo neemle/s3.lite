@@ -142,32 +142,40 @@ async fn preferred_readers_are_read_first() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn short_reads_cannot_fill_the_requested_range() {
+async fn short_reads_are_completed_and_a_shard_that_ends_early_fails_the_read() {
+    // a reader that serves half a shard per call is read again until the shard is full (io.ReadFull of the reference)
     let data = payload(300);
     let behaviours = vec![Some(Behaviour::ServeAtMost(SHARD / 2)); TOTAL];
     let shelf = Shelf::new(&shards_of(&data), &behaviours);
-    let (_, written, error) = decode(&shelf, (0, 128), 300, &[]).await;
-    assert_eq!(written, -1);
-    assert!(error.unwrap().to_string().contains("not enough data"), "four half shards are 64 of the 128 bytes");
-
-    // enough data for the length but the offset skips all of it: less was written than asked
+    let (out, written, error) = decode(&shelf, (0, 128), 300, &[]).await;
+    assert_eq!((out, written), (data[..128].to_vec(), 128));
+    assert!(error.is_none(), "{error:?}");
     let (out, written, error) = decode(&shelf, (100, 20), 300, &[]).await;
-    assert!(out.is_empty());
-    assert_eq!(written, 0);
-    assert!(s3lite_errkit::has(&error.unwrap(), &SE::LessData));
+    assert_eq!((out, written), (data[100..120].to_vec(), 20));
+    assert!(error.is_none(), "{error:?}");
+
+    // every shard file ends after the first block: the second block cannot be read from any drive
+    let mut truncated = shards_of(&data);
+    for shard in &mut truncated {
+        shard.truncate(SHARD);
+    }
+    let shelf = Shelf::new(&truncated, &serving());
+    let (out, written, error) = decode(&shelf, (0, 300), 300, &[]).await;
+    assert_eq!((out, written), (data[..128].to_vec(), -1), "the first block was delivered");
+    assert!(s3lite_errkit::has(&error.unwrap(), &ErasureError::ReadQuorum));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn shards_of_different_lengths_cannot_be_reconstructed() {
+async fn a_truncated_shard_and_a_missing_one_are_rebuilt_from_the_parity_and_reported() {
     let data = payload(128);
+    let mut shards = shards_of(&data);
+    shards[0].truncate(8);
     let mut behaviours = serving();
-    behaviours[0] = Some(Behaviour::ServeAtMost(8));
     behaviours[3] = Some(Behaviour::Fail(SE::FileNotFound));
-    let shelf = Shelf::new(&shards_of(&data), &behaviours);
+    let shelf = Shelf::new(&shards, &behaviours);
     let (out, written, error) = decode(&shelf, (0, 128), 128, &[]).await;
-    assert!(out.is_empty());
-    assert_eq!(written, -1);
-    assert!(error.unwrap().to_string().contains("shard sizes do not match"));
+    assert_eq!((out, written), (data, 128));
+    assert!(s3lite_errkit::has(&error.expect("the caller is told to heal"), &SE::FileNotFound), "a missing shard file wins over a corrupt one");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -103,7 +103,7 @@ async fn supervise_gives_up_after_max_restarts() {
     let t0 = tokio::time::Instant::now();
     let seen = supervise(make(|_| Box::pin(async { panic!("always") })), 2, Duration::from_secs(1)).await;
     assert_eq!(seen.len(), 3, "the first run plus two restarts");
-    assert_eq!(t0.elapsed(), Duration::from_secs(3));
+    assert_eq!(t0.elapsed(), Duration::from_secs(2), "back-off only between attempts, none after the last one");
     // no restarts allowed
     let seen = supervise(make(|_| Box::pin(async { panic!("once") })), 0, Duration::from_secs(1)).await;
     assert_eq!(seen.len(), 1);

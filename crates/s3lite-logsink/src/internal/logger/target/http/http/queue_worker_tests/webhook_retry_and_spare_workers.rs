@@ -130,6 +130,6 @@ fn a_spare_worker_hands_over_its_batch_and_leaves_the_queue_for_the_main_worker(
         LOG_CH_BUFFERS.lock().remove(&replacement.name()).unwrap()
     };
     assert!(found_migration_work);
-    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [existing, interrupted]);
+    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [existing], "the batch the worker holds in memory is not handed over");
     assert_eq!(local_queue.try_iter().collect::<Vec<_>>(), [queued]);
 }

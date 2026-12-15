@@ -12,7 +12,7 @@ async fn the_release_deadline_includes_time_spent_in_retries() {
     node.reply(
         Operation::WriteUnlock,
         [
-            Reply::RefuseAfter(Duration::from_millis(40)),
+            Reply::Error,
             Reply::Delay(Duration::from_secs(1)),
         ],
     );
