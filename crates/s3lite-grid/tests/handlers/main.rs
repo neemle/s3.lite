@@ -3,6 +3,7 @@
 mod text;
 mod unwritable;
 mod subroute_assert;
+mod expired_stream;
 mod assert_remote;
 mod registration_cannot;
 mod named_rounds_serve;
