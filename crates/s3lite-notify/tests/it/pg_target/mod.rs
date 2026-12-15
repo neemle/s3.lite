@@ -10,5 +10,7 @@ mod behaviour;
 mod postgres;
 mod error_format;
 mod connection_queue;
+mod connection_strings;
 mod session;
+mod tls;
 
