@@ -13,15 +13,18 @@ fn refusal(data_shards: u8, parity_shards: u8, block_size: i64) -> Option<ShardE
 fn a_geometry_no_set_can_hold_is_refused_with_its_reason() {
     let cases = [
         ((0, 1, 8), "no data shards"),
-        ((9, 8, 8), "more shards than a set has drives"),
-        ((2, 3, 8), "more parity than data shards"),
+        ((200, 57, 8), "more than 256 shards"),
+        ((255, 255, 8), "more than 256 shards"),
         ((2, 1, 0), "block size not positive"),
         ((2, 1, -1), "block size not positive"),
     ];
     for ((data, parity, block), reason) in cases {
         assert_eq!(refusal(data, parity, block), Some(ShardError::Invalid(reason)));
     }
-    assert_eq!(refusal(8, 8, 8), None);
+    // up to 256 shards are coded, also more than a set has drives today and more parity than data
+    for (data, parity) in [(8, 8), (9, 8), (2, 3), (128, 128), (255, 1)] {
+        assert_eq!(refusal(data, parity, 8), None, "{data}+{parity}");
+    }
 }
 
 #[test]
