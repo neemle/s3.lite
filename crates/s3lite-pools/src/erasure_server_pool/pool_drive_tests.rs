@@ -44,6 +44,7 @@ pub(crate) struct TestDrive {
     volumes: Mutex<Vec<VolInfo>>,
     pub(crate) volume_creation_failure: Option<StorageError>,
     pub(crate) volume_listing_failure: Option<StorageError>,
+    pub(crate) volume_deletion_failure: Option<StorageError>,
     /// How long this drive takes to list its volumes, as a drive that hangs.
     pub(crate) volume_listing_delay: Option<std::time::Duration>,
     /// The name whose reads this drive answers only after the delay: a drive too slow for the reader that asked.
@@ -148,6 +149,7 @@ impl TestDrive {
             volumes: Mutex::new(Vec::new()),
             volume_creation_failure: None,
             volume_listing_failure: None,
+            volume_deletion_failure: None,
             volume_listing_delay: None,
             read_delay: None,
             strict_volumes: false,
@@ -591,6 +593,9 @@ impl StorageAPI for TestDrive {
     }
 
     async fn delete_vol(&self, _ctx: &Ctx, volume: String, _force_delete: bool) -> Result<()> {
+        if let Some(error) = self.volume_deletion_failure {
+            return Err(error.into());
+        }
         let mut volumes = self.volumes.lock();
         match volumes.iter().position(|known| known.name == volume) {
             Some(index) => {
