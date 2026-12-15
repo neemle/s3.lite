@@ -37,7 +37,7 @@ jobs:
           target: cov-workspace
           target-cache: "false"
       - name: Full export instead of the summary (probe only)
-        run: sed -i 's/--json --summary-only --output-path/--json --output-path/' scripts/cov_run.sh
+        run: sed -i -e 's/--json --summary-only --output-path/--json --output-path/' -e 's/SEL=(--workspace --lib)/SEL=(--workspace --lib --no-fail-fast)/' scripts/cov_run.sh
       - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
