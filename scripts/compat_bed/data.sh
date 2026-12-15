@@ -258,15 +258,35 @@ data_settings() {
   done
 }
 
+DATA_GROUPS=(plain versions locking encrypted compressed settings)
+
+# data_group <name>: one group of the data set, its operations in a list of their own
+data_group() {
+  local since=${EPOCHREALTIME/./} OPS="$OPS.$1"
+  : >"$OPS"
+  "data_$1"
+  PHASES="$OPS.time" took "${TURN:-} data group: $1" "$since"
+}
+
+# the groups write to buckets of their own, so they run side by side; their operations and times are listed in the order
+# of the groups, whatever order they ran in. Each runs in a process group of its own, so that a case that fails can stop
+# it with all it started (stop_writers)
 write_initial() {
+  local group pids=()
   mkdir -p "$CTX/pending" "$CTX/versions"
   : >"$CTX/open"
-  data_plain
-  data_versions
-  data_locking
-  data_encrypted
-  data_compressed
-  data_settings
+  for group in "${DATA_GROUPS[@]}"; do
+    set -m
+    data_group "$group" </dev/null &
+    set +m
+    pids+=($!)
+  done
+  wait_all "${pids[@]}"
+  for group in "${DATA_GROUPS[@]}"; do
+    cat "$OPS.$group" >>"$OPS"
+    cat "$OPS.$group.time" >>"${PHASES:-/dev/null}"
+    rm "$OPS.$group" "$OPS.$group.time"
+  done
 }
 
 # --- on top of what the other server wrote ----------------------------------------------------------------------------

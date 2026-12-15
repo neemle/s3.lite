@@ -1,4 +1,5 @@
 //! Integration tests of s3lite-bucket-rules: public contract only (`s3lite_bucket_rules::{domain, internal}`).
+mod boundaries;
 mod clock_failure;
 mod common;
 mod cors;

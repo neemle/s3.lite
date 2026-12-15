@@ -30,11 +30,10 @@ fn client_config(plan: &DialPlan) -> Result<ClientConfig> {
         check_name: plan.check == ServerCheck::IssuerAndName,
         provider: provider.clone(),
     };
-    Ok(ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth())
+    ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map(|builder| builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth())
+        .map_err(Into::into)
 }
 
 fn issuer_verifier(plan: &DialPlan, provider: &Arc<CryptoProvider>) -> Result<Option<Arc<WebPkiServerVerifier>>> {
@@ -42,7 +41,7 @@ fn issuer_verifier(plan: &DialPlan, provider: &Arc<CryptoProvider>) -> Result<Op
         return Ok(None);
     }
     let roots = Arc::new(root_store(plan.root_cert.as_deref())?);
-    Ok(Some(WebPkiServerVerifier::builder_with_provider(roots, provider.clone()).build()?))
+    WebPkiServerVerifier::builder_with_provider(roots, provider.clone()).build().map(Some).map_err(Into::into)
 }
 
 fn root_store(root_cert: Option<&str>) -> Result<RootCertStore> {
