@@ -9,6 +9,8 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::VolInfo;
 use s3lite_types::reloc::usage_cache::DataUsageEntry;
 
+#[path = "fresh_disk_healing_tests/fresh_disk_checkpoints.rs"]
 mod fresh_disk_checkpoints;
+#[path = "fresh_disk_healing_tests/fresh_disk_resumption.rs"]
 mod fresh_disk_resumption;
 use fresh_disk_checkpoints::*;

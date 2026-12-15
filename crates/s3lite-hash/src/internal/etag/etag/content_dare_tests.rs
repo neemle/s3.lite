@@ -4,5 +4,7 @@ use super::*;
 use aes_gcm::aead::{Aead, KeyInit};
 use hmac::{Hmac, Mac};
 
+#[path = "content_dare_tests/content_md5_etags.rs"]
 mod content_md5_etags;
+#[path = "content_dare_tests/content_dare_packages.rs"]
 mod content_dare_packages;

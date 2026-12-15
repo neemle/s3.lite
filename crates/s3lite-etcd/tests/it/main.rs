@@ -8,6 +8,7 @@ mod cmd_etcd;
 mod common;
 mod config_etcd;
 mod dns_coredns;
+mod dns_hosts;
 mod dns_operator;
 mod dns_path;
 mod fake_etcd;

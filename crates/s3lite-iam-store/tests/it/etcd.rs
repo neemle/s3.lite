@@ -1,0 +1,149 @@
+use s3lite_iam_store::AppState;
+use s3lite_iam_store::AuthCtx;
+use s3lite_ports::ports::iam::IAMStorageAPI;
+use s3lite_types::domain::types::IamError;
+use s3lite_types::reloc::iam::{
+    GroupInfo, IAM_CONFIG_USERS_PREFIX, PolicyDoc, REG_USER, SRV_USERS_SYS_TYPE, STS_USER, UserIdentity,
+    get_group_info_path, get_policy_doc_path, get_user_identity_path,
+};
+use s3lite_iam_store::{IAMEtcdStore, new_iam_etcd_store};
+use s3lite_ctx::Ctx;
+use s3lite_etcd::{EtcdClient, RawEvent};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+mod memory_kv;
+use memory_kv::{MemoryKv, PausedRange, RangePause, ScriptedWatch};
+mod store_workflows;
+mod revision_workflows;
+mod credential_workflows;
+mod cache_notifications;
+mod policy_workflows;
+mod batch_and_persistence;
+mod group_workflows;
+mod read_failures;
+mod revocation_cleanup;
+mod listing_boundaries;
+mod store_refusals;
+mod status_and_token_boundaries;
+mod load_failures;
+mod membership_lookup_failures;
+mod stored_identity_records;
+mod sts_mapping_failures;
+mod record_write_failures;
+mod revision_lock_failures;
+mod kms_refusal;
+mod shared_removals;
+
+fn local_etcd() -> (IAMEtcdStore, Arc<MemoryKv>) {
+    let app = Box::leak(Box::new(AppState::new()));
+    etcd_in_app(app)
+}
+
+fn etcd_in_app(app: &'static AppState) -> (IAMEtcdStore, Arc<MemoryKv>) {
+    let backend = Arc::new(MemoryKv::default());
+    let client = EtcdClient::with_backend(backend.clone(), "tenant/");
+    let store = new_iam_etcd_store(Arc::new(client), SRV_USERS_SYS_TYPE.to_owned(), AuthCtx::of(app));
+    (store, backend)
+}
+
+#[tokio::test]
+async fn etcd_identity_reload_uses_the_record_key_and_filters_tombstones() {
+    let (store, _backend) = local_etcd();
+    let api: &dyn IAMStorageAPI = &store;
+    let ctx = Ctx::background();
+    let key = get_user_identity_path("reader", REG_USER);
+    let retired = get_user_identity_path("retired", REG_USER);
+    let mut identity = UserIdentity::default();
+    identity.credentials.secret_key = "local-test-key".into();
+    identity.credentials.comment = "older identity description".into();
+    api.save_iam_config(&ctx, &identity, &key, Vec::new()).await.unwrap();
+    let tombstone = UserIdentity { deleted: true, ..Default::default() };
+    api.save_iam_config(&ctx, &tombstone, &retired, Vec::new()).await.unwrap();
+
+    let mut loaded = HashMap::new();
+    api.load_users(&ctx, REG_USER, &mut loaded).await.unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded["reader"].credentials.access_key, "reader");
+    assert_eq!(loaded["reader"].credentials.description, "older identity description");
+    assert_eq!(api.load_secret_key(&ctx, "reader", REG_USER).await.unwrap(), "local-test-key");
+    assert!(s3lite_errkit::has(&api.load_secret_key(&ctx, "retired", REG_USER).await.unwrap_err(), &IamError::NoSuchUser));
+
+    api.delete_iam_config(&ctx, &key).await.unwrap();
+    let error = api.load_user(&ctx, "reader", REG_USER, &mut loaded).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &IamError::NoSuchUser));
+}
+
+#[tokio::test]
+async fn etcd_bulk_reload_skips_corrupt_sts_records_and_reports_corrupt_regular_users() {
+    let (store, _backend) = local_etcd();
+    let ctx = Ctx::background();
+    for kind in [STS_USER, REG_USER] {
+        let valid_path = get_user_identity_path("active", kind);
+        store.save_iam_config(&ctx, &UserIdentity::default(), &valid_path, Vec::new()).await.unwrap();
+        let corrupt_path = get_user_identity_path("damaged", kind);
+        store.client.put(&corrupt_path, b"{", None).await.unwrap();
+    }
+
+    let mut loaded = HashMap::new();
+    store.load_users(&ctx, STS_USER, &mut loaded).await.unwrap();
+    assert_eq!(loaded.keys().collect::<Vec<_>>(), ["active"]);
+    let error = store.load_users(&ctx, REG_USER, &mut HashMap::new()).await.unwrap_err();
+    assert!(error.downcast_ref::<serde_json::Error>().is_some(), "{error:#}");
+}
+
+#[tokio::test]
+async fn etcd_group_and_policy_lists_keep_live_documents_and_ignore_tombstones() {
+    let (store, _backend) = local_etcd();
+    let ctx = Ctx::background();
+    let live_group = GroupInfo { members: vec!["reader".to_owned()], ..Default::default() };
+    let retired_group = GroupInfo { deleted: true, ..Default::default() };
+    store.save_iam_config(&ctx, &live_group, &get_group_info_path("readers"), Vec::new()).await.unwrap();
+    store.save_iam_config(&ctx, &retired_group, &get_group_info_path("retired"), Vec::new()).await.unwrap();
+
+    let mut groups = HashMap::new();
+    store.load_groups(&ctx, &mut groups).await.unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups["readers"].members, ["reader"]);
+
+    let definition = serde_json::from_str(r#"{"Version":"2012-10-17","Statement":[{
+        "Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::reports"
+    }]}"#).unwrap();
+    let live_policy = PolicyDoc { version: 1, policy: definition, ..Default::default() };
+    let retired_policy = PolicyDoc { version: 1, deleted: true, ..Default::default() };
+    store.save_iam_config(&ctx, &live_policy, &get_policy_doc_path("reports"), Vec::new()).await.unwrap();
+    store.save_iam_config(&ctx, &retired_policy, &get_policy_doc_path("retired"), Vec::new()).await.unwrap();
+
+    let mut docs = HashMap::new();
+    store.load_policy_docs(&ctx, &mut docs).await.unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs["reports"].policy, live_policy.policy);
+    let error = store.load_policy_doc(&ctx, "retired", &mut docs).await.unwrap_err();
+    assert!(s3lite_errkit::has(&error, &IamError::NoSuchPolicy));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_public_etcd_watcher_recovers_from_a_disconnection_and_stops_on_cancellation() {
+    let (store, backend) = local_etcd();
+    let key = get_user_identity_path("reader", REG_USER);
+    let event = RawEvent::Put(format!("tenant/{key}").into_bytes());
+    let disconnected = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
+    let watch = ScriptedWatch(VecDeque::from([Ok(vec![event])]));
+    {
+        let mut scripts = backend.watches.lock().unwrap();
+        scripts.push_back(Err(disconnected.into()));
+        scripts.push_back(Ok(Box::new(watch)));
+    }
+
+    let ctx = Ctx::background().child();
+    let storage: Arc<dyn IAMStorageAPI> = Arc::new(store);
+    let watcher = storage.as_watcher().unwrap();
+    let mut receiver = watcher.watch(&ctx, IAM_CONFIG_USERS_PREFIX);
+    let timeout = std::time::Duration::from_secs(3);
+    let update = tokio::time::timeout(timeout, receiver.recv()).await.unwrap().unwrap();
+    assert!(update.is_created);
+    assert_eq!(update.key_path, key);
+
+    ctx.cancel();
+    assert!(tokio::time::timeout(timeout, receiver.recv()).await.unwrap().is_none());
+    assert!(backend.watch_prefixes.lock().unwrap().len() >= 2);
+}
