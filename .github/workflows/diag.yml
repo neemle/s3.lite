@@ -12,16 +12,24 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Lines and branches covered in one of the two runs only
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 892843ccf64f19ed2282a650749ab93ee158f431
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Regions and branch sides covered in one of the two runs only
         run: |
-          for run in 49388380983 49404802356; do
-            gh run download "$run" -R "$GITHUB_REPOSITORY" -n integration -D "r$run"
-            awk -F'[:,]' '
-              /^SF:/ { file = substr($0, 4); sub("^/work/", "", file) }
-              /^DA:/ { key = file ":" $2 " line"; hit[key] += ($3 > 0) }
-              /^BRDA:/ { key = file ":" $2 " branch " $3 "." $4; hit[key] += ($5 != "-" && $5 > 0) }
-              END { for (k in hit) print k "\t" (hit[k] > 0) }
-            ' "$(find "r$run" -name integration.lcov)" | sort > "$run.tsv"
-            wc -l "$run.tsv"
+          for run in 49421828138 49434733890; do
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n integration -D "$RUNNER_TEMP/r$run"
           done
-          join -t "$(printf '\t')" 49388380983.tsv 49404802356.tsv | awk -F'\t' '$2 != $3 { print "FLIP " $1 " " $2 ">" $3 }'
+          one=$(find "$RUNNER_TEMP/r49421828138" -name integration.points.tsv.gz)
+          two=$(find "$RUNNER_TEMP/r49434733890" -name integration.points.tsv.gz)
+          git diff --name-only 51b47ce97b483030892574b5fc49ab03d5899d13 afba4b094c8cdac9ed7c46f33ded5d98d3bd1dc5 > "$RUNNER_TEMP/changed"
+          echo "main moved between the runs; files changed:"; sed 's/^/CHANGED /' "$RUNNER_TEMP/changed"
+          scripts/cov_integration.sh flips "$one" "$two" > "$RUNNER_TEMP/flips"
+          git checkout -q afba4b094c8cdac9ed7c46f33ded5d98d3bd1dc5
+          while read -r place kind change; do
+            file=${place%%:*}; rest=${place#*:}; line=${rest%%:*}
+            if grep -qxF "$file" "$RUNNER_TEMP/changed"; then continue; fi
+            printf 'FLIP %s %s %s | %s\n' "$place" "$kind" "$change" "$(sed -n "${line}p" "$file" | sed 's/^ *//' | cut -c1-110)"
+          done < "$RUNNER_TEMP/flips"
