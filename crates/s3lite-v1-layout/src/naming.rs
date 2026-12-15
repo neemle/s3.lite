@@ -35,13 +35,13 @@ impl NamingSettings<'_> {
         }
     }
 
-    /// The setting is read trimmed, in any letter case, with or without the last dash of a prefix.
+    /// The setting is read trimmed, in any letter case, with all its trailing dashes dropped.
     fn prefix(&self, vendor: &str) -> Result<String, LayoutError> {
         let Some(set) = self.internal_prefix else {
             return Ok(internal_prefix(vendor));
         };
         let set = set.trim().to_ascii_lowercase();
-        let set = set.strip_suffix('-').unwrap_or(&set);
+        let set = set.trim_end_matches('-');
         let is = |prefix: &str| prefix.strip_suffix('-') == Some(set);
         let default = internal_prefix(DEFAULT_VENDOR);
         if set == DEFAULT_VENDOR || is(&default) {
@@ -111,13 +111,30 @@ fn chosen_directory(vendor: &str, drives: &[Vec<RootEntry>]) -> Result<String, L
     Ok(default)
 }
 
-fn refuse_foreign(drives: &[Vec<RootEntry>], allowed: &[&str]) -> Result<(), LayoutError> {
-    let system = |entry: &str| {
-        let inner = entry.strip_prefix('.').and_then(|rest| rest.strip_suffix(".sys"));
-        inner.is_some_and(|vendor| !vendor.is_empty())
+fn is_system(entry: &str) -> bool {
+    let inner = entry.strip_prefix('.').and_then(|rest| rest.strip_suffix(".sys"));
+    inner.is_some_and(|vendor| !vendor.is_empty())
+}
+
+/// The first drive with a system directory outside `allowed`, and the first such directory of it in name order.
+fn first_foreign(drives: &[Vec<RootEntry>], allowed: &[&str]) -> Option<(usize, String)> {
+    let foreign = |(drive, entries): (usize, &Vec<RootEntry>)| {
+        let names = directories(std::slice::from_ref(entries));
+        let first = names.filter(|name| is_system(name) && !allowed.contains(name)).min()?;
+        Some((drive, first.to_string()))
     };
-    if directories(drives).any(|entry| system(entry) && !allowed.contains(&entry)) {
-        return Err(LayoutError::ForeignSystemDirectory);
+    drives.iter().enumerate().find_map(foreign)
+}
+
+/// [`first_foreign`] for the drives of a server under a vendor name, empty for the default naming.
+pub(crate) fn foreign_directory(vendor: &str, drives: &[Vec<RootEntry>]) -> Option<(usize, String)> {
+    let own = if vendor.is_empty() { DEFAULT_VENDOR } else { vendor };
+    first_foreign(drives, &[&directory_of(DEFAULT_VENDOR), &directory_of(own)])
+}
+
+fn refuse_foreign(drives: &[Vec<RootEntry>], allowed: &[&str]) -> Result<(), LayoutError> {
+    match first_foreign(drives, allowed) {
+        Some(_) => Err(LayoutError::ForeignSystemDirectory),
+        None => Ok(()),
     }
-    Ok(())
 }

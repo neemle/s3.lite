@@ -4,6 +4,7 @@ mod coding;
 mod damage;
 mod holding;
 mod matrix;
+mod parity;
 mod placement;
 mod samples;
 mod scan;

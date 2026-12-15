@@ -1,6 +1,6 @@
 //! Stored names and paths: folder objects, object and upload directories, system places.
 
-use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object};
+use s3lite_kernel::domain::kernel::objnames::{decode_dir_object, encode_dir_object, is_valid_object_prefix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::ports::layout::LayoutFormat;
@@ -9,8 +9,10 @@ use s3lite_types::domain::types::get_sha256_hash;
 use s3lite_v1_layout::V1Layout;
 
 const SOUND_KEYS: [&str; 6] = ["a", "a/b", "dir/", "a/b/", "uni/ünï/файл.txt", "x__XLDIR__y"];
-/// Keys the server's path join rewrites and the crate refuses.
-const UNCLEAN_KEYS: [&str; 5] = ["a//b", "a/./b", "a/x/../b", "../x", "/a"];
+/// Keys the server refuses on every request.
+const REFUSED_KEYS: [&str; 4] = ["a//b", "a/./b", "a/x/../b", "../x"];
+/// Keys with a leading slash, which a read takes.
+const READABLE_KEYS: [&str; 3] = ["/a", "/", "/a/b/"];
 
 #[test]
 fn both_store_a_sound_key_under_the_same_name_and_read_it_back() {
@@ -31,14 +33,26 @@ fn both_put_a_sound_object_into_the_same_directory() {
     }
 }
 
+/// The server refuses these keys on every request, so the layout never sees them; the crate refuses them as well
+/// instead of joining them into another path.
 #[test]
-fn difference_the_crate_refuses_names_the_server_cleans() {
+fn both_refuse_the_unclean_keys_a_request_cannot_carry() {
     let layout = V1Layout::default();
-    for key in UNCLEAN_KEYS {
+    for key in REFUSED_KEYS {
+        assert!(!is_valid_object_prefix(key), "{key}");
+        assert_eq!(layout.object_directory("bucket", key), Err(LayoutError::InvalidPath), "{key}");
+    }
+}
+
+/// A read may start its key with a slash: the stored name keeps it and joining the path drops it.
+#[test]
+fn both_join_a_key_with_a_leading_slash_into_the_same_directory() {
+    let layout = V1Layout::default();
+    for key in READABLE_KEYS {
+        assert!(is_valid_object_prefix(key), "{key}");
         let old = path_join(&["bucket", &encode_dir_object(key)]);
-        assert!(!old.is_empty(), "{key}");
-        let new = layout.object_directory("bucket", key);
-        assert_eq!(new, Err(LayoutError::InvalidPath), "{key}");
+        assert_eq!(layout.stored_name(key).as_deref(), Ok(encode_dir_object(key).as_str()), "{key}");
+        assert_eq!(layout.object_directory("bucket", key), Ok(old), "{key}");
     }
 }
 

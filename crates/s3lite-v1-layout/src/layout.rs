@@ -16,6 +16,12 @@ impl V1Layout {
     pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<RootEntry>]) -> Result<Self, LayoutError> {
         settings.names(drives).map(|names| Self { names })
     }
+
+    /// Which drive holds the system directory of another product, and which directory: what a refusal of
+    /// [`V1Layout::select`] has to name.
+    pub fn foreign_directory(vendor: &str, drives: &[Vec<RootEntry>]) -> Option<(usize, String)> {
+        naming::foreign_directory(vendor, drives)
+    }
 }
 
 /// The default naming.

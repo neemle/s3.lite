@@ -18,9 +18,8 @@ const DISTRIBUTIONS: [(Distribution, &str); 3] = [
     (Distribution::Crc32, "CRCMOD"),
 ];
 
-/// A value that must be written as a JSON object: a derived reader alone also takes an array of its members.
-#[derive(Default, Serialize)]
-#[serde(transparent)]
+/// A value that must be written as a JSON object: a derived reader alone also takes an array of its members. Only the
+/// record itself is held to this.
 struct Object<T>(T);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
@@ -51,9 +50,11 @@ struct Wrapper {
     #[serde(default)]
     id: String,
     #[serde(default)]
-    xl: Object<Pool>,
+    xl: Pool,
 }
 
+/// Also read from an array of its members in the order declared here, trailing ones left out; an array with more
+/// members is refused.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Pool {
@@ -64,18 +65,25 @@ struct Pool {
     distribution: String,
 }
 
+/// Unknown members are passed over, but the whole record has to hold values: a number out of range or half a
+/// surrogate pair anywhere makes it no record.
+fn parse(record: &[u8]) -> Result<Object<Wrapper>, LayoutError> {
+    let not_one = |_| LayoutError::CorruptedFormat("not a format record");
+    serde_json::from_slice::<serde_json::Value>(record).map_err(not_one)?;
+    serde_json::from_slice(record).map_err(not_one)
+}
+
 pub(crate) fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
-    let Object(wrapper) = serde_json::from_slice::<Object<Wrapper>>(record)
-        .map_err(|_| LayoutError::CorruptedFormat("not a format record"))?;
+    let Object(wrapper) = parse(record)?;
     check_versions(&wrapper)?;
-    let Object(pool) = wrapper.xl;
+    let pool = wrapper.xl;
     let set = |members: Vec<String>| members.into_iter().map(DriveId).collect();
     Ok(DriveFormat {
         kind: kind(&wrapper.format)?,
-        deployment: deployment(wrapper.id)?,
+        deployment: deployment(wrapper.id),
         this: DriveId(pool.this),
         sets: pool.sets.into_iter().map(set).collect(),
-        distribution: distribution(&pool.distribution)?,
+        distribution: distribution(&pool.distribution),
     })
 }
 
@@ -84,7 +92,7 @@ fn check_versions(wrapper: &Wrapper) -> Result<(), LayoutError> {
     if wrapper.version != WRAPPER_VERSION {
         return Err(LayoutError::UnknownFormat);
     }
-    match wrapper.xl.0.version.as_str() {
+    match wrapper.xl.version.as_str() {
         LAYOUT_VERSION => Ok(()),
         older if OLDER_LAYOUT_VERSIONS.contains(&older) => Err(LayoutError::OlderFormat),
         _ => Err(LayoutError::UnknownFormat),
@@ -105,22 +113,18 @@ fn kind_name(kind: PoolKind) -> &'static str {
     }
 }
 
-fn deployment(text: String) -> Result<Option<DeploymentId>, LayoutError> {
-    if text.is_empty() {
-        return Ok(None);
-    }
-    let bytes = uuid_text::any_form(&text).ok_or(LayoutError::CorruptedFormat("id"))?;
-    Ok(Some(DeploymentId { text, bytes }))
+/// A text that is no UUID is kept, with all-zero bytes.
+fn deployment(text: String) -> Option<DeploymentId> {
+    (!text.is_empty()).then(|| DeploymentId {
+        bytes: uuid_text::any_form(&text).unwrap_or_default(),
+        text,
+    })
 }
 
-fn distribution(name: &str) -> Result<Option<Distribution>, LayoutError> {
-    if name.is_empty() {
-        return Ok(None);
-    }
+/// An unknown name names no distribution, like an empty one.
+fn distribution(name: &str) -> Option<Distribution> {
     let named = DISTRIBUTIONS.iter().find(|(_, known)| *known == name);
-    named
-        .map(|(found, _)| Some(*found))
-        .ok_or(LayoutError::CorruptedFormat("distributionAlgo"))
+    named.map(|(found, _)| *found)
 }
 
 fn distribution_name(distribution: Distribution) -> &'static str {
@@ -147,11 +151,27 @@ pub(crate) fn encode(format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
             .deployment
             .as_ref()
             .map_or_else(String::new, |id| id.text.clone()),
-        xl: Object(pool),
+        xl: pool,
     };
-    serde_json::to_vec(&wrapper)
+    serde_json::to_string(&wrapper)
         .ok()
+        .map(|text| escaped(&text))
         .ok_or(LayoutError::CorruptedFormat("not writable"))
+}
+
+/// The reference writes these five characters escaped; in a JSON record they occur inside strings only.
+fn escaped(text: &str) -> Vec<u8> {
+    let marks = [
+        ('<', "\\u003c"),
+        ('>', "\\u003e"),
+        ('&', "\\u0026"),
+        ('\u{2028}', "\\u2028"),
+        ('\u{2029}', "\\u2029"),
+    ];
+    let replaced = marks
+        .iter()
+        .fold(text.to_string(), |text, (mark, escape)| text.replace(*mark, escape));
+    replaced.into_bytes()
 }
 
 /// The first place the drive's identity is found, looking at no more entries of a set than the first set has.

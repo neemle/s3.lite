@@ -1,7 +1,7 @@
 //! Names that depend on the naming set: the system directory, the prefixes of stored metadata keys.
 
 use s3lite_kernel::domain::kernel::metaprefix::{MetaPrefix, has_internal_prefix};
-use s3lite_kernel::domain::kernel::sysdirs::{SysDirs, foreign_sys_dir, foreign_sys_dir_message, sys_dirs_of_drives};
+use s3lite_kernel::domain::kernel::sysdirs::{SysDirs, foreign_sys_dir, sys_dirs_of_drives};
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::LayoutError;
@@ -77,14 +77,11 @@ fn both_choose_the_same_system_directory_or_both_refuse() {
 }
 
 #[test]
-fn difference_a_foreign_drive_is_no_longer_named() {
-    let drive = Drive::with("named", &[".minio.sys"]);
-    let vendor = Vendor::default();
-    let chosen = SysDirs::for_vendor(&vendor);
-    let old = foreign_sys_dir_message(&drive.root, ".minio.sys", &chosen, &vendor);
-    let new = select("", None, &[drive.entries()]).unwrap_err().to_string();
-    assert!(old.contains(&drive.root.display().to_string()), "{old}");
-    assert_eq!(new, "a drive holds the system directory of another product");
+fn both_name_the_drive_and_the_directory_of_another_product() {
+    let drive = Drive::with("named", &[".minio.sys", ".acme.sys"]);
+    let chosen = SysDirs::for_vendor(&Vendor::default());
+    let old = foreign_sys_dir(&drive.root, &chosen).map(|name| (0, name));
+    assert_eq!(V1Layout::foreign_directory("", &[drive.entries()]), old);
 }
 
 /// The prefix of stored internal keys each side takes a setting for.
@@ -115,11 +112,13 @@ fn both_read_a_prefix_setting_alike() {
 }
 
 #[test]
-fn difference_a_prefix_setting_with_two_dashes_is_refused_by_the_crate() {
-    for value in ["x-s3lite-internal--", "s3lite--"] {
-        let (old, new) = prefixes("s3lite", value);
-        assert_eq!(old.as_deref(), Some("x-s3lite-internal-"), "{value}");
-        assert_eq!(new, None, "{value}");
+fn both_read_a_prefix_setting_with_trailing_dashes_alike() {
+    let values = ["x-s3lite-internal--", "s3lite--", "x-s3lite-internal---", "x-minio-internal--", "upstream--"];
+    for name in ["s3lite", "minio"] {
+        for value in values {
+            let (old, new) = prefixes(name, value);
+            assert_eq!(old, new, "{name} {value:?}");
+        }
     }
 }
 
