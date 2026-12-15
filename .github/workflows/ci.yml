@@ -15,7 +15,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, tmp/DOS-315-cov-probe]
     tags: ['v*']
 
 concurrency:
@@ -567,7 +567,7 @@ jobs:
   coverage:
     name: coverage / ${{ matrix.group }}
     needs: unit
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 240
     strategy:
