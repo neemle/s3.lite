@@ -1,6 +1,6 @@
 //! A site whose setup names a peer that is marked offline: every call that makes a client for that peer fails
 //! before anything is sent, and says so.
-use crate::fixture::{Linked, linked, system};
+use crate::fixture::{Linked, delete_bucket, linked, system};
 use crate::status_info::{Report, id_of, status};
 use base64::Engine;
 use s3lite_services::admin_types::{self, PeerInfo, SREditOptions, SRBucketMeta, SRIAMItem, SRRemoveReq, SRStatusOptions};
@@ -24,6 +24,7 @@ async fn the_hooks_and_the_status_name_a_peer_that_cannot_be_called() {
     let policy = SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY.into(), name: "readonly".into(), updated_at: Timestamp::now(), ..Default::default() };
     let _ = sys.iam_change_hook(policy).await;
     assert!(sys.make_bucket_hook("fresh", Default::default()).await.is_err());
+    delete_bucket(&first, "photos").await;
     assert!(sys.delete_bucket_hook("photos", true).await.is_err());
     let options = SRStatusOptions { buckets: true, users: true, ..Default::default() };
     let _ = sys.compute_site_replication_status(repl, &first.server.objects(), options).await;

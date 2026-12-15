@@ -76,16 +76,16 @@ async fn a_deleted_bucket_is_purged_once_no_site_has_it_and_a_refusing_peer_keep
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_deleted_bucket_that_some_site_still_has_is_marked_deleted_there() {
+async fn a_status_that_says_a_bucket_is_deleted_deletes_it_nowhere() {
     let Linked { first, second, .. } = linked("cov-heal-mark").await;
     first.server.make_bucket("photos").await;
     let info = status("photos", &[(&first, Report::live(10).with(|info| info.deleted_at = crate::status_info::at(30))), (&second, Report::gone(10, 20).has(true))]);
     second.faults.fail("bucket_op", Status::unavailable("busy"));
-    let error = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.unwrap_err();
-    assert!(error.to_string().contains("site-a->site-b"), "{error}");
+    system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.expect("no peer is asked to delete");
+    assert!(exists(&first, "photos").await, "the bucket of the site is kept");
     second.faults.heal();
-    system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.expect("marked deleted on both sites");
-    assert!(!exists(&first, "photos").await);
+    system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.expect("nothing to do");
+    assert!(exists(&first, "photos").await, "no site loses its bucket to a timestamp");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -93,14 +93,4 @@ async fn a_bucket_every_site_has_and_marks_deleted_is_left_alone() {
     let Linked { first, second, .. } = linked("cov-heal-noop").await;
     let info = status("photos", &[(&first, Report::gone(10, 30).has(true)), (&second, Report::gone(10, 20).has(true))]);
     assert!(system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.is_ok());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_local_bucket_deletion_that_the_object_layer_refuses_is_named() {
-    let Linked { first, second, .. } = linked("cov-heal-mark-local").await;
-    first.server.make_bucket("photos").await;
-    lose_write_quorum(&first);
-    let info = status("photos", &[(&first, Report::live(10).with(|info| info.deleted_at = crate::status_info::at(30))), (&second, Report::gone(10, 20).has(true))]);
-    let error = system(&first).heal_bucket(&first.server.objects(), "photos", &info).await.unwrap_err();
-    assert!(error.to_string().contains("error healing bucket"), "the drives of the site refuse the deletion: {error}");
 }
