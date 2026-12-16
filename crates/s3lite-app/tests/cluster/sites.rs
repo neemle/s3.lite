@@ -1,10 +1,11 @@
+//! Site replication between two deployments: it is set up, buckets, objects and identities reach the other site, the
+//! replication calls of a bucket answer for it, and it is removed again.
+
 use crate::admin::{Node, json_of, lines_of};
 use crate::calls::client;
 use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
 use crate::resync::resync;
-//! Site replication between two deployments: it is set up, buckets, objects and identities reach the other site, the
-//! replication calls of a bucket answer for it, and it is removed again.
 use s3lite_api::s3_client as s3c;
 use serde_json::{Value, json};
 use std::time::Duration;
