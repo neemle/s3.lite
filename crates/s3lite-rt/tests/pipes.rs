@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use s3lite_rt::io::{ReadAhead, pipe, read_all, spawn_pipe};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::oneshot;
 
 #[tokio::test]
 async fn what_is_written_is_read_until_the_shutdown() {
@@ -41,15 +42,19 @@ async fn the_failure_of_the_producer_reaches_the_reader() {
 async fn a_closed_pipe_stops_both_sides() {
     let (mut reader, mut writer) = pipe(1);
     let handle = reader.handle();
-    let waiting = tokio::spawn(async move { reader.read_u8().await });
-    // the reader is waiting for a chunk when the pipe is closed
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let (pending, seen) = oneshot::channel();
+    let waiting = tokio::spawn(async move {
+        let mut read = std::pin::pin!(reader.read_u8());
+        assert!(futures::poll!(read.as_mut()).is_pending());
+        pending.send(()).expect("the test waits");
+        read.await
+    });
+    // the reader has polled and found nothing: only the close can wake it
+    seen.await.expect("the reader waits");
     handle.clone().close();
-    let ended = waiting.await.expect("woken").expect_err("closed");
-    assert_eq!(
-        (ended.kind(), ended.to_string()),
-        (ErrorKind::BrokenPipe, "pipe closed".to_string())
-    );
+    let woken = tokio::time::timeout(Duration::from_secs(5), waiting).await;
+    let ended = woken.expect("woken").expect("read").expect_err("closed");
+    assert_eq!((ended.kind(), ended.to_string()), (ErrorKind::BrokenPipe, "pipe closed".to_string()));
     let refused = writer.write_all(b"late").await.expect_err("no reader");
     assert_eq!(refused.kind(), ErrorKind::BrokenPipe);
 }
@@ -58,15 +63,12 @@ async fn a_closed_pipe_stops_both_sides() {
 async fn closing_waits_for_the_writer_to_be_gone() {
     let (reader, writer) = pipe(1);
     let handle = reader.handle();
-    let gone = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        drop(writer);
-    });
-    handle.close_and_wait();
-    tokio::time::timeout(Duration::from_secs(5), gone)
-        .await
-        .expect("the writer is gone")
-        .expect("dropped");
+    let closing = tokio::task::spawn_blocking(move || handle.close_and_wait());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!closing.is_finished(), "the writer is still there");
+    drop(writer);
+    let closed = tokio::time::timeout(Duration::from_secs(5), closing).await;
+    closed.expect("the writer is gone").expect("closed");
 }
 
 /// A plain reader that is interrupted once, then gives its bytes, then fails or ends.

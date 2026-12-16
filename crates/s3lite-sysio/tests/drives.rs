@@ -27,12 +27,15 @@ fn the_drive_of_a_path_is_described() {
 fn a_device_without_statistics_is_refused() {
     assert!(get_drive_stats(u32::MAX, u32::MAX).is_err());
     // every block device the system lists has its counters
-    let listed = std::fs::read_dir("/sys/dev/block").into_iter().flatten().flatten();
-    let numbers = listed.filter_map(|entry| {
-        let name = entry.file_name().into_string().ok()?;
-        let (major, minor) = name.split_once(':')?;
-        Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
-    });
+    let listed = std::fs::read_dir("/sys/dev/block").expect("the block devices");
+    let numbers: Vec<(u32, u32)> = listed
+        .map(|entry| {
+            let name = entry.expect("a block device").file_name().into_string().expect("its numbers");
+            let (major, minor) = name.split_once(':').expect("major and minor");
+            (major.parse().expect("major"), minor.parse().expect("minor"))
+        })
+        .collect();
+    assert!(!numbers.is_empty());
     for (major, minor) in numbers {
         get_drive_stats(major, minor).expect("the counters of a listed device");
     }
@@ -47,7 +50,16 @@ fn an_aligned_block_is_written_past_the_cache() {
     // the directory of the sources is on a file system that takes direct input and output, tmpfs may not
     let path = format!("{}/aligned-{}", env!("CARGO_TARGET_TMPDIR"), std::process::id());
     let create = libc::O_CREAT | libc::O_WRONLY;
-    let mut file = open_file_direct_io(&path, create, 0o600).expect("opened");
+    let mut file = match open_file_direct_io(&path, create, 0o600) {
+        Ok(file) => file,
+        // a file system without direct input and output says so when the file is opened
+        Err(refused) => {
+            let code = refused.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error);
+            assert_eq!(code, Some(libc::EINVAL), "{refused}");
+            let _ = std::fs::remove_file(&path);
+            return;
+        }
+    };
     let mut block = aligned_block(8192);
     block.fill(9);
     file.write_all(&block).expect("written");

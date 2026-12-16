@@ -2,6 +2,7 @@
 
 use std::io::ErrorKind;
 use std::sync::Arc;
+use std::time::Duration;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use s3lite_rt::bounded::read_exact_vec;
@@ -31,9 +32,8 @@ async fn callers_of_one_key_share_one_run() {
     assert_eq!(group.work("key", || async { 2 }).await, (2, false));
 }
 
-#[tokio::test]
-async fn a_forgotten_or_abandoned_run_is_not_joined() {
-    let group = Arc::new(Group::<usize>::default());
+/// A run of the key that never ends, once it has begun.
+async fn endless(group: &Arc<Group<usize>>) -> tokio::task::JoinHandle<(usize, bool)> {
     let entered = Arc::new(Notify::new());
     let (held, inside) = (group.clone(), entered.clone());
     let running = tokio::spawn(async move {
@@ -44,11 +44,29 @@ async fn a_forgotten_or_abandoned_run_is_not_joined() {
         forever.await
     });
     entered.notified().await;
-    group.forget("key");
-    assert_eq!(group.work("key", || async { 1 }).await, (1, false));
+    running
+}
+
+async fn abandon(running: tokio::task::JoinHandle<(usize, bool)>) {
     running.abort();
     assert!(running.await.expect_err("aborted").is_cancelled());
-    assert_eq!(group.work("key", || async { 2 }).await, (2, false));
+}
+
+#[tokio::test]
+async fn an_abandoned_run_is_not_joined() {
+    let group = Arc::new(Group::<usize>::default());
+    abandon(endless(&group).await).await;
+    assert_eq!(group.work("key", || async { 1 }).await, (1, false));
+}
+
+#[tokio::test]
+async fn a_forgotten_run_is_not_joined() {
+    let group = Arc::new(Group::<usize>::default());
+    let running = endless(&group).await;
+    group.forget("key");
+    let next = tokio::time::timeout(Duration::from_secs(5), group.work("key", || async { 1 }));
+    assert_eq!(next.await.expect("a run of its own"), (1, false));
+    abandon(running).await;
 }
 
 #[test]

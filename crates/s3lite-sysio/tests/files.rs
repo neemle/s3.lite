@@ -122,6 +122,7 @@ fn removing_takes_files_empty_directories_and_whole_trees() {
     std::fs::create_dir_all(scratch.join("tree/branch")).expect("a tree");
     std::fs::write(scratch.join("tree/branch/leaf"), b"x").expect("written");
     remove_all(scratch.join("tree")).expect("the tree");
+    assert!(!scratch.join("tree").exists());
     remove_all(scratch.join("tree")).expect("already gone");
     remove_all("").expect("nothing named");
 }

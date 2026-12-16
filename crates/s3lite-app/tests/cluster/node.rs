@@ -119,6 +119,13 @@ impl Cluster {
     }
 }
 
+impl Cluster {
+    /// The process of the node at the second address.
+    pub fn second_process(&self) -> u32 {
+        self.nodes[1].id()
+    }
+}
+
 impl Drop for Cluster {
     fn drop(&mut self) {
         for node in self.nodes.iter_mut() {
@@ -216,6 +223,8 @@ fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) ->
         )
         .env("S3LITE_FS_OSYNC", "off")
         .env("S3LITE_CI_CD", "on")
+        // a runner inside a cluster must not have the health report ask its API server
+        .env_remove("KUBERNETES_SERVICE_HOST")
         .env("S3LITE_CONSOLE_DIR", console(directory))
         .envs(offline_webhook())
         .stdin(Stdio::piped())

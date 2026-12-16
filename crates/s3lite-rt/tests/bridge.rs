@@ -1,6 +1,8 @@
 //! The bridge from synchronous code to futures, from each place it is called from. One test: what one call learns
 //! of the runtime of the process, the later ones use.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use s3lite_rt::{block_on, blocking, close_and_wait};
@@ -50,7 +52,12 @@ fn within_a_multi_threaded_runtime() {
     assert_eq!(block_on(timed(7)), 7);
     assert_eq!(blocking(|| block_on(timed(8))), 8);
     let tracker = TaskTracker::new();
-    let task = tracker.spawn(timed(9));
+    let ran = Arc::new(AtomicBool::new(false));
+    let done = ran.clone();
+    tracker.spawn(async move {
+        timed(9).await;
+        done.store(true, Ordering::SeqCst);
+    });
     close_and_wait(&tracker);
-    assert!(tracker.is_closed() && task.is_finished());
+    assert!(tracker.is_closed() && ran.load(Ordering::SeqCst));
 }
