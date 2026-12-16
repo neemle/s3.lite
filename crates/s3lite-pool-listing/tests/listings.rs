@@ -13,7 +13,13 @@ fn names(objects: &[ObjectInfo]) -> Vec<&str> {
 }
 
 fn page<'a>(prefix: &'a str, marker: &'a str, delimiter: &'a str, max_keys: i32) -> ListObjectsArgs<'a> {
-    ListObjectsArgs { bucket: "bucket", prefix, marker, delimiter, max_keys }
+    ListObjectsArgs {
+        bucket: "bucket",
+        prefix,
+        marker,
+        delimiter,
+        max_keys,
+    }
 }
 
 async fn filled(tag: &str) -> TestServer {
@@ -34,18 +40,41 @@ async fn objects_and_prefixes_are_listed_in_pages() {
     let all = list(page("", "", "", 100)).await.expect("listed");
     assert_eq!((names(&all.objects), all.is_truncated), (KEYS.to_vec(), false));
     let top = list(page("", "", "/", 100)).await.expect("listed");
-    assert_eq!((names(&top.objects), &top.prefixes[..]), (vec!["c", "d"], &["a/".to_string(), "b/".to_string()][..]));
+    assert_eq!(
+        (names(&top.objects), &top.prefixes[..]),
+        (vec!["c", "d"], &["a/".to_string(), "b/".to_string()][..])
+    );
     let first = list(page("", "", "/", 1)).await.expect("listed");
-    assert_eq!((&first.prefixes[..], first.is_truncated), (&["a/".to_string()][..], true));
+    assert_eq!(
+        (&first.prefixes[..], first.is_truncated),
+        (&["a/".to_string()][..], true)
+    );
     let next = list(page("", &first.next_marker, "/", 2)).await.expect("listed");
-    assert_eq!((&next.prefixes[..], names(&next.objects)), (&["b/".to_string()][..], vec!["c"]));
+    assert_eq!(
+        (&next.prefixes[..], names(&next.objects)),
+        (&["b/".to_string()][..], vec!["c"])
+    );
     let below = list(page("a/", "a/one", "", 100)).await.expect("listed");
     assert_eq!(names(&below.objects), ["a/two"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_of_nothing_and_a_single_key_are_not_truncated() {
+    let server = filled("listing-edges").await;
+    let objects = server.objects();
+    let ctx = Ctx::background();
+    let list = |args| objects.list_objects(&ctx, args);
     let none = list(page("", "", "", 0)).await.expect("listed");
     assert!(none.objects.is_empty() && !none.is_truncated);
     let exact = list(page("c", "", "", 1)).await.expect("listed");
     assert_eq!(names(&exact.objects), ["c"]);
-    assert!(list(page("absent", "", "", 10)).await.expect("listed").objects.is_empty());
+    assert!(
+        list(page("absent", "", "", 10))
+            .await
+            .expect("listed")
+            .objects
+            .is_empty()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -78,14 +107,23 @@ async fn the_second_form_of_listing_continues_by_its_token() {
 #[tokio::test(flavor = "multi_thread")]
 async fn versions_and_delete_markers_are_listed_and_walked() {
     let server = TestServer::start("listing-versions").await;
-    let versioning = MakeBucketOptions { versioning_enabled: true, ..Default::default() };
+    let versioning = MakeBucketOptions {
+        versioning_enabled: true,
+        ..Default::default()
+    };
     server.make_bucket_with("bucket", versioning).await;
-    let versioned = || ObjectOptions { versioned: true, ..Default::default() };
+    let versioned = || ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
     for _ in 0..2 {
         server.put_object_with("bucket", "kept", b"x", versioned()).await;
     }
     server.put_object_with("bucket", "removed", b"x", versioned()).await;
-    server.delete_object("bucket", "removed", versioned()).await.expect("a delete marker");
+    server
+        .delete_object("bucket", "removed", versioned())
+        .await
+        .expect("a delete marker");
     let objects = server.objects();
     let ctx = Ctx::background();
     let versions = |marker, version_marker, max_keys| ListVersionsArgs {
@@ -96,10 +134,16 @@ async fn versions_and_delete_markers_are_listed_and_walked() {
         delimiter: "",
         max_keys,
     };
-    let all = objects.list_object_versions(&ctx, versions("", "", 100)).await.expect("listed");
+    let all = objects
+        .list_object_versions(&ctx, versions("", "", 100))
+        .await
+        .expect("listed");
     assert_eq!(names(&all.objects), ["kept", "kept", "removed", "removed"]);
     assert_eq!(all.objects.iter().filter(|object| object.delete_marker).count(), 1);
-    let first = objects.list_object_versions(&ctx, versions("", "", 1)).await.expect("listed");
+    let first = objects
+        .list_object_versions(&ctx, versions("", "", 1))
+        .await
+        .expect("listed");
     assert!(first.is_truncated);
     let args = versions(&first.next_marker, &first.next_version_id_marker, 100);
     let rest = objects.list_object_versions(&ctx, args).await.expect("listed");
@@ -112,9 +156,15 @@ async fn versions_and_delete_markers_are_listed_and_walked() {
 
 async fn walked(objects: &dyn ObjectLayer, latest_only: bool) -> Vec<String> {
     let (sender, mut receiver) = tokio::sync::mpsc::channel(16);
-    let options = WalkOptions { latest_only, ..Default::default() };
+    let options = WalkOptions {
+        latest_only,
+        ..Default::default()
+    };
     let scope = BucketPrefix::new("bucket", "");
-    objects.walk(&Ctx::background(), scope, sender, options).await.expect("walking");
+    objects
+        .walk(&Ctx::background(), scope, sender, options)
+        .await
+        .expect("walking");
     let mut names = Vec::new();
     while let Some(found) = receiver.recv().await {
         assert!(found.err.is_none(), "{:?}", found.err);

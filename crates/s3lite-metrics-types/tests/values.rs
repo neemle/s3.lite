@@ -89,6 +89,10 @@ fn a_drive_sets_its_space_health_and_errors() {
     assert_eq!(value_of(&set, DRIVE_HEALTH), [DRIVE_HEALTH_ONLINE]);
     assert_eq!(value_of(&set, DRIVE_IO_ERRORS_TOTAL), [2.0]);
     assert_eq!(value_of(&set, DRIVE_API_LATENCY_MICROS), [2000.0]);
+}
+
+#[test]
+fn a_healing_drive_says_so_and_an_offline_one_adds_no_health() {
     let healing = Disk {
         healing: true,
         ..Default::default()

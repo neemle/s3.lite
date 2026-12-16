@@ -15,7 +15,9 @@ async fn entries_are_delivered_and_other_things_refused() {
     assert!(target.type_() == sys.type_());
     let entry = s3lite_admin_types::logger::log::Entry::default();
     target.deliver_entry(&ctx, &entry).expect("delivered");
-    target.deliver_entry(&ctx, &"a line".to_string()).expect_err("the console takes entries only");
+    target
+        .deliver_entry(&ctx, &"a line".to_string())
+        .expect_err("the console takes entries only");
     let counted = target.stats();
     assert_eq!((counted.total_messages, counted.failed_messages), (2, 1));
 }
