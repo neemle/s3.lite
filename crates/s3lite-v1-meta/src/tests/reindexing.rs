@@ -4,6 +4,7 @@ use s3lite_stored_model::{MetadataError, StoredRecord};
 
 use super::loading::{Item, encoded, version};
 use super::support::{codec, container, file};
+use crate::body::{VERSION, Value, get, get_mut};
 
 use Item::{Bin, Int, List, Map};
 
@@ -89,4 +90,35 @@ fn a_rewrite_that_has_no_record_for_its_type_is_damaged() {
     retyped[6] = 2;
     assert_eq!(indexed(2, 1, &retyped), Err(MetadataError::Damaged));
     assert!(codec().read_stored(&container(&[3, 3, 0], &[])).is_ok());
+}
+
+#[test]
+fn only_the_replication_times_of_an_old_marker_are_turned_to_utc() {
+    let time = format!("{PREFIX}replica-timestamp");
+    let kept: &[u8] = b"2024-01-02T03:04:05+02:00";
+    let system = Map(vec![(time.as_str(), Bin(kept)), ("other", Bin(kept))]);
+    let body = encoded(&version(2, "DelObj", Map(vec![("MetaSys", system)])));
+    let written = body_after(1, 2, &body);
+    assert!(holds(&written, kept) && holds(&written, b"2024-01-02T01:04:05Z"));
+}
+
+#[test]
+fn an_index_that_is_empty_already_or_not_there_changes_nothing() {
+    let empty = compressed(1_710_000_000, vec![10], List(vec![Bin(b"")]));
+    assert_eq!(body_after(2, 1, &empty), empty);
+    let marks = Bin(b"PartIdx-Internal-compression\xc4\x15klauspost/compress/s2");
+    let object = Map(vec![("MetaSys", Map(vec![("note", marks)]))]);
+    let none = encoded(&Map(vec![
+        ("Type", Int(1)),
+        ("V2Obj", object),
+        ("v", Int(1_710_000_000)),
+    ]));
+    assert_eq!(body_after(2, 1, &none), none);
+}
+
+#[test]
+fn a_value_that_is_no_record_has_no_fields() {
+    let mut value = Value::Nil;
+    assert_eq!(get(&value, VERSION, "Type"), None);
+    assert_eq!(get_mut(&mut value, VERSION, "Type"), None);
 }

@@ -99,6 +99,7 @@ fn every_older_container_holds_the_bytes_of_its_versions() {
 fn a_damaged_older_container_is_refused_as_the_server_refuses_it() {
     let held = payload(Vec::new());
     assert_eq!(refusal(b"XL2 \x01\x00\x01\x00"), "xlMetaV2.Load xlMeta: no data");
+    assert_eq!(refusal(b"XL2 "), "xlMetaV2.Load xlMeta: no data");
     assert!(refusal(b"XML \x01\x00\x01\x00x").contains("unknown XLv2 header"));
     assert!(refusal(b"XL2 \x02\x00\x01\x00x").contains("unknown major version 2 found"));
     assert_eq!(refusal(b"XL2 \x00\x00\x01\x00x"), "unknown major metadata version");
