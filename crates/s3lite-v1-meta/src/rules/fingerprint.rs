@@ -4,18 +4,18 @@ use xxhash_rust::xxh64::xxh64;
 
 use crate::body;
 
-const TEXT_SEED: u64 = 0xc2b4_0bba_c11a_7295;
-const BINARY_SEED: u64 = 0x1bbc_7e1d_de65_4743;
+pub(crate) const TEXT_SEED: u64 = 0xc2b4_0bba_c11a_7295;
+pub(crate) const BINARY_SEED: u64 = 0x1bbc_7e1d_de65_4743;
 const KEY_MIX: u64 = 0x4ee3_bbaf_7ab2_506b;
 const VALUE_MIX: u64 = 0x8da4_c8da_6619_4257;
 
-fn entries_digest(seed: u64, entries: Option<&Vec<(Vec<u8>, Vec<u8>)>>) -> u64 {
+pub(crate) fn entries_digest(seed: u64, entries: Option<&Vec<(Vec<u8>, Vec<u8>)>>) -> u64 {
     entries.into_iter().flatten().fold(seed, |digest, (key, value)| {
         digest ^ (xxh3_64(key) ^ KEY_MIX).wrapping_add(xxh3_64(value) ^ VALUE_MIX)
     })
 }
 
-fn folded(digest: u64) -> [u8; 4] {
+pub(crate) fn folded(digest: u64) -> [u8; 4] {
     ((digest ^ (digest >> 32)) as u32).to_le_bytes()
 }
 

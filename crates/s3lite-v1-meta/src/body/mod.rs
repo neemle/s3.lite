@@ -3,6 +3,7 @@ mod columns;
 pub(crate) mod legacy;
 mod marker;
 pub(crate) mod object;
+mod tree;
 mod values;
 
 use s3lite_msgp as msgp;
@@ -12,8 +13,11 @@ use crate::rules::rank::kind_code;
 use crate::wire::cursor::Cursor;
 use crate::wire::fields::Fields;
 
-pub(crate) use accepted::check;
+pub(crate) use accepted::{
+    ERASURE, FIRST_FORM, Field, MARKER, NO_TIME, OBJECT as OBJECT_FIELDS, SECTION, STAT, Shape, VERSION,
+};
 pub(crate) use marker::append as append_marker;
+pub(crate) use tree::{Value, append, check, clear, get, get_mut, read};
 
 const OBJECT: u8 = 1;
 const DELETE_MARKER: u8 = 2;

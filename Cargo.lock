@@ -7307,6 +7307,7 @@ dependencies = [
  "s3lite-hash",
  "s3lite-kernel",
  "s3lite-logger",
+ "s3lite-msgp",
  "s3lite-ports",
  "s3lite-rt",
  "s3lite-stored-model",

@@ -3,9 +3,9 @@ use s3lite_stored_model::{DeleteMarker, Parts, Version, VersionKind};
 
 use crate::naming::V1Naming;
 
-const AFFECTED_AFTER: u64 = 1_701_471_618;
-const AFFECTED_BEFORE: u64 = 1_730_156_418;
-const SMALL_PART: i64 = 8 << 20;
+pub(crate) const AFFECTED_AFTER: u64 = 1_701_471_618;
+pub(crate) const AFFECTED_BEFORE: u64 = 1_730_156_418;
+pub(crate) const SMALL_PART: i64 = 8 << 20;
 const TIMES: [&str; 2] = ["replica-timestamp", "replication-timestamp"];
 const MARKS: [&[u8]; 2] = [b"PartIdx", b"-Internal-compression\xc4\x15klauspost/compress/s2"];
 
@@ -34,7 +34,7 @@ fn discard_indexes(parts: &mut Parts) -> bool {
     changed
 }
 
-fn in_utc(value: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn in_utc(value: &[u8]) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(value).ok().filter(|text| text.is_ascii())?;
     let time = DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&Utc);
     let digits = format!("{:09}", time.nanosecond() % 1_000_000_000);
@@ -58,7 +58,7 @@ pub(crate) fn times(naming: &V1Naming, version: &mut Version) -> bool {
     found
 }
 
-fn marked(record: &[u8]) -> bool {
+pub(crate) fn marked(record: &[u8]) -> bool {
     MARKS
         .iter()
         .all(|mark| record.windows(mark.len()).any(|window| window == *mark))

@@ -9,7 +9,6 @@ use crate::prelude::{Error, Result};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
-use std::collections::HashSet;
 use crate::cmd::xl_storage::err_error::replace_version_data;
 
 /// addRenamedVersion adds `fi` to the destination's xl.meta, replacing the data of the version it overwrites.
@@ -95,19 +94,6 @@ pub(super) fn glob_star(pattern: &str) -> Result<Vec<String>> {
 /// abandonedBaseDir is the directory of an object below its volume directory, with a trailing slash.
 pub(super) fn abandoned_base_dir(volume_dir: &str, path: &str) -> String {
     path_join(&[volume_dir, &(path.to_string() + SLASH_PATH_SEPARATOR)])
-}
-
-/// staleInlineEntries lists the inline data entries of `xl` that no data directory in `wantDirs` refers to.
-pub(super) fn stale_inline_entries(xl: &XlMetaV2, want_dirs: &[String]) -> Result<Vec<String>> {
-    let (keys, lerr) = xl.data.list();
-    lerr?;
-
-    // Populate into map, then drop all directories we expect to be there.
-    let mut found: HashSet<String> = keys.into_iter().collect();
-    for directory in want_dirs {
-        found.remove(directory);
-    }
-    Ok(found.into_iter().collect())
 }
 
 /// The bytes of an xl.meta file for `xl`. Marshaling fails only for an inline-data section that is not valid, and a

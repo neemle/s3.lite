@@ -1,4 +1,4 @@
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
 
 pub trait MetadataFormat: Send + Sync {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError>;
@@ -24,7 +24,12 @@ pub trait MetadataFormat: Send + Sync {
         writer_stamp: u64,
     ) -> Result<Option<VersionEntry>, MetadataError>;
 
-    /// The journal of a record that is byte for byte what this format writes, and the names of the data its versions
-    /// hold on a drive (data directories and keys of inline data). None for every other record.
-    fn decode_written(&self, record: &[u8]) -> Option<(Journal, Vec<Vec<u8>>)>;
+    /// The record as the server holds it after loading it, with the words of the server for one it refuses.
+    fn read_stored(&self, record: &[u8]) -> Result<StoredRecord, MetadataError>;
+
+    /// The names of the data the versions hold on a drive: data directories and keys of inline data.
+    fn stored_names(&self, record: &StoredRecord) -> Result<Vec<String>, MetadataError>;
+
+    /// The record without the inline entries that none of `names` names, when that drops any.
+    fn drop_unreferenced(&self, record: &StoredRecord, names: &[String]) -> Option<Vec<u8>>;
 }

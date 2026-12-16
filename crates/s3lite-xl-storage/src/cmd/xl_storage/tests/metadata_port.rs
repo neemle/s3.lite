@@ -1,5 +1,6 @@
 //! The cleaning of an object through the metadata port against the server's own reading of the same record: what
 //! survives on the drive, the metadata that stays and the answer have to be the same for every record.
+use super::metadata_reference::server_cleaning;
 use super::*;
 use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_ports::ports::metadata::MetadataFormat;
@@ -60,7 +61,7 @@ pub(super) fn framed(minor: u8, block: &[u8], section: &[u8]) -> Vec<u8> {
     out
 }
 
-fn block(meta_version: u8, records: &[Record]) -> Vec<u8> {
+pub(super) fn block(meta_version: u8, records: &[Record]) -> Vec<u8> {
     let mut out = vec![3, meta_version, records.len() as u8];
     for (header, body) in records {
         bin(&mut out, header);
@@ -106,19 +107,9 @@ fn outcome(dir: &UnitDir, object: &str, answer: crate::prelude::Result<()>) -> O
         .collect();
     kept.sort();
     Outcome {
-        answer: answer.map_err(|error| format!("{error:#}")),
+        answer: answer.map_err(|error| format!("{error}")),
         kept,
         meta: std::fs::read(dir.child(&format!("photos/{object}/xl.meta"))).unwrap(),
-    }
-}
-
-/// Cleaning as the server did it before the port: its own reading, then the write of what changed.
-async fn server_cleaning(drive: &XlStorage, ctx: &Ctx, record: &[u8]) -> crate::prelude::Result<()> {
-    let volume_dir = drive.get_vol_dir("photos")?;
-    let changed = drive.clean_as_stored(ctx, &volume_dir, "old", record).await?;
-    match changed {
-        Some(written) => drive.replace_xl_meta(ctx, "photos", "old", &written).await,
-        None => Ok(()),
     }
 }
 
@@ -128,7 +119,7 @@ async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> O
     prepare(dir, "old", record);
     let answer = drive.clean_abandoned_data(&ctx, "photos", "obj").await;
     let found = outcome(dir, "obj", answer);
-    let answer = server_cleaning(drive, &ctx, record).await;
+    let answer = server_cleaning(drive, dir, record);
     assert_eq!(found, outcome(dir, "old", answer), "{case}");
     found
 }
@@ -156,7 +147,7 @@ async fn a_record_of_the_server_is_cleaned_through_the_port_as_before() {
     let (written, _, _) = base(&drive);
     let format = metadata_format(drive.host.xl_meta_settings());
     assert!(
-        format.decode_written(&written).is_some(),
+        format.read_stored(&written).is_ok(),
         "the codec takes what the server writes"
     );
 
@@ -276,8 +267,8 @@ async fn a_header_of_an_unknown_type_and_many_stale_names_are_judged_as_before()
     let format = metadata_format(drive.host.xl_meta_settings());
     assert!(
         format
-            .decode_written(&framed(3, &block(3, &versions), &section(&names[..6])))
-            .is_some()
+            .read_stored(&framed(3, &block(3, &versions), &section(&names[..6])))
+            .is_ok()
     );
     for stale in [&names[..6], &names[..]] {
         let record = framed(3, &block(3, &versions), &section(stale));

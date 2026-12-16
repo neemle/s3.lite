@@ -45,6 +45,7 @@ xattr = { workspace = true }
 [dev-dependencies]
 xxhash-rust = { workspace = true, features = ["xxh64"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-msgp = { path = "../s3lite-msgp" }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs", "test-util"] }
 
 [lints]

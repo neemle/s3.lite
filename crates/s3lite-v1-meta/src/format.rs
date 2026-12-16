@@ -1,9 +1,9 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
-use crate::{rules, wire};
+use crate::{rules, stored, wire};
 
 #[derive(Debug, Clone)]
 pub struct V1MetadataFormat {
@@ -73,10 +73,15 @@ impl MetadataFormat for V1MetadataFormat {
             .transpose()
     }
 
-    fn decode_written(&self, record: &[u8]) -> Option<(Journal, Vec<Vec<u8>>)> {
-        let journal = self.decode(record).ok()?;
-        let names = rules::referenced::data(&journal)?;
-        let same = self.encode(&journal).is_ok_and(|written| written == record);
-        same.then_some((journal, names))
+    fn read_stored(&self, record: &[u8]) -> Result<StoredRecord, MetadataError> {
+        stored::read(&self.naming, record)
+    }
+
+    fn stored_names(&self, record: &StoredRecord) -> Result<Vec<String>, MetadataError> {
+        stored::names(record, self.naming.legacy_section())
+    }
+
+    fn drop_unreferenced(&self, record: &StoredRecord, names: &[String]) -> Option<Vec<u8>> {
+        stored::without_unreferenced(record, names)
     }
 }

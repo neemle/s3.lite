@@ -112,6 +112,12 @@ impl V1Naming {
             .next()
     }
 
+    /// Whether the key names the internal entry `name` in the spelling it is read in, by any vendor the drive knows.
+    pub(crate) fn means(&self, key: &[u8], name: &str) -> bool {
+        let spelled = self.read_spelling(key).unwrap_or_else(|| key.to_vec());
+        spelled == [self.decoded_prefix.as_bytes(), name.as_bytes()].concat()
+    }
+
     pub(crate) fn is_internal(&self, key: &[u8]) -> bool {
         self.internal_length(key).is_some()
     }
