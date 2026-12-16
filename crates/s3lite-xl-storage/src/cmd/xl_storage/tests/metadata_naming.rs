@@ -4,8 +4,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{
-    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DeleteMarker, Erasure, InlineData, Journal, ObjectVersion, Parts,
-    Version, VersionId,
+    ChecksumAlgorithm, CodingAlgorithm, DataDirId, DeleteMarker, Erasure, ObjectVersion, Parts, Version, VersionId,
 };
 use s3lite_v1_meta::V1MetadataFormat;
 
