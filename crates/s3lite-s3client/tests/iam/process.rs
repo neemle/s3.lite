@@ -22,14 +22,22 @@ fn provider_process() {
     };
     assert!(provider.is_expired());
     match provider.retrieve() {
-        Ok(value) => println!(
-            "GOT {} {} {} expired={}",
-            value.access_key_id,
-            value.secret_access_key,
-            value.session_token,
-            provider.is_expired()
-        ),
+        Ok(value) => {
+            // only which of the expected values came back is printed, never the values themselves
+            let parts = (value.access_key_id.as_str(), value.secret_access_key.as_str(), value.session_token.as_str());
+            println!("GOT {} expired={}", answered(parts), provider.is_expired())
+        }
         Err(error) => println!("REFUSED {error:#}"),
+    }
+}
+
+/// The name of the credentials the scripted endpoint hands out.
+fn answered(parts: (&str, &str, &str)) -> &'static str {
+    match parts {
+        ("key", "secret", "session") => "with-session",
+        ("key", "secret", "other") => "with-other-session",
+        ("key", "secret", "") => "without-session",
+        _ => "unexpected",
     }
 }
 

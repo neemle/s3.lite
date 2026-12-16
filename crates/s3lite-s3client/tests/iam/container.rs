@@ -20,7 +20,7 @@ async fn the_endpoint_of_the_container_is_asked_with_its_token() {
     let fake = Fake::start(move |_| json(body)).await;
     let mut environment = full_uri(&fake);
     environment.push(("AWS_CONTAINER_AUTHORIZATION_TOKEN", "pass".into()));
-    assert_eq!(ask("", environment).await, "GOT key secret session expired=false");
+    assert_eq!(ask("", environment).await, "GOT with-session expired=false");
     assert_eq!(fake.last().header("authorization"), Some("pass"));
 }
 
@@ -32,7 +32,7 @@ async fn the_token_of_the_container_is_read_from_its_file() {
     let fake = Fake::start(move |_| json(body)).await;
     let mut environment = full_uri(&fake);
     environment.push(("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", file.display().to_string()));
-    assert_eq!(ask("", environment).await, "GOT key secret other expired=false");
+    assert_eq!(ask("", environment).await, "GOT with-other-session expired=false");
     assert_eq!(fake.last().header("authorization"), Some("from-file"));
     let _ = std::fs::remove_file(file);
 }
@@ -54,7 +54,7 @@ async fn a_relative_uri_names_the_address_of_the_container_host() {
     let fake = Fake::start(|_| json(r#"{"AccessKeyId":"key","SecretAccessKey":"secret"}"#)).await;
     let mut environment = proxied(&fake);
     environment.push(("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "/v2/credentials".into()));
-    assert_eq!(ask("", environment).await, "GOT key secret  expired=false");
+    assert_eq!(ask("", environment).await, "GOT without-session expired=false");
     assert_eq!(fake.last().target, "http://169.254.170.2/v2/credentials");
 }
 

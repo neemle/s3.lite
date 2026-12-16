@@ -42,7 +42,7 @@ impl Service {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_role_of_the_instance_gives_its_credentials() {
     let (line, requests) = Service::default().ask().await;
-    assert_eq!(line, "GOT key secret session expired=false");
+    assert_eq!(line, "GOT with-session expired=false");
     let last = requests.last().expect("a request");
     assert!(last.target.ends_with("/security-credentials/worker"), "{}", last.target);
     assert_eq!(last.header("x-aws-ec2-metadata-token"), Some("imds-token"));
@@ -55,7 +55,7 @@ async fn a_service_without_session_tokens_is_still_asked() {
         ..Default::default()
     };
     let (line, requests) = service.ask().await;
-    assert_eq!(line, "GOT key secret session expired=false");
+    assert_eq!(line, "GOT with-session expired=false");
     assert_eq!(requests[1].header("x-aws-ec2-metadata-token"), None);
 }
 
