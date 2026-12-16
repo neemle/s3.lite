@@ -122,3 +122,10 @@ fn a_value_that_is_no_record_has_no_fields() {
     assert_eq!(get(&value, VERSION, "Type"), None);
     assert_eq!(get_mut(&mut value, VERSION, "Type"), None);
 }
+
+#[test]
+fn an_older_object_without_the_marks_of_an_index_stays_as_stored() {
+    let plain = encoded(&version(1, "V2Obj", Map(Vec::new())));
+    assert_eq!(body_after(1, 1, &plain), plain);
+    assert_eq!(body_after(2, 1, &plain), plain);
+}
