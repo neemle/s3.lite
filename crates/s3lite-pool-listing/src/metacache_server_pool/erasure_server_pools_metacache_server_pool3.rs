@@ -73,7 +73,9 @@ impl ErasureServerPoolsMetacacheServerPool3 for ErasureServerPools {
     fn spawn_cache_writer(saver: Arc<ErasureObjects>, list_ctx: &Ctx, metadata: Arc<MetaCacheRPC>, blocks: Receiver<MetaCacheEntry>) {
         let writer_ctx = list_ctx.clone();
         tokio::spawn(async move {
-            if let Err(err) = saver.save_meta_cache_stream(&writer_ctx, &metadata, blocks).await {
+            let saved = saver.save_meta_cache_stream(&writer_ctx, &metadata, blocks).await;
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            if let Err(err) = saved {
                 metadata.set_err(&err.to_string()).await;
             }
             writer_ctx.cancel();
