@@ -183,7 +183,7 @@ async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
     let other = other.expect("the other site").to_string();
     site_status(node).await;
     refused_edits(node, &other).await;
-    resync(node, &other).await;
+    resync(node, &other, cluster).await;
     speed_between_sites(node, cluster).await;
 }
 
@@ -211,21 +211,20 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
     }
 }
 
-/// A resync of the other site starts and is cancelled.
-async fn resync(node: &Node<'_>, other: &str) {
-    let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
+/// A resync of the other site cannot end while that site does not answer, so it is there to be cancelled, once.
+async fn resync(node: &Node<'_>, other: &str, cluster: &Cluster) {
+    cluster.pause(1);
+    let started = node.call("POST", "/site-replication/resync/start", other).await;
+    let cancelled = node.call("POST", "/site-replication/resync/cancel", other).await;
+    let again = node.call("POST", "/site-replication/resync/cancel", other).await;
+    cluster.resume(1);
+    assert_eq!((started.0, cancelled.0, again.0), (200, 200, 400), "{started:?} {cancelled:?} {again:?}");
+    let (started, cancelled) = (json_of(&started.1), json_of(&cancelled.1));
     assert_eq!(started["op"], "start", "{started}");
     assert_eq!(started["status"], "Ongoing", "{started}");
-    let (code, cancelled) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    // the resync of the one small object may be over before the cancel arrives
-    if code == 200 {
-        let cancelled = json_of(&cancelled);
-        assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
-        assert_eq!(cancelled["id"], started["id"], "{cancelled}");
-    } else {
-        assert_eq!(code, 400, "{cancelled}");
-        assert!(cancelled.contains("resync"), "{cancelled}");
-    }
+    assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
+    assert_eq!(cancelled["id"], started["id"], "{cancelled}");
+    assert!(again.1.contains("canceled"), "{}", again.1);
 }
 
 async fn speed_between_sites(node: &Node<'_>, cluster: &Cluster) {

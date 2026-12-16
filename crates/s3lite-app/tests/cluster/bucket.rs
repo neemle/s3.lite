@@ -10,7 +10,12 @@ const EXPIRY: &str = "<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled<
     </Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
 const ENCRYPTION: &str = "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault>\
     <SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>";
-const NOTIFICATION: &str = "<NotificationConfiguration></NotificationConfiguration>";
+const NOTIFICATION: &str = "<NotificationConfiguration><QueueConfiguration><Id>events</Id>\
+    <Queue>arn:s3lite:sqs::probe:webhook</Queue><Event>s3:ObjectCreated:*</Event></QueueConfiguration>\
+    </NotificationConfiguration>";
+const NO_NOTIFICATION: &str = "<NotificationConfiguration></NotificationConfiguration>";
+const LOCK: &str = "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled><Rule><DefaultRetention>\
+    <Mode>GOVERNANCE</Mode><Days>1</Days></DefaultRetention></Rule></ObjectLockConfiguration>";
 const QUOTA: &str = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
 const NO_QUOTA: &str = "{\"quota\":0,\"size\":0,\"quotatype\":\"hard\"}";
 
@@ -20,6 +25,8 @@ pub async fn metadata(node: &Node<'_>) {
     remove(node).await;
     let report = node.import(&export).await;
     restored(node, &report).await;
+    let (code, refusal) = node.refused_import(b"no archive").await;
+    assert_eq!(code, 400, "{refusal}");
 }
 
 async fn configure(node: &Node<'_>) {
@@ -31,6 +38,8 @@ async fn configure(node: &Node<'_>) {
     node.s3_done(200, "PUT", "/vault?encryption", ENCRYPTION).await;
     node.s3_done(200, "PUT", "/vault?notification", NOTIFICATION).await;
     node.done("PUT", "/buckets/vault/quota", QUOTA).await;
+    node.locked_bucket("locked").await;
+    node.s3_done(200, "PUT", "/locked?object-lock", LOCK).await;
 }
 
 async fn remove(node: &Node<'_>) {
@@ -45,6 +54,11 @@ async fn remove(node: &Node<'_>) {
         node.s3_done(204, "DELETE", target, "").await;
     }
     node.done("PUT", "/buckets/vault/quota", NO_QUOTA).await;
+    node.s3_done(200, "PUT", "/vault?notification", NO_NOTIFICATION).await;
+    let gone = node.s3_done(200, "GET", "/vault?notification", "").await;
+    assert!(!gone.contains("probe:webhook"), "{gone}");
+    let unruled = LOCK.replace("<Days>1</Days>", "<Days>2</Days>");
+    node.s3_done(200, "PUT", "/locked?object-lock", &unruled).await;
 }
 
 async fn restored(node: &Node<'_>, report: &serde_json::Value) {
@@ -54,7 +68,8 @@ async fn restored(node: &Node<'_>, report: &serde_json::Value) {
         ("/vault?policy", "arn:aws:s3:::vault/*"),
         ("/vault?lifecycle", "<Days>30</Days>"),
         ("/vault?encryption", "<SSEAlgorithm>AES256</SSEAlgorithm>"),
-        ("/vault?notification", "<NotificationConfiguration"),
+        ("/vault?notification", "arn:s3lite:sqs::probe:webhook"),
+        ("/locked?object-lock", "<Days>1</Days>"),
     ] {
         let text = node.s3_done(200, "GET", target, "").await;
         assert!(text.contains(words), "{target}: {text} after {report}");

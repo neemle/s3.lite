@@ -46,7 +46,7 @@ async fn a_refusal_of_the_endpoint_is_reported() {
     let plain = answer(Resp::new(500).body(b"broken")).await;
     assert_eq!(plain, "REFUSED broken");
     let no_json = answer(json("<")).await;
-    assert!(no_json.starts_with("REFUSED "), "{no_json}");
+    assert!(no_json.contains("expected value"), "{no_json}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -63,14 +63,14 @@ async fn a_web_identity_needs_its_token_file_and_a_usable_region() {
     let file = std::env::temp_dir().join(format!("s3client-iam-identity-{}", std::process::id()));
     let environment = vec![("S3LITE_TEST_IAM_TOKEN_FILE", file.display().to_string())];
     let missing = ask("arn:role", environment.clone()).await;
-    assert!(missing.starts_with("REFUSED "), "{missing}");
+    assert!(missing.contains("No such file"), "{missing}");
     std::fs::write(&file, "identity").expect("the token file");
     for region in ["no region", "cn-no region"] {
         // a region with a space makes no URL, so nothing is sent
         let mut environment = environment.clone();
         environment.push(("AWS_REGION", region.to_string()));
         let refused = ask("arn:role", environment).await;
-        assert!(refused.starts_with("REFUSED "), "{refused}");
+        assert!(refused.contains("invalid"), "{region}: {refused}");
     }
     let _ = std::fs::remove_file(file);
 }

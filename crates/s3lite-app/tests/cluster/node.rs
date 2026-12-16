@@ -70,6 +70,21 @@ impl Cluster {
         Cluster { addresses, nodes }
     }
 
+    /// Stops the process of a node where it is: its connections stay open and nothing answers.
+    pub fn pause(&self, index: usize) {
+        self.signal(index, "STOP");
+    }
+
+    pub fn resume(&self, index: usize) {
+        self.signal(index, "CONT");
+    }
+
+    fn signal(&self, index: usize, signal: &str) {
+        let command = format!("kill -{signal} {}", self.nodes[index].id());
+        let status = Command::new("sh").args(["-c", &command]).status();
+        assert!(status.expect("a shell").success(), "{command}");
+    }
+
     /// Ends the input of the nodes, on which each stops itself, and checks their status.
     pub fn stop(mut self) {
         for node in self.nodes.iter_mut() {
@@ -100,6 +115,15 @@ fn host_address() -> String {
     routed.map_or_else(|_| "127.0.0.1".to_string(), |address| address.ip().to_string())
 }
 
+/// The files of a web console, for the nodes to serve.
+fn console(directory: &TempDir) -> String {
+    let root = directory.join("console");
+    std::fs::create_dir_all(&root).expect("the console directory");
+    std::fs::write(format!("{root}/index.html"), "<title>console</title>").expect("the index");
+    std::fs::write(format!("{root}/app.js"), "start();").expect("the script");
+    root
+}
+
 fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) -> Child {
     let certs = directory.join(&format!("certs{index}"));
     let mut arguments = vec!["--certs-dir".to_string(), certs, "server".to_string()];
@@ -123,6 +147,13 @@ fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) ->
         )
         .env("S3LITE_FS_OSYNC", "off")
         .env("S3LITE_CI_CD", "on")
+        .env("S3LITE_CONSOLE_DIR", console(directory))
+        // a webhook nobody listens on: a notification target that exists and that the server reports as offline
+        .env("S3LITE_NOTIFY_WEBHOOK_ENABLE_probe", "on")
+        .env(
+            "S3LITE_NOTIFY_WEBHOOK_ENDPOINT_probe",
+            format!("http://127.0.0.1:{}/", free_port()),
+        )
         .stdin(Stdio::piped())
         .spawn()
         .expect("a node process")

@@ -95,9 +95,9 @@ pub async fn streams(node: &Node<'_>) {
     health(node).await;
 }
 
-/// The log stream sends the entries the node holds, then blanks that keep it open. A healthy node may hold none.
+/// The log stream sends the entries the node holds, the one about the unreachable webhook among them.
 async fn logs(node: &Node<'_>) {
-    let kept_alive = |seen: &str| seen.ends_with(' ');
+    let kept_alive = |seen: &str| seen.contains("webhook") && seen.ends_with(' ');
     let seen = node.followed("/log?limit=20&logType=all", kept_alive).await;
     for entry in lines_of(&seen) {
         assert!(entry["level"].is_string(), "{entry}");
@@ -114,9 +114,18 @@ async fn host_metrics(node: &Node<'_>) {
     assert_eq!(disks, Some(4), "{last}");
 }
 
+/// Every section of the health report, with the addresses of the deployment replaced.
 async fn health(node: &Node<'_>) {
-    let target = "/health-info?syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&deadline=30s";
-    let report = node.finished("GET", target).await;
-    assert!(report.contains("\"version\":\"3\""), "{report}");
-    assert!(report.contains("deploymentID"), "{report}");
+    let sections = "syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&sysnet=true\
+        &syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&s3liteconfig=true";
+    let target = format!("/health-info?{sections}&anonymize=strict&deadline=60s");
+    let report = lines_of(&node.finished("GET", &target).await);
+    let last = report.last().expect("a report");
+    assert_eq!(last["version"], "3", "{last}");
+    for section in ["cpus", "meminfo", "osinfo", "services", "config"] {
+        let nodes = last["sys"][section].as_array().map(Vec::len);
+        assert_eq!(nodes, Some(2), "{section}: {last}");
+    }
+    let servers = last["s3lite"]["info"]["servers"].to_string();
+    assert!(!servers.contains(node.address), "{servers}");
 }

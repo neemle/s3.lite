@@ -3,7 +3,8 @@
 use crate::admin::{Node, json_of};
 use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
-use crate::{bucket, metrics, operations};
+use crate::server::TempDir;
+use crate::{bucket, console, data, metrics, operations};
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use std::time::Duration;
@@ -22,7 +23,7 @@ pub fn client(address: &str) -> s3c::Client {
     s3c::new(address, options).expect("a client")
 }
 
-pub async fn exercise(cluster: &Cluster) {
+pub async fn exercise(cluster: &Cluster, directory: &TempDir) {
     let [first, second] = &cluster.addresses;
     ready(cluster).await;
     objects(first, second).await;
@@ -32,6 +33,8 @@ pub async fn exercise(cluster: &Cluster) {
     settings(&node).await;
     maintenance(&node).await;
     metrics::scrapes(first).await;
+    data::exercise(&node, &Node { address: second }, directory).await;
+    console::served(second).await;
 }
 
 /// The calls that heal, configure, measure and watch the cluster.
