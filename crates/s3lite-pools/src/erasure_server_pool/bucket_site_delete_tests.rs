@@ -17,7 +17,7 @@ fn made_at() -> Timestamp {
 /// Writes the metadata record of `name` with its creation time to the drives.
 async fn record_metadata(pools: &Arc<ErasureServerPools>, name: &str, created: Timestamp, lock_enabled: bool) {
     let api: Arc<dyn ObjectLayer> = pools.arc();
-    let metadata = BucketMetadata { name: name.into(), created, lock_enabled, ..new_bucket_metadata(name) };
+    let mut metadata = BucketMetadata { name: name.into(), created, lock_enabled, ..new_bucket_metadata(name) };
     metadata.save(pools.deps.host, &Ctx::background(), &api).await.unwrap();
 }
 
