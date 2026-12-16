@@ -1,8 +1,8 @@
 //! The bridge from synchronous code to futures, from each place it is called from. One test: what one call learns
 //! of the runtime of the process, the later ones use.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use s3lite_rt::{block_on, blocking, close_and_wait};

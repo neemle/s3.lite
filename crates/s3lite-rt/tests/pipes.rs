@@ -54,7 +54,10 @@ async fn a_closed_pipe_stops_both_sides() {
     handle.clone().close();
     let woken = tokio::time::timeout(Duration::from_secs(5), waiting).await;
     let ended = woken.expect("woken").expect("read").expect_err("closed");
-    assert_eq!((ended.kind(), ended.to_string()), (ErrorKind::BrokenPipe, "pipe closed".to_string()));
+    assert_eq!(
+        (ended.kind(), ended.to_string()),
+        (ErrorKind::BrokenPipe, "pipe closed".to_string())
+    );
     let refused = writer.write_all(b"late").await.expect_err("no reader");
     assert_eq!(refused.kind(), ErrorKind::BrokenPipe);
 }

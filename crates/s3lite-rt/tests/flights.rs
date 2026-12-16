@@ -2,8 +2,8 @@
 
 use std::io::ErrorKind;
 use std::sync::Arc;
-use std::time::Duration;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use s3lite_rt::bounded::read_exact_vec;
 use s3lite_rt::singleflight::Group;

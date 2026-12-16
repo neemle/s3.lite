@@ -30,7 +30,11 @@ fn a_device_without_statistics_is_refused() {
     let listed = std::fs::read_dir("/sys/dev/block").expect("the block devices");
     let numbers: Vec<(u32, u32)> = listed
         .map(|entry| {
-            let name = entry.expect("a block device").file_name().into_string().expect("its numbers");
+            let name = entry
+                .expect("a block device")
+                .file_name()
+                .into_string()
+                .expect("its numbers");
             let (major, minor) = name.split_once(':').expect("major and minor");
             (major.parse().expect("major"), minor.parse().expect("minor"))
         })
@@ -54,7 +58,9 @@ fn an_aligned_block_is_written_past_the_cache() {
         Ok(file) => file,
         // a file system without direct input and output says so when the file is opened
         Err(refused) => {
-            let code = refused.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error);
+            let code = refused
+                .downcast_ref::<std::io::Error>()
+                .and_then(std::io::Error::raw_os_error);
             assert_eq!(code, Some(libc::EINVAL), "{refused}");
             let _ = std::fs::remove_file(&path);
             return;
