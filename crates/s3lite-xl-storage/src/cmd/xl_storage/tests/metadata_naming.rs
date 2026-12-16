@@ -1,5 +1,4 @@
 //! Which inline entries a cleaning drops, and the spelling of internal keys the codec of a drive writes.
-use super::*;
 use crate::cmd::xl_storage::metadata_format::naming;
 use crate::cmd::xl_storage::xl_storage_clean::forget_unreferenced_inline;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
