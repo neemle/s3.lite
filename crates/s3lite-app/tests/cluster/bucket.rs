@@ -25,6 +25,8 @@ pub async fn metadata(node: &Node<'_>) {
     remove(node).await;
     let report = node.import(&export).await;
     restored(node, &report).await;
+    // an event for the webhook nobody listens on
+    node.s3_done(200, "PUT", "/vault/event", "created").await;
     let (code, refusal) = node.refused_import(b"no archive").await;
     assert_eq!(code, 400, "{refusal}");
 }
@@ -69,11 +71,16 @@ async fn restored(node: &Node<'_>, report: &serde_json::Value) {
         ("/vault?lifecycle", "<Days>30</Days>"),
         ("/vault?encryption", "<SSEAlgorithm>AES256</SSEAlgorithm>"),
         ("/vault?notification", "arn:s3lite:sqs::probe:webhook"),
-        ("/locked?object-lock", "<Days>1</Days>"),
     ] {
         let text = node.s3_done(200, "GET", target, "").await;
         assert!(text.contains(words), "{target}: {text} after {report}");
     }
+    let lock = node.s3_done(200, "GET", "/locked?object-lock", "").await;
+    assert!(lock.contains("<Days>1</Days>"), "{lock} after {report}");
+    quota_restored(node, report).await;
+}
+
+async fn quota_restored(node: &Node<'_>, report: &serde_json::Value) {
     let quota = json_of(&node.done("GET", "/buckets/vault/quota", "").await);
     assert_eq!(quota["quota"], 1_048_576, "{quota} after {report}");
 }

@@ -183,7 +183,7 @@ async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
     let other = other.expect("the other site").to_string();
     site_status(node).await;
     refused_edits(node, &other).await;
-    resync(node, &other, cluster).await;
+    resync(node, &other).await;
     speed_between_sites(node, cluster).await;
 }
 
@@ -211,20 +211,25 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
     }
 }
 
-/// A resync of the other site cannot end while that site does not answer, so it is there to be cancelled, once.
-async fn resync(node: &Node<'_>, other: &str, cluster: &Cluster) {
-    cluster.pause(1);
-    let started = node.call("POST", "/site-replication/resync/start", other).await;
-    let cancelled = node.call("POST", "/site-replication/resync/cancel", other).await;
-    let again = node.call("POST", "/site-replication/resync/cancel", other).await;
-    cluster.resume(1);
-    assert_eq!((started.0, cancelled.0, again.0), (200, 200, 400), "{started:?} {cancelled:?} {again:?}");
-    let (started, cancelled) = (json_of(&started.1), json_of(&cancelled.1));
+/// A resync of the other site starts and is cancelled, once. It has enough objects to still run when the cancel arrives.
+async fn resync(node: &Node<'_>, other: &str) {
+    many_objects(node).await;
+    let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
+    let cancelled = json_of(&node.done("POST", "/site-replication/resync/cancel", other).await);
     assert_eq!(started["op"], "start", "{started}");
     assert_eq!(started["status"], "Ongoing", "{started}");
     assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
     assert_eq!(cancelled["id"], started["id"], "{cancelled}");
-    assert!(again.1.contains("canceled"), "{}", again.1);
+    let (code, again) = node.call("POST", "/site-replication/resync/cancel", other).await;
+    assert_eq!(code, 400, "{again}");
+    assert!(again.contains("canceled"), "{again}");
+}
+
+async fn many_objects(node: &Node<'_>) {
+    node.s3_done(200, "PUT", "/bulk", "").await;
+    for index in 0..300 {
+        node.s3_done(200, "PUT", &format!("/bulk/object-{index}"), "bulk").await;
+    }
 }
 
 async fn speed_between_sites(node: &Node<'_>, cluster: &Cluster) {

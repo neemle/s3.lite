@@ -70,21 +70,6 @@ impl Cluster {
         Cluster { addresses, nodes }
     }
 
-    /// Stops the process of a node where it is: its connections stay open and nothing answers.
-    pub fn pause(&self, index: usize) {
-        self.signal(index, "STOP");
-    }
-
-    pub fn resume(&self, index: usize) {
-        self.signal(index, "CONT");
-    }
-
-    fn signal(&self, index: usize, signal: &str) {
-        let command = format!("kill -{signal} {}", self.nodes[index].id());
-        let status = Command::new("sh").args(["-c", &command]).status();
-        assert!(status.expect("a shell").success(), "{command}");
-    }
-
     /// Ends the input of the nodes, on which each stops itself, and checks their status.
     pub fn stop(mut self) {
         for node in self.nodes.iter_mut() {
@@ -124,6 +109,17 @@ fn console(directory: &TempDir) -> String {
     root
 }
 
+/// A webhook nobody listens on: a notification target that exists and that the server cannot reach.
+fn offline_webhook() -> [(&'static str, String); 2] {
+    [
+        ("S3LITE_NOTIFY_WEBHOOK_ENABLE_probe", "on".to_string()),
+        (
+            "S3LITE_NOTIFY_WEBHOOK_ENDPOINT_probe",
+            format!("http://127.0.0.1:{}/", free_port()),
+        ),
+    ]
+}
+
 fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) -> Child {
     let certs = directory.join(&format!("certs{index}"));
     let mut arguments = vec!["--certs-dir".to_string(), certs, "server".to_string()];
@@ -148,12 +144,7 @@ fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) ->
         .env("S3LITE_FS_OSYNC", "off")
         .env("S3LITE_CI_CD", "on")
         .env("S3LITE_CONSOLE_DIR", console(directory))
-        // a webhook nobody listens on: a notification target that exists and that the server reports as offline
-        .env("S3LITE_NOTIFY_WEBHOOK_ENABLE_probe", "on")
-        .env(
-            "S3LITE_NOTIFY_WEBHOOK_ENDPOINT_probe",
-            format!("http://127.0.0.1:{}/", free_port()),
-        )
+        .envs(offline_webhook())
         .stdin(Stdio::piped())
         .spawn()
         .expect("a node process")
