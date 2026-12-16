@@ -89,7 +89,7 @@ impl Erasure {
         if data.is_empty() {
             return Ok(vec![Vec::new(); self.data_blocks + self.parity_blocks]);
         }
-        Ok(self.encoder()?.split_block(data)?)
+        self.encoder().and_then(|coder| coder.split_block(data).map_err(anyhow::Error::from))
     }
 
     // DecodeDataBlocks decodes the given erasure-coded data.
