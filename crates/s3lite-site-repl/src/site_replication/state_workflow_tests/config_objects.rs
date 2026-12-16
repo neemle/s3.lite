@@ -286,11 +286,7 @@ impl ObjectLayer for ConfigObjects {
             .get(object.object)
             .cloned()
             .ok_or_else(|| to_object_err(StorageError::FileNotFound.into(), &[object.bucket, object.object]))?;
-        let info = ObjectInfo {
-            name: object.object.into(),
-            size: content.len() as i64,
-            ..Default::default()
-        };
+        let info = ObjectInfo { name: object.object.into(), size: content.len() as i64, ..Default::default() };
         Ok(GetObjectReader {
             reader: Box::new(std::io::Cursor::new(content)),
             obj_info: info,
