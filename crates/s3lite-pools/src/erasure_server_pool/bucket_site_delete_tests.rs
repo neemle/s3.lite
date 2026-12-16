@@ -8,7 +8,7 @@ use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::cmd::SrBucketDelete;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::StorageError;
+use s3lite_types::cmd::{BucketNotEmpty, StorageError};
 
 fn made_at() -> Timestamp {
     Timestamp::from_secs_nanos(1_700_000_000, 0)
@@ -116,7 +116,7 @@ async fn a_delete_of_a_peer_or_a_forced_one_never_removes_a_bucket_with_object_l
     let forced = DeleteBucketOptions { force: true, ..marked(own_delete()) };
     for options in [marked(peer_delete(made_at())), forced] {
         let error = delete(&pools, options).await.unwrap_err();
-        assert!(s3lite_errkit::has(&error, &StorageError::VolumeNotEmpty), "{error:#}");
+        assert!(s3lite_errkit::find::<_, BucketNotEmpty>(&error).is_some(), "{error:#}");
     }
     assert!(exists(&pools, WRITABLE_BUCKET).await);
 
@@ -153,7 +153,7 @@ async fn a_bucket_one_drive_still_holds_is_made_again_on_the_others() {
 
     let error = delete(&pools, marked(own_delete())).await.unwrap_err();
 
-    assert!(s3lite_errkit::has(&error, &StorageError::VolumeNotEmpty), "{error:#}");
+    assert!(s3lite_errkit::find::<_, BucketNotEmpty>(&error).is_some(), "{error:#}");
     assert!(exists(&pools, WRITABLE_BUCKET).await);
 }
 
@@ -169,7 +169,7 @@ async fn a_bucket_that_cannot_be_made_again_reports_that_failure() {
 
     let error = delete(&pools, marked(own_delete())).await.unwrap_err();
 
-    assert!(!s3lite_errkit::has(&error, &StorageError::VolumeNotEmpty), "{error:#}");
+    assert!(s3lite_errkit::find::<_, BucketNotEmpty>(&error).is_none(), "{error:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
