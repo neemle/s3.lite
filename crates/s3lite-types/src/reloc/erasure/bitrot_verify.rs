@@ -1,5 +1,4 @@
 use s3lite_kernel::internal::ioutil as xioutil;
-use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use tokio::io::{AsyncRead, AsyncReadExt};
