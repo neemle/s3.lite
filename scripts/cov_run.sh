@@ -61,7 +61,7 @@ if (( have < need )); then echo "cov_run: not enough free disk, aborting" >&2; e
 # (see cov_ratchet.py: exempt files / inline_test_modules ratchet).
 IGNORE='(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/'
 JSON="$OUT/$NAME.summary.json"
-COVFLAGS=(--json --summary-only --output-path "/work/$JSON" --ignore-filename-regex "$IGNORE")
+COVFLAGS=(--json --output-path "/work/$JSON" --ignore-filename-regex "$IGNORE")
 CARGO=(cargo llvm-cov)
 BOOTSTRAP=()
 if [[ "${COV_BRANCH:-0}" == 1 ]]; then CARGO=(cargo llvm-cov --branch); BOOTSTRAP=(RUSTC_BOOTSTRAP=1); fi
