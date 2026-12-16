@@ -14,6 +14,7 @@ mod data;
 mod metrics;
 mod node;
 mod operations;
+mod resync;
 mod sites;
 
 use node::Cluster;
