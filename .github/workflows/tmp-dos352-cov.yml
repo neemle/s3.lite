@@ -1,7 +1,7 @@
 name: tmp-dos352-workspace-gaps
 on:
   push:
-    branches: ['tmp/DOS-352-b4-gaps']
+    branches: ['tmp/DOS-352-b4-ws']
 permissions:
   contents: read
 defaults:
