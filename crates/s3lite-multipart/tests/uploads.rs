@@ -19,10 +19,12 @@ fn options() -> ObjectOptions {
 fn without_caller_settings() {
     static CLEARED: std::sync::Once = std::sync::Once::new();
     CLEARED.call_once(|| {
+        // the variable prefix of the original server, whose name no Rust source holds
+        let original = include_str!("../../../tests/fixtures/vendor_compat.txt").lines().find_map(|line| line.strip_prefix("env_prefix ")).expect("the fixture names the prefix");
         for (name, _) in std::env::vars_os() {
             let text = name.to_string_lossy();
             let stem = text.trim_start_matches('_');
-            if ["S3LITE_", "SILO_", "MINIO_"]
+            if ["S3LITE_", "SILO_", original]
                 .iter()
                 .any(|prefix| stem.starts_with(prefix))
             {
