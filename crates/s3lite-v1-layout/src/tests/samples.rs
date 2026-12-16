@@ -6,7 +6,7 @@ use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{DataDirId, ObjectFile, PartHome, SystemPlace};
 
 const UPLOAD: &str = "e6b06728-3028-4093-8bec-0fcb11bd41e5x1794606069612249985";
-const UPLOADS: &str = v(".{v}.sys/multipart/b5b736db7fd736492b8507cd9bfff3bf0d0c1fe1aca9673171d311c6165c2486");
+const UPLOADS: &str = "multipart/b5b736db7fd736492b8507cd9bfff3bf0d0c1fe1aca9673171d311c6165c2486";
 
 #[test]
 fn the_files_of_stored_objects_are_where_the_layout_puts_them() {
@@ -54,7 +54,7 @@ fn an_unfinished_upload_is_where_the_layout_puts_it() {
     let format = layout(v("{v}"));
     let below = format.upload_directory("plain", "mp-abandoned", UPLOAD);
     let upload = format!("{}/{below}", format.system_path(SystemPlace::Multipart));
-    assert_eq!(upload, format!("{UPLOADS}/{UPLOAD}"));
+    assert_eq!(upload, format!("{}/{UPLOADS}/{UPLOAD}", v(".{v}.sys")));
     let data = DataDirId(bytes("9d24ef41-a5ca-423e-b92e-d521fd839f43"));
     let files = [
         (ObjectFile::Record, "xl.meta"),
