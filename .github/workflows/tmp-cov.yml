@@ -36,11 +36,11 @@ jobs:
       - name: Files below full coverage in the crates of this change
         if: always()
         run: |
-          jq -r '.data[0].files[] | select(.filename | test("s3lite-(v1-meta|xl-storage|types|ports)/")) | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
+          jq -r '.data[0].files[] | select(.filename | test("s3lite-(v1-meta|xl-storage|types|ports|stored-model)/")) | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
       - name: Regions never run in the files of this change
         if: always()
         run: |
-          jq -r '.data[0].functions[]? | select(.filenames[0] | test("v1-meta/src/(body|wire)/")) | .name as $n | .filenames[0] as $f | .regions[] | select(.[4] == 0) | "UNRUN \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"' .check/cov/workspace.summary.json
+          jq -r '.data[0].functions[]? | select(.filenames[0] | test("v1-meta/src/|xl_storage_clean|stored-model/src/")) | .name as $n | .filenames[0] as $f | .regions[] | select(.[4] == 0) | "UNRUN \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"' .check/cov/workspace.summary.json
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
