@@ -55,8 +55,12 @@ async fn accounts(node: &Node<'_>, peer: &Node<'_>) {
 
 /// A bucket, an object and a user of one site appear on the other.
 async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
-    let [first, second] = &cluster.addresses;
-    let (writer, reader) = (client(first), client(second));
+    mirrored_bucket(node, peer).await;
+    mirrored_object(cluster).await;
+    share_identities(node, peer).await;
+}
+
+async fn mirrored_bucket(node: &Node<'_>, peer: &Node<'_>) {
     assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
     let mirrored = || async { peer.s3("HEAD", "/shared", "").await == 200 };
     wait_until(
@@ -65,6 +69,12 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
         mirrored,
     )
     .await;
+}
+
+/// An object written to the first site is found on the second.
+async fn mirrored_object(cluster: &Cluster) {
+    let [first, second] = &cluster.addresses;
+    let (writer, reader) = (client(first), client(second));
     let content = b"replicated".to_vec();
     let upload = s3c::ObjectUpload::new(
         "shared",
@@ -83,7 +93,6 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
             .is_ok()
     };
     wait_until("the object reaches the other site", Duration::from_secs(120), there).await;
-    share_identities(node, peer).await;
 }
 
 /// A user, a group and a quota of one site; the user appears on the other.
