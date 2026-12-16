@@ -1,0 +1,30 @@
+# TEMPORARY (DOS-352): the cluster tests instrumented as the integration stage runs them. Never merged.
+name: tmp-dos352-instrumented
+on:
+  push:
+    branches: ['tmp/DOS-352-b4-instr']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      S3LITE_TMPFS_SIZE: 10g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false"
+      - name: Instrumented cluster tests
+        run: |
+          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TERM_COLOR=never cargo llvm-cov --branch --no-report --workspace --test cluster --locked --no-fail-fast 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading)' | grep -E -A12 'test result|FAILED|panicked|^error' | cut -c1-1500 || true
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
