@@ -34,13 +34,22 @@ fn discard_indexes(parts: &mut Parts) -> bool {
     changed
 }
 
-pub(crate) fn in_utc(value: &[u8]) -> Option<Vec<u8>> {
+fn utc_text(value: &[u8], nanoseconds: fn(u32) -> u32) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(value).ok().filter(|text| text.is_ascii())?;
     let time = DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&Utc);
-    let digits = format!("{:09}", time.nanosecond());
+    let digits = format!("{:09}", nanoseconds(time.nanosecond()));
     let fraction = digits.trim_end_matches('0');
     let point = if fraction.is_empty() { "" } else { "." };
     Some(format!("{}{point}{fraction}Z", time.format("%Y-%m-%dT%H:%M:%S")).into_bytes())
+}
+
+pub(crate) fn in_utc(value: &[u8]) -> Option<Vec<u8>> {
+    utc_text(value, |count| count % 1_000_000_000)
+}
+
+/// The text the server itself writes while it loads a record: a leap second keeps the whole count of its fraction.
+pub(crate) fn server_utc(value: &[u8]) -> Option<Vec<u8>> {
+    utc_text(value, |count| count)
 }
 
 pub(crate) fn times(naming: &V1Naming, version: &mut Version) -> bool {

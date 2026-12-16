@@ -1,6 +1,6 @@
 //! Records no server writes, against the server's own loader and cleaning: nesting at the limit of the decoder, every
 //! string form of a key, keys and records that stand twice, a key beside an alias of it.
-use super::metadata_hostile_bodies::*;
+use super::metadata_hostile_bodies::{Entry, FORMS, bin, list, map, map_as, nested, nil, number, text, uuid};
 use super::metadata_loading::{agree, versions_map, wrapped};
 use super::metadata_port::{DIR_A, agree as same_cleaning, block, framed, object_record, open};
 use super::*;
