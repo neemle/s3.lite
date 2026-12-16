@@ -3,5 +3,6 @@
 mod buckets;
 mod endpoint;
 mod errors;
+mod headers;
 mod objects;
 mod uploads;
