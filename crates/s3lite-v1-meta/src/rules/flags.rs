@@ -9,24 +9,28 @@ const EXPIRY: &str = "expiry-date";
 const DONE: [&str; 2] = ["false", "\"false\""];
 const HTTP_DATES: [&str; 2] = ["%a, %d %b %Y %H:%M:%S GMT", "%a, %-d %b %Y %H:%M:%S GMT"];
 
-fn http_date_ns(text: &str) -> Option<i64> {
+fn http_date(text: &str) -> Option<NaiveDateTime> {
     let parsed = NaiveDateTime::parse_from_str(text, HTTP_DATES[0]).ok()?;
     let exact = HTTP_DATES.iter().any(|form| parsed.format(form).to_string() == text);
-    parsed.and_utc().timestamp_nanos_opt().filter(|_| exact)
+    Some(parsed).filter(|_| exact)
 }
 
-fn expiry_ns(value: &[u8]) -> Option<i64> {
+/// When the copy a restore header speaks of stops being on the drive; None while it is not there.
+pub(crate) fn restores_until(value: &[u8]) -> Option<NaiveDateTime> {
     let (ongoing, expiry) = std::str::from_utf8(value).ok()?.split_once(',')?;
     let (name, state) = ongoing.split_once('=')?;
     let (key, date) = expiry.split_once('=')?;
     let complete = name.trim() == ONGOING && key.trim() == EXPIRY && DONE.contains(&state);
-    http_date_ns(date.trim_matches('"')).filter(|_| complete)
+    http_date(date.trim_matches('"')).filter(|_| complete)
 }
 
 fn restored(object: &ObjectVersion, now_ns: i64) -> bool {
     let user = object.user.iter().flatten();
     let mut states = user.filter(|(key, _)| key.eq_ignore_ascii_case(RESTORE));
-    states.any(|(_, value)| expiry_ns(value).is_some_and(|expiry| expiry > now_ns))
+    states.any(|(_, value)| {
+        let until = restores_until(value).and_then(|date| date.and_utc().timestamp_nanos_opt());
+        until.is_some_and(|expiry| expiry > now_ns)
+    })
 }
 
 fn data_on_drive(naming: &V1Naming, object: &ObjectVersion, now_ns: i64) -> bool {

@@ -60,7 +60,7 @@ pub(super) fn framed(minor: u8, block: &[u8], section: &[u8]) -> Vec<u8> {
     out
 }
 
-fn block(meta_version: u8, records: &[Record]) -> Vec<u8> {
+pub(super) fn block(meta_version: u8, records: &[Record]) -> Vec<u8> {
     let mut out = vec![3, meta_version, records.len() as u8];
     for (header, body) in records {
         bin(&mut out, header);
@@ -112,14 +112,56 @@ fn outcome(dir: &UnitDir, object: &str, answer: crate::prelude::Result<()>) -> O
     }
 }
 
-/// Cleaning as the server did it before the port: its own reading, then the write of what changed.
-async fn server_cleaning(drive: &XlStorage, ctx: &Ctx, record: &[u8]) -> crate::prelude::Result<()> {
-    let volume_dir = drive.get_vol_dir("photos")?;
-    let changed = drive.clean_as_stored(ctx, &volume_dir, "old", record).await?;
-    match changed {
-        Some(written) => drive.replace_xl_meta(ctx, "photos", "old", &written).await,
-        None => Ok(()),
+/// The names of the data the versions hold, read with the server's own decoder.
+fn server_names(xl: &XlMetaV2) -> crate::prelude::Result<Vec<String>> {
+    let text = |id: [u8; 16]| uuid::Uuid::from_bytes(id).to_string();
+    let mut names = Vec::new();
+    for found in xl.versions.iter().filter(|found| found.header.type_.0 != 2) {
+        let mut version = XlMetaV2Version::default();
+        version.unmarshal_v(3, &found.meta)?;
+        if found.header.type_.0 == 1 {
+            let object = version
+                .object_v2
+                .ok_or_else(|| anyhow::anyhow!("obj.ObjectV2 unexpectedly nil"))?;
+            let id = object.version_id;
+            names.push(text(object.data_dir));
+            names.push(if id == [0; 16] { "null".to_string() } else { text(id) });
+        } else if found.header.type_.0 == 3 {
+            let object = version
+                .object_v1
+                .ok_or_else(|| anyhow::anyhow!("obj.ObjectV1 unexpectedly nil"))?;
+            names.push(object.data_dir.clone());
+        }
     }
+    Ok(names)
+}
+
+/// Cleaning as the server's own types do it: its loader, its names, its removal and its writer.
+fn server_cleaning(drive: &XlStorage, dir: &UnitDir, record: &[u8]) -> crate::prelude::Result<()> {
+    if !s3lite_types::cmd::is_xl2_v1_format(record) {
+        return Ok(());
+    }
+    let mut xl = server_meta(drive);
+    xl.load_or_convert(record)?;
+    let names = server_names(&xl)?;
+    for entry in std::fs::read_dir(dir.child("photos/old")).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if entry.path().is_dir() && uuid::Uuid::parse_str(&name).is_ok() && !names.contains(&name) {
+            std::fs::remove_dir_all(entry.path()).unwrap();
+        }
+    }
+    let (keys, listed) = xl.data.list();
+    listed?;
+    let mut stale: std::collections::HashSet<String> = keys.into_iter().collect();
+    for name in &names {
+        stale.remove(name);
+    }
+    let stale: Vec<&str> = stale.iter().map(String::as_str).collect();
+    if !stale.is_empty() && xl.data.remove(&stale) {
+        std::fs::write(dir.child("photos/old/xl.meta"), xl.append_to(Vec::new())?).unwrap();
+    }
+    Ok(())
 }
 
 pub(super) async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> Outcome {
@@ -128,7 +170,7 @@ pub(super) async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case:
     prepare(dir, "old", record);
     let answer = drive.clean_abandoned_data(&ctx, "photos", "obj").await;
     let found = outcome(dir, "obj", answer);
-    let answer = server_cleaning(drive, &ctx, record).await;
+    let answer = server_cleaning(drive, dir, record);
     assert_eq!(found, outcome(dir, "old", answer), "{case}");
     found
 }
@@ -156,7 +198,7 @@ async fn a_record_of_the_server_is_cleaned_through_the_port_as_before() {
     let (written, _, _) = base(&drive);
     let format = metadata_format(drive.host.xl_meta_settings());
     assert!(
-        format.read_stored(&written).unwrap().is_some(),
+        format.read_stored(&written).is_ok(),
         "the codec takes what the server writes"
     );
 
@@ -277,8 +319,7 @@ async fn a_header_of_an_unknown_type_and_many_stale_names_are_judged_as_before()
     assert!(
         format
             .read_stored(&framed(3, &block(3, &versions), &section(&names[..6])))
-            .unwrap()
-            .is_some()
+            .is_ok()
     );
     for stale in [&names[..6], &names[..]] {
         let record = framed(3, &block(3, &versions), &section(stale));

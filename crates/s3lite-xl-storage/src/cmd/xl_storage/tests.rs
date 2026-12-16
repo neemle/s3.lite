@@ -53,6 +53,7 @@ use open_drive_fixtures::*;
 mod damaged_inline;
 mod metadata_naming;
 mod metadata_bodies;
+mod metadata_loading;
 mod metadata_port;
 mod failing_reads;
 mod os_faults;

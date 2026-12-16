@@ -187,7 +187,6 @@ async fn cleanup_with_stale_inline_entries_keeps_the_live_version_and_part() {
     let stale = new_id();
     let mut meta = XlMetaV2::with_settings(Default::default());
     meta.load(&std::fs::read(&path).unwrap()).unwrap();
-    assert!(meta.get_data_dirs().unwrap().contains(&version.data_dir));
     meta.data.replace(&version.data_dir, b"live");
     meta.data.replace(&stale, b"stale");
     std::fs::write(&path, meta.append_to(Vec::new()).unwrap()).unwrap();

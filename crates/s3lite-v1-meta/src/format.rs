@@ -73,8 +73,8 @@ impl MetadataFormat for V1MetadataFormat {
             .transpose()
     }
 
-    fn read_stored(&self, record: &[u8]) -> Result<Option<StoredRecord>, MetadataError> {
-        stored::read(record)
+    fn read_stored(&self, record: &[u8]) -> Result<StoredRecord, MetadataError> {
+        stored::read(&self.naming, record)
     }
 
     fn stored_names(&self, record: &StoredRecord) -> Result<Vec<String>, MetadataError> {

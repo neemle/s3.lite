@@ -24,9 +24,8 @@ pub trait MetadataFormat: Send + Sync {
         writer_stamp: u64,
     ) -> Result<Option<VersionEntry>, MetadataError>;
 
-    /// The record as it is stored, with the words of the server for one it refuses. None for a record of an older
-    /// form, or one that is written again while it is loaded: that one stays with the caller.
-    fn read_stored(&self, record: &[u8]) -> Result<Option<StoredRecord>, MetadataError>;
+    /// The record as the server holds it after loading it, with the words of the server for one it refuses.
+    fn read_stored(&self, record: &[u8]) -> Result<StoredRecord, MetadataError>;
 
     /// The names of the data the versions hold on a drive: data directories and keys of inline data.
     fn stored_names(&self, record: &StoredRecord) -> Result<Vec<String>, MetadataError>;

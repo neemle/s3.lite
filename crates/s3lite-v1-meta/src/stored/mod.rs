@@ -1,15 +1,19 @@
 //! A record of the current form as the server holds it: headers and bodies as they are stored, the section of inline
 //! data as the server repairs it, and the errors of the server's loader.
+mod derived;
 mod header;
 mod inline;
+mod loaded;
 mod names;
+mod older;
+mod values;
 
 use anyhow::anyhow;
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{MetadataError, StoredRecord, StoredVersion};
 use xxhash_rust::xxh64::xxh64;
 
-use crate::rules::upgrade;
+use crate::naming::V1Naming;
 
 pub(crate) use names::of as names;
 
@@ -21,6 +25,7 @@ const LONG_BINARY: u8 = 0xc6;
 const CHECKSUM: u8 = 0xce;
 const OBJECT: u8 = 1;
 const DELETE_MARKER: u8 = 2;
+const LEGACY: u8 = 3;
 
 fn refused(error: impl std::fmt::Display) -> MetadataError {
     MetadataError::Refused(error.to_string())
@@ -64,13 +69,7 @@ fn counted(block: &[u8]) -> Result<(u8, u8, usize, &[u8]), MetadataError> {
     Ok((headers, bodies, count, rest))
 }
 
-/// Whether the server writes the version again while it loads it, or may do so.
-fn rewritten(bodies: u8, kind: u8, body: &[u8]) -> bool {
-    let index = bodies < FORM && kind == OBJECT && upgrade::marked(body);
-    index || (bodies < 2 && kind == DELETE_MARKER)
-}
-
-fn versions(block: &[u8]) -> Result<Option<Vec<StoredVersion>>, MetadataError> {
+fn versions(naming: &V1Naming, block: &[u8]) -> Result<Vec<StoredVersion>, MetadataError> {
     let (headers, bodies, count, mut rest) = counted(block)?;
     let mut found = Vec::with_capacity(count);
     for _ in 0..count {
@@ -78,22 +77,20 @@ fn versions(block: &[u8]) -> Result<Option<Vec<StoredVersion>>, MetadataError> {
         let (body, after) = msgp::read_bytes_zc(after_header).map_err(refused)?;
         rest = after;
         let header = header::decode(header, headers).map_err(refused)?;
-        if rewritten(bodies, header.kind, body) {
-            return Ok(None);
-        }
         let body = body.to_vec();
-        found.push(StoredVersion { header, body });
+        found.push(loaded::indexed(naming, bodies, StoredVersion { header, body })?);
     }
-    Ok(Some(found))
+    Ok(found)
 }
 
-pub(crate) fn read(record: &[u8]) -> Result<Option<StoredRecord>, MetadataError> {
+pub(crate) fn read(naming: &V1Naming, record: &[u8]) -> Result<StoredRecord, MetadataError> {
     let Some(rest) = indexed(record) else {
-        return Ok(None);
+        return older::read(naming, record);
     };
     let (block, section) = block(rest)?;
     let inline = inline::loaded(section);
-    Ok(versions(block)?.map(|versions| StoredRecord { versions, inline }))
+    let versions = versions(naming, block)?;
+    Ok(StoredRecord { versions, inline })
 }
 
 fn written(record: &StoredRecord, inline: &[u8]) -> Vec<u8> {

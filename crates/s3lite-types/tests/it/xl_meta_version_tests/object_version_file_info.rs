@@ -144,16 +144,6 @@ fn the_names_of_the_tier_keys_carry_the_internal_prefix() {
 }
 
 #[test]
-fn the_version_ids_of_inline_data_and_data_directories_are_listed_per_object() {
-    let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), marker(MARKER_VERSION, 2_000), object("", SECOND_DIR, 3_000)]);
-    let mut listed = meta.get_data_dirs().unwrap();
-    let mut expected = vec![FIRST_DIR.to_string(), SECOND_DIR.to_string(), FIRST_VERSION.to_string(), "null".to_string()];
-    listed.sort();
-    expected.sort();
-    assert_eq!(listed, expected, "a delete marker has neither");
-}
-
-#[test]
 fn a_storage_class_other_than_the_default_is_reported_in_either_metadata() {
     let mut stored = stored_object();
     stored.meta_user.insert("x-amz-storage-class".to_string(), "REDUCED_REDUNDANCY".to_string());

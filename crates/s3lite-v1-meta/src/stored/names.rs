@@ -3,12 +3,11 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{DataDirId, DataDirectory, MetadataError, StoredRecord, StoredVersion, VersionId};
 
-use super::{DELETE_MARKER, OBJECT, refused};
+use super::{DELETE_MARKER, LEGACY, OBJECT, refused};
 use crate::body;
 use crate::rules::inline::{data_dir_key, id_key};
 use crate::wire::fields::Fields;
 
-const LEGACY: u8 = 3;
 const RECORDS: [&str; 2] = ["V1Obj", "V2Obj"];
 
 /// The map of a record the body holds; an absent one and nil are the same.

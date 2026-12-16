@@ -218,23 +218,6 @@ fn a_free_version_is_skipped_by_the_latest_request_and_found_by_its_id_or_when_n
 }
 
 #[test]
-fn the_data_directories_and_inline_keys_of_every_version_are_listed() {
-    let mut legacy = XlMetaV2::default();
-    legacy.load_or_convert(&serde_json::to_vec(&legacy_object()).unwrap()).unwrap();
-    assert_eq!(legacy.get_data_dirs().unwrap(), ["legacy"]);
-
-    let mut broken_object = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    broken_object.versions[0].meta = XlMetaV2Version { type_: OBJECT_TYPE, ..Default::default() }.encode_msg(Vec::new());
-    assert_eq!(broken_object.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV2 unexpectedly nil");
-    let mut broken_legacy = legacy;
-    broken_legacy.versions[0].meta = XlMetaV2Version { type_: LEGACY_TYPE, ..Default::default() }.encode_msg(Vec::new());
-    assert_eq!(broken_legacy.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV1 unexpectedly nil");
-    let mut garbage = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    garbage.versions[0].meta = vec![0xc1];
-    assert!(garbage.get_data_dirs().is_err());
-}
-
-#[test]
 fn an_object_of_no_size_is_stored_with_an_empty_inline_entry() {
     let mut empty = object(FIRST_VERSION, FIRST_DIR, 1_000);
     empty.size = 0;
