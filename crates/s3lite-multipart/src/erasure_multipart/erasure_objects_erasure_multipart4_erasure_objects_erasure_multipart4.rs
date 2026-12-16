@@ -84,7 +84,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
                 };
                 fallback = disk.read_version(&GLOBAL_CONTEXT, location, ReadOptions::default()).await.map_err(|error| to_object_err(error, &[bucket, object]))?.mod_time;
             }
-            uploads.push(multipart_upload_info(self.deps.layout.as_ref(), &self.deps.node.deployment_id(), bucket, object, &upload_id, fallback));
+            uploads.push(multipart_upload_info(&self.deps, bucket, object, &upload_id, fallback));
         }
         Ok(uploads)
     }
