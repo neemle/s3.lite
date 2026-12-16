@@ -64,6 +64,8 @@ fn the_index_of_a_small_part_is_dropped() {
     let body = compressed(1_710_000_000, vec![10, 10 << 20], both());
     let written = body_after(2, 1, &body);
     assert!(!holds(&written, b"PartIdx-one") && holds(&written, b"two"));
+    let second = body_after(2, 1, &compressed(1_710_000_000, vec![10 << 20, 10], both()));
+    assert!(holds(&second, b"PartIdx-one") && !holds(&second, b"two"));
     let none = body_after(2, 1, &compressed(1_710_000_000, vec![10, 20], both()));
     assert!(
         !holds(&none, b"\xa7PartIdx"),
