@@ -34,6 +34,9 @@ async fn asked(method: Method, url: &str) -> (u16, String, String) {
     let reply = request.send().await.expect("a reply");
     let status = reply.status().as_u16();
     let kind = reply.headers().get("content-type");
-    let kind = kind.and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+    let kind = kind
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
     (status, kind, reply.text().await.unwrap_or_default())
 }
