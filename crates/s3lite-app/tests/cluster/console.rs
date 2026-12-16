@@ -21,8 +21,8 @@ pub async fn served(address: &str) {
 
 async fn refused(base: &str) {
     assert_eq!(asked(Method::GET, base).await.0, 308);
-    for path in ["/missing.js", "/..%5cindex.html"] {
-        assert_eq!(asked(Method::GET, &format!("{base}{path}")).await.0, 404, "{path}");
+    for (path, status) in [("/missing.js", 404), ("/..%5cindex.html", 400)] {
+        assert_eq!(asked(Method::GET, &format!("{base}{path}")).await.0, status, "{path}");
     }
     assert_eq!(asked(Method::POST, &format!("{base}/")).await.0, 405);
 }
