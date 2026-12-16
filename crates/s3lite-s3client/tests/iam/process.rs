@@ -24,7 +24,11 @@ fn provider_process() {
     match provider.retrieve() {
         Ok(value) => {
             // only which of the expected values came back is printed, never the values themselves
-            let parts = (value.access_key_id.as_str(), value.secret_access_key.as_str(), value.session_token.as_str());
+            let parts = (
+                value.access_key_id.as_str(),
+                value.secret_access_key.as_str(),
+                value.session_token.as_str(),
+            );
             println!("GOT {} expired={}", answered(parts), provider.is_expired())
         }
         Err(error) => println!("REFUSED {error:#}"),
