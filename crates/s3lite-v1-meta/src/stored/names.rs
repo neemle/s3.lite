@@ -22,8 +22,8 @@ fn first_form(form: &Value) -> Result<String, MetadataError> {
     if value.is_empty() {
         return Ok(String::new());
     }
-    let (text, _) = msgp::read_string_bytes(value).map_err(refused)?;
-    Ok(text)
+    let read = msgp::read_string_bytes(value).map(|(text, _)| text);
+    read.map_err(refused)
 }
 
 /// The record of the given name; nil and absent are the same.
@@ -36,7 +36,7 @@ fn held(version: &StoredVersion, section: &str, names: &mut Vec<String>) -> Resu
     let (body, _) = body::read(&version.body, section, None).map_err(refused)?;
     match version.header.kind {
         OBJECT => names.extend(object(record_of(&body, "V2Obj", "ObjectV2")?)),
-        LEGACY => names.push(first_form(record_of(&body, "V1Obj", "ObjectV1")?)?),
+        LEGACY => return first_form(record_of(&body, "V1Obj", "ObjectV1")?).map(|name| names.push(name)),
         _ => {}
     }
     Ok(())
