@@ -140,3 +140,49 @@ async fn an_audit_kafka_target_that_connects_is_registered_without_errors() {
     assert_eq!(names(&logger::audit_targets()), vec!["kafka"]);
     stop_all(logger::audit_targets()).await;
 }
+
+// TEMPORARY reproduction (DOS-366): the worker of the replacement is held inside a send, so it takes nothing from its
+// queue while the wait runs.
+async fn held_replacement(probe: fn(&Arc<dyn LogSink>, &Arc<dyn LogSink>)) {
+    let _e = clean();
+    let srv = server(200);
+    let held = crate::common::server_delayed(200, Duration::from_secs(3600));
+    let one = HashMap::from([("a".to_string(), cfg(&srv, "a"))]);
+    let two = HashMap::from([("a".to_string(), http::Config { http_timeout: Duration::from_secs(20), ..cfg(&held, "a") })]);
+    assert!(logger::update_http_webhooks(&ctx(), &one).await.is_empty());
+    let old = logger::system_targets()[0].clone();
+    assert!(logger::update_http_webhooks(&ctx(), &two).await.is_empty());
+    let new = logger::system_targets()[0].clone();
+    new.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default()).unwrap();
+    wait_for("the replacement to be busy sending", || !held.reqs.lock().is_empty());
+    probe(&old, &new);
+    stop_all(vec![new]).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repro_counter_around_one_delivery() {
+    held_replacement(|old, new| {
+        wait_for("the old target to be closed", || {
+            let before = new.stats().total_messages;
+            let _ = old.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default());
+            new.stats().total_messages > before
+        });
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repro_against_the_first_value() {
+    held_replacement(|old, new| {
+        let seen = || {
+            let stats = new.stats();
+            stats.total_messages + stats.queue_length as i64
+        };
+        let before = seen();
+        wait_for("the old target to be closed", || {
+            let _ = old.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default());
+            seen() > before
+        });
+    })
+    .await;
+}

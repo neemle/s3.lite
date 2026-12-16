@@ -1,0 +1,33 @@
+# TEMPORARY (DOS-366): reproduction of the hang of the webhook re-configuration test. Lives only on this branch.
+name: tmp-dos366
+on:
+  push:
+    branches: ['tmp/DOS-366-repro']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: "false"
+      - name: Build the test binary
+        run: scripts/dk.sh cargo test --locked -p s3lite-logsink --test it --no-run
+      - name: The wait as it was, with the replacement's worker held
+        run: scripts/dk.sh timeout -k 10 120 cargo test --locked -p s3lite-logsink --test it -- updates::repro_counter_around_one_delivery --exact --nocapture
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
