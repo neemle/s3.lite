@@ -109,8 +109,8 @@ fn a_damaged_older_container_is_refused_as_the_server_refuses_it() {
     record[last] ^= 1;
     assert_eq!(codec().read_stored(&record), Err(MetadataError::Damaged));
     assert!(refusal(&first(&[0xc0])).contains("loadLegacy.ReadMapHeader"));
-    assert!(refusal(&first(&[0x81])).contains("loadLegacy.ReadMapKey"));
-    assert!(refusal(&first(&[0x81, 0xa1, b'a'])).contains("loadLegacy.Skip"));
+    assert!(refusal(&first(&[0x81, 0x01])).contains("loadLegacy.ReadMapKey"));
+    assert!(refusal(&first(&[0x81, 0xa1, b'a', 0xc1])).contains("loadLegacy.Skip"));
     let versions = encoded(&Map(vec![("Versions", Int(1))]));
     assert!(refusal(&first(&versions)).contains("Versions"));
     assert!(refusal(&first(&payload(vec![Int(1)]))).contains("Versions/0"));
