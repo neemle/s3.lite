@@ -37,25 +37,33 @@ async fn read(backend: &dyn WarmBackend, key: &str, start_offset: i64, length: i
     data
 }
 
-/// Both cloud backends put, read ranges of, find and remove an object below their prefix.
 async fn ranges_are_read(backend: &dyn WarmBackend) {
     let ranges = [(0, 0, &b"0123456789"[..]), (2, 3, b"234"), (7, -1, b"789")];
     for (offset, length, expected) in ranges {
-        assert_eq!(read(backend, "object", offset, length).await, expected, "{offset} {length}");
+        assert_eq!(
+            read(backend, "object", offset, length).await,
+            expected,
+            "{offset} {length}"
+        );
     }
 }
 
+async fn assert_in_use(backend: &dyn WarmBackend, expected: bool) {
+    assert_eq!(backend.in_use().await.expect("listed"), expected);
+}
+
+/// Both cloud backends put, read ranges of, find and remove an object below their prefix.
 async fn exercise(backend: &dyn WarmBackend, store: &Arc<InMemory>) {
-    assert!(!backend.in_use().await.expect("listed"));
+    assert_in_use(backend, false).await;
     backend.put("object", source(b"0123456789"), 10).await.expect("put");
-    assert!(backend.in_use().await.expect("listed"));
+    assert_in_use(backend, true).await;
     assert!(store.head(&"below/object".into()).await.is_ok());
     ranges_are_read(backend).await;
     backend
         .remove_entries("object", RemoteVersionID(String::new()))
         .await
         .expect("removed");
-    assert!(!backend.in_use().await.expect("listed"));
+    assert_in_use(backend, false).await;
 }
 
 #[tokio::test]

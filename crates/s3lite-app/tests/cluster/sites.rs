@@ -215,7 +215,8 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
 /// the other site is stopped right after the start, so the resync of the objects cannot end.
 async fn resync(node: &Node<'_>, other: &str, peer: u32) {
     for number in 0..500 {
-        node.s3_done(200, "PUT", &format!("/shared/resync-{number}"), "resync").await;
+        node.s3_done(200, "PUT", &format!("/shared/resync-{number}"), "resync")
+            .await;
     }
     let first = started(node, other).await;
     completed(node, other, &first).await;
@@ -249,7 +250,9 @@ async fn started(node: &Node<'_>, other: &str) -> Value {
 }
 
 fn signal(process: u32, name: &str) {
-    let sent = std::process::Command::new("kill").args([name, &process.to_string()]).status();
+    let sent = std::process::Command::new("kill")
+        .args([name, &process.to_string()])
+        .status();
     assert!(sent.expect("kill").success(), "{name} {process}");
 }
 

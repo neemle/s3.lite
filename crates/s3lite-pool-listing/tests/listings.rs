@@ -105,19 +105,35 @@ async fn the_second_form_of_listing_continues_by_its_token() {
 }
 
 fn versions<'a>(marker: &'a str, version_marker: &'a str, max_keys: i32) -> ListVersionsArgs<'a> {
-    ListVersionsArgs { bucket: "bucket", prefix: "", marker, version_marker, delimiter: "", max_keys }
+    ListVersionsArgs {
+        bucket: "bucket",
+        prefix: "",
+        marker,
+        version_marker,
+        delimiter: "",
+        max_keys,
+    }
 }
 
 /// A versioned bucket with a key written twice and a key written once and removed.
 async fn with_versions(tag: &str) -> TestServer {
     let server = TestServer::start(tag).await;
-    let versioning = MakeBucketOptions { versioning_enabled: true, ..Default::default() };
+    let versioning = MakeBucketOptions {
+        versioning_enabled: true,
+        ..Default::default()
+    };
     server.make_bucket_with("bucket", versioning).await;
-    let versioned = || ObjectOptions { versioned: true, ..Default::default() };
+    let versioned = || ObjectOptions {
+        versioned: true,
+        ..Default::default()
+    };
     for key in ["kept", "kept", "removed"] {
         server.put_object_with("bucket", key, b"x", versioned()).await;
     }
-    server.delete_object("bucket", "removed", versioned()).await.expect("a delete marker");
+    server
+        .delete_object("bucket", "removed", versioned())
+        .await
+        .expect("a delete marker");
     server
 }
 
@@ -126,10 +142,16 @@ async fn versions_and_delete_markers_are_listed_in_pages() {
     let server = with_versions("listing-versions").await;
     let objects = server.objects();
     let ctx = Ctx::background();
-    let all = objects.list_object_versions(&ctx, versions("", "", 100)).await.expect("listed");
+    let all = objects
+        .list_object_versions(&ctx, versions("", "", 100))
+        .await
+        .expect("listed");
     assert_eq!(names(&all.objects), ["kept", "kept", "removed", "removed"]);
     assert_eq!(all.objects.iter().filter(|object| object.delete_marker).count(), 1);
-    let first = objects.list_object_versions(&ctx, versions("", "", 1)).await.expect("listed");
+    let first = objects
+        .list_object_versions(&ctx, versions("", "", 1))
+        .await
+        .expect("listed");
     assert!(first.is_truncated);
     let args = versions(&first.next_marker, &first.next_version_id_marker, 100);
     let rest = objects.list_object_versions(&ctx, args).await.expect("listed");
