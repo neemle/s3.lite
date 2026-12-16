@@ -20,7 +20,8 @@ pub async fn exercise(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
 }
 
 async fn multipart(node: &Node<'_>, peer: &Node<'_>) {
-    let content = vec![3u8; 11 << 20];
+    // letters, so that the text of a reply is its bytes; the period does not divide the part size
+    let content: Vec<u8> = (b'a'..=b'w').cycle().take(11 << 20).collect();
     let body = std::io::Cursor::new(content.clone());
     let upload = s3c::ObjectUpload::new("data", "big", body, content.len() as i64);
     let options = s3c::PutObjectOptions {
@@ -30,7 +31,9 @@ async fn multipart(node: &Node<'_>, peer: &Node<'_>) {
     let writer = client(node.address);
     writer.put_object(&(), upload, options).await.expect("stored in parts");
     let part = peer.s3_done(206, "GET", "/data/big?partNumber=3", "").await;
-    assert_eq!(part.len(), 1 << 20);
+    assert!(part.as_bytes() == &content[10 << 20..], "the third part");
+    let whole = peer.s3_done(200, "GET", "/data/big", "").await;
+    assert!(whole.as_bytes() == content.as_slice(), "the whole object");
     let begun = node.s3_done(200, "POST", "/data/left?uploads", "").await;
     let id = between(&begun, "<UploadId>", "</UploadId>");
     let listed = peer.s3_done(200, "GET", "/data?uploads&prefix=left", "").await;
@@ -68,6 +71,11 @@ async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
     node.done("POST", "/heal/data?forceStart=true", options).await;
     let back = || async { copy.join("xl.meta").is_file() };
     wait_until("the lost copy is healed", Duration::from_secs(120), back).await;
+    // without the copies of the first node a read needs both drives of the second, the healed one among them
+    for drive in ["drive0", "drive1"] {
+        let other = std::path::PathBuf::from(directory.join(drive)).join("data").join("one");
+        std::fs::remove_dir_all(other).expect("a copy on the first node");
+    }
     assert_eq!(peer.s3_done(200, "GET", "/data/one", "").await, "second");
 }
 

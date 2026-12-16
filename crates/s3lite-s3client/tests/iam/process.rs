@@ -41,6 +41,8 @@ fn answered(parts: (&str, &str, &str)) -> &'static str {
     }
 }
 
+const NOWHERE: &str = "http://127.0.0.1:1";
+
 /// The line the process printed for the environment.
 pub async fn ask(role: &str, environment: Vec<(&'static str, String)>) -> String {
     let mut command = Command::new(std::env::current_exe().expect("this test binary"));
@@ -49,6 +51,9 @@ pub async fn ask(role: &str, environment: Vec<(&'static str, String)>) -> String
         .env_clear()
         .envs(std::env::vars().filter(|(name, _)| name.starts_with("LLVM_") || name == "PATH"))
         .env(ASK, role)
+        // whatever is not a fake on this host goes to a proxy that nobody runs, never to the real service
+        .envs([("HTTP_PROXY", NOWHERE), ("HTTPS_PROXY", NOWHERE)])
+        .env("NO_PROXY", "127.0.0.1,localhost")
         .envs(environment);
     let output = tokio::task::spawn_blocking(move || command.output())
         .await

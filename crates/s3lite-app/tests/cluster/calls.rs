@@ -12,12 +12,18 @@ use std::time::Duration;
 const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\
     \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::photos/*\"]}]}";
 
+/// A transport that no proxy of the environment sees.
+fn direct() -> reqwest::Client {
+    let builder = reqwest::Client::builder().no_proxy();
+    builder.build().expect("a transport")
+}
+
 pub fn client(address: &str) -> s3c::Client {
     let creds = credentials::new_static_v4(root_user(), root_password(), "");
     let options = s3c::Options {
         creds,
         region: "us-east-1".to_string(),
-        transport: (),
+        transport: direct(),
         ..Default::default()
     };
     s3c::new(address, options).expect("a client")

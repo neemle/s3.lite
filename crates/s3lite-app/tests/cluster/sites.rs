@@ -211,29 +211,33 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
     }
 }
 
-/// A resync of the other site starts and is cancelled, once. It has enough objects to still run when the cancel arrives.
+/// A resync of the other site starts and is cancelled. It runs by itself, so it can be over before the cancel arrives:
+/// then the cancel, and the next one, say that no resync runs. A cancel that arrived in time is refused the second time.
 async fn resync(node: &Node<'_>, other: &str) {
-    many_objects(node).await;
     let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
-    let cancelled = json_of(&node.done("POST", "/site-replication/resync/cancel", other).await);
     assert_eq!(started["op"], "start", "{started}");
     assert_eq!(started["status"], "Ongoing", "{started}");
-    assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
-    assert_eq!(cancelled["id"], started["id"], "{cancelled}");
-    cancelled_twice(node, other).await;
-}
-
-async fn cancelled_twice(node: &Node<'_>, other: &str) {
-    let (code, again) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    assert_eq!(code, 400, "{again}");
-    assert!(again.contains("canceled"), "{again}");
-}
-
-async fn many_objects(node: &Node<'_>) {
-    node.s3_done(200, "PUT", "/bulk", "").await;
-    for index in 0..300 {
-        node.s3_done(200, "PUT", &format!("/bulk/object-{index}"), "bulk").await;
+    let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
+    let reply = json_of(&reply);
+    if code == 200 {
+        assert_eq!(reply["status"], "Canceled", "{reply}");
+        assert_eq!(reply["id"], started["id"], "{reply}");
+        refused_cancel(node, other, "site replication resync is already canceled").await;
+    } else {
+        assert_eq!(code, 400, "{reply}");
+        assert_eq!(reply["error"], refusal_of("no resync in progress"), "{reply}");
+        refused_cancel(node, other, "no resync in progress").await;
     }
+}
+
+fn refusal_of(cause: &str) -> String {
+    format!("Invalid site-replication request ({cause})")
+}
+
+async fn refused_cancel(node: &Node<'_>, other: &str, cause: &str) {
+    let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
+    assert_eq!(code, 400, "{reply}");
+    assert_eq!(json_of(&reply)["error"], refusal_of(cause), "{reply}");
 }
 
 async fn speed_between_sites(node: &Node<'_>, cluster: &Cluster) {

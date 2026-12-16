@@ -2,10 +2,11 @@
 use crate::probe::signal_this_process;
 use crate::server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use std::hash::{BuildHasher, RandomState};
-use std::io::Read;
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The command line of a node, one argument per line.
 const ARGUMENTS: &str = "TEST_NODE_ARGUMENTS";
@@ -37,6 +38,10 @@ impl Cluster {
     pub fn start(directory: &TempDir) -> Cluster {
         // inside a container a node waits for its peers to resolve to another address than the loopback one
         let host = host_address();
+        Cluster::listening(|| Cluster::pair(directory, &host))
+    }
+
+    fn pair(directory: &TempDir, host: &str) -> Cluster {
         let addresses = [format!("{host}:{}", free_port()), format!("{host}:{}", free_port())];
         let drives: Vec<String> = (0..4)
             .map(|drive| {
@@ -47,27 +52,60 @@ impl Cluster {
                 )
             })
             .collect();
-        let nodes = (0..2)
-            .map(|index| spawn(directory, &addresses[index], index, &drives))
-            .collect();
-        Cluster { addresses, nodes }
+        let mut cluster = Cluster::without_nodes(addresses);
+        for index in 0..2 {
+            let node = spawn(directory, &cluster.addresses[index], index, &drives);
+            cluster.nodes.push(node);
+        }
+        cluster
     }
 
     /// Two deployments of one node each, with four drives of their own.
     pub fn sites(directory: &TempDir) -> Cluster {
+        Cluster::listening(|| Cluster::two_sites(directory))
+    }
+
+    fn two_sites(directory: &TempDir) -> Cluster {
         let addresses = [
             format!("127.0.0.1:{}", free_port()),
             format!("127.0.0.1:{}", free_port()),
         ];
-        let nodes = (0..2)
-            .map(|index| {
-                let drives: Vec<String> = (0..4)
-                    .map(|drive| directory.join(&format!("site{index}-{drive}")))
-                    .collect();
-                spawn(directory, &addresses[index], index, &drives)
-            })
-            .collect();
-        Cluster { addresses, nodes }
+        let mut cluster = Cluster::without_nodes(addresses);
+        for index in 0..2 {
+            let drives: Vec<String> = (0..4)
+                .map(|drive| directory.join(&format!("site{index}-{drive}")))
+                .collect();
+            let node = spawn(directory, &cluster.addresses[index], index, &drives);
+            cluster.nodes.push(node);
+        }
+        cluster
+    }
+
+    /// The nodes are added one by one, so that those already started are stopped when a later one fails to start.
+    fn without_nodes(addresses: [String; 2]) -> Cluster {
+        Cluster {
+            addresses,
+            nodes: Vec::new(),
+        }
+    }
+
+    /// A port that was free can be taken before the node binds it: a start in which a node ends is made again.
+    fn listening(launch: impl Fn() -> Cluster) -> Cluster {
+        let started = (0..3).map(|_| launch()).find_map(Cluster::all_alive);
+        started.expect("the nodes start")
+    }
+
+    /// The cluster once every node answers; none when one of them has ended.
+    fn all_alive(mut self) -> Option<Cluster> {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while !self.addresses.iter().all(|address| alive(address)) {
+            if self.nodes.iter_mut().any(ended) {
+                return None;
+            }
+            assert!(Instant::now() < deadline, "the nodes do not answer");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        (!self.nodes.iter_mut().any(ended)).then_some(self)
     }
 
     /// Ends the input of the nodes, on which each stops itself, and checks their status.
@@ -89,6 +127,23 @@ impl Drop for Cluster {
             let _ = node.wait();
         }
     }
+}
+
+fn ended(node: &mut Child) -> bool {
+    node.try_wait().expect("the status of a node").is_some()
+}
+
+/// Whether the liveness probe of the address answers.
+fn alive(address: &str) -> bool {
+    let asked = || -> std::io::Result<[u8; 12]> {
+        let mut stream = TcpStream::connect(address)?;
+        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.write_all(b"GET /s3lite/health/live HTTP/1.1\r\nHost: node\r\nConnection: close\r\n\r\n")?;
+        let mut status = [0; 12];
+        stream.read_exact(&mut status)?;
+        Ok(status)
+    };
+    asked().is_ok_and(|status| &status == b"HTTP/1.1 200")
 }
 
 /// The address this host reaches others from; the loopback address without a route. Nothing is sent.
@@ -156,8 +211,11 @@ pub fn run_if_asked() {
         return;
     };
     let server = start_server(arguments.lines().map(str::to_string).collect());
-    let mut input = Vec::new();
-    std::io::stdin().read_to_end(&mut input).expect("the input of the node");
+    let input = std::thread::spawn(|| std::io::stdin().read_to_end(&mut Vec::new()));
+    while !input.is_finished() {
+        assert!(!server.is_finished(), "the server ended on its own");
+        std::thread::sleep(Duration::from_millis(100));
+    }
     signal_this_process("TERM");
     assert_eq!(wait_for_exit(server, Duration::from_secs(120)), 0);
 }

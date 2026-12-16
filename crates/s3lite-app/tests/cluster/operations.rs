@@ -126,6 +126,16 @@ async fn health(node: &Node<'_>) {
         let nodes = last["sys"][section].as_array().map(Vec::len);
         assert_eq!(nodes, Some(2), "{section}: {last}");
     }
-    let servers = last["s3lite"]["info"]["servers"].to_string();
-    assert!(!servers.contains(node.address), "{servers}");
+    anonymized(&last["s3lite"]["info"]["servers"], node.address);
+}
+
+/// Both servers, each named by a replaced endpoint, and the address of the asked node nowhere in them.
+fn anonymized(servers: &serde_json::Value, address: &str) {
+    let listed = servers.as_array().expect("the servers");
+    let mut names: Vec<&str> = listed.iter().filter_map(|server| server["endpoint"].as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!((listed.len(), names.len()), (2, 2), "{servers}");
+    assert!(names.iter().all(|name| name.starts_with("pool1.server")), "{servers}");
+    assert!(!servers.to_string().contains(address), "{servers}");
 }

@@ -1,6 +1,7 @@
 //! The web console of a node: its files, the routes of the application and what it refuses.
 use reqwest::Method;
 use reqwest::redirect::Policy;
+use std::time::Duration;
 
 pub async fn served(address: &str) {
     let base = format!("http://{address}/_console");
@@ -29,7 +30,10 @@ async fn refused(base: &str) {
 
 /// The status, content type and text of a request that follows no redirect.
 async fn asked(method: Method, url: &str) -> (u16, String, String) {
-    let client = reqwest::Client::builder().no_proxy().redirect(Policy::none());
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(10));
     let request = client.build().expect("a client").request(method, url);
     let reply = request.send().await.expect("a reply");
     let status = reply.status().as_u16();
