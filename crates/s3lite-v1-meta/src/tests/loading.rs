@@ -150,7 +150,7 @@ fn the_versions_of_an_older_container_stand_newest_first() {
 }
 
 #[test]
-fn a_version_is_read_over_the_one_before_it() {
+fn a_version_takes_the_type_of_the_one_before_it_and_nothing_of_its_record() {
     let full = version(
         1,
         "V2Obj",
@@ -163,7 +163,7 @@ fn a_version_is_read_over_the_one_before_it() {
         .find(|version| version.header.modified_ns == 1)
         .unwrap()
         .header;
-    assert_eq!((header.id, header.kind, header.parity, header.data), ([7; 16], 1, 2, 4));
+    assert_eq!((header.id, header.kind, header.parity, header.data), ([0; 16], 1, 0, 0));
 }
 
 fn restored(date: &str) -> Vec<(&str, Item<'_>)> {

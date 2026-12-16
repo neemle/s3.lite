@@ -108,7 +108,7 @@ fn only_the_replication_times_of_an_old_marker_are_turned_to_utc() {
 fn an_index_that_is_empty_already_or_not_there_changes_nothing() {
     let empty = compressed(1_710_000_000, vec![10], List(vec![Bin(b"")]));
     assert_eq!(body_after(2, 1, &empty), empty);
-    let marks = Bin(b"PartIdx-Internal-compression\xc4\x15klauspost/compress/s2");
+    let marks = Bin(b"\xa7PartIdx-Internal-compression\xc4\x15klauspost/compress/s2");
     let object = Map(vec![("MetaSys", Map(vec![("note", marks)]))]);
     let none = encoded(&Map(vec![
         ("Type", Int(1)),

@@ -1,52 +1,42 @@
 //! The names of the data the versions of a stored record hold on a drive. The header says what a version is: a delete
-//! marker is not read, any other body has to decode.
+//! marker is not read, any other body has to decode. The names are taken from that one reading of the body, so what
+//! cannot be read is an error and never a name that is missing.
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{DataDirId, DataDirectory, MetadataError, StoredRecord, StoredVersion, VersionId};
 
+use super::values::{identifier, scalar};
 use super::{DELETE_MARKER, LEGACY, OBJECT, refused};
-use crate::body;
+use crate::body::{self, Value, get};
 use crate::rules::inline::{data_dir_key, id_key};
-use crate::wire::fields::Fields;
 
-const RECORDS: [&str; 2] = ["V1Obj", "V2Obj"];
-
-/// The map of a record the body holds; an absent one and nil are the same.
-fn record_of<'body>(fields: &Fields<'body, 2>, at: usize) -> Option<&'body [u8]> {
-    let found = fields.optional(at).map(|cursor| cursor.rest());
-    found.filter(|value| !msgp::is_nil(value))
-}
-
-fn identifier(map: &Fields<'_, 2>, at: usize) -> [u8; 16] {
-    let mut id = [0; 16];
-    if let Some(value) = map.optional(at) {
-        // the body was checked: what is there is an identifier
-        let _ = msgp::read_exact_bytes(value.rest(), &mut id);
-    }
-    id
-}
-
-fn object(map: &[u8]) -> [String; 2] {
-    let fields = Fields::leading(map, &["DDir", "ID"]);
-    let data_dir = data_dir_key(&DataDirectory::Id(DataDirId(identifier(&fields, 0))));
-    let id = id_key(VersionId(identifier(&fields, 1)));
+fn object(object: &Value) -> [String; 2] {
+    let data_dir = identifier(object, body::OBJECT_FIELDS, "DDir");
+    let data_dir = data_dir_key(&DataDirectory::Id(DataDirId(data_dir)));
+    let id = id_key(VersionId(identifier(object, body::OBJECT_FIELDS, "ID")));
     [data_dir, id].map(|name| String::from_utf8_lossy(&name).into_owned())
 }
 
-fn first_form(map: &[u8]) -> String {
-    let fields = Fields::leading(map, &["DataDir"]);
-    let text = fields
-        .optional(0)
-        .and_then(|value| msgp::read_string_bytes(value.rest()).ok());
-    text.map(|(text, _)| text).unwrap_or_default()
+/// The data directory a version of the first form names; empty when it names none.
+fn first_form(form: &Value) -> Result<String, MetadataError> {
+    let value = scalar(form, body::FIRST_FORM, "DataDir");
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let (text, _) = msgp::read_string_bytes(value).map_err(refused)?;
+    Ok(text)
+}
+
+/// The record of the given name; nil and absent are the same.
+fn record_of<'value>(version: &'value Value, name: &str, what: &str) -> Result<&'value Value, MetadataError> {
+    let missing = || MetadataError::Refused(format!("obj.{what} unexpectedly nil"));
+    get(version, body::VERSION, name).ok_or_else(missing)
 }
 
 fn held(version: &StoredVersion, section: &str, names: &mut Vec<String>) -> Result<(), MetadataError> {
-    body::check(&version.body, section).map_err(refused)?;
-    let fields = Fields::leading(&version.body, &RECORDS);
-    let missing = |what: &str| MetadataError::Refused(format!("obj.{what} unexpectedly nil"));
+    let (body, _) = body::read(&version.body, section, None).map_err(refused)?;
     match version.header.kind {
-        OBJECT => names.extend(object(record_of(&fields, 1).ok_or_else(|| missing("ObjectV2"))?)),
-        LEGACY => names.push(first_form(record_of(&fields, 0).ok_or_else(|| missing("ObjectV1"))?)),
+        OBJECT => names.extend(object(record_of(&body, "V2Obj", "ObjectV2")?)),
+        LEGACY => names.push(first_form(record_of(&body, "V1Obj", "ObjectV1")?)?),
         _ => {}
     }
     Ok(())

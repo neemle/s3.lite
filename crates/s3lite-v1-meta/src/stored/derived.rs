@@ -16,9 +16,9 @@ const INLINE_DATA: u8 = 4;
 const UNKNOWN_SIGNATURE: [u8; 4] = *b"err\0";
 
 fn marks(naming: &V1Naming, record: &Value, fields: &[Field], name: &str) -> Option<Vec<u8>> {
-    let system = entries(record, fields, "MetaSys");
-    let found = system.into_iter().find(|(key, _)| naming.means(key, name));
-    found.map(|(_, value)| value)
+    let mut system = entries(record, fields, "MetaSys");
+    let at = naming.position(&system, name)?;
+    Some(system.swap_remove(at).1)
 }
 
 fn restored(object: &Value) -> bool {

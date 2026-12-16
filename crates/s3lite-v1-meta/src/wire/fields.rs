@@ -22,21 +22,6 @@ impl<'record, const COUNT: usize> Fields<'record, COUNT> {
         Ok(Self { values })
     }
 
-    /// The fields of a map that was checked before; what stands behind the map is not looked at.
-    pub(crate) fn leading(map: &'record [u8], keys: &[&str; COUNT]) -> Self {
-        let mut cursor = Cursor::new(map);
-        let mut values = [None; COUNT];
-        for _ in 0..cursor.map().unwrap_or_default() {
-            let key = cursor.text().unwrap_or_default();
-            let at = keys.iter().position(|known| known.as_bytes() == key);
-            let value = cursor.raw().unwrap_or_default();
-            if let Some(slot) = at {
-                values[slot] = Some(value);
-            }
-        }
-        Self { values }
-    }
-
     pub(crate) fn optional(&self, slot: usize) -> Option<Cursor<'record>> {
         self.values[slot].map(Cursor::new)
     }
