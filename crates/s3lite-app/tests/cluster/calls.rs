@@ -14,7 +14,10 @@ const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"A
 
 /// A transport that no proxy of the environment sees.
 fn direct() -> reqwest::Client {
-    let builder = reqwest::Client::builder().no_proxy();
+    let builder = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(120));
     builder.build().expect("a transport")
 }
 
@@ -37,19 +40,19 @@ pub async fn exercise(cluster: &Cluster, directory: &TempDir) {
     information(&node).await;
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
-    maintenance(&node).await;
+    maintenance(&node, second).await;
     metrics::scrapes(first).await;
     data::exercise(&node, &Node { address: second }, directory).await;
     console::served(second).await;
 }
 
 /// The calls that heal, configure, measure and watch the cluster.
-async fn maintenance(node: &Node<'_>) {
+async fn maintenance(node: &Node<'_>, peer: &str) {
     operations::healing(node).await;
     bucket::metadata(node).await;
     operations::keys(node).await;
     operations::speed(node).await;
-    operations::streams(node).await;
+    operations::streams(node, peer).await;
 }
 
 /// Waits until both nodes are alive and one of them makes a bucket.

@@ -120,3 +120,29 @@ async fn a_tier_of_a_type_nobody_knows_is_refused_as_unsupported() {
     let unsupported = new_warm_backend(&app.repl, named(admin::TierType(0), &|_| {}), false).await.err().expect("a refusal");
     assert!(s3lite_errkit::has(&unsupported, &s3lite_types::reloc::usage::ERR_TIER_TYPE_UNSUPPORTED.clone()));
 }
+
+#[tokio::test]
+async fn a_tier_of_another_kind_without_a_whole_configuration_is_refused() {
+    let app = replication();
+    let srv = |edit: fn(&mut TierSrv)| {
+        let mut srv = TierSrv { endpoint: "http://127.0.0.1:1".to_string(), access_key: "a".to_string(), secret_key: "s".to_string(), bucket: "b".to_string(), ..Default::default() };
+        edit(&mut srv);
+        named(admin::SRV, &|tier| tier.srv = Some(srv.clone()))
+    };
+    let gcs = |edit: fn(&mut TierGCS)| {
+        let mut gcs = TierGCS { bucket: "bucket".to_string(), creds: GCS_CREDENTIALS.to_string(), ..Default::default() };
+        edit(&mut gcs);
+        named(admin::GCS, &|tier| tier.gcs = Some(gcs.clone()))
+    };
+    for refused in [
+        srv(|tier| tier.access_key.clear()),
+        srv(|tier| tier.secret_key.clear()),
+        srv(|tier| tier.bucket.clear()),
+        srv(|tier| tier.endpoint = "no url".to_string()),
+        gcs(|tier| tier.creds.clear()),
+        gcs(|tier| tier.bucket.clear()),
+        gcs(|tier| tier.creds = "not base64!".to_string()),
+    ] {
+        assert!(new_warm_backend(&app.repl, refused, false).await.is_err());
+    }
+}

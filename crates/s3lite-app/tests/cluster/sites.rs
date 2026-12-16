@@ -1,9 +1,11 @@
 //! Site replication between two deployments: it is set up, buckets, objects and identities reach the other site, the
 //! replication calls of a bucket answer for it, and it is removed again.
+
 use crate::admin::{Node, json_of, lines_of};
 use crate::calls::client;
 use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
+use crate::resync::resync;
 use s3lite_api::s3_client as s3c;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -183,7 +185,7 @@ async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
     let other = other.expect("the other site").to_string();
     site_status(node).await;
     refused_edits(node, &other).await;
-    resync(node, &other).await;
+    resync(node, &other, cluster.second_process()).await;
     speed_between_sites(node, cluster).await;
 }
 
@@ -209,39 +211,6 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
         assert_eq!(code, 400, "{target}: {refusal}");
         assert!(refusal.contains("already configured in site replication"), "{refusal}");
     }
-}
-
-/// A resync of the other site starts and is cancelled. It runs by itself, so it can be over before the cancel arrives:
-/// then the cancel, and the next one, say that no resync runs. A cancel that arrived in time is refused the second time.
-async fn resync(node: &Node<'_>, other: &str) {
-    let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
-    assert_eq!(started["op"], "start", "{started}");
-    assert_eq!(started["status"], "Ongoing", "{started}");
-    cancelled(node, other, &started["id"]).await;
-}
-
-async fn cancelled(node: &Node<'_>, other: &str, id: &Value) {
-    let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    let reply = json_of(&reply);
-    let cause = if code == 200 {
-        assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), id), "{reply}");
-        "site replication resync is already canceled"
-    } else {
-        assert_eq!(code, 400, "{reply}");
-        assert_eq!(reply["error"], refusal_of("no resync in progress"), "{reply}");
-        "no resync in progress"
-    };
-    refused_cancel(node, other, cause).await;
-}
-
-fn refusal_of(cause: &str) -> String {
-    format!("Invalid site-replication request ({cause})")
-}
-
-async fn refused_cancel(node: &Node<'_>, other: &str, cause: &str) {
-    let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    assert_eq!(code, 400, "{reply}");
-    assert_eq!(json_of(&reply)["error"], refusal_of(cause), "{reply}");
 }
 
 async fn speed_between_sites(node: &Node<'_>, cluster: &Cluster) {
