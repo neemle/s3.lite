@@ -29,7 +29,10 @@ fn without_caller_settings() {
         for (name, _) in std::env::vars_os() {
             let text = name.to_string_lossy();
             let stem = text.trim_start_matches('_');
-            if ["S3LITE_", "SILO_", "MINIO_"].iter().any(|prefix| stem.starts_with(prefix)) {
+            if ["S3LITE_", "SILO_", "MINIO_"]
+                .iter()
+                .any(|prefix| stem.starts_with(prefix))
+            {
                 // SAFETY: every test of this binary comes here before it starts a server, and waits until this is done
                 unsafe { std::env::remove_var(&name) };
             }
@@ -44,7 +47,10 @@ async fn server(tag: &str) -> TestServer {
 
 /// What tells two entries of a listing of versions apart.
 fn entries(objects: &[ObjectInfo]) -> Vec<(&str, &str, bool)> {
-    objects.iter().map(|object| (object.name.as_str(), object.version_id.as_str(), object.delete_marker)).collect()
+    objects
+        .iter()
+        .map(|object| (object.name.as_str(), object.version_id.as_str(), object.delete_marker))
+        .collect()
 }
 
 async fn filled(tag: &str) -> TestServer {

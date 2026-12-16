@@ -1,8 +1,8 @@
 //! The pipe between a producing task and a reader, and the reader that reads ahead.
 
+use std::io::{self, ErrorKind, Read};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::io::{self, ErrorKind, Read};
 use std::time::Duration;
 
 use s3lite_rt::io::{ReadAhead, pipe, read_all, spawn_pipe};

@@ -51,10 +51,18 @@ fn uploads<'a>(upload_id_marker: &'a str, max_uploads: i32) -> ListUploadsArgs<'
     }
 }
 
-async fn listed(objects: &dyn ObjectLayer, marker: &str, max_uploads: i32) -> (Vec<String>, bool) {
-    let found = objects.list_multipart_uploads(&Ctx::background(), uploads(marker, max_uploads)).await;
-    let found = found.expect("listed");
+async fn page_of(objects: &dyn ObjectLayer, args: ListUploadsArgs<'_>) -> (Vec<String>, bool) {
+    let found = objects.list_multipart_uploads(&Ctx::background(), args).await.expect("listed");
     (found.uploads.into_iter().map(|upload| upload.upload_id).collect(), found.is_truncated)
+}
+
+async fn listed(objects: &dyn ObjectLayer, marker: &str, max_uploads: i32) -> (Vec<String>, bool) {
+    page_of(objects, uploads(marker, max_uploads)).await
+}
+
+/// A page without any marker.
+async fn listed_from_the_start(objects: &dyn ObjectLayer, max_uploads: i32) -> (Vec<String>, bool) {
+    page_of(objects, ListUploadsArgs { key_marker: "", ..uploads("", max_uploads) }).await
 }
 
 async fn started(objects: &dyn ObjectLayer, object: &str) -> String {
@@ -215,8 +223,7 @@ async fn the_uploads_of_an_object_are_listed_after_the_marker() {
     server.make_bucket("bucket").await;
     let objects = server.objects();
     let mut ids = [started(&*objects, "object").await, started(&*objects, "object").await];
-    let first = objects.list_multipart_uploads(&Ctx::background(), ListUploadsArgs { key_marker: "", ..uploads("", 10) });
-    let order: Vec<String> = first.await.expect("listed").uploads.into_iter().map(|upload| upload.upload_id).collect();
+    let (order, _) = listed_from_the_start(&*objects, 10).await;
     let mut sorted = order.clone();
     sorted.sort();
     ids.sort();
@@ -224,10 +231,7 @@ async fn the_uploads_of_an_object_are_listed_after_the_marker() {
     // the key marker is the object itself: the listing goes on after the upload of the marker
     assert_eq!(listed(&*objects, &order[0], 10).await, (vec![order[1].clone()], false));
     assert_eq!(listed(&*objects, &order[1], 10).await, (Vec::new(), false));
-    let one = objects.list_multipart_uploads(&Ctx::background(), ListUploadsArgs { key_marker: "", ..uploads("", 1) });
-    let one = one.await.expect("listed");
-    assert_eq!((one.uploads.len(), one.is_truncated), (1, true));
-    assert_eq!(one.uploads[0].upload_id, order[0]);
+    assert_eq!(listed_from_the_start(&*objects, 1).await, (vec![order[0].clone()], true));
 }
 
 fn fail_two(faults: &DriveFaults, op: Op) {
