@@ -62,6 +62,11 @@ async fn remove(node: &Node<'_>) {
 }
 
 async fn restored(node: &Node<'_>, report: &serde_json::Value) {
+    configurations_restored(node, report).await;
+    limits_restored(node, report).await;
+}
+
+async fn configurations_restored(node: &Node<'_>, report: &serde_json::Value) {
     for (target, words) in [
         ("/vault?versioning", "<Status>Enabled</Status>"),
         ("/vault?tagging", "<Key>team</Key><Value>a</Value>"),
@@ -73,7 +78,6 @@ async fn restored(node: &Node<'_>, report: &serde_json::Value) {
         let text = node.s3_done(200, "GET", target, "").await;
         assert!(text.contains(words), "{target}: {text} after {report}");
     }
-    limits_restored(node, report).await;
 }
 
 /// The lock of the other bucket and the quota.
