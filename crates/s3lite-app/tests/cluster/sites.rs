@@ -1,9 +1,11 @@
 //! Site replication between two deployments: it is set up, buckets, objects and identities reach the other site, the
 //! replication calls of a bucket answer for it, and it is removed again.
+
 use crate::admin::{Node, json_of, lines_of};
 use crate::calls::client;
 use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
+use crate::resync::resync;
 use s3lite_api::s3_client as s3c;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -183,7 +185,7 @@ async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
     let other = other.expect("the other site").to_string();
     site_status(node).await;
     refused_edits(node, &other).await;
-    resync(node, &other).await;
+    resync(node, &other, cluster.second_process()).await;
     speed_between_sites(node, cluster).await;
 }
 
@@ -208,23 +210,6 @@ async fn refused_edits(node: &Node<'_>, other: &str) {
         let (code, refusal) = node.call("PUT", target, other).await;
         assert_eq!(code, 400, "{target}: {refusal}");
         assert!(refusal.contains("already configured in site replication"), "{refusal}");
-    }
-}
-
-/// A resync of the other site starts and is cancelled.
-async fn resync(node: &Node<'_>, other: &str) {
-    let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
-    assert_eq!(started["op"], "start", "{started}");
-    assert_eq!(started["status"], "Ongoing", "{started}");
-    let (code, cancelled) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    // the resync of the one small object may be over before the cancel arrives
-    if code == 200 {
-        let cancelled = json_of(&cancelled);
-        assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
-        assert_eq!(cancelled["id"], started["id"], "{cancelled}");
-    } else {
-        assert_eq!(code, 400, "{cancelled}");
-        assert!(cancelled.contains("resync"), "{cancelled}");
     }
 }
 

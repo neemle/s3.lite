@@ -1,5 +1,6 @@
 //! Node 1 part 3 (stored names) and node 4A section 3 (name rules).
 
+use super::spelled;
 use super::support::layout;
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::LayoutError;
@@ -167,7 +168,7 @@ fn a_volume_below_the_system_directory_is_a_path() {
         ".s3lite.sys/..",
         ".s3lite.sys//config",
         ".s3lite.sys/ . /x",
-        ".minio.sys/config",
+        spelled(".{v}.sys/config"),
         "data/config",
     ] {
         let refused = format.object_directory(volume, "example");

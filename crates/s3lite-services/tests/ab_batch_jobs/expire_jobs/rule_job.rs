@@ -2,6 +2,7 @@ use crate::common::*;
 use crate::prelude::*;
 use crate::start_authorized::{expire_job, info_of};
 use s3lite_ctx::Ctx;
+use s3lite_testkit::faulty_objects::FaultyObjects;
 use s3lite_testkit::services_server::TestServer;
 use std::time::Duration;
 
@@ -213,10 +214,12 @@ async fn a_versioned_delete_of_a_submitter_that_may_not_delete_ends_the_job_too(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_job_over_a_bucket_that_cannot_be_listed_pauses_with_the_listing_error() {
     let server = TestServer::start("expire-nobucket").await;
-    // the name is refused by the listing before any drive is asked
-    let job = job_of("job-nobucket", expire_of("Not_A_Bucket", vec![rule("object", "")]), submitter_of(&server, &root_credentials()));
+    server.make_bucket("bucket").await;
+    let faulty = FaultyObjects::install(server.app);
+    faulty.fail("walk");
+    let job = job_of("job-nobucket", expire_of("bucket", vec![rule("object", "")]), submitter_of(&server, &root_credentials()));
     let ctx = Ctx::background();
-    let error = job.expire.as_ref().unwrap().start(&ctx, server.objects(), &job, server.app).await.failure();
+    let error = job.expire.as_ref().unwrap().start(&ctx, faulty.clone(), &job, server.app).await.failure();
     assert!(is_batch_job_unavailable(&error), "{error}");
     assert!(error.to_string().contains("object listing unavailable"), "{error}");
     let mut stored = info_of(&job);

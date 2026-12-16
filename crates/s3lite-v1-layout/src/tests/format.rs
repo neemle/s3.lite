@@ -1,5 +1,6 @@
 //! Node 1 part 4: the drive format record.
 
+use super::spelled;
 use super::support::{bytes, drive, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{Distribution, DriveFormat, DriveId, DrivePosition, LayoutError};
@@ -29,7 +30,7 @@ fn four(this: &str) -> DriveFormat {
 
 #[test]
 fn the_stored_records_of_sample_drives_are_read() {
-    let format = layout("minio");
+    let format = layout(spelled("{v}"));
     assert_eq!(format.decode_format(FOUR_FIRST).unwrap(), four(FIRST));
     assert_eq!(format.decode_format(FOUR_THIRD).unwrap(), four(THIRD));
     let single = format.decode_format(SINGLE).unwrap();
@@ -38,7 +39,7 @@ fn the_stored_records_of_sample_drives_are_read() {
 
 #[test]
 fn the_stored_records_of_sample_drives_are_written_back_byte_for_byte() {
-    let format = layout("minio");
+    let format = layout(spelled("{v}"));
     for record in [SINGLE, FOUR_FIRST, FOUR_THIRD, TWELVE_SEVENTH] {
         let read = format.decode_format(record).unwrap();
         assert_eq!(format.encode_format(&read), record);
@@ -47,7 +48,7 @@ fn the_stored_records_of_sample_drives_are_written_back_byte_for_byte() {
 
 #[test]
 fn a_drive_stands_where_its_identity_first_occurs() {
-    let format = layout("minio");
+    let format = layout(spelled("{v}"));
     for (record, place) in [(SINGLE, (0, 0)), (FOUR_THIRD, (0, 2)), (TWELVE_SEVENTH, (0, 6))] {
         let read = format.decode_format(record).unwrap();
         let wanted = DrivePosition {

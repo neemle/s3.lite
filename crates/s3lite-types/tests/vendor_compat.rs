@@ -40,6 +40,8 @@ fn version() -> FileInfo {
     file.size = 1000;
     file.mod_time = Timestamp::from_secs_nanos(1_700_000_000, 0);
     file.erasure.index = 1;
+    // the placement of "obj" over four drives, as recorded; `new_file_info` leaves placing to its caller
+    file.erasure.distribution = vec![2, 3, 4, 1];
     file.parts = vec![ObjectPartInfo { number: 1, size: 1000, actual_size: 1000, e_tag: "etag".into(), ..Default::default() }];
     file.metadata.insert("etag".into(), "0123456789abcdef".into());
     file.metadata.insert(format!("{RESERVED_METADATA_PREFIX}compression"), "klauspost/compress/s2".into());

@@ -44,6 +44,7 @@ const_format = { workspace = true }
 which = { workspace = true }
 
 [dev-dependencies]
+s3lite-testkit = { path = "../s3lite-testkit", features = ["services-server"] }
 s3lite-batch = { path = "../s3lite-batch" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 

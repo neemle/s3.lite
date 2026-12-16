@@ -73,7 +73,7 @@ async fn a_group_policy_notice_refreshes_only_the_groups_policy_mapping() {
 }
 
 #[tokio::test]
-async fn a_group_policy_by_itself_lists_the_user_for_the_bucket_granted_to_the_group() {
+async fn a_group_policy_by_itself_does_not_list_the_user_for_the_bucket_granted_to_the_group() {
     let store = local_iam_sys();
     let ctx = Ctx::background();
     add_reader(&store, &ctx, "reader").await;
@@ -83,8 +83,7 @@ async fn a_group_policy_by_itself_lists_the_user_for_the_bucket_granted_to_the_g
     store.policy_db_set(&ctx, group, "reports").await.unwrap();
 
     assert!(store.get_bucket_users("unrelated").unwrap().is_empty());
-    let users = store.get_bucket_users("reports").unwrap();
-    assert_eq!(users.get("reader").map(|entry| entry.policy_name.as_str()), Some("reports"));
+    assert!(store.get_bucket_users("reports").unwrap().is_empty(), "as in the original server");
 }
 
 #[tokio::test]
