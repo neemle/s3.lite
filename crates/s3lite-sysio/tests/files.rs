@@ -33,7 +33,7 @@ fn mode_of(path: &Path) -> FileMode {
 }
 
 #[test]
-fn the_mode_of_a_file_names_its_type_and_permissions() {
+fn the_mode_of_a_file_names_its_permissions() {
     let scratch = Scratch::new("modes");
     let directory = scratch.join("directory");
     mkdir(&directory, 0o700).expect("made");
@@ -49,6 +49,13 @@ fn the_mode_of_a_file_names_its_type_and_permissions() {
     // set-user, set-group and sticky are kept beside the permissions, in bits of their own
     assert_eq!(mode.0, 0o640 | (1 << 23) | (1 << 22) | (1 << 20));
     assert!(mode.is_regular() && !mode.is_dir());
+}
+
+#[test]
+fn the_mode_of_a_link_a_socket_a_pipe_and_a_device_names_its_type() {
+    let scratch = Scratch::new("types");
+    let file = scratch.join("file");
+    std::fs::write(&file, b"x").expect("written");
     let link = scratch.join("link");
     symlink(&file, &link).expect("a link");
     let socket = scratch.join("socket");
