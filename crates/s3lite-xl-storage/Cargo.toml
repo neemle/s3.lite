@@ -21,6 +21,8 @@ s3lite-logger = { path = "../s3lite-logger" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
 
 anyhow = { workspace = true }
 arc-swap = { workspace = true }

@@ -19,7 +19,7 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
     std::fs::write(directory.join(".s3lite.sys/multipart/abc/xl.meta"), b"old").unwrap();
 
     let (data, file_info) = format_erasure_migrate(directory.to_str().unwrap(), &LegacyHost).unwrap();
-    let f: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&data).unwrap();
+    let f = s3lite_erasure::cmd::decode_format_erasure(&data).unwrap();
     assert_eq!(f.erasure.version, "3");
     assert_eq!(f.erasure.this, "d-1");
     assert_eq!(f.erasure.sets, vec![vec!["d-1", "d-2", "d-3", "d-4"]]);
@@ -44,7 +44,7 @@ fn the_current_version_is_returned_untouched() {
     let directory = tmpdir("v3");
     let mut f = new_format_erasure_v3(1, 2);
     f.erasure.this = f.erasure.sets[0][0].clone();
-    let json = serde_json::to_string(&f).unwrap();
+    let json = String::from_utf8(s3lite_erasure::cmd::encode_format_erasure(&f)).unwrap();
     write_format(&directory, &json);
     let before = std::fs::metadata(directory.join(".s3lite.sys/format.json"))
         .unwrap()

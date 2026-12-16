@@ -1,162 +1,117 @@
 //! The drive format record: one JSON object, identity of the drive and of the drives of its pool.
 
-use crate::uuid_text;
-use s3lite_stored_model::{DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, PoolKind};
-use serde::de::value::MapAccessDeserializer;
-use serde::de::{Deserializer, MapAccess, Visitor};
+use s3lite_stored_model::{DriveFormat, DriveId, DrivePosition, LayoutError};
 use serde::{Deserialize, Serialize};
-use std::fmt;
-use std::marker::PhantomData;
 
-const WRAPPER_VERSION: &str = "1";
-const LAYOUT_VERSION: &str = "3";
-const OLDER_LAYOUT_VERSIONS: [&str; 2] = ["1", "2"];
-const KINDS: [(PoolKind, &str); 2] = [(PoolKind::Erasure, "xl"), (PoolKind::SingleDrive, "xl-single")];
-const DISTRIBUTIONS: [(Distribution, &str); 3] = [
-    (Distribution::SipHashParity, "SIPMOD+PARITY"),
-    (Distribution::SipHash, "SIPMOD"),
-    (Distribution::Crc32, "CRCMOD"),
-];
-
-/// A value that must be written as a JSON object: a derived reader alone also takes an array of its members. Only the
-/// record itself is held to this.
-struct Object<T>(T);
-
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
-    fn deserialize<D: Deserializer<'de>>(source: D) -> Result<Self, D::Error> {
-        source.deserialize_map(ObjectVisitor(PhantomData))
-    }
-}
-
-struct ObjectVisitor<T>(PhantomData<T>);
-
-impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
-    type Value = Object<T>;
-
-    fn expecting(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str("an object")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, members: A) -> Result<Self::Value, A::Error> {
-        T::deserialize(MapAccessDeserializer::new(members)).map(Object)
-    }
-}
-
-/// A member with a default reads as empty when it is missing; `null` is refused for every member.
+/// A member that is missing reads as empty; `null` is refused for every member.
 #[derive(Serialize, Deserialize)]
-struct Wrapper {
+#[serde(rename = "formatMetaV1")]
+struct Meta {
+    #[serde(default)]
     version: String,
+    #[serde(default)]
     format: String,
     #[serde(default)]
     id: String,
-    #[serde(default)]
-    xl: Pool,
 }
 
-/// Also read from an array of its members in the order declared here, trailing ones left out; an array with more
-/// members is refused.
+/// Also read from an array of its members in the order declared here, trailing ones left out.
 #[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(rename = "formatErasureV2_Erasure")]
 struct Pool {
+    #[serde(default)]
     version: String,
+    #[serde(default)]
     this: String,
+    #[serde(default)]
     sets: Vec<Vec<String>>,
-    #[serde(rename = "distributionAlgo")]
+    #[serde(rename = "distributionAlgo", default)]
     distribution: String,
+}
+
+/// The record itself must be an object. The type names are part of what a refusal says.
+#[derive(Serialize, Deserialize)]
+#[serde(rename = "formatErasureV3")]
+struct Record {
+    #[serde(flatten)]
+    meta: Meta,
+    #[serde(rename = "xl", default)]
+    pool: Pool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename = "diskFormatErasure")]
+struct IdentityPool {
+    #[serde(default)]
+    this: String,
+    #[serde(default)]
+    sets: Vec<Vec<String>>,
+    #[serde(rename = "distributionAlgo", default)]
+    distribution: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename = "diskFormat")]
+struct Identity {
+    #[serde(rename = "xl", default)]
+    pool: IdentityPool,
+}
+
+fn drive_sets(sets: Vec<Vec<String>>) -> Vec<Vec<DriveId>> {
+    let set = |members: Vec<String>| members.into_iter().map(DriveId).collect();
+    sets.into_iter().map(set).collect()
 }
 
 /// Unknown members are passed over, but the whole record has to hold values: a number out of range or half a
 /// surrogate pair anywhere makes it no record.
-fn parse(record: &[u8]) -> Result<Object<Wrapper>, LayoutError> {
-    let not_one = |_| LayoutError::CorruptedFormat("not a format record");
-    serde_json::from_slice::<serde_json::Value>(record).map_err(not_one)?;
-    serde_json::from_slice(record).map_err(not_one)
-}
-
 pub(crate) fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
-    let Object(wrapper) = parse(record)?;
-    check_versions(&wrapper)?;
-    let pool = wrapper.xl;
-    let set = |members: Vec<String>| members.into_iter().map(DriveId).collect();
+    let read: Record = serde_json::from_slice(record).map_err(|refused| {
+        let cut_short = refused.is_eof();
+        let why = if cut_short {
+            "unexpected end of JSON input".to_string()
+        } else {
+            refused.to_string()
+        };
+        LayoutError::UnreadableRecord(why)
+    })?;
     Ok(DriveFormat {
-        kind: kind(&wrapper.format)?,
-        deployment: deployment(wrapper.id),
-        this: DriveId(pool.this),
-        sets: pool.sets.into_iter().map(set).collect(),
-        distribution: distribution(&pool.distribution),
+        version: read.meta.version,
+        backend: read.meta.format,
+        deployment: read.meta.id,
+        layout_version: read.pool.version,
+        this: DriveId(read.pool.this),
+        sets: drive_sets(read.pool.sets),
+        distribution: read.pool.distribution,
     })
 }
 
-/// The older layout versions are converted before use, which is not done here.
-fn check_versions(wrapper: &Wrapper) -> Result<(), LayoutError> {
-    if wrapper.version != WRAPPER_VERSION {
-        return Err(LayoutError::UnknownFormat);
-    }
-    match wrapper.xl.version.as_str() {
-        LAYOUT_VERSION => Ok(()),
-        older if OLDER_LAYOUT_VERSIONS.contains(&older) => Err(LayoutError::OlderFormat),
-        _ => Err(LayoutError::UnknownFormat),
-    }
-}
-
-fn kind(name: &str) -> Result<PoolKind, LayoutError> {
-    let named = KINDS.iter().find(|(_, known)| *known == name);
-    named
-        .map(|(found, _)| *found)
-        .ok_or(LayoutError::CorruptedFormat("format"))
-}
-
-fn kind_name(kind: PoolKind) -> &'static str {
-    match kind {
-        PoolKind::Erasure => KINDS[0].1,
-        PoolKind::SingleDrive => KINDS[1].1,
-    }
-}
-
-/// A text that is no UUID is kept, with all-zero bytes.
-fn deployment(text: String) -> Option<DeploymentId> {
-    (!text.is_empty()).then(|| DeploymentId {
-        bytes: uuid_text::any_form(&text).unwrap_or_default(),
-        text,
+pub(crate) fn decode_identity(record: &[u8]) -> Result<DriveFormat, LayoutError> {
+    let read: Identity =
+        serde_json::from_slice(record).map_err(|refused| LayoutError::UnreadableRecord(refused.to_string()))?;
+    Ok(DriveFormat {
+        this: DriveId(read.pool.this),
+        sets: drive_sets(read.pool.sets),
+        distribution: read.pool.distribution,
+        ..DriveFormat::default()
     })
 }
 
-/// An unknown name names no distribution, like an empty one.
-fn distribution(name: &str) -> Option<Distribution> {
-    let named = DISTRIBUTIONS.iter().find(|(_, known)| *known == name);
-    named.map(|(found, _)| *found)
-}
-
-fn distribution_name(distribution: Distribution) -> &'static str {
-    match distribution {
-        Distribution::SipHashParity => DISTRIBUTIONS[0].1,
-        Distribution::SipHash => DISTRIBUTIONS[1].1,
-        Distribution::Crc32 => DISTRIBUTIONS[2].1,
-    }
-}
-
-pub(crate) fn encode(format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
+pub(crate) fn encode(format: &DriveFormat) -> Vec<u8> {
     let set = |members: &Vec<DriveId>| members.iter().map(|id| id.0.clone()).collect();
-    let distribution = format.distribution.map_or("", distribution_name);
+    let meta = Meta {
+        version: format.version.clone(),
+        format: format.backend.clone(),
+        id: format.deployment.clone(),
+    };
     let pool = Pool {
-        version: LAYOUT_VERSION.to_string(),
+        version: format.layout_version.clone(),
         this: format.this.0.clone(),
         sets: format.sets.iter().map(set).collect(),
-        distribution: distribution.to_string(),
+        distribution: format.distribution.clone(),
     };
-    let wrapper = Wrapper {
-        version: WRAPPER_VERSION.to_string(),
-        format: kind_name(format.kind).to_string(),
-        id: format
-            .deployment
-            .as_ref()
-            .map_or_else(String::new, |id| id.text.clone()),
-        xl: pool,
-    };
-    serde_json::to_string(&wrapper)
-        .ok()
-        .map(|text| escaped(&text))
-        .ok_or(LayoutError::CorruptedFormat("not writable"))
+    // strings and vectors of them always serialize
+    let text = serde_json::to_string(&Record { meta, pool }).unwrap_or_default();
+    escaped(&text)
 }
 
 /// The reference writes these five characters escaped; in a JSON record they occur inside strings only.
@@ -176,14 +131,17 @@ fn escaped(text: &str) -> Vec<u8> {
 
 /// The first place the drive's identity is found, looking at no more entries of a set than the first set has.
 pub(crate) fn position(format: &DriveFormat) -> Result<DrivePosition, LayoutError> {
-    let looked_at = format.sets.first().map_or(0, Vec::len);
-    if format.this.0.is_empty() || format.this.0 == DriveId::OFFLINE {
-        return Err(LayoutError::InconsistentDrive);
+    if format.this.0.is_empty() {
+        return Err(LayoutError::NoDriveIdentity);
     }
+    if format.this.0 == DriveId::OFFLINE {
+        return Err(LayoutError::OfflineDrive);
+    }
+    let looked_at = format.sets.first().map_or(0, Vec::len);
     let in_set = |(set, members): (usize, &Vec<DriveId>)| {
         let drive = members.iter().take(looked_at).position(|id| *id == format.this)?;
         Some(DrivePosition { set, drive })
     };
     let found = format.sets.iter().enumerate().find_map(in_set);
-    found.ok_or(LayoutError::InconsistentDrive)
+    found.ok_or(LayoutError::UnlistedDrive)
 }

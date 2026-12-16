@@ -21,7 +21,7 @@ fn an_unknown_member_no_value_can_hold_is_refused() {
     for unknown in ["1e400", "\"\\ud800\""] {
         let record = RECORD.replacen('{', &format!("{{\"extra\":{unknown},"), 1);
         let read = V1Layout::default().decode_format(record.as_bytes());
-        assert_eq!(read, Err(LayoutError::CorruptedFormat("not a format record")), "{unknown}");
+        assert!(matches!(read, Err(LayoutError::UnreadableRecord(_))), "{unknown}");
     }
 }
 
@@ -30,7 +30,7 @@ fn marks_and_line_separators_are_written_escaped() {
     let layout = V1Layout::default();
     let marked = RECORD.replace("\"a\"", "\"<&>\u{2028}\u{2029}\"");
     let read = layout.decode_format(marked.as_bytes()).unwrap();
-    let written = String::from_utf8(layout.encode_format(&read).unwrap()).unwrap();
+    let written = String::from_utf8(layout.encode_format(&read)).unwrap();
     assert!(written.contains("\"\\u003c\\u0026\\u003e\\u2028\\u2029\""), "{written}");
     assert_eq!(layout.decode_format(written.as_bytes()), Ok(read));
 }

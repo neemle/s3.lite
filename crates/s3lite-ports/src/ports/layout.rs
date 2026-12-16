@@ -13,10 +13,14 @@ pub trait LayoutFormat: Send + Sync {
     /// The rest of a user metadata key of a name reserved for the server; `None` for any other key.
     fn user_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str>;
 
-    /// Accepts a record without saying that its drive may be served: that is for `position` and the caller's layout.
+    /// Reads a whole record without judging its versions, backend or distribution: that is the caller's to do.
     fn decode_format(&self, record: &[u8]) -> Result<DriveFormat, LayoutError>;
 
-    fn encode_format(&self, format: &DriveFormat) -> Result<Vec<u8>, LayoutError>;
+    /// Reads only what places a drive (`this`, `sets`, `distribution`) and passes over everything else; the other
+    /// members of the result are empty.
+    fn decode_identity(&self, record: &[u8]) -> Result<DriveFormat, LayoutError>;
+
+    fn encode_format(&self, format: &DriveFormat) -> Vec<u8>;
 
     /// Where the drive a format record belongs to stands in its pool: the first place its identity is found.
     fn position(&self, format: &DriveFormat) -> Result<DrivePosition, LayoutError>;

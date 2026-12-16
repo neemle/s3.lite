@@ -13,13 +13,12 @@ mod format_erasure_version_detect_erasure;
 mod format_erasure_version_detect;
 mod format_erasure_v1_erasure;
 mod format_erasure_v1;
-mod format_erasure_v2_erasure;
-mod format_erasure_v2;
 mod format_erasure_v3_erasure;
 mod format_erasure_v3;
 mod format_erasure;
 mod format_erasure_quorum;
 mod format_layout;
+mod format_record;
 
 pub use constants::{
     FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1,
@@ -30,9 +29,7 @@ pub(crate) use format_erasure_version_detect_erasure::FormatErasureVersionDetect
 pub(crate) use format_erasure_version_detect::FormatErasureVersionDetect;
 pub(crate) use format_erasure_v1_erasure::FormatErasureV1Erasure;
 pub(crate) use format_erasure_v1::FormatErasureV1;
-pub use format_erasure_v2_erasure::FormatErasureV2Erasure;
-pub use format_erasure_v2::FormatErasureV2;
-pub(crate) use format_erasure_v3_erasure::FormatErasureV3Erasure;
+pub use format_erasure_v3_erasure::FormatErasureV3Erasure;
 pub use format_erasure_v3::FormatErasureV3;
 pub use format_erasure::{
     check_format_erasure_value, check_format_erasure_values, count_errs, format_erasure_migrate,
@@ -46,6 +43,7 @@ pub use format_erasure_quorum::{
     new_heal_format_sets,
 };
 pub use format_layout::FormatLayout;
+pub use format_record::{decode_format_erasure, encode_format_erasure};
 
 #[cfg(test)]
 use format_erasure_quorum::host_warnings;

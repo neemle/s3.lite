@@ -19,7 +19,9 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::{pathx, units};
 use crate::internal::cachevalue;
-use crate::format_identity::{DiskFormat, disk_format_index_of};
+use crate::cmd::xl_storage::err_error::{drive_place, legacy_layout};
+use s3lite_ports::ports::layout::LayoutFormat;
+use s3lite_v1_layout::V1Layout;
 use crate::support::storage_log_once_if;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
@@ -175,12 +177,12 @@ fn refuse_foreign_format(storage: &XlStorage) -> Result<()> {
 
 // Takes the disk ID and the format state of the loaded format.json, the drive must be at the place the endpoint says.
 fn apply_format_data(storage: &mut XlStorage, ep: &Endpoint) -> Result<()> {
-    let format: DiskFormat = match serde_json::from_slice(&storage.rw_mutex.get_mut().format_data) {
+    let format = match V1Layout::default().decode_identity(&storage.rw_mutex.get_mut().format_data) {
         Ok(f) => f,
         Err(_) => return Err(StorageError::CorruptedFormat.into()),
     };
-    let (set_index, n) = disk_format_index_of(&format, &format.erasure.this)?;
-    let disk_id = format.erasure.this.clone();
+    let (set_index, n) = drive_place(&format)?;
+    let disk_id = format.this.0.clone();
     if (set_index as i64) != ep.set_idx || (n as i64) != ep.disk_idx {
         storage_log_once_if(&Ctx::background(),
             Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
@@ -190,7 +192,7 @@ fn apply_format_data(storage: &mut XlStorage, ep: &Endpoint) -> Result<()> {
     }
     storage.rw_mutex.get_mut().disk_id = disk_id;
     storage.rw_mutex.get_mut().format_last_check = Timestamp::now();
-    storage.rw_mutex.get_mut().format_legacy = format.legacy();
+    storage.rw_mutex.get_mut().format_legacy = legacy_layout(&format);
     Ok(())
 }
 
