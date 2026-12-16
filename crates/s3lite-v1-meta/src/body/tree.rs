@@ -20,11 +20,7 @@ struct Decoder<'name> {
 }
 
 fn name_of<'name>(field: &Field, section: &'name str) -> &'name str {
-    if field.name == SECTION {
-        section
-    } else {
-        field.name
-    }
+    if field.name == SECTION { section } else { field.name }
 }
 
 /// Sets `key` of a map; a key that is there keeps its place.
@@ -71,7 +67,12 @@ impl Decoder<'_> {
     }
 
     /// A record read over an earlier one keeps the fields it does not name, save those that may be left out.
-    fn record<'record>(&self, fields: &'static [Field], previous: Option<Value>, bytes: &'record [u8]) -> Read<'record> {
+    fn record<'record>(
+        &self,
+        fields: &'static [Field],
+        previous: Option<Value>,
+        bytes: &'record [u8],
+    ) -> Read<'record> {
         let (count, mut rest) = msgp::read_map_header_bytes(bytes)?;
         let mut slots = match previous {
             Some(Value::Record(slots)) => slots,

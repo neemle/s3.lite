@@ -5,7 +5,7 @@ use s3lite_types::cmd::StorageError;
 use s3lite_types::cmd::XlMetaV1Object;
 use s3lite_types::cmd::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, SECOND_DIR, key, marker, meta_of, object};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key};
 use crate::xl_meta_version_tests::constants::SECOND;
 use crate::xl_meta_version_tests::object_version::{legacy_object, legacy_version, marker_version, object_version, rich_object_version, stored_marker, stored_object, sys};
 

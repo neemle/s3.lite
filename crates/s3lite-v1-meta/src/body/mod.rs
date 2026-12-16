@@ -3,6 +3,7 @@ mod columns;
 pub(crate) mod legacy;
 mod marker;
 pub(crate) mod object;
+mod tree;
 mod values;
 
 use s3lite_msgp as msgp;

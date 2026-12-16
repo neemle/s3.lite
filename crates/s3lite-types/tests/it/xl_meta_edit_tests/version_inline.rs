@@ -1,9 +1,9 @@
 use s3lite_http::internal::http as xhttp;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::StorageError;
-use s3lite_types::cmd::{FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, OBJECT_TYPE, XlMetaV2, XlMetaV2Version};
+use s3lite_types::cmd::{FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, XlMetaV2, XlMetaV2Version};
 use s3lite_types::domain::types::RequestError;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, ids, key, legacy_layout, legacy_object, marker, meta_of, object, request, stored_version, transitioned, with_free_version};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, ids, key, legacy_layout, marker, meta_of, object, request, stored_version, transitioned, with_free_version};
 use s3lite_time::Timestamp;
 use crate::xl_meta_edit_tests::constants::SECOND;
 use crate::xl_meta_edit_tests::marker_version::{deletion, is, meta_text, tier_deletion, tiered_meta};
