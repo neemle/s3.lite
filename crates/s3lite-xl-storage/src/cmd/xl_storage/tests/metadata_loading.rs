@@ -7,7 +7,7 @@ use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_msgp as msgp;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{MetadataError, StoredRecord};
-use s3lite_types::cmd::{XlMetaV2, XlMetaV2Version};
+use s3lite_types::cmd::{XlMetaSettings, XlMetaV2, XlMetaV2Version};
 
 /// A header as both sides hold it.
 type Header = ([u8; 16], i64, [u8; 4], u8, u8, u8, u8);
@@ -45,8 +45,13 @@ fn of_codec(read: Result<StoredRecord, MetadataError>) -> Loaded {
 }
 
 pub(super) fn agree(drive: &XlStorage, record: &[u8], case: &str) {
-    let format = metadata_format(drive.host.xl_meta_settings());
-    let server = of_server(server_meta(drive), record);
+    agree_under(drive.host.xl_meta_settings(), record, case);
+}
+
+/// Both loaders of a drive with the given settings hold the same record.
+pub(super) fn agree_under(settings: XlMetaSettings, record: &[u8], case: &str) {
+    let format = metadata_format(settings);
+    let server = of_server(XlMetaV2::with_settings(settings), record);
     assert_eq!(of_codec(format.read_stored(record)), server, "{case}");
 }
 
