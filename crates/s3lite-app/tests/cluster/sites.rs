@@ -41,7 +41,10 @@ async fn join(node: &Node<'_>, cluster: &Cluster) {
     let sites = json!([site("one", first), site("two", second)]).to_string();
     let added = json_of(&node.done("PUT", "/site-replication", &sites).await);
     assert_eq!(added["success"], true, "{added}");
-    assert_eq!(added["status"], "Requested sites were configured for replication successfully.");
+    assert_eq!(
+        added["status"],
+        "Requested sites were configured for replication successfully."
+    );
 }
 
 /// Both sites hold the account they replicate with; a bucket made before that reaches the other site only when the

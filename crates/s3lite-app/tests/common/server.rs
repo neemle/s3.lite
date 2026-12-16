@@ -12,7 +12,10 @@ pub struct TempDir(PathBuf);
 
 impl TempDir {
     pub fn new(tag: &str) -> TempDir {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .subsec_nanos();
         let path = std::env::temp_dir().join(format!("s3lite-app-it-{tag}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         TempDir(path)
@@ -31,7 +34,11 @@ impl Drop for TempDir {
 
 /// A port that is free right now.
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 /// The process is not restarted by a test: asking for it is an error.
@@ -41,7 +48,9 @@ pub fn no_restart() -> anyhow::Result<()> {
 
 /// The command line `s3lite <arguments>`.
 pub fn command_line(arguments: &[String]) -> Vec<String> {
-    std::iter::once("s3lite".to_string()).chain(arguments.iter().cloned()).collect()
+    std::iter::once("s3lite".to_string())
+        .chain(arguments.iter().cloned())
+        .collect()
 }
 
 /// Runs the process entry on its own thread; the thread ends with the exit status of the server.
@@ -56,6 +65,8 @@ pub fn wait_for_exit(server: std::thread::JoinHandle<std::io::Result<i32>>, limi
         assert!(Instant::now() < deadline, "the server did not stop within {limit:?}");
         std::thread::sleep(Duration::from_millis(100));
     }
-    server.join().expect("the server thread did not panic").expect("the runtime of the server started")
+    server
+        .join()
+        .expect("the server thread did not panic")
+        .expect("the runtime of the server started")
 }
-

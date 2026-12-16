@@ -155,10 +155,7 @@ impl Node<'_> {
             while !enough(&String::from_utf8_lossy(&seen)) {
                 match response.chunk().await {
                     Ok(Some(chunk)) => seen.extend_from_slice(&chunk),
-                    end => panic!(
-                        "{target} closed ({end:?}) after {}",
-                        String::from_utf8_lossy(&seen)
-                    ),
+                    end => panic!("{target} closed ({end:?}) after {}", String::from_utf8_lossy(&seen)),
                 }
             }
         };
