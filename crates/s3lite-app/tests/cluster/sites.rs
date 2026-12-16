@@ -222,11 +222,11 @@ async fn resync(node: &Node<'_>, other: &str, peer: u32) {
     completed(node, other, &first).await;
     refused_cancel(node, other, "no resync in progress").await;
     canceled_while_running(node, other, peer).await;
-    refused_cancel(node, other, "site replication resync is already canceled").await;
 }
 
-/// The peer is stopped, so the resync cannot end before the cancel reads its status; the cancel waits on the peer and
-/// the peer goes on before the node gives up writing the reply.
+/// A second resync is canceled while its peer is stopped, so that it does not end meanwhile; the cancel waits on the
+/// peer, which goes on before the node gives up writing the reply. A resync of objects that are all there already can
+/// still end before the peer is stopped, and then the cancel is refused.
 async fn canceled_while_running(node: &Node<'_>, other: &str, peer: u32) {
     let id = started(node, other).await;
     signal(peer, "-STOP");
@@ -237,8 +237,21 @@ async fn canceled_while_running(node: &Node<'_>, other: &str, peer: u32) {
     let cancel = node.call("POST", "/site-replication/resync/cancel", other);
     let ((code, reply), ()) = tokio::join!(cancel, resumed);
     let reply = json_of(&reply);
-    assert_eq!(code, 200, "{reply}");
-    assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), &id), "{reply}");
+    match code {
+        200 => canceled(node, other, &reply, &id).await,
+        _ => ended_first(node, other, (code, &reply), &id).await,
+    }
+}
+
+async fn canceled(node: &Node<'_>, other: &str, reply: &Value, id: &Value) {
+    assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), id), "{reply}");
+    refused_cancel(node, other, "site replication resync is already canceled").await;
+}
+
+async fn ended_first(node: &Node<'_>, other: &str, (code, reply): (u16, &Value), id: &Value) {
+    assert_eq!(code, 400, "{reply}");
+    assert_eq!(reply["error"], refusal_of("no resync in progress"), "{reply}");
+    completed(node, other, id).await;
 }
 
 /// The id of a resync that has just started.

@@ -53,6 +53,11 @@ fn block(length: u8, tags: &[u8]) -> Vec<u8> {
 
 const AB: [u8; 3] = [1 << 2, b'a', b'b'];
 
+/// What a copy of the offset two repeats after `ab`.
+fn alternating(length: usize) -> Vec<u8> {
+    b"ab".iter().copied().cycle().take(length).collect()
+}
+
 #[test]
 fn every_form_of_a_tag_is_read() {
     let read = |length: u8, tags: &[u8]| decode_value(&block(length, tags)).expect("decoded");
@@ -67,12 +72,12 @@ fn every_form_of_a_tag_is_read() {
     assert_eq!(read(6, &with(&[(3 << 2) | 2, 1, 0])), b"abbbbb");
     // a repeat of the last offset, its length in the tag or in the bytes after it
     let after_copy = |repeat: &[u8]| with(&[&[1, 2][..], repeat].concat());
-    assert_eq!(read(10, &after_copy(&[1, 0])).len(), 10);
-    assert_eq!(read(15, &after_copy(&[(5 << 2) | 1, 0, 1])).len(), 15);
+    assert_eq!(read(10, &after_copy(&[1, 0])), alternating(10));
+    assert_eq!(read(15, &after_copy(&[(5 << 2) | 1, 0, 1])), alternating(15));
     let longer = decode_value(&[&[0x8c, 0x02][..], &after_copy(&[(6 << 2) | 1, 0, 2, 0])].concat());
-    assert_eq!(longer.expect("decoded").len(), 268);
+    assert_eq!(longer.expect("decoded"), alternating(268));
     let longest = decode_value(&[&[0x8a, 0x80, 0x04][..], &after_copy(&[(7 << 2) | 1, 0, 0, 0, 0])].concat());
-    assert_eq!(longest.expect("decoded").len(), 65_546);
+    assert_eq!(longest.expect("decoded"), alternating(65_546));
 }
 
 #[test]

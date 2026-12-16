@@ -1,5 +1,7 @@
 //! The pipe between a producing task and a reader, and the reader that reads ahead.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::io::{self, ErrorKind, Read};
 use std::time::Duration;
 
@@ -66,12 +68,21 @@ async fn a_closed_pipe_stops_both_sides() {
 async fn closing_waits_for_the_writer_to_be_gone() {
     let (reader, writer) = pipe(1);
     let handle = reader.handle();
-    let closing = tokio::task::spawn_blocking(move || handle.close_and_wait());
+    let dropped = Arc::new(AtomicBool::new(false));
+    let seen = dropped.clone();
+    let (calling, called) = oneshot::channel();
+    let closing = tokio::task::spawn_blocking(move || {
+        calling.send(()).expect("the test waits");
+        handle.close_and_wait();
+        seen.load(Ordering::SeqCst)
+    });
+    called.await.expect("closing");
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(!closing.is_finished(), "the writer is still there");
+    dropped.store(true, Ordering::SeqCst);
     drop(writer);
     let closed = tokio::time::timeout(Duration::from_secs(5), closing).await;
-    closed.expect("the writer is gone").expect("closed");
+    let after_the_writer = closed.expect("the writer is gone").expect("closed");
+    assert!(after_the_writer, "closing returned while the writer was there");
 }
 
 /// A plain reader that is interrupted once, then gives its bytes, then fails or ends.

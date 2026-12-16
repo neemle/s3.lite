@@ -80,6 +80,8 @@ async fn the_gcs_and_azure_tiers_keep_objects_below_their_prefix() {
         tier: tier(&store, "below", &access_tier("cool")),
     };
     exercise(&azure, &store).await;
+    // the object is there again: the negative offset alone is what is refused
+    azure.put("object", source(b"data"), 4).await.expect("put");
     let options = WarmBackendGetOpts {
         start_offset: -1,
         length: 1,

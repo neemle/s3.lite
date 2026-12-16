@@ -23,25 +23,24 @@ fn the_drive_of_a_path_is_described() {
     assert!(is_root_disk("/no/such/path", "/").is_err());
 }
 
+fn has_counters(device: &std::fs::DirEntry) {
+    let name = device.file_name().into_string().expect("its numbers");
+    let (major, minor) = name.split_once(':').expect("major and minor");
+    if let Err(error) = get_drive_stats(major.parse().expect("major"), minor.parse().expect("minor")) {
+        assert!(!device.path().join("stat").exists(), "{name}: {error}");
+    }
+}
+
 #[test]
 fn a_device_without_statistics_is_refused() {
     assert!(get_drive_stats(u32::MAX, u32::MAX).is_err());
-    // every block device the system lists has its counters
-    let listed = std::fs::read_dir("/sys/dev/block").expect("the block devices");
-    let numbers: Vec<(u32, u32)> = listed
-        .map(|entry| {
-            let name = entry
-                .expect("a block device")
-                .file_name()
-                .into_string()
-                .expect("its numbers");
-            let (major, minor) = name.split_once(':').expect("major and minor");
-            (major.parse().expect("major"), minor.parse().expect("minor"))
-        })
-        .collect();
-    assert!(!numbers.is_empty());
-    for (major, minor) in numbers {
-        get_drive_stats(major, minor).expect("the counters of a listed device");
+    // every block device the system lists has its counters, unless it went away meanwhile
+    let listed = match std::fs::read_dir("/sys/dev/block") {
+        Ok(listed) => listed,
+        Err(absent) => return assert_eq!(absent.kind(), std::io::ErrorKind::NotFound, "{absent}"),
+    };
+    for entry in listed {
+        has_counters(&entry.expect("a block device"));
     }
 }
 

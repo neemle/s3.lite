@@ -15,6 +15,48 @@ fn options() -> ObjectOptions {
     ObjectOptions::default()
 }
 
+/// The server reads its identity providers and plugins from the environment: a test takes none from its caller.
+fn without_caller_settings() {
+    static CLEARED: std::sync::Once = std::sync::Once::new();
+    CLEARED.call_once(|| {
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            let stem = text.trim_start_matches('_');
+            if ["S3LITE_", "SILO_", "MINIO_"].iter().any(|prefix| stem.starts_with(prefix)) {
+                // SAFETY: every test of this binary comes here before it starts a server, and waits until this is done
+                unsafe { std::env::remove_var(&name) };
+            }
+        }
+    });
+}
+
+async fn server(tag: &str) -> TestServer {
+    without_caller_settings();
+    TestServer::start(tag).await
+}
+
+async fn faulty_server(tag: &str) -> (TestServer, std::sync::Arc<DriveFaults>) {
+    without_caller_settings();
+    TestServer::start_faulty(tag).await
+}
+
+fn uploads<'a>(upload_id_marker: &'a str, max_uploads: i32) -> ListUploadsArgs<'a> {
+    ListUploadsArgs {
+        bucket: "bucket",
+        prefix: "object",
+        key_marker: "object",
+        upload_id_marker,
+        delimiter: "",
+        max_uploads,
+    }
+}
+
+async fn listed(objects: &dyn ObjectLayer, marker: &str, max_uploads: i32) -> (Vec<String>, bool) {
+    let found = objects.list_multipart_uploads(&Ctx::background(), uploads(marker, max_uploads)).await;
+    let found = found.expect("listed");
+    (found.uploads.into_iter().map(|upload| upload.upload_id).collect(), found.is_truncated)
+}
+
 async fn started(objects: &dyn ObjectLayer, object: &str) -> String {
     let started = objects
         .new_multipart_upload(&Ctx::background(), "bucket", object, options())
@@ -97,7 +139,7 @@ async fn two_parts(objects: &dyn ObjectLayer, upload: UploadRef<'_>) -> (PartInf
 
 #[tokio::test(flavor = "multi_thread")]
 async fn parts_are_listed_in_pages() {
-    let server = TestServer::start("uploads-pages").await;
+    let server = server("uploads-pages").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
     let id = started(&*objects, "large").await;
@@ -111,7 +153,7 @@ async fn parts_are_listed_in_pages() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn parts_are_put_together_only_as_they_were_written() {
-    let server = TestServer::start("uploads-together").await;
+    let server = server("uploads-together").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
     let ctx = Ctx::background();
@@ -140,7 +182,7 @@ async fn parts_are_put_together_only_as_they_were_written() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn small_parts_and_unknown_uploads_are_refused() {
-    let server = TestServer::start("uploads-refused").await;
+    let server = server("uploads-refused").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
     let ctx = Ctx::background();
@@ -169,27 +211,23 @@ async fn small_parts_and_unknown_uploads_are_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_uploads_of_an_object_are_listed_after_the_marker() {
-    let server = TestServer::start("uploads-listed").await;
+    let server = server("uploads-listed").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
-    let ctx = Ctx::background();
     let mut ids = [started(&*objects, "object").await, started(&*objects, "object").await];
+    let first = objects.list_multipart_uploads(&Ctx::background(), ListUploadsArgs { key_marker: "", ..uploads("", 10) });
+    let order: Vec<String> = first.await.expect("listed").uploads.into_iter().map(|upload| upload.upload_id).collect();
+    let mut sorted = order.clone();
+    sorted.sort();
     ids.sort();
-    let args = |upload_id_marker, max_uploads| ListUploadsArgs {
-        bucket: "bucket",
-        prefix: "object",
-        key_marker: "",
-        upload_id_marker,
-        delimiter: "",
-        max_uploads,
-    };
-    let all = objects
-        .list_multipart_uploads(&ctx, args("", 10))
-        .await
-        .expect("listed");
-    assert_eq!((all.uploads.len(), all.is_truncated), (2, false));
-    let one = objects.list_multipart_uploads(&ctx, args("", 1)).await.expect("listed");
+    assert_eq!(sorted, ids);
+    // the key marker is the object itself: the listing goes on after the upload of the marker
+    assert_eq!(listed(&*objects, &order[0], 10).await, (vec![order[1].clone()], false));
+    assert_eq!(listed(&*objects, &order[1], 10).await, (Vec::new(), false));
+    let one = objects.list_multipart_uploads(&Ctx::background(), ListUploadsArgs { key_marker: "", ..uploads("", 1) });
+    let one = one.await.expect("listed");
     assert_eq!((one.uploads.len(), one.is_truncated), (1, true));
+    assert_eq!(one.uploads[0].upload_id, order[0]);
 }
 
 fn fail_two(faults: &DriveFaults, op: Op) {
@@ -199,7 +237,7 @@ fn fail_two(faults: &DriveFaults, op: Op) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upload_or_a_part_without_its_drives_is_refused_and_can_be_repeated() {
-    let (server, faults) = TestServer::start_faulty("uploads-faults").await;
+    let (server, faults) = faulty_server("uploads-faults").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
     fail_two(&faults, Op::WriteMetadata);
@@ -218,7 +256,7 @@ async fn an_upload_or_a_part_without_its_drives_is_refused_and_can_be_repeated()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_completion_without_its_drives_is_refused_and_leaves_no_object() {
-    let (server, faults) = TestServer::start_faulty("uploads-rename").await;
+    let (server, faults) = faulty_server("uploads-rename").await;
     server.make_bucket("bucket").await;
     let objects = server.objects();
     let id = started(&*objects, "object").await;

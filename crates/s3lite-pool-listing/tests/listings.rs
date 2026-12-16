@@ -22,8 +22,33 @@ fn page<'a>(prefix: &'a str, marker: &'a str, delimiter: &'a str, max_keys: i32)
     }
 }
 
+/// The server reads its identity providers and plugins from the environment: a test takes none from its caller.
+fn without_caller_settings() {
+    static CLEARED: std::sync::Once = std::sync::Once::new();
+    CLEARED.call_once(|| {
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            let stem = text.trim_start_matches('_');
+            if ["S3LITE_", "SILO_", "MINIO_"].iter().any(|prefix| stem.starts_with(prefix)) {
+                // SAFETY: every test of this binary comes here before it starts a server, and waits until this is done
+                unsafe { std::env::remove_var(&name) };
+            }
+        }
+    });
+}
+
+async fn server(tag: &str) -> TestServer {
+    without_caller_settings();
+    TestServer::start(tag).await
+}
+
+/// What tells two entries of a listing of versions apart.
+fn entries(objects: &[ObjectInfo]) -> Vec<(&str, &str, bool)> {
+    objects.iter().map(|object| (object.name.as_str(), object.version_id.as_str(), object.delete_marker)).collect()
+}
+
 async fn filled(tag: &str) -> TestServer {
-    let server = TestServer::start(tag).await;
+    let server = server(tag).await;
     server.make_bucket("bucket").await;
     for key in KEYS {
         server.put_object("bucket", key, b"x").await;
@@ -117,7 +142,7 @@ fn versions<'a>(marker: &'a str, version_marker: &'a str, max_keys: i32) -> List
 
 /// A versioned bucket with a key written twice and a key written once and removed.
 async fn with_versions(tag: &str) -> TestServer {
-    let server = TestServer::start(tag).await;
+    let server = server(tag).await;
     let versioning = MakeBucketOptions {
         versioning_enabled: true,
         ..Default::default()
@@ -155,7 +180,8 @@ async fn versions_and_delete_markers_are_listed_in_pages() {
     assert!(first.is_truncated);
     let args = versions(&first.next_marker, &first.next_version_id_marker, 100);
     let rest = objects.list_object_versions(&ctx, args).await.expect("listed");
-    assert_eq!(rest.objects.len(), 3);
+    assert_eq!(entries(&first.objects), entries(&all.objects)[..1]);
+    assert_eq!(entries(&rest.objects), entries(&all.objects)[1..]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
