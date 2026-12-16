@@ -24,8 +24,14 @@ struct Field {
     context: &'static [&'static str],
 }
 
-const fn field(name: &'static str, shape: Shape, context: &'static [&'static str]) -> Field {
-    Field { name, shape, context }
+macro_rules! field {
+    ($name:expr, $shape:expr, $context:expr) => {
+        Field {
+            name: $name,
+            shape: $shape,
+            context: $context,
+        }
+    };
 }
 
 fn after<'record, T>(read: Result<(T, &'record [u8])>) -> Result<&'record [u8]> {
@@ -93,87 +99,87 @@ const TEXT_MAP: Shape = Shape::Map(&TEXT);
 const BLOB_MAP: Shape = Shape::Map(&BLOB);
 
 const OBJECT: Shape = Shape::Record(&[
-    field("ID", ID, &["VersionID"]),
-    field("DDir", ID, &["DataDir"]),
-    field("EcAlgo", UINT8, &["ErasureAlgo", "ErasureAlgorithm"]),
-    field("EcM", INT, &["ErasureM"]),
-    field("EcN", INT, &["ErasureN"]),
-    field("EcBSize", INT64, &["ErasureBlockSize"]),
-    field("EcIndex", INT, &["ErasureIndex"]),
-    field("EcDist", Shape::Array(&UINT8), &["ErasureDist"]),
-    field("CSumAlgo", UINT8, &["ChecksumAlgo", "BitrotChecksumAlgo"]),
-    field("PartNums", Shape::Array(&INT), &["PartNumbers"]),
-    field("PartETags", Shape::Nilable(&TEXTS), &["PartETags"]),
-    field("PartSizes", INTS, &["PartSizes"]),
-    field("PartASizes", Shape::Nilable(&INTS), &["PartActualSizes"]),
-    field("PartIdx", Shape::Array(&BLOB), &["PartIndices"]),
-    field("Size", INT64, &["Size"]),
-    field("MTime", INT64, &["ModTime"]),
-    field("MetaSys", Shape::Nilable(&BLOB_MAP), &["MetaSys"]),
-    field("MetaUsr", Shape::Nilable(&TEXT_MAP), &["MetaUser"]),
+    field!("ID", ID, &["VersionID"]),
+    field!("DDir", ID, &["DataDir"]),
+    field!("EcAlgo", UINT8, &["ErasureAlgo", "ErasureAlgorithm"]),
+    field!("EcM", INT, &["ErasureM"]),
+    field!("EcN", INT, &["ErasureN"]),
+    field!("EcBSize", INT64, &["ErasureBlockSize"]),
+    field!("EcIndex", INT, &["ErasureIndex"]),
+    field!("EcDist", Shape::Array(&UINT8), &["ErasureDist"]),
+    field!("CSumAlgo", UINT8, &["ChecksumAlgo", "BitrotChecksumAlgo"]),
+    field!("PartNums", Shape::Array(&INT), &["PartNumbers"]),
+    field!("PartETags", Shape::Nilable(&TEXTS), &["PartETags"]),
+    field!("PartSizes", INTS, &["PartSizes"]),
+    field!("PartASizes", Shape::Nilable(&INTS), &["PartActualSizes"]),
+    field!("PartIdx", Shape::Array(&BLOB), &["PartIndices"]),
+    field!("Size", INT64, &["Size"]),
+    field!("MTime", INT64, &["ModTime"]),
+    field!("MetaSys", Shape::Nilable(&BLOB_MAP), &["MetaSys"]),
+    field!("MetaUsr", Shape::Nilable(&TEXT_MAP), &["MetaUser"]),
 ]);
 
 const MARKER: Shape = Shape::Record(&[
-    field("ID", ID, &["VersionID"]),
-    field("MTime", INT64, &["ModTime"]),
-    field("MetaSys", BLOB_MAP, &["MetaSys"]),
+    field!("ID", ID, &["VersionID"]),
+    field!("MTime", INT64, &["ModTime"]),
+    field!("MetaSys", BLOB_MAP, &["MetaSys"]),
 ]);
 
 const STAT: Shape = Shape::Record(&[
-    field("Size", INT64, &["Size"]),
-    field("ModTime", TIME, &["ModTime"]),
-    field("Name", TEXT, &["Name"]),
-    field("Dir", BOOL, &["Dir"]),
-    field("Mode", UINT32, &["Mode"]),
+    field!("Size", INT64, &["Size"]),
+    field!("ModTime", TIME, &["ModTime"]),
+    field!("Name", TEXT, &["Name"]),
+    field!("Dir", BOOL, &["Dir"]),
+    field!("Mode", UINT32, &["Mode"]),
 ]);
 
 const CHECKSUM: Shape = Shape::Record(&[
-    field("PartNumber", INT, &["PartNumber"]),
-    field("Algorithm", UINT, &["Algorithm"]),
-    field("Hash", BLOB, &["Hash"]),
+    field!("PartNumber", INT, &["PartNumber"]),
+    field!("Algorithm", UINT, &["Algorithm"]),
+    field!("Hash", BLOB, &["Hash"]),
 ]);
 
 const ERASURE: Shape = Shape::Record(&[
-    field("Algorithm", TEXT, &["Algorithm"]),
-    field("DataBlocks", INT, &["DataBlocks"]),
-    field("ParityBlocks", INT, &["ParityBlocks"]),
-    field("BlockSize", INT64, &["BlockSize"]),
-    field("Index", INT, &["Index"]),
-    field("Distribution", Shape::Array(&INT), &["Distribution"]),
-    field("Checksums", Shape::Array(&CHECKSUM), &["Checksums"]),
+    field!("Algorithm", TEXT, &["Algorithm"]),
+    field!("DataBlocks", INT, &["DataBlocks"]),
+    field!("ParityBlocks", INT, &["ParityBlocks"]),
+    field!("BlockSize", INT64, &["BlockSize"]),
+    field!("Index", INT, &["Index"]),
+    field!("Distribution", Shape::Array(&INT), &["Distribution"]),
+    field!("Checksums", Shape::Array(&CHECKSUM), &["Checksums"]),
 ]);
 
 const PART: Shape = Shape::Record(&[
-    field("e", TEXT, &["ETag"]),
-    field("n", INT, &["Number"]),
-    field("s", INT64, &["Size"]),
-    field("as", INT64, &["ActualSize"]),
-    field("mt", TIME, &["ModTime"]),
-    field("i", BLOB, &["Index"]),
-    field("crc", TEXT_MAP, &["Checksums"]),
-    field("err", TEXT, &["Error"]),
+    field!("e", TEXT, &["ETag"]),
+    field!("n", INT, &["Number"]),
+    field!("s", INT64, &["Size"]),
+    field!("as", INT64, &["ActualSize"]),
+    field!("mt", TIME, &["ModTime"]),
+    field!("i", BLOB, &["Index"]),
+    field!("crc", TEXT_MAP, &["Checksums"]),
+    field!("err", TEXT, &["Error"]),
 ]);
 
-const RELEASE: Shape = Shape::Record(&[field("Release", TEXT, &["Release"])]);
+const RELEASE: Shape = Shape::Record(&[field!("Release", TEXT, &["Release"])]);
 
 const FIRST_FORM: Shape = Shape::Record(&[
-    field("Version", TEXT, &["Version"]),
-    field("Format", TEXT, &["Format"]),
-    field("Stat", STAT, &["Stat"]),
-    field("Erasure", ERASURE, &["Erasure"]),
-    field(SECTION, RELEASE, &[]),
-    field("Meta", TEXT_MAP, &["Meta"]),
-    field("Parts", Shape::Array(&PART), &["Parts"]),
-    field("VersionID", TEXT, &["VersionID"]),
-    field("DataDir", TEXT, &["DataDir"]),
+    field!("Version", TEXT, &["Version"]),
+    field!("Format", TEXT, &["Format"]),
+    field!("Stat", STAT, &["Stat"]),
+    field!("Erasure", ERASURE, &["Erasure"]),
+    field!(SECTION, RELEASE, &[]),
+    field!("Meta", TEXT_MAP, &["Meta"]),
+    field!("Parts", Shape::Array(&PART), &["Parts"]),
+    field!("VersionID", TEXT, &["VersionID"]),
+    field!("DataDir", TEXT, &["DataDir"]),
 ]);
 
 const VERSION: Shape = Shape::Record(&[
-    field("Type", UINT8, &["VersionType", "Type"]),
-    field("V1Obj", Shape::Nilable(&FIRST_FORM), &["ObjectV1"]),
-    field("V2Obj", Shape::Nilable(&OBJECT), &["ObjectV2"]),
-    field("DelObj", Shape::Nilable(&MARKER), &["DeleteMarker"]),
-    field("v", UINT64, &["WrittenByVersion"]),
+    field!("Type", UINT8, &["VersionType", "Type"]),
+    field!("V1Obj", Shape::Nilable(&FIRST_FORM), &["ObjectV1"]),
+    field!("V2Obj", Shape::Nilable(&OBJECT), &["ObjectV2"]),
+    field!("DelObj", Shape::Nilable(&MARKER), &["DeleteMarker"]),
+    field!("v", UINT64, &["WrittenByVersion"]),
 ]);
 
 struct Check<'name> {
