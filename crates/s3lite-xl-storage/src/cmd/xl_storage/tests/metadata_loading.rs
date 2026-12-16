@@ -1,7 +1,7 @@
 //! What a loaded record holds, the codec of the metadata port against the server's own loader: the versions with their
 //! headers and bodies, the section of inline data and the error, for older containers, older bodies the server writes
 //! again while loading them, and every changed byte of each.
-use super::metadata_port::{block, framed, open, server_meta, three_versions};
+use super::metadata_port::{block, framed, open, three_versions};
 use super::*;
 use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_msgp as msgp;
