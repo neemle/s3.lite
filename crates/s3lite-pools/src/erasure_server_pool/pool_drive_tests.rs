@@ -26,6 +26,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+mod tier_records;
+
 /// The capacity a test drive reports: large enough that a write whose size the object layer does
 /// not know yet still fits, which is how a real disk answers.
 pub(crate) const DISK_TOTAL: u64 = 1 << 40;
@@ -228,35 +230,6 @@ impl TestDrive {
         let versions = records.entry((path.volume, path.path)).or_default();
         versions.retain(|version| version_key(&version.version_id) != version_key(&file_info.version_id));
         versions.push(file_info);
-    }
-
-    /// The xl.meta a drive is left with when a write replaced a tiered version of the name: the entry of the new
-    /// version, and the free-version record of the remote copy the replaced version pointed at. The record is
-    /// written by XlMetaV2::add_free_version, the very rule a real drive applies to a rename that replaces the
-    /// null version of a bucket (s3lite-xl-storage/src/cmd/xl_storage/error_glob.rs:31), so the bytes on the drive
-    /// are the bytes a real drive holds after such a write.
-    pub(crate) fn record_freed_tier_version(&self, bucket: &str, object: &str) -> Result<()> {
-        let held = {
-            let records = self.versions.lock();
-            records.get(&(bucket.to_string(), object.to_string())).cloned().unwrap_or_default()
-        };
-        let replaced = held.first().cloned().ok_or(StorageError::FileNotFound)?;
-        let mut metadata = crate::XlMetaV2::default();
-        for version in held {
-            metadata.add_version(version)?;
-        }
-        let mut freed = replaced.clone();
-        freed.set_tier_free_version_id(&crate::must_get_uuid());
-        metadata.add_free_version(freed)?;
-        // The write that replaced the tiered version carries no transition fields of its own.
-        let mut replacing = replaced;
-        replacing.transition_status.clear();
-        replacing.transition_tier.clear();
-        replacing.transitioned_obj_name.clear();
-        replacing.transition_version_id.clear();
-        metadata.add_version(replacing)?;
-        self.files.lock().insert((bucket.to_string(), format!("{object}/xl.meta")), metadata.append_to(Vec::new())?);
-        Ok(())
     }
 
     async fn delay_read(&self, path: &str) {

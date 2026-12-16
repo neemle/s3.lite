@@ -1,14 +1,19 @@
 //! The delete of a bucket that site replication carries out: the record written before anything is removed, the buckets
 //! a delete of a peer or a forced delete keeps, the restore of a bucket a drive still holds and the failures of each step.
 use crate::erasure_server_pool::pool_drive_tests::TestDrive;
-use crate::erasure_server_pool::pool_fixture_tests::*;
-use crate::prelude::*;
-use crate::*;
+use crate::erasure_server_pool::pool_fixture_tests::{WRITABLE_BUCKET, configured_writable_pools, writable_pools};
+use crate::prelude::Result;
+use crate::{
+    BUCKET_METADATA_FILE, BucketMetadata, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ErasureServerPools, new_bucket_metadata, read_config, save_config,
+};
 use s3lite_ctx::Ctx;
+use s3lite_kernel::domain::kernel::objnames::DELETED_BUCKETS_PREFIX;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
-use s3lite_ports::cmd::SrBucketDelete;
+use s3lite_ports::cmd::{DeleteBucketOptions, MARK_DELETE, ObjectLayer, SrBucketDelete};
+use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
+use std::sync::Arc;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{BucketNotEmpty, StorageError};
+use s3lite_types::cmd::{BucketNotEmpty, BucketOptions, StorageError};
 
 fn made_at() -> Timestamp {
     Timestamp::from_secs_nanos(1_700_000_000, 0)

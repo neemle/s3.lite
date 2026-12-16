@@ -1,6 +1,6 @@
 //! A replicated bucket delete: the requests a site refuses, the delete it keeps of a bucket it does not have, the delete
 //! it still owes its peers, the failures of each step, and the site group a delete belongs to as the membership changes.
-use super::world_tests::*;
+use super::world_tests::{LOCAL_ID, World, world_with_peer};
 use crate::prelude::Result;
 use crate::{SrBucketDelete, SrState, admin_types};
 use s3lite_sitepb::pb;
