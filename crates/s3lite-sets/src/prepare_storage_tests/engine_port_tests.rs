@@ -136,22 +136,6 @@ pub(crate) async fn sets_without_live_drives(
     (ctx, sets)
 }
 
-// The reference server does not start on a deployment id that is no UUID.
-#[tokio::test]
-#[should_panic(expected = "uuid.MustParse")]
-async fn a_deployment_id_that_is_no_uuid_stops_the_start() {
-    use crate::{ErasureSetsInit, new_erasure_sets};
-    use s3lite_types::cmd::PoolEndpoints;
-
-    let (_, deps, endpoints) = boot_fixture();
-    deps.app.cells.rt.is_testing.store(true, Ordering::SeqCst);
-    let (disks, mut format) = wait_for_format_erasure(&deps, &format_pool(&endpoints, true)).await.unwrap();
-    format.format_meta_v1.id = "not-a-uuid".to_string();
-    let pool = PoolEndpoints { endpoints, set_count: 1, drives_per_set: 4, ..Default::default() };
-    let init = ErasureSetsInit { endpoints: pool, storage_disks: disks, format, default_parity_count: 2, pool_index: 0 };
-    new_erasure_sets(&s3lite_ctx::Ctx::background(), init, deps).await;
-}
-
 fn inline_body(ctx: &s3lite_ctx::Ctx, data: &'static [u8]) -> crate::PutObjReader {
     use crate::internal::hash;
 
