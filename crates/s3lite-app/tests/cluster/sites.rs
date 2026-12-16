@@ -220,14 +220,24 @@ async fn resync(node: &Node<'_>, other: &str, peer: u32) {
     let first = started(node, other).await;
     completed(node, other, &first).await;
     refused_cancel(node, other, "no resync in progress").await;
-    let second = started(node, other).await;
+    canceled_while_running(node, other, peer).await;
+    refused_cancel(node, other, "site replication resync is already canceled").await;
+}
+
+/// The peer is stopped, so the resync cannot end before the cancel reads its status; the cancel waits on the peer and
+/// the peer goes on before the node gives up writing the reply.
+async fn canceled_while_running(node: &Node<'_>, other: &str, peer: u32) {
+    let id = started(node, other).await;
     signal(peer, "-STOP");
-    let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
-    signal(peer, "-CONT");
+    let resumed = async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        signal(peer, "-CONT");
+    };
+    let cancel = node.call("POST", "/site-replication/resync/cancel", other);
+    let ((code, reply), ()) = tokio::join!(cancel, resumed);
     let reply = json_of(&reply);
     assert_eq!(code, 200, "{reply}");
-    assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), &second), "{reply}");
-    refused_cancel(node, other, "site replication resync is already canceled").await;
+    assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), &id), "{reply}");
 }
 
 /// The id of a resync that has just started.

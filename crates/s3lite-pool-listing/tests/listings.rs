@@ -104,50 +104,43 @@ async fn the_second_form_of_listing_continues_by_its_token() {
     assert_eq!(seen, KEYS[1..]);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn versions_and_delete_markers_are_listed_and_walked() {
-    let server = TestServer::start("listing-versions").await;
-    let versioning = MakeBucketOptions {
-        versioning_enabled: true,
-        ..Default::default()
-    };
+fn versions<'a>(marker: &'a str, version_marker: &'a str, max_keys: i32) -> ListVersionsArgs<'a> {
+    ListVersionsArgs { bucket: "bucket", prefix: "", marker, version_marker, delimiter: "", max_keys }
+}
+
+/// A versioned bucket with a key written twice and a key written once and removed.
+async fn with_versions(tag: &str) -> TestServer {
+    let server = TestServer::start(tag).await;
+    let versioning = MakeBucketOptions { versioning_enabled: true, ..Default::default() };
     server.make_bucket_with("bucket", versioning).await;
-    let versioned = || ObjectOptions {
-        versioned: true,
-        ..Default::default()
-    };
-    for _ in 0..2 {
-        server.put_object_with("bucket", "kept", b"x", versioned()).await;
+    let versioned = || ObjectOptions { versioned: true, ..Default::default() };
+    for key in ["kept", "kept", "removed"] {
+        server.put_object_with("bucket", key, b"x", versioned()).await;
     }
-    server.put_object_with("bucket", "removed", b"x", versioned()).await;
+    server.delete_object("bucket", "removed", versioned()).await.expect("a delete marker");
     server
-        .delete_object("bucket", "removed", versioned())
-        .await
-        .expect("a delete marker");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn versions_and_delete_markers_are_listed_in_pages() {
+    let server = with_versions("listing-versions").await;
     let objects = server.objects();
     let ctx = Ctx::background();
-    let versions = |marker, version_marker, max_keys| ListVersionsArgs {
-        bucket: "bucket",
-        prefix: "",
-        marker,
-        version_marker,
-        delimiter: "",
-        max_keys,
-    };
-    let all = objects
-        .list_object_versions(&ctx, versions("", "", 100))
-        .await
-        .expect("listed");
+    let all = objects.list_object_versions(&ctx, versions("", "", 100)).await.expect("listed");
     assert_eq!(names(&all.objects), ["kept", "kept", "removed", "removed"]);
     assert_eq!(all.objects.iter().filter(|object| object.delete_marker).count(), 1);
-    let first = objects
-        .list_object_versions(&ctx, versions("", "", 1))
-        .await
-        .expect("listed");
+    let first = objects.list_object_versions(&ctx, versions("", "", 1)).await.expect("listed");
     assert!(first.is_truncated);
     let args = versions(&first.next_marker, &first.next_version_id_marker, 100);
     let rest = objects.list_object_versions(&ctx, args).await.expect("listed");
     assert_eq!(rest.objects.len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_key_is_walked_but_not_listed() {
+    let server = with_versions("listing-walked").await;
+    let objects = server.objects();
+    let ctx = Ctx::background();
     let plain = objects.list_objects(&ctx, page("", "", "", 100)).await.expect("listed");
     assert_eq!(names(&plain.objects), ["kept"]);
     assert_eq!(walked(&*objects, false).await.len(), 4);

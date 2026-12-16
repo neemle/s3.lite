@@ -38,14 +38,19 @@ async fn read(backend: &dyn WarmBackend, key: &str, start_offset: i64, length: i
 }
 
 /// Both cloud backends put, read ranges of, find and remove an object below their prefix.
+async fn ranges_are_read(backend: &dyn WarmBackend) {
+    let ranges = [(0, 0, &b"0123456789"[..]), (2, 3, b"234"), (7, -1, b"789")];
+    for (offset, length, expected) in ranges {
+        assert_eq!(read(backend, "object", offset, length).await, expected, "{offset} {length}");
+    }
+}
+
 async fn exercise(backend: &dyn WarmBackend, store: &Arc<InMemory>) {
     assert!(!backend.in_use().await.expect("listed"));
     backend.put("object", source(b"0123456789"), 10).await.expect("put");
     assert!(backend.in_use().await.expect("listed"));
     assert!(store.head(&"below/object".into()).await.is_ok());
-    assert_eq!(read(backend, "object", 0, 0).await, b"0123456789");
-    assert_eq!(read(backend, "object", 2, 3).await, b"234");
-    assert_eq!(read(backend, "object", 7, -1).await, b"789");
+    ranges_are_read(backend).await;
     backend
         .remove_entries("object", RemoteVersionID(String::new()))
         .await
@@ -154,7 +159,15 @@ async fn a_missing_object_and_the_faults_of_the_provider_are_named() {
     let cloud = tier(&store, "", "");
     let missing = cloud.get("absent", 0, 0).await.err().expect("not there");
     assert!(missing.to_string().contains("absent"), "{missing}");
-    let fault = |text: &str| Box::<dyn std::error::Error + Send + Sync>::from(text.to_string());
+}
+
+fn fault(text: &str) -> Box<dyn std::error::Error + Send + Sync> {
+    text.to_string().into()
+}
+
+#[tokio::test]
+async fn the_faults_of_the_provider_are_named() {
+    let cloud = tier(&Arc::new(InMemory::new()), "", "");
     let path = || "p".to_string();
     let named = |error, object| cloud.to_object_error(error, object).to_string();
     let no_bucket = object_store::Error::Generic {
