@@ -61,7 +61,7 @@ impl SiteReplicationSys {
         {
             return Ok(());
         }
-        save_config(&GLOBAL_CONTEXT, obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(record)?).await
+        save_config(&GLOBAL_CONTEXT, obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(record).unwrap_or_default()).await
     }
 
     /// DeleteBucketHook: tells the peers of the delete this site committed and they have not all heard. A force delete
@@ -77,7 +77,7 @@ impl SiteReplicationSys {
         };
         self.send_bucket_delete(&state, bucket, &record).await?;
         record.retry = false;
-        save_config(&GLOBAL_CONTEXT, &obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(&record)?).await?;
+        save_config(&GLOBAL_CONTEXT, &obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(&record).unwrap_or_default()).await?;
         self.purge_deleted_bucket(&obj_api, bucket).await;
         Ok(())
     }

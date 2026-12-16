@@ -63,7 +63,7 @@ impl ErasureServerPools {
 
     async fn save_delete_record(&self, bucket: &str, record: &SrBucketDelete) -> Result<()> {
         let obj_api: Arc<dyn ObjectLayer> = self.arc();
-        save_config(&Ctx::background(), &obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(record)?).await
+        save_config(&Ctx::background(), &obj_api, &SrBucketDelete::path(bucket), &serde_json::to_vec(record).unwrap_or_default()).await
     }
 
     /// Makes the bucket again on the drives that removed it when some drive still has it.

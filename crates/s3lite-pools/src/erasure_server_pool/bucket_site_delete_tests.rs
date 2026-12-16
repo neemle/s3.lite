@@ -183,3 +183,21 @@ async fn a_marker_that_cannot_be_made_fails_only_the_delete_that_is_owed_to_the_
     let pools = node(refusing).await;
     delete(&pools, marked(peer_delete(made_at()))).await.expect("the peer that asked keeps the delete itself");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_peer_keeps_a_bucket_that_holds_an_object_lock_document() {
+    let pools = node(|_, _, _| {}).await;
+    let api: Arc<dyn ObjectLayer> = pools.arc();
+    let mut metadata = BucketMetadata {
+        name: WRITABLE_BUCKET.into(),
+        created: made_at(),
+        object_lock_config_xml: ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec(),
+        ..new_bucket_metadata(WRITABLE_BUCKET)
+    };
+    metadata.save(pools.deps.host, &Ctx::background(), &api).await.unwrap();
+
+    let error = delete(&pools, marked(peer_delete(made_at()))).await.unwrap_err();
+
+    assert!(s3lite_errkit::find::<_, BucketNotEmpty>(&error).is_some(), "{error:#}");
+    assert!(exists(&pools, WRITABLE_BUCKET).await);
+}
