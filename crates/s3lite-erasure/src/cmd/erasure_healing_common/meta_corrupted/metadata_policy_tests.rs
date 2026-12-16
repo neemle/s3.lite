@@ -8,7 +8,7 @@ use s3lite_types::cmd::{
     CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
 };
 use s3lite_types::cmd::ChecksumInfo;
-use s3lite_types::reloc::erasure::SHA256;
+use s3lite_types::reloc::erasure::{BitrotStreamSpec, HIGHWAY_HASH256_S, SHA256, bitrot_verify, conv_part_err_to_int};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 #[test]
@@ -163,4 +163,53 @@ async fn inline_audit_uses_the_stored_checksum_of_the_selected_part() {
     ];
     assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_SUCCESS);
     assert_eq!(verify_inline_data(&meta, b"abd").await, CHECK_PART_FILE_CORRUPT);
+}
+
+// A shard file of blocks of at most `shard_size` bytes, hashed as the drives hash them.
+fn streamed(data: &[u8], shard_size: usize) -> Vec<u8> {
+    let mut file = Vec::new();
+    for block in data.chunks(shard_size) {
+        let mut hash = HIGHWAY_HASH256_S.new();
+        hash.write_from(block).unwrap();
+        file.extend(hash.sum(&[]));
+        file.extend_from_slice(block);
+    }
+    file
+}
+
+// The check through the shard format answers as the stream check of the drives does, for sound and damaged data.
+#[tokio::test]
+async fn inline_streaming_data_is_judged_as_the_stream_check_judges_it() {
+    let mut meta = version_of("photos/cover", 12, 200);
+    meta.erasure.data_blocks = 2;
+    meta.erasure.block_size = 8;
+    meta.size = 11;
+    meta.erasure.checksums = Vec::new();
+    let sound = streamed(b"abcdef", 4);
+    let mut flipped_hash = sound.clone();
+    flipped_hash[36] ^= 1;
+    let mut flipped_data = sound.clone();
+    flipped_data[32] ^= 1;
+    let longer = [sound.clone(), vec![0]].concat();
+    let cases = [&sound[..], &flipped_hash, &flipped_data, &sound[..sound.len() - 1], &longer, b""];
+    for (case, data) in cases.into_iter().enumerate() {
+        let spec = BitrotStreamSpec { want_size: data.len() as i64, part_size: 6, shard_size: 4, algo: HIGHWAY_HASH256_S };
+        let drives = bitrot_verify(&mut std::io::Cursor::new(data), spec, &[]).await;
+        let expected = if case == 0 { CHECK_PART_SUCCESS } else { CHECK_PART_FILE_CORRUPT };
+        assert_eq!(conv_part_err_to_int(drives.as_ref().err()), expected, "case {case}");
+        assert_eq!(verify_inline_data(&meta, data).await, expected, "case {case}");
+    }
+}
+
+#[tokio::test]
+async fn inline_data_without_a_usable_geometry_holds_only_when_it_is_empty() {
+    let mut meta = version_of("photos/cover", 12, 200);
+    meta.erasure.checksums = Vec::new();
+    meta.erasure.block_size = 0;
+    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_SUCCESS);
+    assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_FILE_CORRUPT);
+
+    meta.erasure.block_size = 8;
+    meta.size = -1;
+    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_FILE_CORRUPT);
 }

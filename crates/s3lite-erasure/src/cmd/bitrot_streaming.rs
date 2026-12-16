@@ -1,9 +1,8 @@
 #![warn(unused_must_use)]
 use crate::cmd::bitrot::{ReadAt, ShardIo};
-use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_ports::ports::storage::{FileSource, StorageAPI, StoragePath};
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotHash};
+use s3lite_types::reloc::erasure::BitrotAlgorithm;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -187,8 +186,8 @@ pub(crate) struct StreamingBitrotReader {
     stream: Option<OpenStream>,
     volume: String,
     file_path: String,
-    till_offset: i64,
-    hash: BitrotHash,
+    till_offset: i64, // the end of the data wanted, in the stored shard file
+    framing: Framing,
     shard_size: i64,
 }
 
@@ -196,7 +195,8 @@ impl StreamingBitrotReader {
     // For the first ReadAt() call we need to open the stream for reading, at the stream position of shard `offset`:
     // from the inline data when there is some (or nothing is left to read), else from the drive.
     async fn open(&mut self, offset: i64) -> Result<OpenStream> {
-        let stream_offset = (offset / self.shard_size) * (self.hash.size() as i64) + offset;
+        // the block at shard offset `offset` starts where a shard file of `offset` bytes ends
+        let stream_offset = stored_file_size(&self.framing, offset);
         let source: Box<dyn AsyncRead + Send + Unpin> = if self.data.is_empty() && self.till_offset != stream_offset {
             let path = StoragePath::new(self.volume.to_string(), self.file_path.to_string());
             Box::new(self.disk.read_file_stream(&Ctx::background(), path, stream_offset, self.till_offset - stream_offset).await?)
@@ -225,12 +225,11 @@ impl ReadAt for StreamingBitrotReader {
             // Can never happen unless there are programmer bugs
             return Err(StorageError::Unexpected.into());
         }
-        let mut stored_sum = vec![0u8; self.hash.size()];
+        let mut stored_sum = [0u8; 32];
         stream.source.read_exact(&mut stored_sum).await?;
         stream.source.read_exact(buffer).await?;
-        self.hash.reset();
-        let _ = self.hash.write_from(buffer); // hashing never fails
-        if self.hash.sum(&[]) != stored_sum {
+        let sum = self.framing.as_ref().ok().map(|framing| framing.chunk_hash(buffer));
+        if sum != Some(stored_sum) {
             return Err(StorageError::FileCorrupt.into());
         }
         stream.next_offset += buffer.len() as i64;
@@ -256,16 +255,16 @@ pub struct ShardReadSpec<'a> {
 
 // Returns streaming bitrot reader implementation.
 pub(crate) fn new_streaming_bitrot_reader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardReadSpec) -> StreamingBitrotReader {
-    let ShardReadSpec { volume, file_path, till_offset, algo, shard_size } = *file;
-    let hash = algo.new();
+    let ShardReadSpec { volume, file_path, till_offset, shard_size, .. } = *file;
+    let framing = shard_framing(shard_size);
     StreamingBitrotReader {
         disk,
         data,
         stream: None,
         volume: volume.to_string(),
         file_path: file_path.to_string(),
-        till_offset: ceil_frac(till_offset, shard_size) * (hash.size() as i64) + till_offset,
-        hash,
+        till_offset: stored_file_size(&framing, till_offset),
+        framing,
         shard_size,
     }
 }

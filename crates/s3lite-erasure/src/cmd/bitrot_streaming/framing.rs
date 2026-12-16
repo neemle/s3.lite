@@ -1,4 +1,4 @@
-//! What a shard writer takes from the shard format: how a shard file frames its blocks.
+//! What the shard writers and readers take from the shard format: how a shard file frames its blocks.
 
 use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
 use s3lite_stored_model::{ShardError, ShardGeometry};
