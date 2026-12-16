@@ -45,7 +45,7 @@ fn times_in_utc(naming: &V1Naming, version: &mut Value) {
             continue;
         };
         let value = &mut entries[at].1;
-        if let Some(converted) = upgrade::in_utc(&payload(value)) {
+        if let Some(converted) = upgrade::server_utc(&payload(value)) {
             *value = Value::Scalar(msgp::append_bytes(Vec::new(), &converted));
         }
     }
