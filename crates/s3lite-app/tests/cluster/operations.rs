@@ -123,7 +123,7 @@ async fn health(node: &Node<'_>, peer: &str) {
     let text = node.finished("GET", &target).await;
     let report = lines_of(&text);
     for line in &report {
-        let rest = without_destinations(line.clone()).to_string();
+        let rest = without_counters(line.clone()).to_string();
         assert!(!rest.contains(peer), "{}", around(&rest, peer));
     }
     let last = report.last().expect("a report");
@@ -135,18 +135,20 @@ async fn health(node: &Node<'_>, peer: &str) {
     anonymized(&last["s3lite"]["info"]["servers"], node.address);
 }
 
-/// The value without the internode counters by destination: their keys are the addresses of the peers, which the
-/// anonymization leaves as they are (as the original server does).
-fn without_destinations(value: Value) -> Value {
+/// The value with only the named hosts of its live metrics: the counters below them carry the addresses of the
+/// nodes, which the anonymization leaves as they are (as the original server does).
+fn without_counters(value: Value) -> Value {
     match value {
-        Value::Object(members) => {
-            let kept = members.into_iter().filter(|(name, _)| name != "byDestination");
-            Value::Object(
-                kept.map(|(name, member)| (name, without_destinations(member)))
-                    .collect(),
-            )
+        Value::Object(mut members) => {
+            if members.remove("aggregated").is_some() {
+                let hosts = members.get("by_host").and_then(Value::as_object);
+                let named: Vec<String> = hosts.into_iter().flatten().map(|(host, _)| host.clone()).collect();
+                members.insert("by_host".to_string(), named.into());
+            }
+            let kept = members.into_iter();
+            Value::Object(kept.map(|(name, member)| (name, without_counters(member))).collect())
         }
-        Value::Array(items) => Value::Array(items.into_iter().map(without_destinations).collect()),
+        Value::Array(items) => Value::Array(items.into_iter().map(without_counters).collect()),
         other => other,
     }
 }

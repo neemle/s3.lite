@@ -117,6 +117,11 @@ fn removing_takes_files_empty_directories_and_whole_trees() {
     remove_all(scratch.join("tree")).expect("the tree");
     remove_all(scratch.join("tree")).expect("already gone");
     remove_all("").expect("nothing named");
+}
+
+#[test]
+fn removing_a_tree_that_is_a_single_file() {
+    let scratch = Scratch::new("single");
     std::fs::write(scratch.join("single"), b"x").expect("written");
     remove_all(scratch.join("single")).expect("a file");
     std::fs::write(scratch.join("single"), b"x").expect("written");
