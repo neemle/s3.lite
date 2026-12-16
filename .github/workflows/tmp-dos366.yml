@@ -26,8 +26,16 @@ jobs:
           target-cache: "false"
       - name: Build the test binary
         run: scripts/dk.sh cargo test --locked -p s3lite-logsink --test it --no-run
-      - name: The wait as it was, with the replacement's worker held
-        run: scripts/dk.sh timeout -k 10 120 cargo test --locked -p s3lite-logsink --test it -- updates::repro_counter_around_one_delivery --exact --nocapture
+      - name: The wait as it was fails and the test ends
+        run: |
+          code=0
+          scripts/dk.sh timeout -k 10 120 cargo test --locked -p s3lite-logsink --test it -- updates::repro_counter_around_one_delivery --exact --nocapture || code=$?
+          echo "exit code $code (101: a failed test, 124: stopped by the time limit)"
+          test "$code" = 101
+      - name: The wait against the first value passes with the worker still held
+        run: scripts/dk.sh timeout -k 10 120 cargo test --locked -p s3lite-logsink --test it -- updates::repro_against_the_first_value --exact --nocapture
+      - name: The whole test binary
+        run: scripts/dk.sh timeout -k 10 600 cargo test --locked -p s3lite-logsink --test it -- --skip repro_
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
