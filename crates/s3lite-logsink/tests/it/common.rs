@@ -27,6 +27,10 @@ impl Env {
 }
 
 fn reset() {
+    // A test that failed leaves its targets running. The queue worker of a target is a blocking task, so the drop of
+    // the test runtime would wait for it forever instead of reporting the failure.
+    logger::cancel_targets(&logger::system_targets());
+    logger::cancel_targets(&logger::audit_targets());
     logger::SYSTEM_TARGETS.set(vec![]);
     logger::AUDIT_TARGETS.set(vec![]);
     *logger::CONSOLE_TGT.write() = None;
