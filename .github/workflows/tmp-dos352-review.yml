@@ -1,0 +1,39 @@
+# TEMPORARY (DOS-352): runs the reviewed tests. Lives only on tmp/DOS-352-* branches, never merged.
+name: tmp-dos352-review
+on:
+  push:
+    branches: ['tmp/DOS-352-b4-tests2']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: review
+          target-cache: "false"
+      - name: Lints of the tests
+        run: |
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-app -p s3lite-rt -p s3lite-sysio --tests --locked --message-format=short 2>&1 | grep -E '^crates/(s3lite-app|s3lite-s3client)/tests|^error' | head -60 || true
+      - name: Tests
+        run: |
+          scripts/dk.sh env CARGO_TERM_COLOR=never cargo test -p s3lite-app -p s3lite-rt -p s3lite-sysio --test '*' --locked --no-fail-fast 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading)' | grep -E -A8 'test result|FAILED|panicked|^error' | cut -c1-900 || true
+      - name: Formatted tests
+        if: always()
+        run: |
+          scripts/dk.sh rustfmt --edition 2024 crates/s3lite-app/tests/cluster/main.rs crates/s3lite-rt/tests/*.rs crates/s3lite-sysio/tests/*.rs || true
+          echo PATCH-BEGIN
+          git diff -- crates/s3lite-app/tests/cluster crates/s3lite-s3client/tests/iam | gzip -9 | base64 -w 120
+          echo PATCH-END
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
