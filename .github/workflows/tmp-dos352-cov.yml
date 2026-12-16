@@ -1,0 +1,36 @@
+name: tmp-dos352-workspace-gaps
+on:
+  push:
+    branches: ['tmp/DOS-352-b4-gaps']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  gaps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      S3LITE_TMPFS_SIZE: 10g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false"
+      - name: Integration tests of the workspace, instrumented
+        run: |
+          mkdir -p .check
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_integration.sh run > .check/integration.log 2>&1 || tail -60 .check/integration.log
+      - name: Uncovered lines per file
+        if: always()
+        run: |
+          gzip -dc .check/cov/integration.points.tsv.gz | awk -F'\t' '$4 == 0 { split($2, p, ":"); k = $1; if (!((k, p[1]) in seen)) { seen[k, p[1]] = 1; lines[k] = lines[k] " " p[1]; n[k]++ } } END { for (k in n) print "GAP\t" n[k] "\t" k "\t" lines[k] }' | sort -t$'\t' -k3
+          jq -c . .check/cov/integration.summary.json | sed 's/^/SUMMARY /' | head -c 200000
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
