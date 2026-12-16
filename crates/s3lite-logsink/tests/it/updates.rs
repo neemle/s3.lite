@@ -73,11 +73,17 @@ async fn re_configuring_a_webhook_cancels_the_old_target_and_forwards_to_the_new
     assert!(logger::update_http_webhooks(&ctx(), &one).await.is_empty());
     let new = logger::system_targets()[0].clone();
     assert!(!Arc::ptr_eq(&old, &new), "a new target replaced the old one");
-    // the old target is cancelled in the background and then hands entries on to the replacement
+    // The old target is cancelled in the background and then hands entries on to the replacement. The worker of the
+    // replacement counts an entry when it takes it from the queue, at no set time after the delivery: what the
+    // replacement holds or has taken is compared with what it had before the first delivery.
+    let seen = || {
+        let stats = new.stats();
+        stats.total_messages + stats.queue_length as i64
+    };
+    let before = seen();
     wait_for("the old target to be closed", || {
-        let before = new.stats().total_messages;
         let _ = old.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default());
-        new.stats().total_messages > before
+        seen() > before
     });
     stop_all(vec![new]).await;
 }
