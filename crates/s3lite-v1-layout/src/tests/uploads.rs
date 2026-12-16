@@ -42,8 +42,8 @@ fn a_name_of_another_form_carries_no_start_time() {
         "upload".to_string(),
         String::new(),
     ];
-    for name in not_native {
-        assert_eq!(format.upload_started_ns(&name), None, "{name:?}");
+    for (case, name) in not_native.iter().enumerate() {
+        assert_eq!(format.upload_started_ns(name), None, "case {case}");
     }
 }
 
