@@ -95,15 +95,13 @@ fn a_header_of_another_length_than_its_version_says_is_corrupt() {
 }
 
 #[test]
-fn a_body_that_is_not_one_whole_map_of_named_values_is_corrupt() {
-    for (body, what) in [
-        (&b"\xc3"[..], "value"),
-        (b"\x81\xc3\x00", "value"),
-        (b"\x81\xa4Type", "value"),
-        (b"\x80\x00", "trailing bytes"),
-    ] {
-        assert_eq!(marker_with_body(body), MetadataError::Corrupt(what), "{body:?}");
+fn a_body_that_is_not_one_whole_map_of_named_values_is_refused() {
+    for body in [&b"\xc3"[..], b"\x81\xc3\x00", b"\x81\xa4Type"] {
+        let refused = marker_with_body(body);
+        assert!(matches!(refused, MetadataError::Refused(_)), "{body:?}: {refused}");
     }
+    let refused = marker_with_body(b"\x80\x00");
+    assert_eq!(refused, MetadataError::Corrupt("trailing bytes"));
 }
 
 #[test]

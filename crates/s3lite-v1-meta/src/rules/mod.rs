@@ -5,6 +5,7 @@ pub(crate) mod inline;
 pub(crate) mod merge;
 pub(crate) mod order;
 pub(crate) mod rank;
+pub(crate) mod referenced;
 pub(crate) mod rename;
 pub(crate) mod seal;
 pub(crate) mod upgrade;

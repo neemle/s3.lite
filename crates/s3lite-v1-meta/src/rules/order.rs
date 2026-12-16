@@ -57,7 +57,7 @@ pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usiz
 
 fn owned_directory(entry: &VersionEntry) -> Result<Option<DataDirectory>, MetadataError> {
     if let Version::Unreadable(unreadable) = &entry.version {
-        return Err(unreadable.reason);
+        return Err(unreadable.reason.clone());
     }
     if entry.listed.kind != VersionKind::DeleteMarker && entry.version.kind() != entry.listed.kind {
         return Err(MetadataError::Corrupt("header"));

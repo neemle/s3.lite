@@ -6,6 +6,7 @@ mod tests;
 
 mod constants;
 mod format_xl;
+mod metadata_format;
 mod err_error;
 mod error_glob;
 mod xl_storage_format_state;

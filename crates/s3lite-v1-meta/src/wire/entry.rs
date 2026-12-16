@@ -90,6 +90,13 @@ fn readable(
     Ok(presented(sealer.naming, entry, loaded.record))
 }
 
+/// The version a body holds. What the server refuses is refused with its error.
+fn decoded(naming: &V1Naming, record: &[u8]) -> Result<(Version, u64), MetadataError> {
+    let read = body::decode(record);
+    body::check(record, naming.legacy_section()).map_err(|error| MetadataError::Refused(error.to_string()))?;
+    read
+}
+
 pub(super) fn read(
     sealer: &Sealer<'_>,
     header: Header,
@@ -97,7 +104,7 @@ pub(super) fn read(
     metadata_version: u64,
 ) -> Result<VersionEntry, MetadataError> {
     let listed = listed(&header)?;
-    match body::decode(record) {
+    match decoded(sealer.naming, record) {
         Ok((version, stamp)) => {
             let loaded = Loaded {
                 kind: listed.kind,

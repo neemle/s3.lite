@@ -72,4 +72,11 @@ impl MetadataFormat for V1MetadataFormat {
             .map(|marker| self.sealer().seal(marker, writer_stamp))
             .transpose()
     }
+
+    fn decode_written(&self, record: &[u8]) -> Option<(Journal, Vec<Vec<u8>>)> {
+        let journal = self.decode(record).ok()?;
+        let names = rules::referenced::data(&journal)?;
+        let same = self.encode(&journal).is_ok_and(|written| written == record);
+        same.then_some((journal, names))
+    }
 }

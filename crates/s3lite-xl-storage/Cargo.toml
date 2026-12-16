@@ -23,6 +23,7 @@ s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
 s3lite-v1-layout = { path = "../s3lite-v1-layout" }
+s3lite-v1-meta = { path = "../s3lite-v1-meta" }
 
 anyhow = { workspace = true }
 arc-swap = { workspace = true }
@@ -42,6 +43,7 @@ uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 xattr = { workspace = true }
 
 [dev-dependencies]
+xxhash-rust = { workspace = true, features = ["xxh64"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "fs", "test-util"] }
 

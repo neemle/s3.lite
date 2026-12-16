@@ -55,7 +55,7 @@ impl Sealer<'_> {
             Version::Object(object) => prepared_object(self.naming, object)?,
             Version::DeleteMarker(marker) => prepared_marker(self.naming, marker)?,
             Version::Legacy(_) => return Err(MetadataError::OlderForm),
-            Version::Unreadable(unreadable) => return Err(unreadable.reason),
+            Version::Unreadable(unreadable) => return Err(unreadable.reason.clone()),
         };
         Ok(self.stamped(prepared, writer_stamp))
     }

@@ -1,6 +1,6 @@
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetadataError {
     Unrecognized,
     OlderForm,
@@ -8,6 +8,8 @@ pub enum MetadataError {
     Corrupt(&'static str),
     Invalid(&'static str),
     TooManyVersions,
+    /// A record the server's decoder refuses, with its words.
+    Refused(String),
 }
 
 impl fmt::Display for MetadataError {
@@ -19,6 +21,7 @@ impl fmt::Display for MetadataError {
             Self::Corrupt(what) => write!(out, "corrupt version metadata: {what}"),
             Self::Invalid(what) => write!(out, "invalid version: {what}"),
             Self::TooManyVersions => out.write_str("too many versions of one object"),
+            Self::Refused(words) => out.write_str(words),
         }
     }
 }

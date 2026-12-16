@@ -7317,12 +7317,14 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "s3lite-v1-layout",
+ "s3lite-v1-meta",
  "scopeguard",
  "serde",
  "serde_json",
  "tokio",
  "tokio-util",
  "uuid",
+ "xxhash-rust",
  "xattr",
 ]
 
