@@ -13,7 +13,8 @@ impl DriveId {
     pub const OFFLINE: &'static str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 }
 
-/// The identity of a deployment: its text, by which pools are compared, and the 16 bytes that key the set hash.
+/// The identity of a deployment: its text, by which pools are compared, and the 16 bytes that key the set hash. A text
+/// read from a record that is no UUID is kept as it is and its bytes are all zero; a server does not start on it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeploymentId {
     pub text: String,

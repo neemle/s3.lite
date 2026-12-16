@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
     BUCKET_META_PREFIX, BucketReplicationConfigNotFound, DELETED_BUCKETS_PREFIX,
-    GLOBAL_CONTEXT, MARK_DELETE, NO_ERROR, NO_OP, OBJECT_LOCK_CONFIG, ObjectLayer, PURGE,
+    GLOBAL_CONTEXT, NO_ERROR, NO_OP, OBJECT_LOCK_CONFIG, ObjectLayer, PURGE,
     ReplState, SrState, ValidateReplicationDestinationOptions, admin_types, repl_log_once_if,
     validate_replication_destination, wrap_sr_err,
 };
@@ -67,7 +67,8 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
         server_pools.delete_bucket_on_peers(&deleted_path).await;
     }
 
-/// healBucket creates/deletes the bucket according to latest state across clusters participating in site replication.
+/// healBucket creates the bucket where it is missing and purges what is left of a deleted one. It deletes no bucket:
+    /// what the sites report of each other does not say which bucket a delete meant.
     pub async fn heal_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
         let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
         let bucket_stats = info.bucket_stats.get(bucket).unwrap_or(&empty);
@@ -76,25 +77,34 @@ pub async fn purge_deleted_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket:
             return Ok(());
         }
         let presence = BucketPresence::survey(bucket_stats);
+        // A bucket this site deleted and could not tell every peer of: told again, from its own record. A peer that
+        // refuses or cannot be reached keeps the delete owed and does not stop the rest of the healing of the bucket.
+        let owed = self.retry_owed_delete(bucket, bucket_stats).await;
         let latest_meta = bucket_stats.get(&presence.latest_id).map_or_default(|summary| summary.meta.clone());
         if presence.latest_id != self.deployment_id() {
-            return Ok(());
+            return owed;
         }
-        let latest_peer_name = info.sites.get(&presence.latest_id).map_or_default(|peer| peer.name.clone());
         let site_count = state.peers.len();
         let delete_op = if presence.last_update == latest_meta.deleted_at { presence.delete_op(site_count) } else { NO_OP };
         let is_make_bucket = presence.last_update != latest_meta.deleted_at && !presence.missing_bucket.is_empty();
-        let heal = BucketHeal { site: self, state, info, bucket, presence, latest_meta, latest_peer_name };
-        if is_make_bucket {
-            return heal.create_missing().await;
-        }
-        if delete_op == PURGE {
+        let heal = BucketHeal { site: self, state, info, bucket, presence, latest_meta };
+        let healed = if is_make_bucket {
+            heal.create_missing().await
+        } else if delete_op == PURGE && owed.is_ok() {
+            // What is left of the deleted bucket stays while a peer has still to hear of the delete.
             heal.purge_deleted(obj_api).await
-        } else if delete_op == MARK_DELETE {
-            heal.mark_deleted().await
         } else {
             Ok(())
+        };
+        healed.and(owed)
+    }
+
+    async fn retry_owed_delete(&self, bucket: &str, bucket_stats: &HashMap<String, SrBucketStatsSummary>) -> Result<()> {
+        let local = bucket_stats.get(&self.deployment_id());
+        if local.is_some_and(|summary| summary.bucket_marked_deleted || !summary.has_bucket) {
+            return self.delete_bucket_hook(bucket, false).await;
         }
+        Ok(())
     }
 
 pub async fn heal_bucket_replication_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, options: &ValidateReplicationDestinationOptions) -> Result<()> {

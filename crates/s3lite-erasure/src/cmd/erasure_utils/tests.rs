@@ -9,7 +9,7 @@ async fn a_span_beyond_the_data_shards_fails_before_writing() {
         let error = write_data_blocks(&mut destination, &shards, 2, offset, length)
             .await
             .unwrap_err();
-        assert_eq!(error.downcast_ref::<ShardError>(), Some(&ShardError::ShortData));
+        assert_eq!(error.downcast_ref::<ShardError>(), Some(&ShardError::Invalid("not enough data to fill the requested span")));
         assert!(destination.is_empty());
     }
 }

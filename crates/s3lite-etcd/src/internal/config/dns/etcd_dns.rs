@@ -245,24 +245,22 @@ pub fn new_core_dns_with(etcd_client: EtcdClient, setters: Vec<EtcdOption>) -> R
         return Err(anyhow!("invalid argument"));
     }
 
-    args.domain_i_ps = args.domain_i_ps.iter().map(|address| domain_host(address)).collect::<Result<_>>()?;
+    args.domain_i_ps = args.domain_i_ps.iter().map(|address| domain_host(address)).collect();
 
     Ok(Arc::new(args))
 }
 
-fn domain_host(address: &str) -> Result<String> {
+// The host of a domain address, ports stripped. An address that is no host and port pair keeps no host, as the original has it
+// (net.SplitHostPort fails on it and the host stays empty); a bare IP address, IPv6 included, stays whole.
+fn domain_host(address: &str) -> String {
     if address.parse::<std::net::IpAddr>().is_ok() {
-        return Ok(address.to_owned());
+        return address.to_owned();
     }
-    let host = match crate::pkg::net::split_host_and_port(address) {
+    match crate::pkg::net::split_host_and_port(address) {
         Ok((host, _)) => host,
         Err(error) if error.to_string().contains("missing port in address") => address.to_owned(),
-        Err(error) => return Err(error),
-    };
-    if host.is_empty() {
-        return Err(anyhow!("empty CoreDNS host in {address:?}"));
+        Err(_) => String::new(),
     }
-    Ok(host)
 }
 
 // Failures of the DNS (bucket federation) stores.

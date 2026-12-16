@@ -1,5 +1,5 @@
 use crate::internal::event::target::format::log_message;
-use crate::internal::event::target::outcome::{deliver_stored, log_unless_offline, not_connected_if_refused};
+use crate::internal::event::target::outcome::{deliver_stored, log_if_offline, not_connected_if_refused};
 use anyhow::anyhow;
 use crate::prelude::Result;
 use std::sync::Arc;
@@ -224,8 +224,7 @@ pub(crate) fn init_amqp(&self) -> Result<()> {
             (self.dial)(&self.args.url).map(|connection| *slot = Some(connection))
         };
         started
-            .inspect_err(|error| log_unless_offline(&self.logger_once, &self.id, error))
-            .map_err(not_connected_if_refused)
+            .inspect_err(|error| log_if_offline(&self.logger_once, &self.id, error))
     }
 }
 

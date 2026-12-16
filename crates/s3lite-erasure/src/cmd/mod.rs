@@ -17,7 +17,6 @@ pub(crate) mod erasure_metadata;
 pub(crate) mod erasure_metadata_utils;
 pub(crate) mod erasure_utils;
 pub(crate) mod format_erasure;
-pub(crate) mod shard_coder;
 #[cfg(test)]
 mod bitrot_io_tests;
 
@@ -30,4 +29,4 @@ pub use erasure_healing_common::*;
 pub use erasure_metadata::*;
 pub use erasure_metadata_utils::*;
 pub use format_erasure::*;
-pub use shard_coder::*;
+pub use s3lite_stored_model::ShardError;

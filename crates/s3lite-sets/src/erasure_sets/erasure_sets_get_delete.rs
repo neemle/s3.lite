@@ -2,12 +2,12 @@ use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use crate::erasure_sets::erasure_sets::ErasureSets;
-use crate::erasure_sets::disk_hash::{copy_put_options, exclusive_reader, hash_key, in_place_copy};
+use crate::erasure_sets::disk_hash::{copy_put_options, exclusive_reader, in_place_copy, set_index};
 
 impl ErasureSets {
 // Returns always a same erasure coded set for a given input.
     pub fn get_hashed_set_index(&self, input: &str) -> i32 {
-        hash_key(&self.distribution_algo, input, self.sets.len() as i32, self.deployment_id)
+        set_index(self.deps.shard_format.as_ref(), &self.distribution_algo, input, self.sets.len() as i32, self.deployment_id)
     }
 
 // Returns always a same erasure coded set for a given input.

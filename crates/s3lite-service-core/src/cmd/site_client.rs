@@ -240,13 +240,17 @@ pub fn status_opts_from_pb(o: pb::MetaInfoRequest) -> admin_types::SRStatusOptio
 fn bucket_op_to_pb(bucket: &str, op: &admin_types::BktOp, options: Option<&HashMap<String, String>>) -> pb::BucketOpRequest {
     let get = |key: &str| options.and_then(|o| o.get(key));
     let flag = |key: &str| get(key).is_some_and(|v| v == "true");
+    let time = |key: &str| get(key).and_then(|v| Timestamp::parse_rfc3339(v.trim()).ok()).map(|t| time_to_pb(&t));
     pb::BucketOpRequest {
         bucket: bucket.to_string(),
         operation: op.as_str().to_string(),
         lock_enabled: flag("lockEnabled"),
         versioning_enabled: flag("versioningEnabled"),
         force_create: flag("forceCreate"),
-        created_at: get("createdAt").and_then(|v| Timestamp::parse_rfc3339(v.trim()).ok()).map(|t| time_to_pb(&t)),
+        created_at: time("createdAt"),
+        scope: get("scope").cloned().unwrap_or_default(),
+        target_created_at: time("targetCreatedAt"),
+        deleted_at: time("deletedAt"),
     }
 }
 

@@ -32,6 +32,8 @@ pub struct ObjectLayerDeps {
     /// What the erasure engine needs from its host: the drive timeout, the drive factory, the renamer and the healing
     /// tracker store (`s3lite_erasure::env::EngineHost`).
     pub engine: Arc<dyn EngineHost>,
+    /// The disk format that says which set of a pool holds an object and which shard each drive of a set holds.
+    pub shard_format: Arc<dyn s3lite_ports::ports::shards::ShardFormat>,
     /// What the inter-node clients (remote drives, lock clients) need from their host (`RpcClientHost`).
     pub rpc: Arc<dyn RpcClientHost>,
     /// The heal state the engine queues partial operations on and heals through (MRF, background heal state).
@@ -115,6 +117,15 @@ pub fn new_shard_buffer_pool_populated_from(n: u64, populate_from: u64) -> Arc<b
 }
 
 impl ObjectLayerDeps {
+    /// Which shard each drive holds of a new version, as the disk format numbers them; a set the format cannot number
+    /// (more drives than a shard number can name) is an error, never a default.
+    pub fn place_shards(&self, mut file_info: s3lite_types::cmd::FileInfo, bucket: &str, object: &str) -> Result<s3lite_types::cmd::FileInfo> {
+        let drives = file_info.erasure.data_blocks + file_info.erasure.parity_blocks;
+        let distribution = self.shard_format.distribution(bucket, object.as_bytes(), drives).map_err(anyhow::Error::new)?;
+        file_info.erasure.distribution = distribution.into_iter().map(usize::from).collect();
+        Ok(file_info)
+    }
+
     /// The default object lock rules of the buckets, as the overwrite checks of the write paths ask for them.
     pub fn object_lock(&self) -> &dyn BucketObjectLockQueries {
         &self.buckets.bucket_object_lock_sys
@@ -140,6 +151,7 @@ impl ObjectLayerDeps {
             listing_operation_timeout: new_listing_operation_timeout(),
             byte_pool: new_shard_buffer_pool(256),
             engine: Arc::new(DefaultEngineHost),
+            shard_format: Arc::new(s3lite_v1_shards::V1Shards),
             rpc: Arc::new(DefaultRpcClientHost),
             heal: &a.heal,
             scanner: &a.scanner,

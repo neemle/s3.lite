@@ -35,18 +35,52 @@ impl Coder {
         piece
     }
 
-    /// One chunk per shard of a block no longer than the block size.
-    fn chunks(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
+    /// The shards of a block, data first, without hashes; none of them has a byte for a block without any.
+    fn shards(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
         if block.is_empty() {
             return Ok(vec![Vec::new(); self.geometry.total_shards()]);
         }
         let length = self.geometry.shard_length(block.len() as u64) as usize;
         let shards = 0..self.geometry.data_shards();
         let data: Vec<_> = shards.map(|shard| Self::data_shard(block, shard, length)).collect();
-        self.matrix.parity(&data).map(|parity| {
-            let framed = data.iter().chain(&parity).map(|shard| bitrot::frame(shard));
-            framed.collect()
-        })
+        self.matrix.parity(&data).map(|parity| data.into_iter().chain(parity).collect())
+    }
+
+    /// One chunk per shard of a block no longer than the block size.
+    fn chunks(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
+        let framed = |shard: Vec<u8>| if shard.is_empty() { shard } else { bitrot::frame(&shard) };
+        self.shards(block).map(|shards| shards.into_iter().map(framed).collect())
+    }
+
+    /// Checks a full set of shards for a rebuild and says whether there is something to rebuild.
+    fn to_rebuild(&self, shards: &[Vec<u8>], data_only: bool) -> Result<bool, ShardError> {
+        if shards.len() != self.geometry.total_shards() {
+            return Err(ShardError::Invalid("not one shard for every position"));
+        }
+        let mut lengths = shards.iter().map(Vec::len).filter(|length| *length > 0);
+        let Some(length) = lengths.next() else {
+            return Err(ShardError::Invalid("no shard has any bytes"));
+        };
+        if lengths.any(|other| other != length) {
+            return Err(ShardError::Invalid("shards of different lengths"));
+        }
+        let wanted = if data_only { self.geometry.data_shards() } else { shards.len() };
+        if shards[..wanted].iter().all(|shard| !shard.is_empty()) {
+            return Ok(false);
+        }
+        let sound = shards.iter().filter(|shard| !shard.is_empty()).count();
+        let needed = self.geometry.data_shards();
+        if sound < needed {
+            return Err(ShardError::TooFewShards { sound, needed });
+        }
+        Ok(true)
+    }
+
+    fn rebuilt(&self, shards: &mut [Vec<u8>], data_only: bool) -> Result<(), ShardError> {
+        if self.to_rebuild(shards, data_only)? {
+            return self.matrix.reconstruct(shards, data_only);
+        }
+        Ok(())
     }
 
     fn appended(mut files: Vec<Vec<u8>>, chunks: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
@@ -85,6 +119,18 @@ impl ShardCoder for Coder {
         })
     }
 
+    fn split_block(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
+        self.shards(block)
+    }
+
+    fn rebuild_data(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError> {
+        self.rebuilt(shards, true)
+    }
+
+    fn rebuild_all(&self, shards: &mut [Vec<u8>]) -> Result<(), ShardError> {
+        self.rebuilt(shards, false)
+    }
+
     fn decode_block(&self, block_length: u64, chunks: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError> {
         self.read_block(block_length, chunks)
     }
@@ -99,11 +145,21 @@ impl ShardCoder for Coder {
         wanted: Range<u64>,
         shards: &[ShardSource<'_>],
     ) -> Result<DecodedShards, ShardError> {
-        self.read_range(stored_length, wanted, shards)
+        self.read_range(stored_length, wanted, shards, &[])
+    }
+
+    fn decode_range_preferring(
+        &self,
+        stored_length: u64,
+        wanted: Range<u64>,
+        shards: &[ShardSource<'_>],
+        prefer: &[bool],
+    ) -> Result<DecodedShards, ShardError> {
+        self.read_range(stored_length, wanted, shards, prefer)
     }
 
     fn decode_part(&self, stored_length: u64, shards: &[ShardSource<'_>]) -> Result<DecodedShards, ShardError> {
-        self.read_range(stored_length, 0..stored_length, shards)
+        self.read_range(stored_length, 0..stored_length, shards, &[])
     }
 
     fn scan(&self, stored_length: u64, depth: ScanDepth, shard: ShardSource<'_>) -> Result<ShardState, ShardError> {

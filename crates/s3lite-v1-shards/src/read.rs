@@ -19,6 +19,19 @@ pub fn chunk_in<'bytes>(file: &'bytes [u8], span: &BlockSpan) -> Option<&'bytes 
     file.get(from..from + span.chunk_length as usize)
 }
 
+/// The order shards are asked in: each flagged shard at hand changes places with the first one not yet placed.
+fn read_order(shards: &[ShardSource<'_>], prefer: &[bool]) -> Vec<usize> {
+    let mut order: Vec<_> = (0..shards.len()).collect();
+    if prefer.len() != shards.len() {
+        return order;
+    }
+    let preferred = |i: &usize| prefer[*i] && !matches!(shards[*i], ShardSource::Absent);
+    for (next, i) in (0..shards.len()).filter(preferred).enumerate() {
+        order.swap(next, i);
+    }
+    order
+}
+
 impl Coder {
     fn one_per_shard(&self, count: usize) -> Result<(), ShardError> {
         if count != self.geometry.total_shards() {
@@ -27,19 +40,20 @@ impl Coder {
         Ok(())
     }
 
-    /// The bytes of a block. Shards are taken in their order until there are enough; only shards still sound are asked
-    /// for, and one whose chunk does not hold is marked with what is wrong.
+    /// The bytes of a block. Shards are taken in the order given until there are enough; only shards still sound are
+    /// asked for, and one whose chunk does not hold is marked with what is wrong.
     fn block_data<'bytes>(
         &self,
         block_length: u64,
-        states: &mut [ShardState],
+        (order, states): (&[usize], &mut [ShardState]),
         chunk_of: impl Fn(usize) -> Option<&'bytes [u8]>,
     ) -> Result<Vec<u8>, ShardError> {
         let length = self.geometry.shard_length(block_length) as usize;
         let needed = self.geometry.data_shards();
         let mut shards = vec![None; states.len()];
         let mut sound = 0;
-        for (i, (state, shard)) in states.iter_mut().zip(&mut shards).enumerate() {
+        for &i in order {
+            let (state, shard) = (&mut states[i], &mut shards[i]);
             if sound == needed || *state != ShardState::Sound {
                 continue;
             }
@@ -67,7 +81,8 @@ impl Coder {
         self.one_per_shard(chunks.len())?;
         let given = |chunk: &Option<&[u8]>| chunk.map_or(ShardState::Missing, |_| ShardState::Sound);
         let mut states: Vec<_> = chunks.iter().map(given).collect();
-        let data = self.block_data(block_length, &mut states, |i| chunks[i]);
+        let order: Vec<_> = (0..chunks.len()).collect();
+        let data = self.block_data(block_length, (&order, &mut states), |i| chunks[i]);
         data.map(|data| DecodedShards { data, states })
     }
 
@@ -95,8 +110,10 @@ impl Coder {
         stored_length: u64,
         wanted: Range<u64>,
         shards: &[ShardSource<'_>],
+        prefer: &[bool],
     ) -> Result<DecodedShards, ShardError> {
         self.one_per_shard(shards.len())?;
+        let order = read_order(shards, prefer);
         let needed = self.needed_length(stored_length, &wanted)?;
         let mut states = Self::before_reading(shards, needed);
         let files: Vec<_> = shards.iter().map(file_of).collect();
@@ -109,7 +126,7 @@ impl Coder {
                 .geometry
                 .span_at(block * self.geometry.stride(), stored_length - start);
             let chunk_of = |i: usize| chunk_in(files[i], &span);
-            let bytes = self.block_data(span.block_length, &mut states, chunk_of)?;
+            let bytes = self.block_data(span.block_length, (&order, &mut states), chunk_of)?;
             let end = span.block_length.min(wanted.end - start);
             data.extend_from_slice(&bytes[(at - start) as usize..end as usize]);
             at = start + end;

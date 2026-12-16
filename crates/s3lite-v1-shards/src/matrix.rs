@@ -41,6 +41,19 @@ impl Matrix {
         coded.map(|()| parity).map_err(refused)
     }
 
+    /// Fills in the empty shards (all of them, or the data shards only) of a full set of shards that has as many
+    /// non-empty ones as data shards, all of one length.
+    pub fn reconstruct(&self, shards: &mut [Vec<u8>], data_only: bool) -> Result<(), ShardError> {
+        let mut slots: Vec<Option<Vec<u8>>> = shards.iter_mut().map(|shard| Some(std::mem::take(shard)).filter(|taken| !taken.is_empty())).collect();
+        let rebuilt = self.code.as_ref().map_or(Err(Error::TooFewShardsPresent), |code| {
+            if data_only { code.reconstruct_data(&mut slots) } else { code.reconstruct(&mut slots) }
+        });
+        for (shard, slot) in shards.iter_mut().zip(slots) {
+            *shard = slot.unwrap_or_default();
+        }
+        rebuilt.map_err(refused)
+    }
+
     /// The data shards in order, joined, from all the shards of which at least as many as data shards are present.
     pub fn join(&self, mut shards: Vec<Option<Vec<u8>>>) -> Result<Vec<u8>, ShardError> {
         let rebuilt = self

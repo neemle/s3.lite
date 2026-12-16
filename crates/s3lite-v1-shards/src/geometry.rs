@@ -3,8 +3,8 @@
 use crate::bitrot::HASH_LENGTH;
 use s3lite_stored_model::{BlockSpan, ShardError, ShardGeometry};
 
-/// A set has at most this many drives, so no version spreads over more shards.
-pub const MAXIMUM_DRIVES: usize = 16;
+/// The code over GF(2^8) takes no more shards, data and parity together.
+const MAXIMUM_SHARDS: usize = 256;
 
 const OUT_OF_RANGE: ShardError = ShardError::Invalid("length out of range");
 
@@ -21,8 +21,7 @@ impl Geometry {
         let parity_shards = usize::from(wanted.parity_shards);
         let refusal = match () {
             () if data_shards == 0 => "no data shards",
-            () if data_shards + parity_shards > MAXIMUM_DRIVES => "more shards than a set has drives",
-            () if parity_shards > data_shards => "more parity than data shards",
+            () if data_shards + parity_shards > MAXIMUM_SHARDS => "more than 256 shards",
             () if wanted.block_size <= 0 => "block size not positive",
             () => {
                 return Ok(Self {

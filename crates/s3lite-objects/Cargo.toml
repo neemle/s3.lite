@@ -21,6 +21,7 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-metacache = { path = "../s3lite-metacache" }
@@ -49,6 +50,7 @@ which = { workspace = true }
 
 [dev-dependencies]
 s3lite-batch = { path = "../s3lite-batch" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]

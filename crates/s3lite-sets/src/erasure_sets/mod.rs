@@ -16,8 +16,7 @@ mod format_healing;
 pub use sets_dsync_lockers::SetsDsyncLockers;
 pub use erasure_sets::ErasureSets;
 pub use disk_hash::{
-    connect_endpoint, crc_hash_mod, find_disk_index, find_disk_index_by_disk_id, hash_key,
-    new_erasure_sets, sip_hash_mod,
+    connect_endpoint, find_disk_index, find_disk_index_by_disk_id, new_erasure_sets, set_index,
 };
 pub use formats_drives::formats_to_drives_info;
 pub use constants::DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL;

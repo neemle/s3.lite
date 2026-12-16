@@ -84,3 +84,6 @@ pub mod object_version_revision;
 mod object_version_revision_tests;
 pub use object_version_revision::*;
 pub mod erasure_delete_all;
+
+#[cfg(test)]
+mod shard_distribution_tests;

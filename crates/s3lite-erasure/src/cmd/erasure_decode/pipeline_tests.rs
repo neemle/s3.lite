@@ -255,7 +255,7 @@ async fn a_misconfigured_shard_set_cannot_be_reconstructed_or_healed() {
     let error = error.unwrap();
     assert!(matches!(
         error.downcast_ref(),
-        Some(crate::cmd::ShardError::TooFewShards)
+        Some(crate::cmd::ShardError::Invalid("not one shard for every position"))
     ));
 
     let error = erasure.heal(&ctx, &mut Vec::new(), readers(), &plan).await.unwrap_err();
@@ -264,7 +264,7 @@ async fn a_misconfigured_shard_set_cannot_be_reconstructed_or_healed() {
     let error = erasure.heal(&ctx, &mut writers, readers(), &plan).await.unwrap_err();
     assert!(matches!(
         error.downcast_ref(),
-        Some(crate::cmd::ShardError::TooFewShards)
+        Some(crate::cmd::ShardError::Invalid("not one shard for every position"))
     ));
     let error = erasure
         .heal(&ctx, &mut writers, vec![None, None, None, None], &plan)

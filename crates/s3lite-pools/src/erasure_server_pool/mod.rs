@@ -60,6 +60,8 @@ mod bucket_delete_tests;
 #[cfg(test)]
 mod bucket_delete_walk_tests;
 #[cfg(test)]
+mod walk_verdict_tests;
+#[cfg(test)]
 mod get_put_paths_tests;
 #[cfg(test)]
 mod list_buckets_tests;
@@ -93,6 +95,7 @@ mod erasure_server_pools_copy_list;
 mod erasure_server_pools_new;
 mod erasure_server_pools_abort_complete;
 mod erasure_server_pools_delete_complete;
+mod erasure_server_pools_site_delete;
 mod erasure_server_pools_heal_list;
 mod erasure_server_pools_put_transition;
 mod erasure_server_pools_decom;

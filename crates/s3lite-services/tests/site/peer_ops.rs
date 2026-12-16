@@ -1,5 +1,5 @@
 //! Linking and bucket hooks against peers that differ, fail or are gone.
-use crate::fixture::{Linked, linked, make_bucket, rpc, system, try_add_sites};
+use crate::fixture::{Linked, delete_bucket, linked, make_bucket, rpc, system, try_add_sites};
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::{BucketOptions, MakeBucketOptions, ObjectLayer};
 use s3lite_services::admin_types::SRAddOptions;
@@ -103,10 +103,12 @@ async fn versioning_is_enabled_on_a_bucket_whatever_state_it_was_in() {
 async fn a_bucket_hook_carries_the_options_of_the_bucket() {
     let Linked { first, second, .. } = linked("ops-options").await;
     let options = MakeBucketOptions { versioning_enabled: true, force_create: true, ..Default::default() };
+    first.server.objects().make_bucket(&Ctx::background(), "ghost", options.clone()).await.unwrap();
     system(&first).make_bucket_hook("ghost", options).await.unwrap();
     assert!(second.server.objects().get_bucket_info(&Ctx::background(), "ghost", BucketOptions::default()).await.is_ok());
     let dated = MakeBucketOptions { created_at: s3lite_time::Timestamp::now(), ..Default::default() };
     system(&first).make_bucket_hook("dated", dated).await.unwrap();
+    delete_bucket(&first, "ghost").await;
     system(&first).delete_bucket_hook("ghost", true).await.unwrap();
     assert!(second.server.objects().get_bucket_info(&Ctx::background(), "ghost", BucketOptions::default()).await.is_err());
 }

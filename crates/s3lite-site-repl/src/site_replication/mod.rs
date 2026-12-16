@@ -113,6 +113,8 @@ mod site_replication_sys_heal_buckets;
 mod site_replication_sys_heal_iam;
 mod site_replication_sys_get_heal;
 mod site_replication_sys_peer_items;
+mod bucket_delete;
+mod bucket_delete_scope;
 mod sr_state_data;
 #[cfg(test)]
 mod sr_state_data_tests;

@@ -3,7 +3,7 @@ use crate::sr_deps_ports::SrDepsPorts;
 use crate::{
     GLOBAL_CONTEXT, IamError, MakeBucketOptions, NewServiceAccountOpts,
     SITE_REPLICATOR_SVC_ACC, SrState, admin_types, get_site_client, site_netperf, time_is_zero,
-    utc_now, wrap_sr_err,
+    utc_now,
 };
 use anyhow::anyhow;
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use futures::FutureExt;
 use s3lite_time::Timestamp;
 use crate::site_replication::SiteReplicationSys;
 use crate::site_replication::err_sr::{err_eq, err_sr_peer_resp, err_sriam_config_mismatch, make_bucket_options_map};
-use crate::site_replication::constants::{CONFIGURE_REPLICATION, DELETE_BUCKET, MAKE_BUCKET_WITH_VERSION};
+use crate::site_replication::constants::{CONFIGURE_REPLICATION, MAKE_BUCKET_WITH_VERSION};
 use crate::site_replication::peer_site_info::PeerSiteInfo;
 
 impl SiteReplicationSys {
@@ -206,45 +206,5 @@ pub(super) async fn configure_bucket_replication_on_peers(&self, state: &SrState
                 CONFIGURE_REPLICATION,
             )
             .await
-    }
-
-/// DeleteBucketHook - called during a regular delete bucket call when cluster
-    /// replication is enabled. It is responsible for the deletion of the same bucket
-    /// on remote clusters.
-    pub async fn delete_bucket_hook(&self, bucket: &str, force_delete: bool) -> Result<()> {
-        let deps = self.deps();
-        // At this point, the local bucket is deleted.
-
-        let (state, ok) = self.state_snapshot();
-        if !ok {
-            return Ok(());
-        }
-
-        let op = if force_delete { admin_types::FORCE_DELETE_BUCKET_BKT_OP } else { admin_types::DELETE_BUCKET_BKT_OP };
-
-        let state_ref = &state;
-        let op_ref = &op;
-
-        // Send bucket delete to other clusters.
-        let cerr = state
-            .conc_do(
-                deps.repl,
-                None,
-                Box::new(|deployment_id: String, peer: admin_types::PeerInfo| {
-                    async move {
-                        let state = state_ref;
-                        let site_client = match state.get_site_client(deps, &deployment_id) {
-                            Ok(client) => client,
-                            Err(error) => return Err(wrap_sr_err(error).into()),
-                        };
-
-                        state.annotate_peer_err(&peer.name, DELETE_BUCKET, site_client.bucket_ops(bucket, op_ref.clone(), None).await)
-                    }
-                    .boxed()
-                }),
-                DELETE_BUCKET,
-            )
-            .await;
-        cerr
     }
 }

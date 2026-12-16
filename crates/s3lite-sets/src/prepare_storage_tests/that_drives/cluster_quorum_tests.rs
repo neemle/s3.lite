@@ -34,7 +34,7 @@ fn heal_drive_statuses_preserve_endpoint_order_and_distinguish_missing_and_offli
 
 #[test]
 fn each_supported_hash_algorithm_uses_its_documented_hash_and_rejects_a_missing_set() {
-    use crate::{crc_hash_mod, hash_key, sip_hash_mod};
+    use crate::set_index;
     use s3lite_erasure::cmd::{
         FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 as CRC,
         FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 as SIP_V2,
@@ -42,9 +42,11 @@ fn each_supported_hash_algorithm_uses_its_documented_hash_and_rejects_a_missing_
     };
 
     let deployment = std::array::from_fn(|index| index as u8);
+    let deps = crate::ObjectLayerDeps::standalone();
+    let hash_key = |algo: &str, key: &str, cardinality: i32, deployment: [u8; 16]| set_index(deps.shard_format.as_ref(), algo, key, cardinality, deployment);
     // Published CRC-32 and SipHash-2-4 check vectors reduced to seven slots.
-    assert_eq!(crc_hash_mod("123456789", 7), (0xcbf4_3926u64 % 7) as i32);
-    assert_eq!(sip_hash_mod("", 7, deployment), (0x726f_db47_dd0e_0e31u64 % 7) as i32);
+    assert_eq!(hash_key(CRC, "123456789", 7, deployment), (0xcbf4_3926u64 % 7) as i32);
+    assert_eq!(hash_key(SIP_V2, "", 7, deployment), (0x726f_db47_dd0e_0e31u64 % 7) as i32);
     assert_eq!(hash_key(CRC, "123456789", 7, deployment), 5);
     assert_eq!(hash_key(SIP_V2, "", 7, deployment), 5);
     assert_eq!(hash_key(SIP_V3, "", 7, deployment), 5);

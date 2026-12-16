@@ -2,9 +2,9 @@ use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::EngineHost;
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_stored_model::{SetHash, SetPlacement};
 use s3lite_rt::supervisor::spawn_supervised;
-use siphasher::sip::SipHasher24;
-use std::hash::Hasher;
 use crate::erasure_sets::erasure_sets::ErasureSets;
 use crate::erasure_sets::constants::DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL;
 use crate::erasure_sets::erasure_sets_init::ErasureSetsInit;
@@ -116,42 +116,19 @@ pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<Object
     erasure_sets
 }
 
-// hashes the key returning an integer based on the input algorithm.
-// This function currently supports
-// - CRCMOD
-// - SIPMOD
-// - all new algos.
-pub fn sip_hash_mod(key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
-    if cardinality <= 0 {
-        return -1;
-    }
-    // use the faster version as per siphash docs
-    // https://github.com/dchest/siphash#usage
-    let k0 = u64::from_le_bytes(id[0..8].try_into().unwrap());
-    let k1 = u64::from_le_bytes(id[8..16].try_into().unwrap());
-    let mut hasher = SipHasher24::new_with_keys(k0, k1);
-    hasher.write(key.as_bytes());
-    let sum64 = hasher.finish();
-    (sum64 % (cardinality as u64)) as i32
-}
-
-pub fn crc_hash_mod(key: &str, cardinality: i32) -> i32 {
-    if cardinality <= 0 {
-        return -1;
-    }
-    let key_crc = crc32fast::hash(key.as_bytes()); // crc32.Checksum(.., crc32.IEEETable)
-    (key_crc % (cardinality as u32)) as i32
-}
-
-pub fn hash_key(algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
-    if algo == FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 {
-        crc_hash_mod(key, cardinality)
-    } else if algo == FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 || algo == FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3 {
-        sip_hash_mod(key, cardinality, id)
-    } else {
-        // Unknown algorithm returns -1, also if cardinality is lesser than 0.
-        -1
-    }
+/// The set of a pool that holds `key`, as the disk format places it; -1 for an unknown algorithm or a pool without sets.
+pub fn set_index(format: &dyn ShardFormat, algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
+    let hash = match algo {
+        FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 => SetHash::Crc32,
+        FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 | FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3 => SetHash::SipHash,
+        _ => return -1,
+    };
+    let placement = SetPlacement {
+        hash,
+        deployment: id,
+        sets: usize::try_from(cardinality).unwrap_or(0),
+    };
+    format.set_of(key.as_bytes(), &placement).map_or(-1, |set| set as i32)
 }
 
 // Whether a copy within one set that only changes the metadata is done in place, and whether it only adds a
