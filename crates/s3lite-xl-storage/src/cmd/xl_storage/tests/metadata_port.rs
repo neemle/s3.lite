@@ -133,7 +133,7 @@ async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> O
     found
 }
 
-async fn open(tag: &str) -> (std::sync::Arc<XlStorage>, UnitDir) {
+pub(super) async fn open(tag: &str) -> (std::sync::Arc<XlStorage>, UnitDir) {
     let (drive, dir) = open_drive(tag, FORMAT);
     drive.make_vol(&Ctx::background(), "photos").await.unwrap();
     (drive, dir)
