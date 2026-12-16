@@ -1,11 +1,41 @@
 //! Signed calls of a node over HTTP: its admin API and the S3 calls the client of the tests has no method for.
-use crate::server::{ROOT_PASSWORD, ROOT_USER};
+use crate::node::{root_password, root_user};
 use s3lite_api::s3_client::signer::{SignParams, SignRequest, sign_v4};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
-/// How long a streamed reply is read.
-const STREAM_LIMIT: Duration = Duration::from_secs(8);
+/// How long a streamed reply may take to end, or to send what the test waits for.
+const STREAM_LIMIT: Duration = Duration::from_secs(120);
+
+pub fn json_of(text: &str) -> Value {
+    serde_json::from_str(text.trim()).unwrap_or_else(|error| panic!("{error}: {text}"))
+}
+
+/// The documents of a reply with one of them per line; blank lines keep the connection alive.
+pub fn lines_of(text: &str) -> Vec<Value> {
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    lines.map(json_of).collect()
+}
+
+/// The standard base64 of the bytes, for the checksum header some S3 calls must have.
+fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let group = |chunk: &[u8]| {
+        let padded = [0, 1, 2].map(|at| u32::from(chunk.get(at).copied().unwrap_or(0)));
+        let word = (padded[0] << 16) | (padded[1] << 8) | padded[2];
+        let digit = |at: usize| {
+            let value = (word >> (18 - 6 * at)) & 63;
+            if at <= chunk.len() {
+                char::from(DIGITS[value as usize])
+            } else {
+                '='
+            }
+        };
+        (0..4).map(digit).collect::<String>()
+    };
+    bytes.chunks(3).map(group).collect()
+}
 
 /// One node and the credentials the calls are signed with.
 pub struct Node<'a> {
@@ -30,9 +60,12 @@ impl Node<'_> {
             host: self.address.to_string(),
             path: path.to_string(),
             query: query.split('&').filter(|part| !part.is_empty()).map(pair).collect(),
-            headers: vec![("X-Amz-Content-Sha256".to_string(), hash.clone())],
+            headers: vec![
+                ("X-Amz-Content-Sha256".to_string(), hash.clone()),
+                ("X-Amz-Checksum-Sha256".to_string(), base64(&Sha256::digest(body))),
+            ],
         };
-        let params = SignParams::new(ROOT_USER, ROOT_PASSWORD, "", "us-east-1");
+        let params = SignParams::new(root_user(), root_password(), "", "us-east-1");
         sign_v4(&mut sign, &params, &hash, s3lite_time::Timestamp::now());
         let url = format!("http://{}{target}", self.address);
         let method = method.parse::<reqwest::Method>().expect("a method");
@@ -57,34 +90,40 @@ impl Node<'_> {
         (status, response.text().await.unwrap_or_default())
     }
 
-    /// The status of an S3 call `method <path>?<query>`.
-    pub async fn s3(&self, method: &str, target: &str, body: &str) -> u16 {
+    /// The status and the reply of an S3 call `method <path>?<query>`.
+    pub async fn s3(&self, method: &str, target: &str, body: &str) -> (u16, String) {
         let response = self
             .signed(method, target, body.as_bytes())
             .send()
             .await
             .expect("a reply of the node");
-        response.status().as_u16()
+        let status = response.status().as_u16();
+        (status, response.text().await.unwrap_or_default())
     }
 
-    /// Exports the metadata of the buckets and imports the archive again.
-    pub async fn round_trip_metadata(&self) {
-        let export = self
-            .signed("GET", "/api/v1/bucket-metadata", b"")
-            .send()
-            .await
-            .expect("an export");
+    /// The reply of an S3 call answered with `status`.
+    pub async fn s3_done(&self, status: u16, method: &str, target: &str, body: &str) -> String {
+        let (answered, text) = self.s3(method, target, body).await;
+        assert_eq!(answered, status, "{method} {target}: {text}");
+        text
+    }
+
+    /// The archive with the metadata of the buckets.
+    pub async fn export(&self) -> Vec<u8> {
+        let export = self.signed("GET", "/api/v1/bucket-metadata", b"").send().await;
+        let export = export.expect("an export");
         assert_eq!(export.status().as_u16(), 200);
-        let archive = export.bytes().await.expect("the archive");
-        let import = self
-            .signed("PUT", "/api/v1/bucket-metadata", &archive)
-            .send()
-            .await
-            .expect("an import");
+        export.bytes().await.expect("the archive").to_vec()
+    }
+
+    /// Imports the archive of an export; the report of it.
+    pub async fn import(&self, archive: &[u8]) -> Value {
+        let import = self.signed("PUT", "/api/v1/bucket-metadata", archive).send().await;
+        let import = import.expect("an import");
         let status = import.status().as_u16();
         let report = import.text().await.unwrap_or_default();
         assert_eq!(status, 200, "{report}");
-        assert!(report.contains("vault"), "{report}");
+        json_of(&report)
     }
 
     /// The reply of a call that succeeds.
@@ -94,21 +133,31 @@ impl Node<'_> {
         text
     }
 
-    /// The status of a streaming call and what it sends before it ends or the time is over.
-    pub async fn streamed(&self, method: &str, target: &str) -> (u16, String) {
-        let mut response = self
-            .request(method, target, "")
-            .send()
-            .await
-            .expect("a reply of the node");
-        let status = response.status().as_u16();
+    async fn opened(&self, method: &str, target: &str) -> reqwest::Response {
+        let response = self.request(method, target, "").send().await;
+        let response = response.expect("a reply of the node");
+        assert_eq!(response.status().as_u16(), 200, "{method} {target}");
+        response
+    }
+
+    /// The whole reply of a streaming call that ends by itself.
+    pub async fn finished(&self, method: &str, target: &str) -> String {
+        let response = self.opened(method, target).await;
+        let read = tokio::time::timeout(STREAM_LIMIT, response.text()).await;
+        read.expect("the stream ends").expect("the whole stream")
+    }
+
+    /// Reads a stream that has no end until it has sent the words.
+    pub async fn followed(&self, target: &str, words: &str) {
+        let mut response = self.opened("GET", target).await;
         let mut seen = Vec::new();
         let read = async {
-            while let Ok(Some(chunk)) = response.chunk().await {
-                seen.extend_from_slice(&chunk);
+            while !String::from_utf8_lossy(&seen).contains(words) {
+                let chunk = response.chunk().await.expect("the stream");
+                seen.extend_from_slice(&chunk.expect("the stream stays open"));
             }
         };
-        let _ = tokio::time::timeout(STREAM_LIMIT, read).await;
-        (status, String::from_utf8_lossy(&seen).into_owned())
+        let found = tokio::time::timeout(STREAM_LIMIT, read).await;
+        assert!(found.is_ok(), "{target}: {}", String::from_utf8_lossy(&seen));
     }
 }

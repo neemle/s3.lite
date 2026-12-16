@@ -9,7 +9,7 @@ use probe::{http_client, signal_this_process, status_of, wait_until};
 use server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use std::io::Read;
 use std::process::{Child, Command, Output, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The command line of a process, one argument per line.
 const ARGUMENTS: &str = "S3LITE_TEST_CLI_ARGUMENTS";
@@ -37,6 +37,11 @@ fn program() {
 
 fn command(directory: &TempDir, arguments: &[&str]) -> Command {
     let mut command = Command::new(std::env::current_exe().expect("this test binary"));
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("S3LITE_") {
+            command.env_remove(name);
+        }
+    }
     command
         .args(["--exact", "program", "--nocapture"])
         .env(ARGUMENTS, arguments.join("\n"))
@@ -49,7 +54,27 @@ fn command(directory: &TempDir, arguments: &[&str]) -> Command {
 }
 
 fn run(directory: &TempDir, arguments: &[&str]) -> Output {
-    command(directory, arguments).output().expect("a process")
+    let mut child = command(directory, arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("a process");
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while child.try_wait().expect("the status of the process").is_none() {
+        assert_before(deadline, &mut child, arguments);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    child.wait_with_output().expect("the output of the process")
+}
+
+/// Ends a command that runs past its deadline and fails the test.
+fn assert_before(deadline: Instant, child: &mut Child, arguments: &[&str]) {
+    if Instant::now() > deadline {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("{arguments:?} did not end");
+    }
 }
 
 fn text(output: &Output) -> String {
@@ -112,8 +137,7 @@ fn probe_arguments_that_make_no_sense_are_refused() {
         ["--address", "nothing"],
         ["--address", "a:b:c"],
     ] {
-        let output = run(&directory, &["healthcheck", bad[0], bad[1]]);
-        assert_ne!(output.status.code(), Some(0), "{bad:?}: {}", text(&output));
+        expect(&directory, &["healthcheck", bad[0], bad[1]], 1, "");
     }
     expect(&directory, &["healthcheck", "no-such-check"], 1, "unknown check");
     expect(&directory, &["healthcheck", "live", "ready"], 1, "too many arguments");
@@ -131,6 +155,7 @@ struct Server(Child);
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 

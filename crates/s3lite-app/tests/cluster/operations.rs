@@ -1,0 +1,107 @@
+//! The calls that heal, ask the key service, measure and watch the two nodes.
+use crate::admin::{Node, json_of, lines_of};
+
+pub async fn healing(node: &Node<'_>) {
+    let options = "{\"recursive\":true,\"dryRun\":false}";
+    let started = node.done("POST", "/heal/photos", options).await;
+    assert!(started.contains("clientToken"), "{started}");
+    let forced = node.done("POST", "/heal/photos?forceStart=true", options).await;
+    let forced = json_of(&forced);
+    let stopped = node.done("POST", "/heal/photos?forceStop=true", options).await;
+    let stopped = json_of(&stopped);
+    assert!(forced["clientToken"].is_string(), "{forced}");
+    assert_eq!(stopped["clientToken"], forced["clientToken"], "{stopped}");
+}
+
+/// The key service of the server, which has one static key.
+pub async fn keys(node: &Node<'_>) {
+    let status = json_of(&node.done("GET", "/kms/status", "").await);
+    assert_eq!(status["default-key-id"], "test-key", "{status}");
+    let version = json_of(&node.done("GET", "/kms/version", "").await);
+    assert_eq!(version["version"], "v1", "{version}");
+    let key = json_of(&node.done("GET", "/kms/keys/test-key/status", "").await);
+    assert_eq!(key["key-id"], "test-key", "{key}");
+    let metrics = json_of(&node.done("GET", "/kms/metrics", "").await);
+    assert!(metrics["kms_req_success"].as_u64() > Some(0), "{metrics}");
+    assert_eq!(metrics["kms_req_failure"], 0, "{metrics}");
+    let listed = json_of(&node.done("GET", "/kms/keys?pattern=*", "").await);
+    assert_eq!(listed[0]["name"], "test-key", "{listed}");
+    unsupported_keys(node).await;
+}
+
+/// A static key lists no APIs of a key service and makes no keys.
+async fn unsupported_keys(node: &Node<'_>) {
+    for (method, target) in [("GET", "/kms/apis"), ("POST", "/kms/keys/another-key")] {
+        let (code, text) = node.call(method, target, "").await;
+        assert_eq!(code, 500, "{target}: {text}");
+        assert!(text.contains("functionality is not supported"), "{text}");
+    }
+}
+
+pub async fn speed(node: &Node<'_>) {
+    drives(node).await;
+    network(node).await;
+    for target in [
+        "/speedtest/object?size=4096&concurrent=2&duration=1s",
+        "/speedtest/object?size=4096&concurrent=2&duration=1s&autotune=true",
+    ] {
+        objects(node, target).await;
+    }
+    // only replicating sites have a speed test between sites
+    let (code, text) = node.call("POST", "/speedtest/site", "").await;
+    assert_eq!(code, 501, "{text}");
+    assert!(text.contains("not implemented"), "{text}");
+}
+
+async fn drives(node: &Node<'_>) {
+    let target = "/speedtest/drive?blocksize=4096&filesize=8192";
+    let reports = lines_of(&node.finished("POST", target).await);
+    let measured: Vec<_> = reports
+        .iter()
+        .filter_map(|report| report["drivePerf"].as_array())
+        .flatten()
+        .collect();
+    assert_eq!(measured.len(), 4, "{reports:?}");
+    let works = |drive: &&serde_json::Value| drive["writeThroughput"].as_u64() > Some(0);
+    assert!(measured.iter().all(works), "{reports:?}");
+}
+
+async fn network(node: &Node<'_>) {
+    let report = json_of(&node.finished("POST", "/speedtest/net?duration=1s").await);
+    let nodes = report["nodeResults"].as_array().expect("the results");
+    assert_eq!(nodes.len(), 2, "{report}");
+    let sent = |result: &serde_json::Value| result["tx"].as_u64() > Some(0);
+    assert!(nodes.iter().all(sent), "{report}");
+}
+
+async fn objects(node: &Node<'_>, target: &str) {
+    let reports = lines_of(&node.finished("POST", target).await);
+    let last = reports.last().expect("a result");
+    assert_eq!(last["servers"], 2, "{last}");
+    assert_eq!(last["size"], 4096, "{last}");
+}
+
+pub async fn streams(node: &Node<'_>) {
+    let trace = "/trace?s3=true&internal=true&storage=true&os=true&bootstrap=true";
+    node.followed(trace, "\"funcname\":\"BOOTSTRAP\"").await;
+    // the refused calls of the key service are logged
+    node.followed("/log?limit=20&logType=all", "not supported").await;
+    host_metrics(node).await;
+    health(node).await;
+}
+
+async fn host_metrics(node: &Node<'_>) {
+    let target = "/metrics?n=2&interval=1s&by-disk=true&by-host=true";
+    let samples = lines_of(&node.finished("GET", target).await);
+    let last = samples.last().expect("a sample");
+    assert_eq!(last["hosts"].as_array().map(Vec::len), Some(2), "{last}");
+    let disks = last["by_disk"].as_object().map(serde_json::Map::len);
+    assert_eq!(disks, Some(4), "{last}");
+}
+
+async fn health(node: &Node<'_>) {
+    let target = "/health-info?syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&deadline=30s";
+    let report = node.finished("GET", target).await;
+    assert!(report.contains("\"version\":\"3\""), "{report}");
+    assert!(report.contains("deploymentID"), "{report}");
+}

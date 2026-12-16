@@ -1,12 +1,31 @@
 //! The node processes: how the test starts them, what each runs and how they are stopped.
 use crate::probe::signal_this_process;
-use crate::server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
+use crate::server::{TempDir, free_port, start_server, wait_for_exit};
+use std::hash::{BuildHasher, RandomState};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 /// The command line of a node, one argument per line.
 const ARGUMENTS: &str = "S3LITE_TEST_NODE_ARGUMENTS";
+
+/// The root credentials of the nodes, drawn for each run: the nodes may listen on an address other hosts reach.
+static ROOT: LazyLock<[String; 2]> = LazyLock::new(|| [random("user"), random("secret")]);
+
+pub fn root_user() -> &'static str {
+    &ROOT[0]
+}
+
+pub fn root_password() -> &'static str {
+    &ROOT[1]
+}
+
+/// A word nobody can guess: every `RandomState` has keys from the random source of the system.
+fn random(prefix: &str) -> String {
+    let word = || RandomState::new().hash_one(prefix);
+    format!("{prefix}{:08x}{:08x}", word() >> 32, word() >> 32)
+}
 
 pub struct Cluster {
     pub addresses: [String; 2],
@@ -67,6 +86,7 @@ impl Drop for Cluster {
     fn drop(&mut self) {
         for node in self.nodes.iter_mut() {
             let _ = node.kill();
+            let _ = node.wait();
         }
     }
 }
@@ -85,13 +105,18 @@ fn spawn(directory: &TempDir, address: &str, index: usize, drives: &[String]) ->
     let mut arguments = vec!["--certs-dir".to_string(), certs, "server".to_string()];
     arguments.extend(["--address".to_string(), address.to_string()]);
     arguments.extend(drives.iter().cloned());
-    Command::new(std::env::current_exe().expect("this test binary"))
+    let mut command = Command::new(std::env::current_exe().expect("this test binary"));
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("S3LITE_") {
+            command.env_remove(name);
+        }
+    }
+    command
         .args(["--exact", "cluster_node", "--nocapture"])
         .env(ARGUMENTS, arguments.join("\n"))
         .env("HOME", directory.join(&format!("home{index}")))
-        .env("S3LITE_ROOT_USER", ROOT_USER)
-        .env("S3LITE_ROOT_PASSWORD", ROOT_PASSWORD)
-        .env("S3LITE_PROMETHEUS_AUTH_TYPE", "public")
+        .env("S3LITE_ROOT_USER", root_user())
+        .env("S3LITE_ROOT_PASSWORD", root_password())
         .env(
             "S3LITE_KMS_SECRET_KEY",
             "test-key:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",

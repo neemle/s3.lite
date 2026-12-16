@@ -1,10 +1,9 @@
 //! Site replication between two deployments: it is set up, buckets, objects and identities reach the other site, the
 //! replication calls of a bucket answer for it, and it is removed again.
-use crate::admin::Node;
+use crate::admin::{Node, json_of, lines_of};
 use crate::calls::client;
-use crate::node::Cluster;
+use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
-use crate::server::{ROOT_PASSWORD, ROOT_USER};
 use s3lite_api::s3_client as s3c;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -16,8 +15,8 @@ pub async fn exercise(cluster: &Cluster) {
     join(&node, cluster).await;
     accounts(&node, &peer).await;
     replicate(&node, &peer, cluster).await;
-    bucket_reports(&node).await;
-    site_reports(&node).await;
+    bucket_reports(&node, second).await;
+    site_reports(&node, cluster).await;
     leave(&node).await;
 }
 
@@ -34,14 +33,15 @@ async fn alive(cluster: &Cluster) {
 }
 
 fn site(name: &str, address: &str) -> Value {
-    json!({"name": name, "endpoints": format!("http://{address}"), "accessKey": ROOT_USER, "secretKey": ROOT_PASSWORD})
+    json!({"name": name, "endpoints": format!("http://{address}"), "accessKey": root_user(), "secretKey": root_password()})
 }
 
 async fn join(node: &Node<'_>, cluster: &Cluster) {
     let [first, second] = &cluster.addresses;
     let sites = json!([site("one", first), site("two", second)]).to_string();
-    let added = node.done("PUT", "/site-replication", &sites).await;
-    assert!(added.contains("success"), "{added}");
+    let added = json_of(&node.done("PUT", "/site-replication", &sites).await);
+    assert_eq!(added["success"], true, "{added}");
+    assert_eq!(added["status"], "Requested sites were configured for replication successfully.");
 }
 
 /// Both sites hold the account they replicate with; a bucket made before that reaches the other site only when the
@@ -61,8 +61,8 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
 }
 
 async fn mirrored_bucket(node: &Node<'_>, peer: &Node<'_>) {
-    assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
-    let mirrored = || async { peer.s3("HEAD", "/shared", "").await == 200 };
+    node.s3_done(200, "PUT", "/shared", "").await;
+    let mirrored = || async { peer.s3("HEAD", "/shared", "").await.0 == 200 };
     wait_until(
         "the bucket is made on the other site",
         Duration::from_secs(120),
@@ -111,53 +111,125 @@ async fn share_identities(node: &Node<'_>, peer: &Node<'_>) {
     node.done("PUT", "/buckets/shared/quota", quota).await;
 }
 
-async fn bucket_reports(node: &Node<'_>) {
-    let targets = node.done("GET", "/buckets/shared/replication-targets", "").await;
-    assert!(targets.contains("arn"), "{targets}");
-    node.done("GET", "/buckets/shared/replication/metrics", "").await;
-    node.call("GET", "/buckets/shared/replication/check", "").await;
-    node.streamed("POST", "/buckets/shared/replication/diff?verbose=true")
-        .await;
-    node.streamed("GET", "/buckets/shared/replication/mrf").await;
-    reset_and_remove(node, &targets).await;
+async fn bucket_reports(node: &Node<'_>, other: &str) {
+    let targets = json_of(&node.done("GET", "/buckets/shared/replication-targets", "").await);
+    let target = &targets[0];
+    assert_eq!(target["sourcebucket"], "shared", "{targets}");
+    assert_eq!(target["targetbucket"], "shared", "{targets}");
+    assert_eq!(target["endpoint"], other, "{targets}");
+    let arn = target["arn"].as_str().expect("the arn of the target").to_string();
+    assert!(arn.starts_with("arn:s3lite:replication::"), "{arn}");
+    replicated(node, &arn).await;
+    let check = node.call("GET", "/buckets/shared/replication/check", "").await;
+    assert_eq!(check, (200, String::new()));
+    let waiting = node.finished("GET", "/buckets/shared/replication/mrf").await;
+    assert_eq!(waiting.trim(), "", "nothing waits for a retry");
+    reset_and_remove(node, &arn).await;
 }
 
-async fn reset_and_remove(node: &Node<'_>, targets: &str) {
-    let items: Value = serde_json::from_str(targets).expect("the targets");
-    let arn = items[0]["arn"].as_str().unwrap_or_default();
-    node.call("PUT", &format!("/buckets/shared/replication/reset?arn={arn}"), "")
-        .await;
-    node.call(
-        "GET",
-        &format!("/buckets/shared/replication/reset-status?arn={arn}"),
-        "",
-    )
-    .await;
-    node.call("DELETE", &format!("/buckets/shared/replication-targets?arn={arn}"), "")
-        .await;
-    node.done("GET", "/bucket-metadata", "").await;
+/// The difference listing and the metrics of the bucket both count the one object as replicated.
+async fn replicated(node: &Node<'_>, arn: &str) {
+    let completed = || async {
+        let diff = node
+            .finished("POST", "/buckets/shared/replication/diff?verbose=true")
+            .await;
+        lines_of(&diff)
+            .iter()
+            .any(|entry| entry["object"] == "note" && entry["targets"][arn]["rStatus"] == "COMPLETED")
+    };
+    wait_until("the object shows as replicated", Duration::from_secs(120), completed).await;
+    let counted = || async {
+        let metrics = json_of(&node.done("GET", "/buckets/shared/replication/metrics", "").await);
+        let stats = &metrics["currStats"]["Stats"][arn];
+        stats["replicationCount"] == 1 && stats["completedReplicationSize"] == 10
+    };
+    wait_until("the metrics count the object", Duration::from_secs(120), counted).await;
 }
 
-async fn site_reports(node: &Node<'_>) {
-    let info = node.done("GET", "/site-replication", "").await;
-    let info: Value = serde_json::from_str(&info).expect("the sites");
+/// A resync of the target runs to its end; the target stays, since the replication rules of the bucket use it.
+async fn reset_and_remove(node: &Node<'_>, arn: &str) {
+    let reset = format!("/buckets/shared/replication/reset?arn={arn}");
+    let reset = json_of(&node.done("PUT", &reset, "").await);
+    assert_eq!(reset["target"][0]["arn"], arn, "{reset}");
+    let id = reset["target"][0]["resetid"].as_str().expect("the id of the resync");
+    let status = format!("/buckets/shared/replication/reset-status?arn={arn}");
+    let ended = || async {
+        let report = json_of(&node.done("GET", &status, "").await);
+        report["target"][0]["resetid"] == id && report["target"][0]["resyncStatus"] == "Completed"
+    };
+    wait_until("the resync of the target ends", Duration::from_secs(120), ended).await;
+    let target = format!("/buckets/shared/replication-targets?arn={arn}");
+    let (code, refusal) = node.call("DELETE", &target, "").await;
+    assert_eq!(code, 400, "{refusal}");
+    assert!(refusal.contains("in use by an existing configuration"), "{refusal}");
+}
+
+async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
+    let info = json_of(&node.done("GET", "/site-replication", "").await);
+    assert_eq!(info["enabled"], true, "{info}");
+    assert_eq!(info["serviceAccountAccessKey"], "site-replicator-0", "{info}");
     let other = info["sites"]
         .as_array()
         .and_then(|sites| sites.iter().find(|site| site["name"] == "two"));
     let other = other.expect("the other site").to_string();
+    site_status(node).await;
+    edit_and_resync(node, &other).await;
+    speed_between_sites(node, cluster).await;
+}
+
+async fn site_status(node: &Node<'_>) {
     let flags = "buckets=true&users=true&groups=true&policies=true&metrics=true&ilm-expiry-rules=true";
-    node.done("GET", &format!("/site-replication/status?{flags}"), "").await;
-    node.done("GET", "/site-replication/status?entity=bucket&entityvalue=shared", "")
-        .await;
-    node.call("PUT", "/site-replication/edit?enableILMExpiryReplication=true", &other)
-        .await;
-    node.call("PUT", "/site-replication/edit", &other).await;
-    node.call("POST", "/site-replication/resync/start", &other).await;
-    node.call("POST", "/site-replication/resync/cancel", &other).await;
-    node.streamed("POST", "/speedtest/site?duration=1s").await;
+    let all = json_of(&node.done("GET", &format!("/site-replication/status?{flags}"), "").await);
+    assert_eq!(all["Enabled"], true, "{all}");
+    assert_eq!(all["MaxBuckets"], 1, "{all}");
+    assert_eq!(all["MaxUsers"], 1, "{all}");
+    assert_eq!(all["Sites"].as_object().map(serde_json::Map::len), Some(2), "{all}");
+    let one = "/site-replication/status?entity=bucket&entityvalue=shared";
+    let bucket = json_of(&node.done("GET", one, "").await);
+    assert_eq!(bucket["MaxBuckets"], 1, "{bucket}");
+}
+
+/// An edit that changes nothing is refused; a resync of the other site starts and is cancelled.
+async fn edit_and_resync(node: &Node<'_>, other: &str) {
+    for target in [
+        "/site-replication/edit?enableILMExpiryReplication=true",
+        "/site-replication/edit",
+    ] {
+        let (code, refusal) = node.call("PUT", target, other).await;
+        assert_eq!(code, 400, "{target}: {refusal}");
+        assert!(refusal.contains("already configured in site replication"), "{refusal}");
+    }
+    let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
+    assert_eq!(started["op"], "start", "{started}");
+    assert_eq!(started["status"], "Ongoing", "{started}");
+    let (code, cancelled) = node.call("POST", "/site-replication/resync/cancel", other).await;
+    // the resync of the one small object may be over before the cancel arrives
+    if code == 200 {
+        let cancelled = json_of(&cancelled);
+        assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
+        assert_eq!(cancelled["id"], started["id"], "{cancelled}");
+    } else {
+        assert_eq!(code, 400, "{cancelled}");
+        assert!(cancelled.contains("resync"), "{cancelled}");
+    }
+}
+
+async fn speed_between_sites(node: &Node<'_>, cluster: &Cluster) {
+    let report = json_of(&node.finished("POST", "/speedtest/site?duration=1s").await);
+    let nodes = report["nodeResults"].as_array().expect("the results");
+    for address in &cluster.addresses {
+        let endpoint = format!("http://{address}");
+        let measured = nodes.iter().find(|result| result["endpoint"] == endpoint.as_str());
+        let sent = measured.and_then(|result| result["tx"].as_u64());
+        assert!(sent > Some(0), "{report}");
+    }
 }
 
 async fn leave(node: &Node<'_>) {
     let request = "{\"requestingDepID\":\"\",\"sites\":[],\"all\":true}";
-    node.done("DELETE", "/site-replication", request).await;
+    let removed = json_of(&node.done("DELETE", "/site-replication", request).await);
+    let expected = "Requested site(s) were removed from cluster replication successfully.";
+    assert_eq!(removed["status"], expected, "{removed}");
+    let info = json_of(&node.done("GET", "/site-replication", "").await);
+    assert_eq!(info["enabled"], false, "{info}");
 }

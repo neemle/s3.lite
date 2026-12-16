@@ -1,9 +1,9 @@
 //! What the test asks of the two nodes: objects through one and read through the other, then the calls of the admin API
 //! that reach the peer.
-use crate::admin::Node;
-use crate::node::Cluster;
+use crate::admin::{Node, json_of};
+use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
-use crate::server::{ROOT_PASSWORD, ROOT_USER};
+use crate::{bucket, metrics, operations};
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use std::time::Duration;
@@ -12,7 +12,7 @@ const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"A
     \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::photos/*\"]}]}";
 
 pub fn client(address: &str) -> s3c::Client {
-    let creds = credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, "");
+    let creds = credentials::new_static_v4(root_user(), root_password(), "");
     let options = s3c::Options {
         creds,
         region: "us-east-1".to_string(),
@@ -31,16 +31,16 @@ pub async fn exercise(cluster: &Cluster) {
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
     maintenance(&node).await;
-    scrapes(first).await;
+    metrics::scrapes(first).await;
 }
 
 /// The calls that heal, configure, measure and watch the cluster.
 async fn maintenance(node: &Node<'_>) {
-    healing(node).await;
-    metadata(node).await;
-    keys(node).await;
-    speed(node).await;
-    streams(node).await;
+    operations::healing(node).await;
+    bucket::metadata(node).await;
+    operations::keys(node).await;
+    operations::speed(node).await;
+    operations::streams(node).await;
 }
 
 /// Waits until both nodes are alive and one of them makes a bucket.
@@ -54,7 +54,7 @@ pub async fn ready(cluster: &Cluster) {
     let node = Node {
         address: &cluster.addresses[0],
     };
-    let made = || async { node.s3("PUT", "/photos", "").await == 200 };
+    let made = || async { node.s3("PUT", "/photos", "").await.0 == 200 };
     wait_until("the first bucket is made", Duration::from_secs(120), made).await;
 }
 
@@ -86,7 +86,8 @@ async fn information(node: &Node<'_>) {
     let info = node.done("GET", "/info?metrics=true", "").await;
     assert!(info.contains("drive3"), "{info}");
     node.done("GET", "/storage", "").await;
-    node.call("GET", "/usage?capacity=true", "").await;
+    let usage = json_of(&node.done("GET", "/usage?capacity=true", "").await);
+    assert!(usage["capacity"].as_u64() > Some(0), "{usage}");
     node.done("GET", "/heal-status", "").await;
     locks_and_pools(node).await;
 }
@@ -94,9 +95,16 @@ async fn information(node: &Node<'_>) {
 async fn locks_and_pools(node: &Node<'_>) {
     node.done("GET", "/locks?count=5&stale=true", "").await;
     node.done("DELETE", "/locks?paths=photos/album", "").await;
-    node.call("GET", "/pools", "").await;
-    node.call("GET", "/tier-stats", "").await;
-    node.call("GET", "/rebalance", "").await;
+    // drives listed one by one make a pool the pool calls do not serve
+    refused(node, "/pools", 501, "not implemented").await;
+    assert_eq!(node.done("GET", "/tier-stats", "").await.trim(), "[]");
+    refused(node, "/rebalance", 404, "Pool rebalance is not started").await;
+}
+
+async fn refused(node: &Node<'_>, target: &str, status: u16, words: &str) {
+    let (answered, text) = node.call("GET", target, "").await;
+    assert_eq!(answered, status, "{target}: {text}");
+    assert!(text.contains(words), "{target}: {text}");
 }
 
 /// Users, groups, policies and service accounts made on one node are known on the other.
@@ -147,99 +155,4 @@ async fn settings(node: &Node<'_>) {
     node.done("POST", "/service/freeze", "").await;
     node.done("POST", "/service/unfreeze", "").await;
     node.done("POST", "/service/restart?dry-run=true", "").await;
-}
-
-async fn healing(node: &Node<'_>) {
-    let options = "{\"recursive\":true,\"dryRun\":false}";
-    let started = node.done("POST", "/heal/photos", options).await;
-    assert!(started.contains("clientToken"), "{started}");
-    node.done("POST", "/heal/photos?forceStart=true", options).await;
-    node.call("POST", "/heal/photos?forceStop=true", options).await;
-}
-
-async fn speed(node: &Node<'_>) {
-    for target in [
-        "/speedtest/drive?blocksize=4096&filesize=8192",
-        "/speedtest/net?duration=1s",
-        "/speedtest/object?size=4096&concurrent=2&duration=1s",
-        "/speedtest/object?size=4096&concurrent=2&duration=1s&autotune=true",
-    ] {
-        let (status, text) = node.streamed("POST", target).await;
-        assert_eq!(status, 200, "{target}: {text}");
-    }
-    let (status, text) = node.call("POST", "/speedtest/site", "").await;
-    assert!(status >= 400, "{text}");
-}
-
-async fn streams(node: &Node<'_>) {
-    for target in [
-        "/trace?s3=true&internal=true&storage=true&os=true&bootstrap=true",
-        "/log?limit=20&logType=all",
-        "/metrics?n=2&interval=1s&by-disk=true&by-host=true",
-        "/health-info?syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&deadline=30s",
-    ] {
-        let (status, text) = node.streamed("GET", target).await;
-        assert_eq!(status, 200, "{target}: {text}");
-    }
-}
-
-/// A bucket with every configuration it can have by itself, whose metadata is exported and imported.
-async fn metadata(node: &Node<'_>) {
-    assert_eq!(node.s3("PUT", "/vault", "").await, 200, "a bucket");
-    let versioning = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
-    assert_eq!(node.s3("PUT", "/vault?versioning", versioning).await, 200);
-    let tags = "<Tagging><TagSet><Tag><Key>team</Key><Value>a</Value></Tag></TagSet></Tagging>";
-    node.s3("PUT", "/vault?tagging", tags).await;
-    let policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\
-        \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::vault/*\"]}]}";
-    node.s3("PUT", "/vault?policy", policy).await;
-    rules(node).await;
-    node.round_trip_metadata().await;
-}
-
-/// The lifecycle, encryption, notification and quota settings of the bucket.
-async fn rules(node: &Node<'_>) {
-    let expiry = "<LifecycleConfiguration><Rule><ID>old</ID><Status>Enabled</Status><Filter><Prefix>tmp/</Prefix></Filter>\
-        <Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>";
-    node.s3("PUT", "/vault?lifecycle", expiry).await;
-    let encryption = "<ServerSideEncryptionConfiguration><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256\
-        </SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>";
-    node.s3("PUT", "/vault?encryption", encryption).await;
-    node.s3(
-        "PUT",
-        "/vault?notification",
-        "<NotificationConfiguration></NotificationConfiguration>",
-    )
-    .await;
-    let quota = "{\"quota\":1048576,\"size\":1048576,\"quotatype\":\"hard\"}";
-    node.done("PUT", "/buckets/vault/quota", quota).await;
-}
-
-/// The key service of the server, which has one static key.
-async fn keys(node: &Node<'_>) {
-    for target in ["/kms/status", "/kms/version", "/kms/keys/test-key/status"] {
-        node.done("GET", target, "").await;
-    }
-    // a static key lists no APIs of a key service
-    node.call("GET", "/kms/apis", "").await;
-    node.call("GET", "/kms/metrics", "").await;
-    node.call("GET", "/kms/keys?pattern=*", "").await;
-    node.call("POST", "/kms/keys/another-key", "").await;
-}
-
-/// The metrics endpoints of a node, which are public here.
-async fn scrapes(address: &str) {
-    let http = http_client();
-    for path in [
-        "/s3lite/prometheus/metrics",
-        "/s3lite/v2/metrics/cluster",
-        "/s3lite/v2/metrics/node",
-        "/s3lite/v2/metrics/bucket",
-        "/s3lite/v2/metrics/resource",
-        "/s3lite/metrics/v3",
-        "/s3lite/metrics/v3?list",
-    ] {
-        let status = status_of(&http, &format!("http://{address}{path}")).await;
-        assert_eq!(status, Some(200), "{path}");
-    }
 }

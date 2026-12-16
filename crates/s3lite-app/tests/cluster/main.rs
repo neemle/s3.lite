@@ -7,8 +7,11 @@ mod server;
 mod probe;
 
 mod admin;
+mod bucket;
 mod calls;
+mod metrics;
 mod node;
+mod operations;
 mod sites;
 
 use node::Cluster;
