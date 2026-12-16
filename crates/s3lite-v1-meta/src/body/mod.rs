@@ -1,3 +1,4 @@
+mod accepted;
 mod columns;
 pub(crate) mod legacy;
 mod marker;
@@ -11,6 +12,7 @@ use crate::rules::rank::kind_code;
 use crate::wire::cursor::Cursor;
 use crate::wire::fields::Fields;
 
+pub(crate) use accepted::check;
 pub(crate) use marker::append as append_marker;
 
 const OBJECT: u8 = 1;

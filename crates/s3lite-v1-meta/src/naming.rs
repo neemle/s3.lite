@@ -8,6 +8,7 @@ pub struct V1Naming {
     any_vendor: bool,
     meta_prefix: String,
     decoded_prefix: String,
+    legacy_section: String,
 }
 
 fn capitalised(prefix: &str) -> String {
@@ -54,6 +55,7 @@ impl V1Naming {
             any_vendor: false,
             meta_prefix,
             decoded_prefix,
+            legacy_section: String::new(),
         }
     }
 
@@ -75,6 +77,18 @@ impl V1Naming {
         self.decoded_prefix = prefix.into();
         self.read_prefixes.push(self.decoded_prefix.clone());
         self
+    }
+
+    /// The key under which a version of the first form keeps the record of the vendor that wrote it.
+    pub fn legacy_section_named(self, name: impl Into<String>) -> Self {
+        Self {
+            legacy_section: name.into(),
+            ..self
+        }
+    }
+
+    pub(crate) fn legacy_section(&self) -> &str {
+        &self.legacy_section
     }
 
     pub(crate) fn key(&self, name: &str) -> Vec<u8> {

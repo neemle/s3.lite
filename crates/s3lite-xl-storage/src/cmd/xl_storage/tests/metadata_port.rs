@@ -8,14 +8,14 @@ use s3lite_types::cmd::{ErasureAlgo, XlMetaV2Version};
 const DIR_A: &str = "77777777-7777-4777-8777-777777777777";
 
 /// A version record: its header and its body.
-type Record = (Vec<u8>, Vec<u8>);
+pub(super) type Record = (Vec<u8>, Vec<u8>);
 
-fn server_meta(drive: &XlStorage) -> XlMetaV2 {
+pub(super) fn server_meta(drive: &XlStorage) -> XlMetaV2 {
     XlMetaV2::with_settings(drive.host.xl_meta_settings())
 }
 
 /// A delete marker over a version with a data directory and one with inline data.
-fn three_versions(drive: &XlStorage) -> XlMetaV2 {
+pub(super) fn three_versions(drive: &XlStorage) -> XlMetaV2 {
     let mut xl = server_meta(drive);
     xl.add_version(inline_upload("photos", "obj", VERSION_A, b"hello"))
         .unwrap();
@@ -29,7 +29,7 @@ fn three_versions(drive: &XlStorage) -> XlMetaV2 {
     xl
 }
 
-fn records(xl: &XlMetaV2) -> Vec<Record> {
+pub(super) fn records(xl: &XlMetaV2) -> Vec<Record> {
     xl.versions
         .iter()
         .map(|version| (version.header.encode_msg(Vec::new()), version.meta.clone()))
@@ -49,7 +49,7 @@ fn bin(out: &mut Vec<u8>, data: &[u8]) {
 }
 
 /// The container around a metadata block, with the checksum of the block as it is.
-fn framed(minor: u8, block: &[u8], section: &[u8]) -> Vec<u8> {
+pub(super) fn framed(minor: u8, block: &[u8], section: &[u8]) -> Vec<u8> {
     let mut out = vec![b'X', b'L', b'2', b' ', 1, 0, minor, 0];
     out.push(0xc6);
     out.extend_from_slice(&(block.len() as u32).to_be_bytes());

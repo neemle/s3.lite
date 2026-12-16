@@ -2,7 +2,7 @@
 //! internal keys the server writes.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::XlMetaSettings;
+use s3lite_types::cmd::{XL_V1_SECTION_MSGP, XlMetaSettings};
 use s3lite_v1_meta::{V1MetadataFormat, V1Naming};
 
 /// The naming of a server whose compatibility profile writes `profile` and whose drive is set to write `written`.
@@ -23,7 +23,7 @@ fn now_ns() -> i64 {
 }
 
 pub(super) fn metadata_format(settings: XlMetaSettings) -> V1MetadataFormat {
-    let naming = naming(settings.meta_prefix, MetaPrefix::default());
+    let naming = naming(settings.meta_prefix, MetaPrefix::default()).legacy_section_named(XL_V1_SECTION_MSGP.get());
     let max_versions = usize::try_from(settings.max_versions).unwrap_or(usize::MAX);
     V1MetadataFormat::new(naming, max_versions, now_ns)
 }

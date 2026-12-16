@@ -124,6 +124,7 @@ fn a_metadata_refusal_says_what_is_wrong_with_the_record() {
         (MetadataError::Corrupt("tail"), "corrupt version metadata: tail"),
         (MetadataError::Invalid("size"), "invalid version: size"),
         (MetadataError::TooManyVersions, "too many versions of one object"),
+        (MetadataError::Refused("msgp: words".into()), "msgp: words"),
     ];
     for (error, text) in cases {
         assert_eq!(error.to_string(), text);
