@@ -229,9 +229,21 @@ async fn cancelled(node: &Node<'_>, other: &str, id: &Value) {
     } else {
         assert_eq!(code, 400, "{reply}");
         assert_eq!(reply["error"], refusal_of("no resync in progress"), "{reply}");
+        completed(node, other, id).await;
         "no resync in progress"
     };
     refused_cancel(node, other, cause).await;
+}
+
+/// The report of the resync of the other site: that very resync ran to its end.
+async fn completed(node: &Node<'_>, other: &str, id: &Value) {
+    let deployment = json_of(other)["deploymentID"].as_str().unwrap_or_default().to_string();
+    // the site resync metrics alone, one sample
+    let target = format!("/metrics?types=16&n=1&by-depID={deployment}");
+    let samples = lines_of(&node.finished("GET", &target).await);
+    let sample = samples.last().expect("a sample");
+    let report = &sample["aggregated"]["siteResync"];
+    assert_eq!((&report["resyncID"], &report["resyncStatus"]), (id, &json!("Completed")), "{sample}");
 }
 
 fn refusal_of(cause: &str) -> String {

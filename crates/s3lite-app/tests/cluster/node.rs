@@ -2,8 +2,7 @@
 use crate::probe::signal_this_process;
 use crate::server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use std::hash::{BuildHasher, RandomState};
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -95,14 +94,14 @@ impl Cluster {
         started.expect("the nodes start")
     }
 
-    /// The cluster once every node answers; none when one of them has ended.
+    /// The cluster once every node listens on its port; none when one of them has ended.
     fn all_alive(mut self) -> Option<Cluster> {
         let deadline = Instant::now() + Duration::from_secs(120);
-        while !self.addresses.iter().all(|address| alive(address)) {
+        while !self.nodes.iter().zip(&self.addresses).all(listens) {
             if self.nodes.iter_mut().any(ended) {
                 return None;
             }
-            assert!(Instant::now() < deadline, "the nodes do not answer");
+            assert!(Instant::now() < deadline, "the nodes do not listen");
             std::thread::sleep(Duration::from_millis(100));
         }
         (!self.nodes.iter_mut().any(ended)).then_some(self)
@@ -133,17 +132,33 @@ fn ended(node: &mut Child) -> bool {
     node.try_wait().expect("the status of a node").is_some()
 }
 
-/// Whether the liveness probe of the address answers.
-fn alive(address: &str) -> bool {
-    let asked = || -> std::io::Result<[u8; 12]> {
-        let mut stream = TcpStream::connect(address)?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        stream.write_all(b"GET /s3lite/health/live HTTP/1.1\r\nHost: node\r\nConnection: close\r\n\r\n")?;
-        let mut status = [0; 12];
-        stream.read_exact(&mut status)?;
-        Ok(status)
-    };
-    asked().is_ok_and(|status| &status == b"HTTP/1.1 200")
+/// Whether the process of the node itself listens on the port of the address: that another process answers there says
+/// nothing about the node.
+fn listens((node, address): (&Child, &String)) -> bool {
+    let process = format!("/proc/{}", node.id());
+    let port = address.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok());
+    let port = format!(":{:04X}", port.expect("the port of a node"));
+    let open = std::fs::read_dir(format!("{process}/fd")).into_iter().flatten().flatten();
+    let sockets: Vec<String> = open
+        .filter_map(|entry| std::fs::read_link(entry.path()).ok())
+        .filter_map(|target| socket_of(&target.to_string_lossy()))
+        .collect();
+    let tables = ["tcp", "tcp6"].map(|table| std::fs::read_to_string(format!("{process}/net/{table}")));
+    let mut entries = tables.iter().flatten().flat_map(|table| table.lines());
+    entries.any(|entry| {
+        let fields: Vec<&str> = entry.split_whitespace().collect();
+        // local address, state 0A (listening) and the inode of the socket
+        let [_, local, _, "0A", _, _, _, _, _, inode, ..] = fields.as_slice() else {
+            return false;
+        };
+        local.ends_with(&port) && sockets.iter().any(|socket| socket == inode)
+    })
+}
+
+/// The inode in the target of a link of a socket, `socket:[inode]`.
+fn socket_of(target: &str) -> Option<String> {
+    let inode = target.strip_prefix("socket:[")?.strip_suffix(']')?;
+    Some(inode.to_string())
 }
 
 /// The address this host reaches others from; the loopback address without a route. Nothing is sent.

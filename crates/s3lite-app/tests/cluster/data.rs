@@ -62,29 +62,51 @@ async fn listings(node: &Node<'_>, peer: &Node<'_>) {
     assert_eq!(versions.matches("<Version>").count(), 2, "{versions}");
 }
 
-/// The copy of an object on a drive of the second node is removed and healing through the first node brings it back.
+/// The copy of an object on a drive of the second node is removed and healing through the first node brings it back,
+/// with every version of it.
 async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
+    let listed = peer.s3_done(200, "GET", "/data?versions&prefix=one", "").await;
+    // newest first
+    let versions = all_between(&listed, "<VersionId>", "</VersionId>");
+    assert_eq!(versions.len(), 2, "{listed}");
     let copy = copy_of(directory, "drive2");
     std::fs::remove_dir_all(&copy).expect("the copy of the object");
-    heal(node, std::slice::from_ref(&copy)).await;
+    heal(node, std::slice::from_ref(&copy), &versions).await;
     // without the copies of the first node a read needs both drives of the second, the healed one among them
     let others = ["drive0", "drive1"].map(|drive| copy_of(directory, drive));
     for other in &others {
         std::fs::remove_dir_all(other).expect("a copy on the first node");
     }
-    assert_eq!(peer.s3_done(200, "GET", "/data/one", "").await, "second");
+    for (version, content) in versions.iter().zip(["second", "first"]) {
+        let target = format!("/data/one?versionId={version}");
+        assert_eq!(peer.s3_done(200, "GET", &target, "").await, content, "{version}");
+    }
     // a removal needs three drives
-    heal(node, &others).await;
+    heal(node, &others, &versions).await;
+}
+
+fn all_between<'a>(text: &'a str, open: &str, close: &str) -> Vec<&'a str> {
+    let after = text.split(open).skip(1);
+    after.filter_map(|rest| rest.split_once(close)).map(|(inside, _)| inside).collect()
 }
 
 fn copy_of(directory: &TempDir, drive: &str) -> PathBuf {
     PathBuf::from(directory.join(drive)).join("data").join("one")
 }
 
-async fn heal(node: &Node<'_>, lost: &[PathBuf]) {
+/// Whether the metadata of the copy names every version.
+fn has_versions(copy: &std::path::Path, versions: &[&str]) -> bool {
+    let metadata = std::fs::read(copy.join("xl.meta")).unwrap_or_default();
+    versions.iter().all(|version| {
+        let id = hex::decode(version.replace('-', "")).expect("a version id");
+        metadata.windows(id.len()).any(|window| window == id.as_slice())
+    })
+}
+
+async fn heal(node: &Node<'_>, lost: &[PathBuf], versions: &[&str]) {
     let options = "{\"recursive\":true,\"scanMode\":2}";
     node.done("POST", "/heal/data?forceStart=true", options).await;
-    let back = || async { lost.iter().all(|copy| copy.join("xl.meta").is_file()) };
+    let back = || async { lost.iter().all(|copy| has_versions(copy, versions)) };
     wait_until("the lost copies are healed", Duration::from_secs(120), back).await;
 }
 

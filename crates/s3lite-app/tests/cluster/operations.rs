@@ -86,13 +86,13 @@ async fn objects(node: &Node<'_>, target: &str) {
     assert_eq!(last["size"], 4096, "{last}");
 }
 
-pub async fn streams(node: &Node<'_>) {
+pub async fn streams(node: &Node<'_>, peer: &str) {
     let trace = "/trace?s3=true&internal=true&storage=true&os=true&bootstrap=true";
     let booted = |seen: &str| seen.contains("\"funcname\":\"BOOTSTRAP\"");
     node.followed(trace, booted).await;
     logs(node).await;
     host_metrics(node).await;
-    health(node).await;
+    health(node, peer).await;
 }
 
 /// The log stream sends the entries the node holds, then blanks that keep it open. A healthy node may hold none.
@@ -115,11 +115,13 @@ async fn host_metrics(node: &Node<'_>) {
 }
 
 /// Every section of the health report, with the addresses of the deployment replaced.
-async fn health(node: &Node<'_>) {
+async fn health(node: &Node<'_>, peer: &str) {
     let sections = "syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&sysnet=true\
         &syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&s3liteconfig=true";
     let target = format!("/health-info?{sections}&anonymize=strict&deadline=60s");
-    let report = lines_of(&node.finished("GET", &target).await);
+    let text = node.finished("GET", &target).await;
+    assert!(!text.contains(peer), "{}", around(&text, peer));
+    let report = lines_of(&text);
     let last = report.last().expect("a report");
     assert_eq!(last["version"], "3", "{last}");
     for section in ["cpus", "meminfo", "osinfo", "services", "config"] {
@@ -127,6 +129,14 @@ async fn health(node: &Node<'_>) {
         assert_eq!(nodes, Some(2), "{section}: {last}");
     }
     anonymized(&last["s3lite"]["info"]["servers"], node.address);
+}
+
+/// The text on both sides of the first place of the words.
+fn around(text: &str, words: &str) -> String {
+    let at = text.find(words).unwrap_or_default();
+    let from = at.saturating_sub(300);
+    let to = text.len().min(at + 100);
+    String::from_utf8_lossy(&text.as_bytes()[from..to]).into_owned()
 }
 
 /// Both servers, each named by a replaced endpoint, and the address of the asked node nowhere in them.
