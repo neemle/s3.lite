@@ -2,16 +2,18 @@
 //! read passes on it.
 
 use std::fs;
+use std::io::Error;
 use std::path::{Path, PathBuf};
 
 pub fn name_of(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// The entries of a folder by name.
 pub fn entries(dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let fail = |e: std::io::Error| format!("cannot list {}: {e}", dir.display());
-    let mut out = fs::read_dir(dir).map_err(fail)?.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>().map_err(fail)?;
+    let fail = |error: Error| format!("cannot list {}: {error}", dir.display());
+    let listed = fs::read_dir(dir).map_err(fail)?;
+    let mut out = listed.map(|entry| entry.map(|found| found.path())).collect::<Result<Vec<_>, _>>().map_err(fail)?;
     out.sort();
     Ok(out)
 }
@@ -20,24 +22,18 @@ pub fn entries(dir: &Path) -> Result<Vec<PathBuf>, String> {
 pub fn rust_files(top: &Path, skip: &dyn Fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
     let (mut out, mut dirs) = (Vec::new(), vec![top.to_path_buf()]);
     while let Some(dir) = dirs.pop() {
-        for path in entries(&dir)? {
-            if path.is_dir() {
-                if !path.is_symlink() && !skip(&name_of(&path)) {
-                    dirs.push(path);
-                }
-            } else if name_of(&path).ends_with(".rs") {
-                out.push(path);
-            }
-        }
+        let (folders, found): (Vec<_>, Vec<_>) = entries(&dir)?.into_iter().partition(|path| path.is_dir());
+        dirs.extend(folders.into_iter().filter(|path| !path.is_symlink() && !skip(&name_of(path))));
+        out.extend(found.into_iter().filter(|path| name_of(path).ends_with(".rs")));
     }
     out.sort();
     Ok(out)
 }
 
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
-    fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+    fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
 pub fn write(path: &Path, text: &str) -> Result<(), String> {
-    fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    fs::write(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
 }

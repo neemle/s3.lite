@@ -16,11 +16,11 @@ fn state_and_constant_tables() {
 }
 
 fn counts(list: &[(&str, u64)]) -> Counts {
-    list.iter().map(|(f, n)| (f.to_string(), *n)).collect()
+    list.iter().map(|(file, count)| (file.to_string(), *count)).collect()
 }
 
 fn baseline(statics: &[(&str, u64)], uses: &[(&str, u64)], refs: &[(&str, u64)]) -> Value {
-    let block = |c: &[(&str, u64)]| json!({"total": total(&counts(c)), "by_crate": {}, "by_file": counts(c)});
+    let block = |list: &[(&str, u64)]| json!({"total": total(&counts(list)), "by_crate": {}, "by_file": counts(list)});
     json!({"statics": block(statics), "global_uses": block(uses), "refs": block(refs)})
 }
 
@@ -40,7 +40,7 @@ fn a_new_static_in_a_new_file_fails() {
     let base = baseline(&[("a.rs", 1)], &[], &[("a.rs", 1)]);
     let now = current(&[("a.rs", 1), ("b.rs", 1)], &[], &[("a.rs", 1), ("b.rs", 1)]);
     let got = compare(&base, &now, true).unwrap();
-    assert!(got.iter().any(|m| m.contains("b.rs")), "{got:?}");
+    assert!(got.iter().any(|message| message.contains("b.rs")), "{got:?}");
 }
 
 #[test]
@@ -67,8 +67,8 @@ fn state(file: &str, name: &str) -> State {
 fn allowed_statics_are_split_off_and_stale_entries_found() {
     let allow = Allow::from([(("a.rs".into(), "X".into()), "why".into()), (("c.rs".into(), "Z".into()), "gone".into())]);
     let (counted, allowed, stale) = split_allowed(vec![state("a.rs", "X"), state("b.rs", "Y")], &allow);
-    assert_eq!(counted.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Y"]);
-    assert_eq!(allowed.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["X"]);
+    assert_eq!(counted.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), ["Y"]);
+    assert_eq!(allowed.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), ["X"]);
     assert_eq!(stale, [("c.rs".to_string(), "Z".to_string())]);
 }
 
@@ -96,7 +96,7 @@ fn references_and_accessor_calls_are_counted() {
 #[test]
 fn the_checked_in_allow_list_is_complete() {
     let allow = load_allow(&repo()).unwrap();
-    assert!(!allow.is_empty() && allow.values().all(|r| !r.trim().is_empty()), "every entry has a reason");
+    assert!(!allow.is_empty() && allow.values().all(|reason| !reason.trim().is_empty()), "every entry has a reason");
     let (_, statics) = collect(&repo()).unwrap();
     assert!(split_allowed(statics, &allow).2.is_empty(), "no stale entry");
 }

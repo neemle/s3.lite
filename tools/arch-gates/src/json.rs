@@ -10,7 +10,7 @@ pub fn load(path: &Path) -> Result<Option<Value>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    serde_json::from_slice(&files::read(path)?).map(Some).map_err(|e| format!("{}: {e}", path.display()))
+    serde_json::from_slice(&files::read(path)?).map(Some).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// One space of indentation and a final line break, the form the baselines are committed in.

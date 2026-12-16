@@ -33,7 +33,7 @@ fn a_multiline_item_with_closure_and_generics() {
     let source = "pub static globalA: Lazy<PLRwLock<Vec<(u8, u8)>>> = Lazy::new(|| {\n    PLRwLock::new(Vec::new())\n});\n\
                   static B: AtomicBool = AtomicBool::new(false);\n    static local: u8 = 1;\n";
     let got = statics(source);
-    assert_eq!(got.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["globalA", "B"]);
+    assert_eq!(got.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), ["globalA", "B"]);
     let item = &source[got[0].start..got[0].end];
     assert!(item.contains("= Lazy::new(|| {") && item.ends_with("});"), "{item}");
     assert_eq!(got[1].ty, "AtomicBool");

@@ -21,7 +21,7 @@ impl Tree {
     }
 
     fn row(&self, name: &str) -> Option<Row> {
-        count(&self.0).unwrap().into_iter().find(|(n, _)| n == name).map(|(_, r)| r)
+        count(&self.0).unwrap().into_iter().find(|(found, _)| found == name).map(|(_, row)| row)
     }
 
     fn check(&self) -> u8 {
@@ -54,7 +54,7 @@ fn state_uses_and_foreign_hub_names_are_counted_per_crate() {
 fn a_field_that_only_shares_a_slice_name_is_no_slice_use() {
     let tree = Tree::new("slices");
     let file = "crates/s3lite-notify/src/k.rs";
-    tree.write(file, "fn close(&self) { self.batch.as_ref().map(|b| b.close()); info.buckets.clone(); x.iam.is_none(); }\n");
+    tree.write(file, "fn close(&self) { self.batch.as_ref().map(|it| it.close()); info.buckets.clone(); x.iam.is_none(); }\n");
     assert_eq!(tree.row("s3lite-notify"), None, "Option and Clone adapters after a slice name are no slice use");
     tree.write(file, "fn f(app: &App) { app.batch.batch_config.read(); }\n");
     assert_eq!(tree.row("s3lite-notify").unwrap()[1], 1, "a real field of a slice is still counted");

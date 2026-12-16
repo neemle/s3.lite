@@ -15,3 +15,12 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # the tests scan the whole repository
 [profile.dev.package."*"]
 opt-level = 3
+
+# the limits of rulebook 301 (thresholds in the clippy.toml above) and the naming lints of the workspace
+[lints.clippy]
+too_many_arguments = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+min_ident_chars = "warn"
+many_single_char_names = "warn"
