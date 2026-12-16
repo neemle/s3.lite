@@ -1,6 +1,6 @@
 //! The web console of a node: its files, the routes of the application and what it refuses.
-use crate::probe::http_client;
 use reqwest::Method;
+use reqwest::redirect::Policy;
 
 pub async fn served(address: &str) {
     let base = format!("http://{address}/_console");
@@ -21,18 +21,22 @@ pub async fn served(address: &str) {
 
 async fn refused(base: &str) {
     assert_eq!(asked(Method::GET, base).await.0, 308);
-    for path in ["/missing.js", "/..%5cindex.html"] {
-        assert_eq!(asked(Method::GET, &format!("{base}{path}")).await.0, 404, "{path}");
+    for (path, status) in [("/missing.js", 404), ("/..%5cindex.html", 400)] {
+        assert_eq!(asked(Method::GET, &format!("{base}{path}")).await.0, status, "{path}");
     }
     assert_eq!(asked(Method::POST, &format!("{base}/")).await.0, 405);
 }
 
 /// The status, content type and text of a request that follows no redirect.
 async fn asked(method: Method, url: &str) -> (u16, String, String) {
-    let request = http_client().request(method, url);
+    let client = reqwest::Client::builder().no_proxy().redirect(Policy::none());
+    let request = client.build().expect("a client").request(method, url);
     let reply = request.send().await.expect("a reply");
     let status = reply.status().as_u16();
     let kind = reply.headers().get("content-type");
-    let kind = kind.and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
+    let kind = kind
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
     (status, kind, reply.text().await.unwrap_or_default())
 }

@@ -1,7 +1,4 @@
-use base64::Engine as _;
 use s3lite_kernel::internal::ioutil as xioutil;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
-use s3lite_time::Timestamp;
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -21,7 +18,6 @@ use crate::cmd::storage_errors::StorageError;
 use s3lite_kernel::domain::kernel::miscutil::{ceil_frac, unwrap_all};
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_kernel::domain::kernel::amztime;
-use chrono::{TimeZone, Utc};
 use std::collections::HashMap;
 use crate::reloc::erasure::constants::{BITROT_ALGORITHMS, HIGHWAY_HASH256_S, VERSION_PURGE_STATUS_KEY};
 use crate::reloc::erasure::BitrotHash;
@@ -30,30 +26,6 @@ use crate::reloc::erasure::BitrotVerifier;
 use crate::reloc::erasure::BitrotStreamSpec;
 
 // 1970 used for special cases when xlmeta.version == 0
-
-// multipartUploadTime is shared by stored records and continuation markers.
-// The time is part of the immutable upload ID, so a removed marker still
-// identifies the same ordering boundary.
-pub fn multipart_upload_time(upload_uuid: &str) -> Option<Timestamp> {
-    if upload_uuid.len() < 38 || upload_uuid.as_bytes()[36] != b'x' {
-        return None;
-    }
-    if uuid::Uuid::parse_str(&upload_uuid[..36]).is_err() {
-        return None;
-    }
-    let ns = upload_uuid[37..].parse::<i64>().ok()?;
-    if ns <= 0 || ns.to_string() != upload_uuid[37..] {
-        return None;
-    }
-    Some(Timestamp(Utc.timestamp_nanos(ns)))
-}
-
-pub fn multipart_marker_time(upload_id: &str) -> Option<Timestamp> {
-    let decoded = RawURLEncoding.decode(upload_id).ok()?;
-    let text = String::from_utf8_lossy(&decoded).to_string();
-    let (_, upload_uuid) = text.split_once('.')?;
-    multipart_upload_time(upload_uuid)
-}
 
 // getInternalReplicationState fetches internal replication state from the map m
 pub(crate) fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {

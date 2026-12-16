@@ -53,6 +53,7 @@ pub use erasure_objects_erasure_multipart3::ErasureObjectsErasureMultipart3;
 pub use stale_upload_cleaner::StaleUploadCleaner;
 pub use multipart_list_entry::MultipartListEntry;
 pub use uploads_pagination::UploadsPagination;
+pub use s3lite_service_core::cmd::multipart_marker_time;
 pub use part_rename::PartRename;
 pub use erasure_objects_erasure_multipart4::ErasureObjectsErasureMultipart4;
 pub use erasure_objects_erasure_multipart5::ErasureObjectsErasureMultipart5;
@@ -63,6 +64,3 @@ pub use parts_listing::PartsListing;
 pub use parts_quorum::PartsQuorum;
 pub use erasure_objects_erasure_multipart8::ErasureObjectsErasureMultipart8;
 pub use crate::erasure_multipart::complete_upload::ErasureObjectsErasureMultipart1;
-pub use s3lite_types::reloc::erasure::multipart_marker_time;
-pub use s3lite_types::reloc::erasure::multipart_upload_time;
-

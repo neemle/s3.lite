@@ -1,18 +1,12 @@
 use crate::prelude::*;
 use crate::*;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
+use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_kernel::domain::kernel::objnames::is_single_path_segment;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::pkg::sync::errgroup;
 
-/// The directory name an upload id stands for: the part after the first dot of the decoded id, else the id itself.
-fn upload_dir_name(upload_id: &str) -> String {
-    if let Ok(decoded) = RawURLEncoding.decode(upload_id)
-        && let Some((_, name)) = String::from_utf8_lossy(&decoded).split_once('.')
-    {
-        return name.to_string();
-    }
-    upload_id.to_string()
+/// The directory name an upload id stands for: the name inside the id, else the id itself.
+fn upload_dir_name(layout: &dyn LayoutFormat, upload_id: &str) -> String {
+    layout.upload_of(upload_id).ok().flatten().unwrap_or_else(|| upload_id.to_string())
 }
 
 /// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
@@ -34,17 +28,17 @@ pub trait ErasureObjectsErasureMultipart2 {
 
 impl ErasureObjectsErasureMultipart2 for ErasureObjects {
     fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
-        path_join(&[&self.get_multipart_sha_dir(bucket, object), &upload_dir_name(upload_id)])
+        self.deps.layout.upload_directory(bucket, object, &upload_dir_name(self.deps.layout.as_ref(), upload_id))
     }
 
     fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
-        get_sha256_hash(path_join(&[bucket, object]).as_bytes())
+        self.deps.layout.upload_set(bucket, object)
     }
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
     async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         // An id that does not name one directory of its own names no upload.
-        if !is_single_path_segment(&upload_dir_name(upload_id)) {
+        if !is_single_path_segment(&upload_dir_name(self.deps.layout.as_ref(), upload_id)) {
             return Err(anyhow::Error::new(PeerError::UploadIDNotFound));
         }
         // map StorageError::FileNotFound -> PeerError::UploadIDNotFound

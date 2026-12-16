@@ -27,7 +27,7 @@ pub use constants::{
 pub(crate) use bitrot_verify::parse_internal_replication_state;
 pub use bitrot_verify::{
     bitrot_algorithm_from_string, bitrot_shard_file_size, bitrot_verify, conv_part_err_to_int,
-    multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
+    new_bitrot_verifier,
 };
 pub use object_lock_request::ObjectLockRequest;
 pub use health_options::HealthOptions;

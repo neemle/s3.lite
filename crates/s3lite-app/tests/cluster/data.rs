@@ -29,13 +29,14 @@ async fn multipart(node: &Node<'_>, peer: &Node<'_>) {
     };
     let writer = client(node.address);
     writer.put_object(&(), upload, options).await.expect("stored in parts");
-    let part = peer.s3_done(200, "GET", "/data/big?partNumber=3", "").await;
+    let part = peer.s3_done(206, "GET", "/data/big?partNumber=3", "").await;
     assert_eq!(part.len(), 1 << 20);
     let begun = node.s3_done(200, "POST", "/data/left?uploads", "").await;
     let id = between(&begun, "<UploadId>", "</UploadId>");
     let listed = peer.s3_done(200, "GET", "/data?uploads&prefix=left", "").await;
     assert!(listed.contains("<Key>left</Key>"), "{listed}");
-    peer.s3_done(204, "DELETE", &format!("/data/left?uploadId={id}"), "").await;
+    peer.s3_done(204, "DELETE", &format!("/data/left?uploadId={id}"), "")
+        .await;
 }
 
 fn between<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
@@ -59,7 +60,9 @@ async fn listings(node: &Node<'_>, peer: &Node<'_>) {
 
 /// The copy of an object on a drive of the second node is removed and healing through the first node brings it back.
 async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
-    let copy = std::path::PathBuf::from(directory.join("drive2")).join("data").join("one");
+    let copy = std::path::PathBuf::from(directory.join("drive2"))
+        .join("data")
+        .join("one");
     std::fs::remove_dir_all(&copy).expect("the copy of the object");
     let options = "{\"recursive\":true,\"scanMode\":2}";
     node.done("POST", "/heal/data?forceStart=true", options).await;
@@ -70,7 +73,11 @@ async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
 
 async fn removed(node: &Node<'_>, peer: &Node<'_>) {
     let marked = node.s3_done(200, "POST", "/data?delete", DELETE_BOTH).await;
-    assert_eq!(marked.matches("<DeleteMarker>true</DeleteMarker>").count(), 2, "{marked}");
+    assert_eq!(
+        marked.matches("<DeleteMarker>true</DeleteMarker>").count(),
+        2,
+        "{marked}"
+    );
     let gone = peer.s3("GET", "/data/one", "").await;
     assert_eq!(gone.0, 404, "{}", gone.1);
     node.s3_done(200, "PUT", "/short-lived", "").await;

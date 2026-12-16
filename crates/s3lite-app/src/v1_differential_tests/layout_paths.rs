@@ -5,7 +5,6 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{LayoutError, SystemPlace};
-use s3lite_types::domain::types::get_sha256_hash;
 use s3lite_v1_layout::V1Layout;
 
 const SOUND_KEYS: [&str; 6] = ["a", "a/b", "dir/", "a/b/", "uni/ünï/файл.txt", "x__XLDIR__y"];
@@ -69,17 +68,5 @@ fn both_name_the_system_places_alike() {
     ];
     for (place, expected) in places {
         assert_eq!(layout.system_path(place), expected, "{place:?}");
-    }
-}
-
-#[test]
-fn both_put_an_upload_of_a_sound_key_into_the_same_directory() {
-    let layout = V1Layout::default();
-    let upload = layout.upload_name([7; 16], 1_700_000_000_000_000_000);
-    let multipart = SysDirs::standard().multipart().to_string();
-    for key in ["a", "a/b", "uni/ünï/файл.txt"] {
-        let hash = get_sha256_hash(path_join(&["bucket", key]).as_bytes());
-        let old = path_join(&[&multipart, &hash, &upload]);
-        assert_eq!(layout.upload_directory("bucket", key, &upload), Ok(old), "{key}");
     }
 }

@@ -38,6 +38,10 @@ async fn configure(node: &Node<'_>) {
     node.s3_done(200, "PUT", "/vault?encryption", ENCRYPTION).await;
     node.s3_done(200, "PUT", "/vault?notification", NOTIFICATION).await;
     node.done("PUT", "/buckets/vault/quota", QUOTA).await;
+    configure_locked(node).await;
+}
+
+async fn configure_locked(node: &Node<'_>) {
     node.locked_bucket("locked").await;
     node.s3_done(200, "PUT", "/locked?object-lock", LOCK).await;
 }
@@ -62,6 +66,11 @@ async fn remove(node: &Node<'_>) {
 }
 
 async fn restored(node: &Node<'_>, report: &serde_json::Value) {
+    configurations_restored(node, report).await;
+    limits_restored(node, report).await;
+}
+
+async fn configurations_restored(node: &Node<'_>, report: &serde_json::Value) {
     for (target, words) in [
         ("/vault?versioning", "<Status>Enabled</Status>"),
         ("/vault?tagging", "<Key>team</Key><Value>a</Value>"),
@@ -69,11 +78,20 @@ async fn restored(node: &Node<'_>, report: &serde_json::Value) {
         ("/vault?lifecycle", "<Days>30</Days>"),
         ("/vault?encryption", "<SSEAlgorithm>AES256</SSEAlgorithm>"),
         ("/vault?notification", "arn:s3lite:sqs::probe:webhook"),
-        ("/locked?object-lock", "<Days>1</Days>"),
     ] {
-        let text = node.s3_done(200, "GET", target, "").await;
-        assert!(text.contains(words), "{target}: {text} after {report}");
+        holds(node, target, words, report).await;
     }
+}
+
+async fn holds(node: &Node<'_>, target: &str, words: &str, report: &serde_json::Value) {
+    let text = node.s3_done(200, "GET", target, "").await;
+    assert!(text.contains(words), "{target}: {text} after {report}");
+}
+
+/// The lock of the other bucket and the quota.
+async fn limits_restored(node: &Node<'_>, report: &serde_json::Value) {
+    let lock = node.s3_done(200, "GET", "/locked?object-lock", "").await;
+    assert!(lock.contains("<Days>1</Days>"), "{lock} after {report}");
     let quota = json_of(&node.done("GET", "/buckets/vault/quota", "").await);
     assert_eq!(quota["quota"], 1_048_576, "{quota} after {report}");
 }

@@ -1,6 +1,5 @@
 use crate::prelude::*;
 use crate::*;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 use crate::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_time::Timestamp;
@@ -77,7 +76,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
                 continue;
             }
             let mut fallback = Timestamp::default();
-            if multipart_upload_time(&upload_id).is_none() {
+            if self.deps.layout.upload_started_ns(&upload_id).is_none() {
                 let location = VersionLoc {
                     origvolume: bucket.to_string(),
                     path: StoragePath::new(self.sys().multipart().to_string(), path_join(&[&self.get_multipart_sha_dir(bucket, object), &upload_id])),
@@ -85,7 +84,7 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
                 };
                 fallback = disk.read_version(&GLOBAL_CONTEXT, location, ReadOptions::default()).await.map_err(|error| to_object_err(error, &[bucket, object]))?.mod_time;
             }
-            uploads.push(multipart_upload_info(&self.deps.node.deployment_id(), bucket, object, &upload_id, fallback));
+            uploads.push(multipart_upload_info(&self.deps, bucket, object, &upload_id, fallback));
         }
         Ok(uploads)
     }
@@ -160,8 +159,9 @@ impl ErasureObjectsErasureMultipart4 for ErasureObjects {
 
     /// A new upload ID, and the directory of the upload.
     fn new_upload_id(&self, bucket: &str, object: &str, mod_time: Timestamp) -> (String, String) {
-        let upload_uuid = format!("{}x{}", must_get_uuid(), mod_time.timestamp_nanos_opt().unwrap_or_default());
-        let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.node.deployment_id(), upload_uuid).as_bytes());
+        let upload = uuid::Uuid::new_v4().into_bytes();
+        let upload_uuid = self.deps.layout.upload_name(upload, mod_time.timestamp_nanos_opt().unwrap_or_default());
+        let upload_id = self.deps.layout.upload_id(&self.deps.node.deployment_id(), &upload_uuid);
         (upload_id, self.get_upload_id_dir(bucket, object, &upload_uuid))
     }
 

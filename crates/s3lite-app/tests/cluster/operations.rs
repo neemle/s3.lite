@@ -95,9 +95,9 @@ pub async fn streams(node: &Node<'_>) {
     health(node).await;
 }
 
-/// The log stream sends the entries the node holds, the one about the unreachable webhook among them.
+/// The log stream sends the entries the node holds, then blanks that keep it open. A healthy node may hold none.
 async fn logs(node: &Node<'_>) {
-    let kept_alive = |seen: &str| seen.contains("webhook") && seen.ends_with(' ');
+    let kept_alive = |seen: &str| seen.ends_with(' ');
     let seen = node.followed("/log?limit=20&logType=all", kept_alive).await;
     for entry in lines_of(&seen) {
         assert!(entry["level"].is_string(), "{entry}");

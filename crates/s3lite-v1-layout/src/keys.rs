@@ -29,14 +29,6 @@ pub(crate) fn clean(path: &str) -> Result<(), LayoutError> {
     })
 }
 
-/// One name of a directory, holding no separator of either kind.
-pub(crate) fn plain_segment(name: &str) -> Result<(), LayoutError> {
-    if name.is_empty() || step(name) || name.contains(['/', '\\', '\0']) {
-        return Err(LayoutError::InvalidPath);
-    }
-    bounded(name)
-}
-
 /// A bucket, or a path that starts at the system directory.
 pub(crate) fn volume(name: &str, system_directory: &str) -> Result<(), LayoutError> {
     let nested = name.contains('/') && name.split('/').next() != Some(system_directory);
