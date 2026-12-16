@@ -59,7 +59,12 @@ async fn replicate(node: &Node<'_>, peer: &Node<'_>, cluster: &Cluster) {
     let (writer, reader) = (client(first), client(second));
     assert_eq!(node.s3("PUT", "/shared", "").await, 200, "a bucket");
     let mirrored = || async { peer.s3("HEAD", "/shared", "").await == 200 };
-    wait_until("the bucket is made on the other site", Duration::from_secs(120), mirrored).await;
+    wait_until(
+        "the bucket is made on the other site",
+        Duration::from_secs(120),
+        mirrored,
+    )
+    .await;
     let content = b"replicated".to_vec();
     let upload = s3c::ObjectUpload::new(
         "shared",

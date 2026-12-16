@@ -155,15 +155,16 @@ fn every_probe_of_a_running_server_succeeds() {
     assert!(status.success(), "the server ended with {status}");
 }
 
+/// Waits for the cluster probe: the readiness probe answers 200 also before the object layer is initialized.
 fn ready(address: &str) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("a runtime");
     let http = http_client();
-    let url = format!("http://{address}/s3lite/health/ready");
+    let url = format!("http://{address}/s3lite/health/cluster");
     let answers = || async { status_of(&http, &url).await == Some(200) };
-    runtime.block_on(wait_until("the server is ready", Duration::from_secs(180), answers));
+    runtime.block_on(wait_until("the server is healthy", Duration::from_secs(180), answers));
 }
 
 fn probes(directory: &TempDir, address: &str) {
