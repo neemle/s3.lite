@@ -18,9 +18,9 @@ use xxhash_rust::xxh64::Xxh64;
 // Erasure - erasure encoding details.
 #[derive(Clone)]
 pub struct Erasure {
-    // The shard coder of this geometry from the disk format; the empty coder of a heal that finds nothing to rebuild
-    // (`Default`) has none.
-    coder: Option<Arc<dyn ShardCoder>>,
+    // The shard coder of this geometry from the disk format, built on first use (a coder costs a matrix; most calls
+    // never need one).
+    coder: Arc<std::sync::OnceLock<Arc<dyn ShardCoder>>>,
     pub data_blocks: usize,
     pub parity_blocks: usize,
     pub block_size: i64,
@@ -32,7 +32,7 @@ pub struct Erasure {
 // The empty coder of a heal that finds nothing to rebuild.
 impl Default for Erasure {
     fn default() -> Self {
-        Erasure { coder: None, data_blocks: 0, parity_blocks: 0, block_size: 0, pool: default_byte_pool() }
+        Erasure { coder: Default::default(), data_blocks: 0, parity_blocks: 0, block_size: 0, pool: default_byte_pool() }
     }
 }
 
@@ -52,12 +52,11 @@ pub fn new_erasure(_ctx: &Ctx, data_blocks: usize, parity_blocks: usize, block_s
         return Err(RequestError::InvalidArgument.into());
     }
 
-    let too_many = || anyhow::Error::new(ShardError::Invalid("more than 256 shards"));
-    let data_shards = u8::try_from(data_blocks).map_err(|_| too_many())?;
-    let parity_shards = u8::try_from(parity_blocks).map_err(|_| too_many())?;
-    let coder = V1Shards.coder(ShardGeometry { data_shards, parity_shards, block_size })?;
+    if data_blocks.saturating_add(parity_blocks) > 256 {
+        return Err(anyhow::Error::new(ShardError::Invalid("more than 256 shards")));
+    }
 
-    Ok(Erasure { coder: Some(Arc::from(coder)), data_blocks, parity_blocks, block_size, pool: default_byte_pool() })
+    Ok(Erasure { coder: Default::default(), data_blocks, parity_blocks, block_size, pool: default_byte_pool() })
 }
 
 impl Erasure {
@@ -72,10 +71,16 @@ impl Erasure {
         ShardIo { drive_timeout, pool: self.pool.clone() }
     }
 
-    // The shard coder of this geometry. A geometry made by `new_erasure` always has one; the empty coder of a heal
-    // that finds nothing to rebuild (`Default`) has none.
+    // The shard coder of this geometry, built on first use. The empty coder of a heal that finds nothing to rebuild
+    // (`Default`) has no data shards to build one from.
     fn encoder(&self) -> Result<&dyn ShardCoder> {
-        self.coder.as_deref().ok_or_else(|| anyhow::Error::new(ShardError::Invalid("no data shards")))
+        if let Some(coder) = self.coder.get() {
+            return Ok(coder.as_ref());
+        }
+        let shards = |count: usize| u8::try_from(count).map_err(|_| ShardError::Invalid("more than 256 shards"));
+        let geometry = ShardGeometry { data_shards: shards(self.data_blocks)?, parity_shards: shards(self.parity_blocks)?, block_size: self.block_size };
+        let coder: Arc<dyn ShardCoder> = Arc::from(V1Shards.coder(geometry)?);
+        Ok(self.coder.get_or_init(|| coder).as_ref())
     }
 
     // EncodeData encodes the given data and returns the erasure-coded data.

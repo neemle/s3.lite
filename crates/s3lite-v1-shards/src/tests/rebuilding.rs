@@ -88,3 +88,10 @@ fn a_set_that_is_not_one_shard_for_every_position_is_not_rebuilt() {
     let refused = Err(ShardError::Invalid("shards of different lengths"));
     assert_eq!(coder(3, 2, 64).rebuild_all(&mut whole), refused);
 }
+
+#[test]
+fn a_set_without_parity_splits_into_its_data_shards_only() {
+    let shards = coder(2, 0, 64).split_block(&pattern(5)).expect("splits");
+    assert_eq!(shards.len(), 2);
+    assert_eq!(shards.concat()[..5], pattern(5)[..]);
+}

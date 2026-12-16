@@ -95,3 +95,45 @@ fn coding_surfaces_invalid_empty_engines_and_missing_shard_sets() {
     let error = erasure.decode_data_and_parity_blocks(&ctx, &mut data).unwrap_err();
     assert!(s3lite_errkit::has(&error, &ShardError::TooFewShards { sound: 1, needed: 2 }));
 }
+
+#[test]
+fn a_geometry_beyond_256_shards_is_refused_and_one_of_exactly_256_codes() {
+    let ctx = Ctx::background();
+    let error = new_erasure(&ctx, 200, 100, 1024).err().unwrap();
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("more than 256 shards")));
+
+    let erasure = new_erasure(&ctx, 255, 1, 1024).unwrap();
+    let data: Vec<u8> = (0..600).map(|i| (i * 7) as u8).collect();
+    let whole = erasure.encode_data(&ctx, &data).unwrap();
+    assert_eq!(whole.len(), 256);
+    let mut lost = whole.clone();
+    lost[3] = Vec::new();
+    erasure.decode_data_and_parity_blocks(&ctx, &mut lost).unwrap();
+    assert_eq!(lost, whole);
+
+    let too_many_data = new_erasure(&ctx, 256, 0, 1024).unwrap();
+    let error = too_many_data.encode_data(&ctx, b"data").unwrap_err();
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("more than 256 shards")));
+}
+
+#[test]
+fn a_set_that_lost_nothing_is_not_changed_by_a_full_rebuild() {
+    let ctx = Ctx::background();
+    let erasure = new_erasure(&ctx, 2, 1, 4).unwrap();
+    let whole = erasure.encode_data(&ctx, b"data").unwrap();
+    let mut same = whole.clone();
+    erasure.decode_data_and_parity_blocks(&ctx, &mut same).unwrap();
+    assert_eq!(same, whole);
+}
+
+#[test]
+fn the_coder_is_built_once_and_only_when_it_is_first_needed() {
+    let ctx = Ctx::background();
+    let erasure = new_erasure(&ctx, 2, 1, 4).unwrap();
+    assert!(erasure.coder.get().is_none(), "a geometry that never codes builds nothing");
+    erasure.encode_data(&ctx, b"data").unwrap();
+    let first = erasure.coder.get().expect("built by the first use") as *const _;
+    erasure.encode_data(&ctx, b"more").unwrap();
+    assert!(std::ptr::eq(first, erasure.coder.get().unwrap()), "the second use keeps it");
+    assert!(erasure.clone().coder.get().is_some(), "a clone shares it");
+}
