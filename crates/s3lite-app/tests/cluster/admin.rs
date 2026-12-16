@@ -49,6 +49,10 @@ impl Node<'_> {
     }
 
     fn signed(&self, method: &str, target: &str, body: &[u8]) -> reqwest::RequestBuilder {
+        self.signed_with(method, target, body, &[])
+    }
+
+    fn signed_with(&self, method: &str, target: &str, body: &[u8], extra: &[(&str, &str)]) -> reqwest::RequestBuilder {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let pair = |part: &str| {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
@@ -65,6 +69,8 @@ impl Node<'_> {
                 ("X-Amz-Checksum-Sha256".to_string(), base64(&Sha256::digest(body))),
             ],
         };
+        let owned = |(name, value): &(&str, &str)| (name.to_string(), value.to_string());
+        sign.headers.extend(extra.iter().map(owned));
         let params = SignParams::new(root_user(), root_password(), "", "us-east-1");
         sign_v4(&mut sign, &params, &hash, s3lite_time::Timestamp::now());
         let url = format!("http://{}{target}", self.address);
@@ -106,6 +112,21 @@ impl Node<'_> {
         let (answered, text) = self.s3(method, target, body).await;
         assert_eq!(answered, status, "{method} {target}: {text}");
         text
+    }
+
+    /// Makes a bucket that locks its objects.
+    pub async fn locked_bucket(&self, name: &str) {
+        let lock = [("X-Amz-Bucket-Object-Lock-Enabled", "true")];
+        let made = self.signed_with("PUT", &format!("/{name}"), b"", &lock).send().await;
+        assert_eq!(made.expect("a reply of the node").status().as_u16(), 200, "{name}");
+    }
+
+    /// An import that is refused: its status and the reply.
+    pub async fn refused_import(&self, archive: &[u8]) -> (u16, String) {
+        let import = self.signed("PUT", "/api/v1/bucket-metadata", archive).send().await;
+        let import = import.expect("an import");
+        let status = import.status().as_u16();
+        (status, import.text().await.unwrap_or_default())
     }
 
     /// The archive with the metadata of the buckets.

@@ -200,7 +200,9 @@ async fn a_delete_of_a_peer_names_a_bucket_before_anything_is_kept_of_it() {
     let (world, _peer) = world_with_peer().await;
     let scope = world.site.bucket_delete_scope().await.unwrap();
     let time = |seconds| Some(pb::Time { seconds: at(seconds).unix(), nanos: 0 });
-    for name in ["../escape", "a/b", ".minio.sys", ""] {
+    // the system volume of the original server, whose name no Rust source holds
+    let original = include_str!("../../../../tests/fixtures/vendor_compat.txt").lines().nth(1).expect("the fixture names the volume");
+    for name in ["../escape", "a/b", original, ""] {
         let delete = pb::BucketOpRequest { scope: scope.clone(), target_created_at: time(1), deleted_at: time(2), ..operation(name, admin_types::SITE_DELETE_BUCKET_BKT_OP) };
         assert!(world.site.peer_bucket_op(&world.layer, &delete).await.is_err(), "{name:?} is no bucket name");
         let kept = crate::read_config(&crate::GLOBAL_CONTEXT, &world.layer, &crate::SrBucketDelete::path(name)).await;

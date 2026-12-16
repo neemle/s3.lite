@@ -4,7 +4,7 @@ use s3lite_ports::cmd::iam_cache::new_iam_cache;
 use s3lite_types::reloc::iam::{new_group_info, new_policy_doc, new_user_identity};
 
 #[test]
-fn a_group_policy_by_itself_can_make_a_user_visible_in_a_bucket() {
+fn a_group_policy_counts_only_for_a_user_with_a_policy_of_its_own() {
     let mut cache = new_iam_cache();
     let credentials = auth::create_credentials("reader", "unit-test-reader-secret").unwrap();
     cache.iam_users_map.insert("reader".into(), new_user_identity(credentials));
@@ -19,6 +19,10 @@ fn a_group_policy_by_itself_can_make_a_user_visible_in_a_bucket() {
     cache.iam_group_policy_map.insert("report-team".into(), new_mapped_policy("reports"));
 
     assert_eq!(cache.effective_user_groups("reader"), ["report-team"]);
+    assert!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "reports").is_empty(), "a group policy alone lists no user");
+
+    // with a mapping of its own, here to a policy that is not there, the group counts
+    cache.iam_user_policy_map.insert("reader".into(), new_mapped_policy("elsewhere"));
     assert!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "unrelated").is_empty());
     assert_eq!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "reports"), "reports");
 }

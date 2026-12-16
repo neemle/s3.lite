@@ -3,7 +3,8 @@
 use crate::admin::{Node, json_of};
 use crate::node::{Cluster, root_password, root_user};
 use crate::probe::{http_client, status_of, wait_until};
-use crate::{bucket, metrics, operations};
+use crate::server::TempDir;
+use crate::{bucket, console, data, metrics, operations};
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use std::time::Duration;
@@ -11,18 +12,27 @@ use std::time::Duration;
 const POLICY: &str = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\
     \"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::photos/*\"]}]}";
 
+/// A transport that no proxy of the environment sees.
+fn direct() -> reqwest::Client {
+    let builder = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(120));
+    builder.build().expect("a transport")
+}
+
 pub fn client(address: &str) -> s3c::Client {
     let creds = credentials::new_static_v4(root_user(), root_password(), "");
     let options = s3c::Options {
         creds,
         region: "us-east-1".to_string(),
-        transport: (),
+        transport: direct(),
         ..Default::default()
     };
     s3c::new(address, options).expect("a client")
 }
 
-pub async fn exercise(cluster: &Cluster) {
+pub async fn exercise(cluster: &Cluster, directory: &TempDir) {
     let [first, second] = &cluster.addresses;
     ready(cluster).await;
     objects(first, second).await;
@@ -30,17 +40,19 @@ pub async fn exercise(cluster: &Cluster) {
     information(&node).await;
     identities(&node, &Node { address: second }).await;
     settings(&node).await;
-    maintenance(&node).await;
+    maintenance(&node, second).await;
     metrics::scrapes(first).await;
+    data::exercise(&node, &Node { address: second }, directory).await;
+    console::served(second).await;
 }
 
 /// The calls that heal, configure, measure and watch the cluster.
-async fn maintenance(node: &Node<'_>) {
+async fn maintenance(node: &Node<'_>, peer: &str) {
     operations::healing(node).await;
     bucket::metadata(node).await;
     operations::keys(node).await;
     operations::speed(node).await;
-    operations::streams(node).await;
+    operations::streams(node, peer).await;
 }
 
 /// Waits until both nodes are alive and one of them makes a bucket.

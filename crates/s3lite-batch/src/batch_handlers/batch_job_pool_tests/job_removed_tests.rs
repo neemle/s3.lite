@@ -118,7 +118,7 @@ async fn a_finished_job_whose_manifest_cannot_be_removed_keeps_its_report() {
     let report = expire_report("job-1");
     write(&store, &report, &expire_report_bytes("job-1", Timestamp::from_secs_nanos(1_000_000_000, 0)));
     write(&store, &manifest("job-1"), &manifest_bytes("job-1"));
-    *store.delete_error.lock().unwrap() = true;
+    *store.delete_error.lock().unwrap() = Some(|| anyhow::anyhow!("the meta volume is not writable"));
     list(&store, &[&report]);
 
     pool.cleanup_reports_once().await;

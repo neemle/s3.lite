@@ -68,10 +68,25 @@ pub enum ShardError {
 impl fmt::Display for ShardError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(what) => write!(out, "invalid shard request: {what}"),
-            Self::TooFewShards { sound, needed } => write!(out, "{sound} sound shards, {needed} needed"),
+            Self::Invalid(what) => match servers_text(what) {
+                Some(text) => out.write_str(text),
+                None => write!(out, "invalid shard request: {what}"),
+            },
+            Self::TooFewShards { .. } => out.write_str("too few shards given"),
         }
     }
+}
+
+// The refusals a client or an operator can be shown keep the words of the original server's coder.
+fn servers_text(what: &str) -> Option<&'static str> {
+    Some(match what {
+        "no data shards" => "cannot create Encoder with less than one data shard or less than zero parity shards",
+        "more than 256 shards" => "cannot create Encoder with more than 256 data+parity shards",
+        "shards of different lengths" => "shard sizes do not match",
+        "no shard has any bytes" => "no shard data",
+        "not one shard for every position" => "too few shards given",
+        _ => return None,
+    })
 }
 
 impl std::error::Error for ShardError {}

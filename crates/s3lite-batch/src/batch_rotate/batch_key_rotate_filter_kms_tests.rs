@@ -9,12 +9,12 @@ fn file(metadata: &[(&str, &str)]) -> FileInfo {
 const KMS_ID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";
 
 #[test]
-fn the_kms_filter_of_a_rotation_lists_the_version_written_with_that_key() {
+fn the_kms_filter_of_a_rotation_leaves_out_only_a_version_written_with_another_key() {
     let rule = BatchKeyRotateFilter { kms_key_id: "rotate".to_string(), ..Default::default() };
     assert!(rule.selects(&file(&[(KMS_ID, "rotate")])));
     assert!(rule.selects(&file(&[(KMS_ID, "arn:aws:kms:rotate")])));
     assert!(!rule.selects(&file(&[(KMS_ID, "other")])));
-    assert!(!rule.selects(&file(&[])), "a version that is not encrypted with a KMS key is not the one the rule asks for");
+    assert!(rule.selects(&file(&[])), "a version without a recorded key is taken, as by the original server");
 }
 
 #[test]

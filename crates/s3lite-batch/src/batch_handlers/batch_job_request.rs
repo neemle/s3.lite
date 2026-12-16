@@ -2,7 +2,7 @@ use crate::prelude::Result;
 use crate::{
     AppState, BATCH_EXPIRE_NAME, BATCH_KEY_ROTATION_NAME, BatchError, BatchJobExpire,
     BatchJobKeyRotateV1, BatchJobReplicateV1, BatchJobSubmitter, ConfigError, ObjectLayer,
-    RequestError, admin_types, delete_config, read_config,
+    RequestError, admin_types, delete_config, is_err_object_not_found, read_config,
     save_config,
 };
 use s3lite_types::cmd::BucketNameInvalid;
@@ -155,7 +155,11 @@ impl BatchJobRequest {
     }
 
 pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
-        delete_config(ctx, &api, &get_job_path(self)).await
+        match delete_config(ctx, &api, &get_job_path(self)).await {
+            // a manifest that is already gone is removed
+            Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) || is_err_object_not_found(&err) => Ok(()),
+            removed => removed,
+        }
     }
 
 pub fn get_job_report_path(&self) -> Result<String> {
