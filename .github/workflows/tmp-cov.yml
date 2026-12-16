@@ -34,11 +34,10 @@ jobs:
       - name: Unit coverage and the ratchet of the crate
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh pkg ${{ matrix.crate }} --unit --lcov
+          scripts/cov_run.sh pkg ${{ matrix.crate }} --unit
       - name: Uncovered lines and branches
         if: always()
         run: |
-          awk -F'[:,]' '/^SF:/{f=substr($0,4)} /^DA:/ && $3==0 {print f" line "$2} /^BRDA:/ && ($NF=="-"||$NF==0) {print f" branch "$2}' .check/cov/${{ matrix.crate }}.lcov | head -200
           jq -r '.data[0].files[] | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/${{ matrix.crate }}.summary.json
       - name: Hand the checkout back to the runner user
         if: always()
