@@ -92,8 +92,9 @@ fn readable(
 
 /// The version a body holds. What the server refuses is refused with its error.
 fn decoded(naming: &V1Naming, record: &[u8]) -> Result<(Version, u64), MetadataError> {
+    let read = body::decode(record);
     body::check(record, naming.legacy_section()).map_err(|error| MetadataError::Refused(error.to_string()))?;
-    body::decode(record)
+    read
 }
 
 pub(super) fn read(
