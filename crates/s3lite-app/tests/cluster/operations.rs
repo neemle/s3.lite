@@ -114,9 +114,28 @@ async fn host_metrics(node: &Node<'_>) {
     assert_eq!(disks, Some(4), "{last}");
 }
 
+/// Every section of the health report, with the addresses of the deployment replaced.
 async fn health(node: &Node<'_>) {
-    let target = "/health-info?syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&deadline=30s";
-    let report = node.finished("GET", target).await;
-    assert!(report.contains("\"version\":\"3\""), "{report}");
-    assert!(report.contains("deploymentID"), "{report}");
+    let sections = "syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&sysnet=true\
+        &syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&s3liteconfig=true";
+    let target = format!("/health-info?{sections}&anonymize=strict&deadline=60s");
+    let report = lines_of(&node.finished("GET", &target).await);
+    let last = report.last().expect("a report");
+    assert_eq!(last["version"], "3", "{last}");
+    for section in ["cpus", "meminfo", "osinfo", "services", "config"] {
+        let nodes = last["sys"][section].as_array().map(Vec::len);
+        assert_eq!(nodes, Some(2), "{section}: {last}");
+    }
+    anonymized(&last["s3lite"]["info"]["servers"], node.address);
+}
+
+/// Both servers, each named by a replaced endpoint, and the address of the asked node nowhere in them.
+fn anonymized(servers: &serde_json::Value, address: &str) {
+    let listed = servers.as_array().expect("the servers");
+    let mut names: Vec<&str> = listed.iter().filter_map(|server| server["endpoint"].as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!((listed.len(), names.len()), (2, 2), "{servers}");
+    assert!(names.iter().all(|name| name.starts_with("pool1.server")), "{servers}");
+    assert!(!servers.to_string().contains(address), "{servers}");
 }

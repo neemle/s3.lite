@@ -9,6 +9,8 @@ mod probe;
 mod admin;
 mod bucket;
 mod calls;
+mod console;
+mod data;
 mod metrics;
 mod node;
 mod operations;
@@ -25,7 +27,7 @@ fn two_nodes_serve_objects_and_the_admin_api_together() {
         .enable_all()
         .build()
         .unwrap();
-    runtime.block_on(calls::exercise(&cluster));
+    runtime.block_on(calls::exercise(&cluster, &directory));
     cluster.stop();
 }
 
