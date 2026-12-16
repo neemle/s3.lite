@@ -66,6 +66,12 @@ fn parts(map: &Map<'_>) -> Result<Parts, MetadataError> {
     Ok(parts)
 }
 
+pub(super) fn names(record: &[u8]) -> Result<(VersionId, DataDirId), MetadataError> {
+    let map = Fields::read(record, &KEYS)?;
+    let id = VersionId(map.read_or_zero(0, Cursor::fixed)?);
+    Ok((id, DataDirId(map.read_or_zero(1, Cursor::fixed)?)))
+}
+
 pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
     let map = Fields::read(record, &KEYS)?;
     let object = ObjectVersion {

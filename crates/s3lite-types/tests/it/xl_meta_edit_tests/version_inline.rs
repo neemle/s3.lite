@@ -1,9 +1,9 @@
 use s3lite_http::internal::http as xhttp;
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::StorageError;
-use s3lite_types::cmd::{FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, OBJECT_TYPE, XlMetaV2, XlMetaV2Version};
+use s3lite_types::cmd::{FileInfoRequest, LEGACY_TYPE, META_TIER_NAME, META_TIER_STATUS, XlMetaV2, XlMetaV2Version};
 use s3lite_types::domain::types::RequestError;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, ids, key, legacy_layout, legacy_object, marker, meta_of, object, request, stored_version, transitioned, with_free_version};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, FREE_VERSION_ID, MARKER_VERSION, SECOND_DIR, SECOND_VERSION, ids, key, legacy_layout, marker, meta_of, object, request, stored_version, transitioned, with_free_version};
 use s3lite_time::Timestamp;
 use crate::xl_meta_edit_tests::constants::SECOND;
 use crate::xl_meta_edit_tests::marker_version::{deletion, is, meta_text, tier_deletion, tiered_meta};
@@ -215,23 +215,6 @@ fn a_free_version_is_skipped_by_the_latest_request_and_found_by_its_id_or_when_n
     let mut undecodable = only_free;
     undecodable.versions[0].meta = XlMetaV2Version::default().encode_msg(Vec::new());
     assert!(is(&undecodable.to_file_info_for(&wanting_free).unwrap_err(), &StorageError::FileNotFound));
-}
-
-#[test]
-fn the_data_directories_and_inline_keys_of_every_version_are_listed() {
-    let mut legacy = XlMetaV2::default();
-    legacy.load_or_convert(&serde_json::to_vec(&legacy_object()).unwrap()).unwrap();
-    assert_eq!(legacy.get_data_dirs().unwrap(), ["legacy"]);
-
-    let mut broken_object = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    broken_object.versions[0].meta = XlMetaV2Version { type_: OBJECT_TYPE, ..Default::default() }.encode_msg(Vec::new());
-    assert_eq!(broken_object.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV2 unexpectedly nil");
-    let mut broken_legacy = legacy;
-    broken_legacy.versions[0].meta = XlMetaV2Version { type_: LEGACY_TYPE, ..Default::default() }.encode_msg(Vec::new());
-    assert_eq!(broken_legacy.get_data_dirs().unwrap_err().to_string(), "obj.ObjectV1 unexpectedly nil");
-    let mut garbage = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    garbage.versions[0].meta = vec![0xc1];
-    assert!(garbage.get_data_dirs().is_err());
 }
 
 #[test]

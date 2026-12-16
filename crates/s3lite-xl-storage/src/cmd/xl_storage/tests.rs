@@ -51,6 +51,7 @@ mod open_drive_fixtures;
 use open_drive_fixtures::*;
 
 mod damaged_inline;
+mod metadata_port;
 mod failing_reads;
 mod os_faults;
 mod crash_order;

@@ -72,4 +72,8 @@ impl MetadataFormat for V1MetadataFormat {
             .map(|marker| self.sealer().seal(marker, writer_stamp))
             .transpose()
     }
+
+    fn referenced_data(&self, journal: &Journal) -> Result<Vec<Vec<u8>>, MetadataError> {
+        rules::referenced::data(journal)
+    }
 }

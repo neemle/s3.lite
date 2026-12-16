@@ -1,8 +1,9 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::{
-    XlMetaV2, is_xl2_v1_format, meta_data_pool_put,
-};
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::cmd::{is_xl2_v1_format, meta_data_pool_put};
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::Journal;
 use crate::prelude::Result;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
@@ -12,8 +13,22 @@ use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::cmd::os_unix::read_dir_fn;
 use std::collections::HashSet;
 use uuid::Uuid;
-use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, marshal_xl_meta, stale_inline_entries};
+use crate::cmd::xl_storage::error_glob::abandoned_base_dir;
+use crate::cmd::xl_storage::metadata_format::metadata_format;
 use crate::cmd::xl_storage::XlStorage;
+
+/// Drops the inline entries whose name no version refers to and tells whether it dropped any. A name that is not UTF-8
+/// is damage the checksum of xl.meta does not cover (no writer produces it): such an entry stays.
+pub(super) fn forget_unreferenced_inline(journal: &mut Journal, referenced: &[Vec<u8>]) -> bool {
+    let kept: HashSet<&[u8]> = referenced.iter().map(Vec::as_slice).collect();
+    let before = journal.inline.len();
+    journal.inline.retain(|item| kept.contains(item.key.as_slice()) || std::str::from_utf8(&item.key).is_err());
+    let dropped = journal.inline.len() < before;
+    if dropped {
+        journal.inline_tail.clear();
+    }
+    dropped
+}
 
 impl XlStorage {
 // CleanAbandonedData will read metadata of the object on disk
@@ -32,41 +47,28 @@ impl XlStorage {
         if !is_xl2_v1_format(&buffer) {
             return Ok(());
         }
-        let mut xl = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl.load_or_convert(&buffer)?;
-        let want_dirs = self.delete_stray_data_dirs(ctx, &volume_dir, path, &xl).await?;
+        let format = metadata_format(self.host.xl_meta_settings());
+        let mut journal = format.decode(&buffer).map_err(|_| StorageError::FileCorrupt)?;
+        let referenced = format.referenced_data(&journal).map_err(|_| StorageError::FileCorrupt)?;
+        self.delete_stray_data_dirs(ctx, &volume_dir, path, &referenced).await?;
 
         // Do the same for inline data
-        // The list of the inline keys fails only for a section that is not valid, which a loaded xl.meta never has
-        // (see marshal_xl_meta).
-        let stale_inline = stale_inline_entries(&xl, &want_dirs).expect("the inline data of a loaded xl.meta is valid");
-
-        // Nothing to delete
-        if stale_inline.is_empty() {
-            return Ok(());
-        }
-
-        // Delete excessive inline entries.
-        let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
-        // The list names a key that is not UTF-8 by its lossy form, which no stored key matches. No writer produces such
-        // a key, but the checksum of xl.meta does not cover the inline data: a damaged file is left as it is.
-        if !xl.data.remove(&dir_refs) {
+        if !forget_unreferenced_inline(&mut journal, &referenced) {
             meta_data_pool_put(buffer);
             return Ok(());
         }
         // The metadata that goes back to the drive is the cleaned one, not the bytes that were read.
-        let wbuf = marshal_xl_meta(&xl);
+        let wbuf = format.encode(&journal).expect("a decoded journal encodes");
         let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
         meta_data_pool_put(wbuf);
         meta_data_pool_put(buffer);
         result
     }
 
-/// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
-    /// returns the data directories the metadata does reference.
-    pub(super) async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, xl: &XlMetaV2) -> Result<Vec<String>> {
+/// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference.
+    pub(super) async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, referenced: &[Vec<u8>]) -> Result<()> {
         let base_dir = abandoned_base_dir(volume_dir, path);
-        let mut found_dirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
+        let mut found_dirs: HashSet<String> = HashSet::with_capacity(referenced.len());
         read_dir_fn(&*self.host, &base_dir, |name: String, typ: FileMode| -> Result<()> {
             if !typ.is_dir() {
                 return Ok(());
@@ -78,11 +80,10 @@ impl XlStorage {
             }
             Ok(())
         })?;
-        let want_dirs = xl.get_data_dirs()?;
 
         // Delete all directories we expect to be there.
-        for directory in want_dirs.iter() {
-            found_dirs.remove(directory);
+        for directory in referenced {
+            found_dirs.remove(String::from_utf8_lossy(directory).as_ref());
         }
 
         // Delete excessive directories.
@@ -93,6 +94,6 @@ impl XlStorage {
             disk_health_check_ok(ctx, error.as_ref().err());
             error?;
         }
-        Ok(want_dirs)
+        Ok(())
     }
 }

@@ -4,6 +4,7 @@
 mod approved_behaviour;
 mod layout_names;
 mod layout_paths;
+mod metadata_records;
 mod shard_coding;
 mod shard_damage;
 mod shard_placement;

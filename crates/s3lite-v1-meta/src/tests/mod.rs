@@ -10,6 +10,7 @@ mod legacy;
 mod listing;
 mod merge;
 mod older;
+mod referenced;
 mod renaming;
 mod replacement;
 mod rules;
