@@ -215,3 +215,22 @@ async fn a_state_is_not_saved_while_its_site_group_cannot_be_read_or_written() {
     assert!(world.site.save_to_disk(changed).await.is_err());
     assert_eq!(world.site.state_snapshot().0.peers, state.peers, "the state in use is unchanged");
 }
+
+#[tokio::test]
+async fn a_state_file_that_is_not_a_state_names_no_site_group() {
+    let (world, _peer) = world_with_peer().await;
+    keep(&world, "config/site-replication/state.json", b"not a state").await;
+
+    assert!(world.site.bucket_delete_scope().await.is_err());
+}
+
+#[tokio::test]
+async fn a_state_whose_own_file_cannot_be_written_after_its_site_group_is_not_taken_into_use() {
+    let (world, _peer) = world_with_peer().await;
+    let (state, _) = world.site.state_snapshot();
+
+    world.objects.fail_after("put", 1);
+
+    assert!(world.site.save_to_disk(regrouped(&state, &[LOCAL_ID], at(9))).await.is_err());
+    assert_eq!(world.site.state_snapshot().0.peers, state.peers, "the state in use is unchanged");
+}
