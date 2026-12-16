@@ -137,3 +137,11 @@ fn the_coder_is_built_once_and_only_when_it_is_first_needed() {
     assert!(std::ptr::eq(first, erasure.coder.get().unwrap()), "the second use keeps it");
     assert!(erasure.clone().coder.get().is_some(), "a clone shares it");
 }
+
+#[test]
+fn the_coder_refuses_more_parity_shards_than_a_shard_number_counts() {
+    let mut erasure = Erasure::default();
+    erasure.parity_blocks = 256;
+    let error = erasure.encode_data(&Ctx::background(), b"data").unwrap_err();
+    assert!(s3lite_errkit::has(&error, &ShardError::Invalid("more than 256 shards")));
+}

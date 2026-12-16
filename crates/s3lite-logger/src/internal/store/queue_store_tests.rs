@@ -230,3 +230,14 @@ impl Drop for QueueDirectory {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+#[test]
+fn deleting_an_entry_whose_file_is_not_there_reports_it() {
+    let directory = QueueDirectory::new();
+    let queue = directory.store(1, ".log");
+    queue.open().unwrap();
+
+    let error = queue.delete_key(&parse_key("never-stored.log")).unwrap_err();
+
+    assert_eq!(error.downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::NotFound);
+}
