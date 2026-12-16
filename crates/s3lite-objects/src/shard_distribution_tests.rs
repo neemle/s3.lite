@@ -1,6 +1,9 @@
 //! The shard distribution of a new version comes from the format crate the object layer was given.
 
 use crate::object_layer_deps::ObjectLayerDeps;
+use crate::restore_generation_tests::object_upload::hello_body;
+use crate::restore_generation_tests::{erasure_set, missing_version};
+use crate::ErasureObjects;
 use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
 use s3lite_stored_model::{SetPlacement, ShardError, ShardGeometry};
 use s3lite_types::cmd::new_file_info;
@@ -54,4 +57,38 @@ fn a_set_the_format_cannot_number_is_an_error_and_not_a_default() {
     assert!(format!("{refused:#}").contains("refused"), "{refused:#}");
     let too_wide = ObjectLayerDeps::standalone().place_shards(new_file_info("bucket/object", 200, 100), "bucket", "object");
     assert!(too_wide.is_err(), "300 drives hold more shards than a shard number can name");
+}
+
+/// A format that can number no set.
+struct Unnumbered;
+
+impl ShardFormat for Unnumbered {
+    fn set_of(&self, _name: &[u8], _placement: &SetPlacement) -> Result<usize, ShardError> {
+        Ok(0)
+    }
+
+    fn distribution(&self, _bucket: &str, _name: &[u8], _drives: usize) -> Result<Vec<u8>, ShardError> {
+        Err(ShardError::Invalid("unnumbered"))
+    }
+
+    fn coder(&self, _geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError> {
+        Err(ShardError::Invalid("no coder"))
+    }
+}
+
+#[tokio::test]
+async fn no_write_of_a_new_version_starts_on_a_set_the_format_cannot_number() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let mut deps = (*set.deps).clone();
+    deps.shard_format = Arc::new(Unnumbered);
+    let set = ErasureObjects { deps: Arc::new(deps), ..set };
+
+    let put = set.put_object("reports", "report.csv", &mut hello_body(), Default::default()).await.map(drop);
+    let cached = set.put_metacache_object("blocks/0", &mut hello_body(), Default::default()).await.map(drop);
+    let tiered = set.decom_tiered_object("reports", "report.csv", Default::default(), Default::default()).await;
+
+    for refused in [put, cached, tiered] {
+        let error = refused.unwrap_err();
+        assert!(format!("{error:#}").contains("unnumbered"), "{error:#}");
+    }
 }

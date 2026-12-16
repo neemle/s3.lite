@@ -58,6 +58,8 @@ mod multipart_pools_tests;
 #[cfg(test)]
 mod bucket_delete_tests;
 #[cfg(test)]
+mod bucket_site_delete_tests;
+#[cfg(test)]
 mod bucket_delete_walk_tests;
 #[cfg(test)]
 mod walk_verdict_tests;

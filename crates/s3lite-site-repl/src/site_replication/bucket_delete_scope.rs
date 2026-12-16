@@ -68,7 +68,7 @@ impl SiteReplicationSys {
             Err(error) => return Err(error),
         };
         let document = SrScope { id: next_scope(scope, &old, new), state_hash: state_hash(buffer) };
-        save_config(&GLOBAL_CONTEXT, obj_api, SCOPE_FILE, &serde_json::to_vec(&document)?).await
+        save_config(&GLOBAL_CONTEXT, obj_api, SCOPE_FILE, &serde_json::to_vec(&document).unwrap_or_default()).await
     }
 
     /// The site group a delete of a bucket belongs to now; an error while it is not known.
