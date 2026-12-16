@@ -8,7 +8,7 @@ fn written(versions: Vec<s3lite_stored_model::Version>) -> Vec<u8> {
     codec().encode(&journal(versions)).unwrap()
 }
 
-fn read(record: &[u8]) -> Option<StoredRecord> {
+fn read(record: &[u8]) -> StoredRecord {
     codec().read_stored(record).unwrap()
 }
 
@@ -17,7 +17,7 @@ fn refusal(record: &[u8]) -> String {
 }
 
 fn names(record: &[u8]) -> Result<Vec<String>, MetadataError> {
-    codec().stored_names(&read(record).unwrap())
+    codec().stored_names(&read(record))
 }
 
 fn dashed(byte: u8) -> String {
@@ -27,7 +27,7 @@ fn dashed(byte: u8) -> String {
 
 /// A record of no version with the given section of inline data.
 fn holding(section: &[u8]) -> StoredRecord {
-    read(&container(&[3, 3, 0], section)).unwrap()
+    read(&container(&[3, 3, 0], section))
 }
 
 fn section(keys: &[&[u8]]) -> Vec<u8> {
@@ -41,7 +41,7 @@ fn section(keys: &[&[u8]]) -> Vec<u8> {
 fn dropped(keys: &[&[u8]], kept: &[&str]) -> Option<Vec<u8>> {
     let kept: Vec<String> = kept.iter().map(ToString::to_string).collect();
     let written = codec().drop_unreferenced(&holding(&section(keys)), &kept)?;
-    Some(read(&written).unwrap().inline)
+    Some(read(&written).inline)
 }
 
 #[test]
@@ -49,16 +49,6 @@ fn the_versions_of_a_record_name_their_data() {
     let record = written(vec![wrap(object(1, TIME)), marker(2, TIME), wrap(object(0, TIME))]);
     let expected = [dashed(101), dashed(1), dashed(100), "null".to_string()];
     assert_eq!(names(&record).unwrap(), expected);
-}
-
-#[test]
-fn a_record_that_is_not_indexed_stays_with_the_caller() {
-    for record in [&b"not metadata"[..], b"XL2 ", b"XL2 \x01\x00\x03\x00", b"XL2 1   x"] {
-        assert_eq!(read(record), None);
-    }
-    for record in [&b"XL2 \x01\x00\x02\x00x"[..], b"XL2 \x02\x00\x03\x00x"] {
-        assert_eq!(read(record), None);
-    }
 }
 
 #[test]
@@ -88,18 +78,6 @@ fn a_damaged_container_is_refused_as_the_server_refuses_it() {
     }
 }
 
-#[test]
-fn a_version_the_server_writes_again_stays_with_the_caller() {
-    let entries = pieces(&written(vec![marker(1, TIME)]));
-    assert_eq!(read(&file(3, 1, &entries)), None);
-    assert!(read(&file(3, 2, &entries)).is_some());
-    let mut compressed = pieces(&written(vec![wrap(object(1, TIME))]));
-    assert!(read(&file(3, 2, &compressed)).is_some());
-    compressed[0].1 = b"PartIdx-Internal-compression\xc4\x15klauspost/compress/s2".to_vec();
-    assert_eq!(read(&file(3, 2, &compressed)), None);
-    assert!(read(&file(3, 3, &compressed)).is_some());
-}
-
 /// A header of the given form with every field it has.
 fn header(form: u8) -> Vec<u8> {
     let fields = [4, 5, 7][usize::from(form) - 1];
@@ -119,7 +97,7 @@ fn header(form: u8) -> Vec<u8> {
 #[test]
 fn a_header_of_every_form_keeps_what_it_says() {
     for form in 1..=3 {
-        let record = read(&file(form, 3, &vec![(header(form), vec![0x80])])).unwrap();
+        let record = read(&file(form, 3, &vec![(header(form), vec![0x80])]));
         let found = record.versions[0].header;
         assert_eq!(
             (found.id, found.modified_ns, found.kind, found.flags),

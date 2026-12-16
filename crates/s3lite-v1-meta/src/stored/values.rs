@@ -4,11 +4,16 @@ use s3lite_stored_model::Entries;
 
 use crate::body::{Field, Value, get};
 
-pub(super) fn scalar<'value>(record: &'value Value, fields: &[Field], name: &str) -> &'value [u8] {
-    match get(record, fields, name) {
+/// The encoded form of a single value; empty for anything else.
+pub(super) fn encoded(value: Option<&Value>) -> &[u8] {
+    match value {
         Some(Value::Scalar(found)) => found,
         _ => &[],
     }
+}
+
+pub(super) fn scalar<'value>(record: &'value Value, fields: &[Field], name: &str) -> &'value [u8] {
+    encoded(get(record, fields, name))
 }
 
 pub(super) fn integer(value: &[u8]) -> i64 {
@@ -34,10 +39,7 @@ pub(super) fn identifier(record: &Value, fields: &[Field], name: &str) -> [u8; 1
 
 /// The bytes of a text or binary value.
 pub(super) fn payload(value: &Value) -> Vec<u8> {
-    let found = match value {
-        Value::Scalar(found) => found.as_slice(),
-        _ => &[],
-    };
+    let found = encoded(Some(value));
     let read = msgp::read_bytes_zc(found).or_else(|_| msgp::read_map_key_zc(found));
     read.map(|(bytes, _)| bytes.to_vec()).unwrap_or_default()
 }

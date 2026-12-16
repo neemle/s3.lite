@@ -64,17 +64,11 @@ struct Reading<'naming> {
 
 impl Reading<'_> {
     /// The version at the start of `bytes`, and how long it is.
-    fn version(&mut self, bytes: &[u8]) -> Result<usize> {
+    fn version(&mut self, bytes: &[u8]) -> Result<(Value, usize)> {
         let section = self.naming.legacy_section();
         let (mut version, length) = body::read(bytes, section, self.previous.take())?;
         loaded::normalised(self.naming, BODIES, &mut version);
-        self.previous = Some(version);
-        Ok(length)
-    }
-
-    fn header(&self) -> Result<StoredHeader, MetadataError> {
-        let version = self.previous.as_ref().ok_or(MetadataError::Damaged)?;
-        derived::header(self.naming, version)
+        Ok((version, length))
     }
 
     /// The versions of the array at the start of `bytes`, and what follows it.
@@ -86,11 +80,12 @@ impl Reading<'_> {
         let (count, mut rest) = header.map_err(|error| refused(msgp::wrap_error(error, &["Versions"])))?;
         let mut found = Vec::new();
         for at in 0..count {
-            let length = self
+            let (version, length) = self
                 .version(rest)
                 .map_err(|error| refused(msgp::wrap_error(error, &["Versions", &at.to_string()])))?;
             let (body, after) = rest.split_at(length);
-            let header = self.header()?;
+            let header = derived::header(self.naming, &version)?;
+            self.previous = Some(version);
             let body = body.to_vec();
             found.push(StoredVersion { header, body });
             rest = after;
@@ -147,10 +142,11 @@ fn map(naming: &V1Naming, bytes: &[u8]) -> Result<Vec<StoredVersion>, MetadataEr
 
 pub(super) fn read(naming: &V1Naming, record: &[u8]) -> Result<StoredRecord, MetadataError> {
     let (minor, rest) = minor_of(record).map_err(refused)?;
-    let (payload, inline) = match minor {
-        0 => (rest, Vec::new()),
-        1 | 2 => wrapped(minor, rest)?,
-        _ => return Err(refused(UNKNOWN)),
+    // a later form with anything behind its signature has an index and does not come here
+    let (payload, inline) = if minor == 0 {
+        (rest, Vec::new())
+    } else {
+        wrapped(minor, rest)?
     };
     let versions = map(naming, payload)?;
     Ok(StoredRecord { versions, inline })

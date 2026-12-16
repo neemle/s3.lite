@@ -55,6 +55,7 @@ mod metadata_naming;
 mod metadata_bodies;
 mod metadata_loading;
 mod metadata_port;
+mod metadata_reference;
 mod failing_reads;
 mod os_faults;
 mod crash_order;

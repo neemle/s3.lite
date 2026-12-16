@@ -3,7 +3,7 @@
 use s3lite_msgp as msgp;
 use s3lite_stored_model::{MetadataError, StoredVersion};
 
-use super::values::{entries, integer, items, payload, unsigned};
+use super::values::{encoded, entries, integer, items, payload, unsigned};
 use super::{DELETE_MARKER, FORM, OBJECT, derived};
 use crate::body::{self, Field, OBJECT_FIELDS, Value, get, get_mut};
 use crate::naming::V1Naming;
@@ -90,7 +90,7 @@ fn marker_times(naming: &V1Naming, version: Value) -> Result<Option<StoredVersio
 fn discard(object: &mut Value) -> bool {
     let sizes: Vec<i64> = items(object, OBJECT_FIELDS, "PartASizes")
         .iter()
-        .map(|size| integer(&payload_of_number(size)))
+        .map(|size| integer(encoded(Some(size))))
         .collect();
     let empty = Value::Scalar(msgp::append_bytes(Vec::new(), &[]));
     let (mut changed, mut cleared) = (false, true);
@@ -109,13 +109,6 @@ fn discard(object: &mut Value) -> bool {
         body::clear(object, OBJECT_FIELDS, "PartIdx");
     }
     changed
-}
-
-fn payload_of_number(value: &Value) -> Vec<u8> {
-    match value {
-        Value::Scalar(found) => found.clone(),
-        _ => Vec::new(),
-    }
 }
 
 /// The object written again when a part of it lost its index.
