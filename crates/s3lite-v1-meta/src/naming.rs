@@ -112,6 +112,13 @@ impl V1Naming {
             .next()
     }
 
+    /// Where the server finds the internal entry `name`: the key spelled exactly that way, else the first alias of it.
+    pub(crate) fn position<V>(&self, entries: &[(Vec<u8>, V)], name: &str) -> Option<usize> {
+        let exact = [self.decoded_prefix.as_bytes(), name.as_bytes()].concat();
+        let found = entries.iter().position(|(key, _)| *key == exact);
+        found.or_else(|| entries.iter().position(|(key, _)| self.means(key, name)))
+    }
+
     /// Whether the key names the internal entry `name` in the spelling it is read in, by any vendor the drive knows.
     pub(crate) fn means(&self, key: &[u8], name: &str) -> bool {
         let spelled = self.read_spelling(key).unwrap_or_else(|| key.to_vec());

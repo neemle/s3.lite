@@ -38,7 +38,7 @@ impl Decoder<'_> {
             Shape::Array(item) => self.array(*item, bytes),
             Shape::Map(value) => self.map(*value, bytes),
             Shape::Nilable(_) if msgp::is_nil(bytes) => msgp::read_nil_bytes(bytes).map(|rest| (Value::Nil, rest)),
-            Shape::Nilable(value) => self.value(*value, previous, bytes),
+            Shape::Nilable(value) => self.value(*value, None, bytes),
             Shape::Record(fields) => self.record(fields, previous, bytes),
         }
     }
@@ -66,7 +66,8 @@ impl Decoder<'_> {
         Ok((Value::Map(entries), rest))
     }
 
-    /// A record read over an earlier one keeps the fields it does not name, save those that may be left out.
+    /// A record read over an earlier one keeps the fields it does not name, save those that may be left out. A record
+    /// that may be nil is never read over an earlier one: the server builds it anew, so the later replaces the first.
     fn record<'record>(
         &self,
         fields: &'static [Field],

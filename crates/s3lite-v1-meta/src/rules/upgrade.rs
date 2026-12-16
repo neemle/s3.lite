@@ -7,7 +7,7 @@ pub(crate) const AFFECTED_AFTER: u64 = 1_701_471_618;
 pub(crate) const AFFECTED_BEFORE: u64 = 1_730_156_418;
 pub(crate) const SMALL_PART: i64 = 8 << 20;
 const TIMES: [&str; 2] = ["replica-timestamp", "replication-timestamp"];
-const MARKS: [&[u8]; 2] = [b"PartIdx", b"-Internal-compression\xc4\x15klauspost/compress/s2"];
+const MARKS: [&[u8]; 2] = [b"\xa7PartIdx", b"-Internal-compression\xc4\x15klauspost/compress/s2"];
 
 pub(crate) struct Loaded<'record> {
     pub(crate) kind: VersionKind,
@@ -37,7 +37,7 @@ fn discard_indexes(parts: &mut Parts) -> bool {
 pub(crate) fn in_utc(value: &[u8]) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(value).ok().filter(|text| text.is_ascii())?;
     let time = DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&Utc);
-    let digits = format!("{:09}", time.nanosecond() % 1_000_000_000);
+    let digits = format!("{:09}", time.nanosecond());
     let fraction = digits.trim_end_matches('0');
     let point = if fraction.is_empty() { "" } else { "." };
     Some(format!("{}{point}{fraction}Z", time.format("%Y-%m-%dT%H:%M:%S")).into_bytes())

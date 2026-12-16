@@ -37,10 +37,15 @@ fn rekey(version: &mut Value, spelling: impl Fn(&[u8]) -> Option<Vec<u8>>) {
 }
 
 fn times_in_utc(naming: &V1Naming, version: &mut Value) {
-    for (key, value) in map_of(version, &MAPS[0]).into_iter().flatten() {
-        if TIMES.iter().any(|name| naming.means(key, name))
-            && let Some(converted) = upgrade::in_utc(&payload(value))
-        {
+    let Some(entries) = map_of(version, &MAPS[0]) else {
+        return;
+    };
+    for name in TIMES {
+        let Some(at) = naming.position(entries, name) else {
+            continue;
+        };
+        let value = &mut entries[at].1;
+        if let Some(converted) = upgrade::in_utc(&payload(value)) {
             *value = Value::Scalar(msgp::append_bytes(Vec::new(), &converted));
         }
     }
@@ -129,7 +134,7 @@ pub(super) fn indexed(naming: &V1Naming, bodies: u8, stored: StoredVersion) -> R
         let fixed = found.map(|version| part_index(naming, version)).transpose()?;
         current = fixed.flatten().unwrap_or(current);
     }
-    if bodies < 2 && kind == DELETE_MARKER {
+    if bodies < 2 && current.header.kind == DELETE_MARKER {
         let found = read(naming, bodies, &current.body);
         let fixed = found.map(|version| marker_times(naming, version)).transpose()?;
         current = fixed.flatten().unwrap_or(current);
