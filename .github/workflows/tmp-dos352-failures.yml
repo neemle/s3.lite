@@ -1,0 +1,46 @@
+name: tmp-dos352-failures
+on:
+  push:
+    branches: ['tmp/DOS-352-it-fixcheck']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  failures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      S3LITE_TMPFS_SIZE: 10g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false"
+      - name: Integration tests of the workspace, instrumented
+        run: |
+          mkdir -p .check
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_integration.sh run > .check/integration.log 2>&1 || true
+          grep -nE "^test result: FAILED|^error: test failed|^error: [0-9]+ targets? failed|^    [a-z_A-Z0-9:]+$|^\s+--test |^\s+`-p" .check/integration.log || true
+      - name: Failure messages
+        if: always()
+        run: awk '/^failures:$/{on=1} /^test result:/{if(on)print; on=0} on' .check/integration.log | head -c 600000
+      - name: Test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-log
+          path: .check/integration.log
+          include-hidden-files: true
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
