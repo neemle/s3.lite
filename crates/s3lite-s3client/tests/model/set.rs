@@ -12,7 +12,10 @@ fn entries_are_added_and_removed() {
     names.add_entry("b");
     names.add_entry("a");
     names.remove_entries("none");
-    assert_eq!((names.length(), names.to_slice()), (2, vec!["a".to_string(), "b".to_string()]));
+    assert_eq!(
+        (names.length(), names.to_slice()),
+        (2, vec!["a".to_string(), "b".to_string()])
+    );
     names.remove_entries("a");
     assert_eq!((names.includes("a"), names.includes("b")), (false, true));
 }

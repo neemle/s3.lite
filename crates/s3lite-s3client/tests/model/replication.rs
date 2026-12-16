@@ -20,7 +20,10 @@ fn two_rules() -> Config {
 fn an_added_rule_is_enabled_for_everything() {
     let config = two_rules();
     let rule = &config.rules[0];
-    assert_eq!((rule.id.as_str(), rule.priority, rule.status.as_str()), ("first", 1, "Enabled"));
+    assert_eq!(
+        (rule.id.as_str(), rule.priority, rule.status.as_str()),
+        ("first", 1, "Enabled")
+    );
     assert_eq!(rule.destination.bucket, "arn:first");
     assert_eq!(rule.existing_object_replication.status, "Enabled");
     assert_eq!(rule.delete_replication.status, "Enabled");
@@ -59,7 +62,11 @@ fn a_rule_is_removed_once() {
 #[test]
 fn the_name_of_a_metric_is_its_text() {
     let text = String::from("total");
-    let names = [MetricName::from("total"), MetricName::from(&text), MetricName::from(text.clone())];
+    let names = [
+        MetricName::from("total"),
+        MetricName::from(&text),
+        MetricName::from(text.clone()),
+    ];
     for name in names {
         assert_eq!(name.to_string(), "total");
     }

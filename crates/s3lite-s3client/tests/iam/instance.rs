@@ -65,7 +65,10 @@ async fn a_missing_role_or_a_refusal_is_reported() {
         roles: Resp::ok(),
         ..Default::default()
     };
-    assert_eq!(no_role.ask().await.0, "REFUSED No IAM roles attached to this EC2 service");
+    assert_eq!(
+        no_role.ask().await.0,
+        "REFUSED No IAM roles attached to this EC2 service"
+    );
     let no_list = Service {
         roles: Resp::new(404).body(b"nothing"),
         ..Default::default()

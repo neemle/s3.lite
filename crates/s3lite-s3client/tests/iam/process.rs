@@ -47,9 +47,11 @@ pub async fn ask(role: &str, environment: Vec<(&'static str, String)>) -> String
         .expect("joined")
         .expect("a process");
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    let line = text
-        .lines()
-        .find_map(|line| line.find("GOT ").or_else(|| line.find("REFUSED ")).map(|at| &line[at..]));
+    let line = text.lines().find_map(|line| {
+        line.find("GOT ")
+            .or_else(|| line.find("REFUSED "))
+            .map(|at| &line[at..])
+    });
     line.unwrap_or_else(|| panic!("no answer: {text}")).to_string()
 }
 

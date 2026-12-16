@@ -18,7 +18,11 @@ fn the_host_and_the_port_are_told_apart() {
         ("[::1", "[::1", ""),
     ] {
         let url = with_host(host);
-        assert_eq!((url.hostname(), url.port()), (name.to_string(), port.to_string()), "{host}");
+        assert_eq!(
+            (url.hostname(), url.port()),
+            (name.to_string(), port.to_string()),
+            "{host}"
+        );
     }
 }
 
@@ -33,5 +37,8 @@ fn the_text_of_a_url_holds_every_part() {
     assert_eq!(url.to_string(), "https://server:9000/bucket?list-type=2");
     assert_eq!(with_host("server").string(), "server");
     let converted = url.to_net_url();
-    assert_eq!((converted.host.as_str(), converted.path.as_str()), ("server:9000", "/bucket"));
+    assert_eq!(
+        (converted.host.as_str(), converted.path.as_str()),
+        ("server:9000", "/bucket")
+    );
 }

@@ -15,7 +15,8 @@ async fn answer(reply: Resp) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_endpoint_of_the_container_is_asked_with_its_token() {
-    let body = r#"{"AccessKeyId":"key","SecretAccessKey":"secret","Token":"session","Expiration":"2999-01-01T00:00:00Z"}"#;
+    let body =
+        r#"{"AccessKeyId":"key","SecretAccessKey":"secret","Token":"session","Expiration":"2999-01-01T00:00:00Z"}"#;
     let fake = Fake::start(move |_| json(body)).await;
     let mut environment = full_uri(&fake);
     environment.push(("AWS_CONTAINER_AUTHORIZATION_TOKEN", "pass".into()));

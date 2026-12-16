@@ -1,9 +1,9 @@
 //! What the client reads from the headers of a reply and from a reply that refuses without an error document.
 use crate::endpoint::{client, constant};
+use s3lite_s3client::encrypt;
 use s3lite_s3client::{
     GetObjectOptions, GetObjectTaggingOptions, ObjectInfo, PutObjectOptions, StatObjectOptions, to_error_response,
 };
-use s3lite_s3client::encrypt;
 use s3lite_testkit::scripted_http::Resp;
 
 fn with_headers(status: u16, headers: &[(&str, &str)]) -> Resp {
@@ -28,7 +28,10 @@ async fn full_info() -> ObjectInfo {
             ("x-amz-meta-owner", "ann"),
             ("x-amz-tagging", "area=a"),
             ("x-amz-tagging-count", "1"),
-            ("x-amz-expiration", "expiry-date=\"Fri, 21 Dec 2012 00:00:00 GMT\", rule-id=\"r\""),
+            (
+                "x-amz-expiration",
+                "expiry-date=\"Fri, 21 Dec 2012 00:00:00 GMT\", rule-id=\"r\"",
+            ),
             ("x-amz-checksum-crc32", "c32"),
             ("x-amz-checksum-crc32c", "c32c"),
             ("x-amz-checksum-sha1", "s1"),
@@ -81,7 +84,9 @@ async fn every_form_of_a_date_is_read() {
         assert_eq!(info.last_modified.timestamp(), 784_111_777, "{date}");
         assert_eq!(info.expires.timestamp(), 784_111_777, "{date}");
     }
-    let refused = stat(with_headers(200, &[("Last-Modified", "yesterday")])).await.unwrap_err();
+    let refused = stat(with_headers(200, &[("Last-Modified", "yesterday")]))
+        .await
+        .unwrap_err();
     assert_eq!(to_error_response(&refused).code, "InternalError");
 }
 
@@ -132,7 +137,10 @@ async fn the_headers_of_a_refusal_complete_it() {
         ],
     );
     let response = tagging_refusal(reply).await;
-    assert_eq!((response.request_id.as_str(), response.host_id.as_str()), ("request", "host"));
+    assert_eq!(
+        (response.request_id.as_str(), response.host_id.as_str()),
+        ("request", "host")
+    );
     assert_eq!(response.message, "Region does not match, expecting region 'eu-west-1'.");
 }
 
@@ -148,7 +156,10 @@ async fn the_encryption_of_a_request_is_sent_in_its_headers() {
         .await
         .expect("read");
     let sent = fake.last();
-    assert_eq!(sent.header("x-amz-server-side-encryption-customer-algorithm"), Some("AES256"));
+    assert_eq!(
+        sent.header("x-amz-server-side-encryption-customer-algorithm"),
+        Some("AES256")
+    );
     assert!(sent.header("x-amz-server-side-encryption-customer-key-md5").is_some());
     assert!(encrypt::new_ssec(&[7; 31]).is_err());
 }

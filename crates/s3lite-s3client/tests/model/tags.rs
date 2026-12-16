@@ -34,7 +34,10 @@ fn a_query_with_a_repeated_name_or_too_many_names_is_refused() {
     let repeated = tags::parse_object_tags("area=a&area=b").unwrap_err();
     assert_eq!(code_of(&repeated), "InvalidTag");
     let many = tags::parse_object_tags(&numbered(11)).unwrap_err();
-    assert_eq!((code_of(&many), many.to_string().contains("10")), ("BadRequest".into(), true));
+    assert_eq!(
+        (code_of(&many), many.to_string().contains("10")),
+        ("BadRequest".into(), true)
+    );
     assert_eq!(tags::parse_object_tags(&numbered(10)).expect("tags").count(), 10);
 }
 
@@ -42,7 +45,13 @@ fn a_query_with_a_repeated_name_or_too_many_names_is_refused() {
 fn names_and_values_outside_the_rules_are_refused() {
     let long = "a".repeat(129);
     let long_value = "v".repeat(257);
-    for (name, value) in [("", "a"), (long.as_str(), "a"), ("a!", "a"), ("a", "b!"), ("a", long_value.as_str())] {
+    for (name, value) in [
+        ("", "a"),
+        (long.as_str(), "a"),
+        ("a!", "a"),
+        ("a", "b!"),
+        ("a", long_value.as_str()),
+    ] {
         let refused = tags::map_to_object_tags(&map(&[(name, value)])).unwrap_err();
         assert_eq!(code_of(&refused), "InvalidTag", "{name}={value}");
     }
