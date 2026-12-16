@@ -7,9 +7,9 @@ mod server;
 mod probe;
 
 use probe::*;
+use server::*;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
-use server::*;
 use std::time::Duration;
 
 /// The environment of the node: the root user, the bucket to create and the addresses it announces.
@@ -32,70 +32,30 @@ fn set_node_environment(home: &str) {
 /// Starts the server on a free port over four drives of `directory`; returns the address and the server thread.
 fn start_node(directory: &TempDir) -> (String, std::thread::JoinHandle<std::io::Result<i32>>) {
     let address = format!("127.0.0.1:{}", free_port());
-    let mut arguments = vec![
-        "--certs-dir".to_string(),
-        directory.join("certs"),
-        "server".to_string(),
-        "--address".to_string(),
-        address.clone(),
-    ];
+    let mut arguments = vec!["--certs-dir".to_string(), directory.join("certs"), "server".to_string(), "--address".to_string(), address.clone()];
     arguments.extend((1..=4).map(|drive| directory.join(&format!("drive{drive}"))));
     (address, start_server(arguments))
 }
 
 async fn exercise_node(address: &str) {
     let client = http_client();
-    wait_until(
-        "the server answers its liveness probe",
-        Duration::from_secs(120),
-        || async { status_of(&client, &format!("http://{address}/s3lite/health/live")).await == Some(200) },
-    )
-    .await;
+    wait_until("the server answers its liveness probe", Duration::from_secs(120), || async { status_of(&client, &format!("http://{address}/s3lite/health/live")).await == Some(200) }).await;
 
     // the root user lists the buckets once the object layer and IAM are up; the bucket of the environment is there
-    let s3 = s3c::new(
-        address,
-        s3c::Options {
-            creds: credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, ""),
-            region: "us-east-1".to_string(),
-            transport: (),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    wait_until(
-        "the bucket of the environment exists",
-        Duration::from_secs(180),
-        || async {
-            s3.list_buckets(&())
-                .await
-                .map(|buckets| buckets.iter().any(|bucket| bucket.name == "photos"))
-                .unwrap_or(false)
-        },
-    )
+    let s3 = s3c::new(address, s3c::Options { creds: credentials::new_static_v4(ROOT_USER, ROOT_PASSWORD, ""), region: "us-east-1".to_string(), transport: (), ..Default::default() }).unwrap();
+    wait_until("the bucket of the environment exists", Duration::from_secs(180), || async {
+        s3.list_buckets(&()).await.map(|buckets| buckets.iter().any(|bucket| bucket.name == "photos")).unwrap_or(false)
+    })
     .await;
 
     let content = b"hello from the integration test".to_vec();
-    let upload = s3c::ObjectUpload::new(
-        "photos",
-        "greeting.txt",
-        std::io::Cursor::new(content.clone()),
-        content.len() as i64,
-    );
-    s3.put_object(&(), upload, s3c::PutObjectOptions::default())
-        .await
-        .unwrap();
-    let stat = s3
-        .stat_object(&(), "photos", "greeting.txt", s3c::StatObjectOptions::default())
-        .await
-        .unwrap();
+    let upload = s3c::ObjectUpload::new("photos", "greeting.txt", std::io::Cursor::new(content.clone()), content.len() as i64);
+    s3.put_object(&(), upload, s3c::PutObjectOptions::default()).await.unwrap();
+    let stat = s3.stat_object(&(), "photos", "greeting.txt", s3c::StatObjectOptions::default()).await.unwrap();
     assert_eq!(stat.size, content.len() as i64);
 
     // an unauthenticated request is refused and the server tells so in S3 terms
-    assert_eq!(
-        status_of(&client, &format!("http://{address}/photos/greeting.txt")).await,
-        Some(403)
-    );
+    assert_eq!(status_of(&client, &format!("http://{address}/photos/greeting.txt")).await, Some(403));
 }
 
 #[test]
@@ -104,10 +64,7 @@ fn a_node_boots_serves_requests_and_stops_on_sigterm() {
     set_node_environment(&directory.join("home"));
     let (address, server) = start_node(&directory);
 
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     runtime.block_on(exercise_node(&address));
 
     signal_this_process("TERM");
