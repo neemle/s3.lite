@@ -35,12 +35,12 @@ pub(super) fn read_dir_names(host: &dyn XlStorageHost, dir_path: &str) -> Vec<St
     names
 }
 
-pub fn multipart_upload_info(layout: &dyn LayoutFormat, deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
-    let initiated = layout.upload_started_ns(upload_uuid).map_or(fallback, at_nanos);
+pub fn multipart_upload_info(deps: &ObjectLayerDeps, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
+    let initiated = deps.layout.upload_started_ns(upload_uuid).map_or(fallback, at_nanos);
     MultipartInfo {
         bucket: bucket.to_string(),
         object: object.to_string(),
-        upload_id: layout.upload_id(deployment_id, upload_uuid),
+        upload_id: deps.layout.upload_id(&deps.node.deployment_id(), upload_uuid),
         initiated: initiated,
         ..Default::default()
     }
