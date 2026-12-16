@@ -1,6 +1,5 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_SEPARATOR;
 use s3lite_sysio::fsmode::FileMode;
-use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::cmd::{is_xl2_v1_format, meta_data_pool_put, XlMetaV2};
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::Journal;
