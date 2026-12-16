@@ -1,7 +1,6 @@
 //! Every version body the server's decoder refuses, the codec of the metadata port refuses with the same words. Each
 //! byte of the bodies the server writes is changed in turn, and the record is framed with its checksum again.
 use super::metadata_port::{framed, open, records, three_versions};
-use super::*;
 use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{MetadataError, Version};
