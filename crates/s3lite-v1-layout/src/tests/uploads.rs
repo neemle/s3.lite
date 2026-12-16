@@ -1,6 +1,6 @@
 //! Node 1C section 4: upload names, upload directories and upload ids.
 
-use super::v;
+use super::spelled;
 use super::support::{bytes, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::LayoutError;
@@ -59,7 +59,7 @@ fn the_identifier_of_a_start_time_may_be_in_any_letter_case() {
 
 #[test]
 fn an_upload_lies_under_the_hash_of_bucket_and_name() {
-    let format = layout(v("{v}"));
+    let format = layout(spelled("{v}"));
     assert_eq!(format.upload_set("plain", "mp-abandoned"), HASH);
     assert_eq!(
         format.upload_directory("plain", "mp-abandoned", UPLOAD),

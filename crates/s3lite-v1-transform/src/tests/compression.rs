@@ -1,4 +1,4 @@
-use super::v;
+use super::spelled;
 use super::support::{entries, transform, version};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -29,7 +29,7 @@ fn a_version_is_compressed_when_it_names_a_known_scheme() {
     let read = |system: &[(&str, &str)]| transform().read_compression(&entries(system));
     assert_eq!(read(&[]), Ok(None));
     assert_eq!(read(&[SCHEME]), Ok(Some(Compression::S2)));
-    let snappy = (v("X-{V}-Internal-compression"), "golang/snappy/LZ77");
+    let snappy = (spelled("X-{V}-Internal-compression"), "golang/snappy/LZ77");
     assert_eq!(read(&[snappy]), Ok(Some(Compression::Snappy)));
     let other = ("X-S3lite-Internal-compression", "zstd");
     assert_eq!(read(&[other]), Err(TransformError::Unsupported("compression scheme")));

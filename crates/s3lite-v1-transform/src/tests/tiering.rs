@@ -1,4 +1,4 @@
-use super::v;
+use super::spelled;
 use super::support::{entries, transform};
 use s3lite_ports::ports::transform::TierFormat;
 use s3lite_stored_model::{RestoreState, TransformError, Transition};
@@ -36,9 +36,9 @@ fn a_version_is_on_a_tier_only_when_the_move_is_complete() {
 #[test]
 fn a_move_is_read_under_either_name_and_not_in_the_capitalised_form() {
     let other = [
-        (v("x-{v}-internal-transition-status"), "complete"),
-        (v("x-{V}-Internal-transitioned-object"), "a/b/c/d"),
-        (v("x-{v}-internal-transition-tier"), "COLD"),
+        (spelled("x-{v}-internal-transition-status"), "complete"),
+        (spelled("x-{V}-Internal-transitioned-object"), "a/b/c/d"),
+        (spelled("x-{v}-internal-transition-tier"), "COLD"),
     ];
     assert_eq!(read(&other), Ok(Some(moved(""))));
     let capitalised = ("X-S3lite-Internal-transition-status", "complete");
