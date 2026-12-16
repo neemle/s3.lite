@@ -51,7 +51,8 @@ fn the_records_under_the_system_directory_are_where_the_layout_puts_them() {
 #[test]
 fn an_unfinished_upload_is_where_the_layout_puts_it() {
     let format = layout("minio");
-    let upload = format.upload_directory("plain", "mp-abandoned", UPLOAD).unwrap();
+    let below = format.upload_directory("plain", "mp-abandoned", UPLOAD);
+    let upload = format!("{}/{below}", format.system_path(SystemPlace::Multipart));
     assert_eq!(upload, format!("{UPLOADS}/{UPLOAD}"));
     let data = DataDirId(bytes("9d24ef41-a5ca-423e-b92e-d521fd839f43"));
     let files = [

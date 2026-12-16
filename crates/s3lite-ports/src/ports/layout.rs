@@ -53,16 +53,25 @@ pub trait LayoutFormat: Send + Sync {
     fn part_number(&self, name: &str) -> Option<u32>;
 
     /// The name of a new upload, from its identifier and its start time.
-    fn upload_name(&self, upload: [u8; 16], started_ns: u64) -> String;
+    fn upload_name(&self, upload: [u8; 16], started_ns: i64) -> String;
 
     /// The start time an upload name carries, if it carries one.
-    fn upload_started_ns(&self, upload_name: &str) -> Option<u64>;
+    fn upload_started_ns(&self, upload_name: &str) -> Option<i64>;
 
-    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> Result<String, LayoutError>;
+    /// The start time of an upload name of the older kind, base64url text holding one `x` with the time behind it.
+    fn older_upload_started_ns(&self, upload_name: &str) -> Option<i64>;
+
+    /// The directory of an object's uploads below the one all uploads are kept in. It does not judge the key.
+    fn upload_set(&self, bucket: &str, key: &str) -> String;
+
+    /// The directory of one upload below the one all uploads are kept in. It does not judge its arguments: the caller
+    /// refuses a name that is not one plain path segment.
+    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> String;
 
     /// The upload id a client is given.
-    fn upload_id(&self, deployment: &DeploymentId, upload_name: &str) -> Result<String, LayoutError>;
+    fn upload_id(&self, deployment: &str, upload_name: &str) -> String;
 
-    /// The upload name behind a client's upload id, always one plain path segment.
-    fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError>;
+    /// The upload name inside a client's upload id: `None` when the id holds no `.`, an error when it is no base64url.
+    /// The name is as the client made it and may be anything.
+    fn upload_of(&self, upload_id: &str) -> Result<Option<String>, LayoutError>;
 }

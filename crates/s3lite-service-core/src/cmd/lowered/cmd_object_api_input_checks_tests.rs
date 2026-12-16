@@ -108,3 +108,14 @@ fn a_put_object_may_name_a_prefix_but_never_an_empty_or_bad_name() {
     refused::<ObjectNamePrefixAsSlash>(check_put_object_args(&Ctx::background(), &sys(), "photos", "/a.txt"), "the leading slash is refused before the name itself");
     refused::<BucketNameInvalid>(check_put_object_args(&Ctx::background(), &sys(), "B", "a.txt"), "the bucket is checked first");
 }
+
+#[test]
+fn a_continuation_marker_carries_the_time_its_upload_started() {
+    let marker = |text: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text);
+    let id = "object.9f1c6e0e-3b52-4f4e-8c57-0a0f6b0d2b11x1700000000123456789";
+    assert_eq!(multipart_marker_time(&marker(id)).map(|time| time.unix_nanos()), Some(1_700_000_000_123_456_789));
+    for text in ["no dot here", "object.garbage"] {
+        assert!(multipart_marker_time(&marker(text)).is_none(), "{text}");
+    }
+    assert!(multipart_marker_time("***").is_none());
+}

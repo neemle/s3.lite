@@ -1,70 +1,54 @@
-//! Names of unfinished uploads and the upload ids clients are given.
+//! Names of unfinished uploads and the upload ids clients are given. Nothing here refuses a key or a name: the server
+//! judges those where a request comes in.
 
-use crate::{keys, uuid_text};
+use crate::uuid_text;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_stored_model::LayoutError;
 use sha2::{Digest, Sha256};
 
-pub(crate) fn name(upload: [u8; 16], started_ns: u64) -> String {
+/// Length of the hyphenated text of a UUID.
+const ID_LENGTH: usize = 36;
+
+pub(crate) fn name(upload: [u8; 16], started_ns: i64) -> String {
     format!("{}x{started_ns}", uuid_text::write(upload))
 }
 
-/// A number as a writer spells it: digits without a leading zero.
-fn decimal(text: &str) -> Option<u64> {
-    let digits = text.bytes().all(|byte| byte.is_ascii_digit());
-    if !digits || (text.len() > 1 && text.starts_with('0')) {
-        return None;
-    }
-    text.parse().ok()
+/// Of a name `<uuid>x<nanoseconds>`: the UUID hyphenated in any letter case, the time positive and spelled as a writer
+/// spells it.
+pub(crate) fn started_ns(name: &str) -> Option<i64> {
+    let (id, rest) = name.split_at_checked(ID_LENGTH)?;
+    let digits = rest.strip_prefix('x')?;
+    uuid_text::any_form(id)?;
+    let started = digits.parse::<i64>().ok()?;
+    (started > 0 && started.to_string() == digits).then_some(started)
 }
 
-fn written_start(name: &str) -> Option<u64> {
-    let (id, started) = name.split_once('x')?;
-    uuid_text::read(id)?;
-    decimal(started)
+pub(crate) fn older_started_ns(name: &str) -> Option<i64> {
+    let decoded = URL_SAFE_NO_PAD.decode(name).ok()?;
+    let text = String::from_utf8_lossy(&decoded);
+    let (_, started) = text.split_once('x')?;
+    started.parse().ok()
 }
 
-/// The older kind of name is the base64url text of something ending in `x` and the start time.
-fn older_start(name: &str) -> Option<u64> {
-    let text = String::from_utf8(URL_SAFE_NO_PAD.decode(name).ok()?).ok()?;
-    decimal(text.split_once('x')?.1)
+pub(crate) fn set_directory(bucket: &str, key: &str) -> String {
+    hex::encode(Sha256::digest(path_join(&[bucket, key]).as_bytes()))
 }
 
-pub(crate) fn started_ns(name: &str) -> Option<u64> {
-    written_start(name).or_else(|| older_start(name))
+pub(crate) fn directory(bucket: &str, key: &str, upload_name: &str) -> String {
+    path_join(&[&set_directory(bucket, key), upload_name])
 }
 
-/// The directory of an upload below the one all uploads are kept in.
-pub(crate) fn below_multipart(
-    system_directory: &str,
-    bucket: &str,
-    key: &str,
-    upload_name: &str,
-) -> Result<String, LayoutError> {
-    if key.ends_with('/') {
-        return Err(LayoutError::InvalidPath);
-    }
-    keys::check_write(key)?;
-    let object = keys::object_directory(system_directory, bucket, key)?;
-    keys::plain_segment(upload_name)?;
-    let hash = hex::encode(Sha256::digest(object.as_bytes()));
-    Ok(format!("{hash}/{upload_name}"))
+pub(crate) fn client_id(deployment: &str, upload_name: &str) -> String {
+    URL_SAFE_NO_PAD.encode(format!("{deployment}.{upload_name}"))
 }
 
-pub(crate) fn client_id(deployment: &str, upload_name: &str) -> Result<String, LayoutError> {
-    keys::plain_segment(upload_name)?;
-    Ok(URL_SAFE_NO_PAD.encode(format!("{deployment}.{upload_name}")))
-}
-
-/// What follows the first `.` of the decoded id, or the id itself when it has none.
-pub(crate) fn name_of(client_id: &str) -> Result<String, LayoutError> {
-    let decoded = URL_SAFE_NO_PAD.decode(client_id);
-    let decoded = decoded.map_err(|_| LayoutError::MalformedUploadId)?;
-    let upload_name = match decoded.iter().position(|byte| *byte == b'.') {
-        Some(dot) => std::str::from_utf8(&decoded[dot + 1..]).map_err(|_| LayoutError::InvalidPath)?,
-        None => client_id,
-    };
-    keys::plain_segment(upload_name)?;
-    Ok(upload_name.to_string())
+/// What follows the first `.` of the decoded id; bytes that are no text read as replacement characters.
+pub(crate) fn name_of(client_id: &str) -> Result<Option<String>, LayoutError> {
+    let decoded = URL_SAFE_NO_PAD
+        .decode(client_id)
+        .map_err(|_| LayoutError::MalformedUploadId)?;
+    let text = String::from_utf8_lossy(&decoded);
+    Ok(text.split_once('.').map(|(_, name)| name.to_string()))
 }

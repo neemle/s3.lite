@@ -42,6 +42,7 @@ s3lite-s3select = { path = "../s3lite-s3select" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
 s3lite-state = { path = "../s3lite-state" }
 s3lite-host-ports = { path = "../s3lite-host-ports" }
 s3lite-locks = { path = "../s3lite-locks" }
