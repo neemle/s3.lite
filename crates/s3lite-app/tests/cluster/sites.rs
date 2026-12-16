@@ -217,17 +217,21 @@ async fn resync(node: &Node<'_>, other: &str) {
     let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
     assert_eq!(started["op"], "start", "{started}");
     assert_eq!(started["status"], "Ongoing", "{started}");
+    cancelled(node, other, &started["id"]).await;
+}
+
+async fn cancelled(node: &Node<'_>, other: &str, id: &Value) {
     let (code, reply) = node.call("POST", "/site-replication/resync/cancel", other).await;
     let reply = json_of(&reply);
-    if code == 200 {
-        assert_eq!(reply["status"], "Canceled", "{reply}");
-        assert_eq!(reply["id"], started["id"], "{reply}");
-        refused_cancel(node, other, "site replication resync is already canceled").await;
+    let cause = if code == 200 {
+        assert_eq!((&reply["status"], &reply["id"]), (&json!("Canceled"), id), "{reply}");
+        "site replication resync is already canceled"
     } else {
         assert_eq!(code, 400, "{reply}");
         assert_eq!(reply["error"], refusal_of("no resync in progress"), "{reply}");
-        refused_cancel(node, other, "no resync in progress").await;
-    }
+        "no resync in progress"
+    };
+    refused_cancel(node, other, cause).await;
 }
 
 fn refusal_of(cause: &str) -> String {

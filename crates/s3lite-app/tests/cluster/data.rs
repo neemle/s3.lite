@@ -5,6 +5,7 @@ use crate::calls::client;
 use crate::probe::wait_until;
 use crate::server::TempDir;
 use s3lite_api::s3_client as s3c;
+use std::path::PathBuf;
 use std::time::Duration;
 
 const PARTS: &str = "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>";
@@ -63,20 +64,28 @@ async fn listings(node: &Node<'_>, peer: &Node<'_>) {
 
 /// The copy of an object on a drive of the second node is removed and healing through the first node brings it back.
 async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
-    let copy = std::path::PathBuf::from(directory.join("drive2"))
-        .join("data")
-        .join("one");
+    let copy = copy_of(directory, "drive2");
     std::fs::remove_dir_all(&copy).expect("the copy of the object");
-    let options = "{\"recursive\":true,\"scanMode\":2}";
-    node.done("POST", "/heal/data?forceStart=true", options).await;
-    let back = || async { copy.join("xl.meta").is_file() };
-    wait_until("the lost copy is healed", Duration::from_secs(120), back).await;
+    heal(node, std::slice::from_ref(&copy)).await;
     // without the copies of the first node a read needs both drives of the second, the healed one among them
-    for drive in ["drive0", "drive1"] {
-        let other = std::path::PathBuf::from(directory.join(drive)).join("data").join("one");
+    let others = ["drive0", "drive1"].map(|drive| copy_of(directory, drive));
+    for other in &others {
         std::fs::remove_dir_all(other).expect("a copy on the first node");
     }
     assert_eq!(peer.s3_done(200, "GET", "/data/one", "").await, "second");
+    // a removal needs three drives
+    heal(node, &others).await;
+}
+
+fn copy_of(directory: &TempDir, drive: &str) -> PathBuf {
+    PathBuf::from(directory.join(drive)).join("data").join("one")
+}
+
+async fn heal(node: &Node<'_>, lost: &[PathBuf]) {
+    let options = "{\"recursive\":true,\"scanMode\":2}";
+    node.done("POST", "/heal/data?forceStart=true", options).await;
+    let back = || async { lost.iter().all(|copy| copy.join("xl.meta").is_file()) };
+    wait_until("the lost copies are healed", Duration::from_secs(120), back).await;
 }
 
 async fn removed(node: &Node<'_>, peer: &Node<'_>) {
