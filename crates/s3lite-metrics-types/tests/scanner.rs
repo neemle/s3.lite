@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use s3lite_admin_types::{TraceInfo, TraceType, TRACE_SCANNER};
+use s3lite_admin_types::{TRACE_SCANNER, TraceInfo, TraceType};
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use s3lite_host_ports::HostBed;
 use s3lite_kernel::domain::kernel::pubsub;
@@ -12,8 +12,8 @@ use s3lite_types::reloc::usage_cache::CurrentScannerCycle;
 use tokio_util::sync::CancellationToken;
 
 use ScannerMetric::{
-    ScannerMetricLast, ScannerMetricReadMetadata, ScannerMetricScanCycle, ScannerMetricScanObject,
-    ScannerMetricScanFolder,
+    ScannerMetricLast, ScannerMetricReadMetadata, ScannerMetricScanCycle, ScannerMetricScanFolder,
+    ScannerMetricScanObject,
 };
 
 #[test]
@@ -60,12 +60,19 @@ fn the_report_names_the_cycle_the_paths_and_the_actions() {
     assert!(empty.active_paths.is_empty() && empty.life_time_ilm.is_empty());
     let (update, done) = metrics.current_path_updater("drive1", "bucket");
     update("bucket/object");
-    metrics.set_cycle(Some(&CurrentScannerCycle { current: 7, ..Default::default() }));
+    metrics.set_cycle(Some(&CurrentScannerCycle {
+        current: 7,
+        ..Default::default()
+    }));
     metrics.time_ilm(lifecycle::DELETE_ACTION)(1);
     metrics.time(ScannerMetricReadMetadata)();
     let report = metrics.report(bed.ports());
     assert_eq!((report.current_cycle, metrics.active_drives()), (7, 1));
-    assert!(report.active_paths[0].ends_with("drive1/bucket/object"), "{:?}", report.active_paths);
+    assert!(
+        report.active_paths[0].ends_with("drive1/bucket/object"),
+        "{:?}",
+        report.active_paths
+    );
     assert_eq!((report.life_time_ops.len(), report.last_minute.ilm.len()), (1, 1));
     done();
     metrics.set_cycle(None);
@@ -81,7 +88,9 @@ async fn a_subscriber_is_told_of_the_traced_operations() {
     metrics.log(bed.ports(), &trace, ScannerMetricScanCycle, &["before"])(HashMap::new());
     let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
     let done = CancellationToken::new();
-    trace.subscribe(TRACE_SCANNER, sender, done.clone(), None).expect("subscribed");
+    trace
+        .subscribe(TRACE_SCANNER, sender, done.clone(), None)
+        .expect("subscribed");
     // the realtime metrics below the trace ones are only counted
     metrics.log(bed.ports(), &trace, ScannerMetricReadMetadata, &[])(HashMap::new());
     metrics.log(bed.ports(), &trace, ScannerMetricScanObject, &["bucket", "object"])(HashMap::new());

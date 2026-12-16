@@ -3,22 +3,26 @@
 use std::time::Duration;
 
 use s3lite_admin_types::TierInfo;
-use s3lite_metrics_types::{DailyAllTierStats, LastDayTierStats, TierMetrics, TIER_REQUESTS_SUCCESS};
+use s3lite_metrics_types::{DailyAllTierStats, LastDayTierStats, TIER_REQUESTS_SUCCESS, TierMetrics};
 use s3lite_time::Timestamp;
 use s3lite_types::reloc::usage_cache::TierStats;
 
 const HOUR: i64 = 3600;
 
 fn one(size: u64) -> TierStats {
-    TierStats { total_size: size, num_versions: 1, num_objects: 1 }
+    TierStats {
+        total_size: size,
+        num_versions: 1,
+        num_objects: 1,
+    }
 }
 
 /// Statistics updated at the hour of the first day, with something in every bin.
 fn full(hour: i64) -> LastDayTierStats {
-    let mut stats = LastDayTierStats::default();
-    stats.updated_at = Timestamp::from_secs_nanos(hour * HOUR, 0);
-    stats.bins = std::array::from_fn(|_| one(1));
-    stats
+    LastDayTierStats {
+        updated_at: Timestamp::from_secs_nanos(hour * HOUR, 0),
+        bins: std::array::from_fn(|_| one(1)),
+    }
 }
 
 fn filled(stats: &LastDayTierStats) -> usize {
@@ -59,9 +63,15 @@ fn the_day_of_every_tier_is_added_to_its_description() {
     let mut other = DailyAllTierStats::default();
     other.merge(&all);
     assert_eq!(other.len(), 1);
-    let named = |name: &str| TierInfo { name: name.to_string(), ..TierInfo::default() };
+    let named = |name: &str| TierInfo {
+        name: name.to_string(),
+        ..TierInfo::default()
+    };
     let described = other.add_to_tier_info(vec![named("COLD"), named("UNKNOWN")]);
-    let moved: Vec<u64> = described.iter().map(|tier| tier.daily_stats.bins.iter().map(|bin| bin.total_size).sum()).collect();
+    let moved: Vec<u64> = described
+        .iter()
+        .map(|tier| tier.daily_stats.bins.iter().map(|bin| bin.total_size).sum())
+        .collect();
     assert_eq!(moved, [5, 0]);
 }
 
@@ -78,6 +88,8 @@ async fn requests_are_reported_per_tier() {
     metrics.log_success("COLD");
     metrics.log_failure("COLD");
     let report = metrics.report().await;
-    let successes = report.iter().find(|metric| metric.description.name == TIER_REQUESTS_SUCCESS);
+    let successes = report
+        .iter()
+        .find(|metric| metric.description.name == TIER_REQUESTS_SUCCESS);
     assert_eq!(successes.expect("counted").value, 2.0);
 }

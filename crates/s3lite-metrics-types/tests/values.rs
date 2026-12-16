@@ -21,21 +21,44 @@ fn values(descriptors: Vec<MetricDescriptor>) -> MetricValues {
 }
 
 fn value_of(values: &MetricValues, name: &str) -> Vec<f64> {
-    values.values.get(name).into_iter().flatten().map(|one| one.value).collect()
+    values
+        .values
+        .get(name)
+        .into_iter()
+        .flatten()
+        .map(|one| one.value)
+        .collect()
 }
 
 const PLAIN: [&str; 10] = [
-    DRIVE_USED_BYTES, DRIVE_FREE_BYTES, DRIVE_TOTAL_BYTES, DRIVE_USED_INODES, DRIVE_FREE_INODES,
-    DRIVE_TOTAL_INODES, DRIVE_TIMEOUT_ERRORS_TOTAL, DRIVE_IO_ERRORS_TOTAL, DRIVE_AVAILABILITY_ERRORS_TOTAL,
+    DRIVE_USED_BYTES,
+    DRIVE_FREE_BYTES,
+    DRIVE_TOTAL_BYTES,
+    DRIVE_USED_INODES,
+    DRIVE_FREE_INODES,
+    DRIVE_TOTAL_INODES,
+    DRIVE_TIMEOUT_ERRORS_TOTAL,
+    DRIVE_IO_ERRORS_TOTAL,
+    DRIVE_AVAILABILITY_ERRORS_TOTAL,
     DRIVE_WAITING_IO,
 ];
 const HEALTH_AND_RATES: [&str; 8] = [
-    DRIVE_HEALTH, DRIVE_READS_PER_SEC, DRIVE_READS_KB_PER_SEC, DRIVE_READS_AWAIT, DRIVE_WRITES_PER_SEC,
-    DRIVE_WRITES_KB_PER_SEC, DRIVE_WRITES_AWAIT, DRIVE_PERC_UTIL,
+    DRIVE_HEALTH,
+    DRIVE_READS_PER_SEC,
+    DRIVE_READS_KB_PER_SEC,
+    DRIVE_READS_AWAIT,
+    DRIVE_WRITES_PER_SEC,
+    DRIVE_WRITES_KB_PER_SEC,
+    DRIVE_WRITES_AWAIT,
+    DRIVE_PERC_UTIL,
 ];
 
 fn drive_values() -> MetricValues {
-    let mut all: Vec<MetricDescriptor> = PLAIN.iter().chain(&HEALTH_AND_RATES).map(|name| descriptor(name, &["drive"])).collect();
+    let mut all: Vec<MetricDescriptor> = PLAIN
+        .iter()
+        .chain(&HEALTH_AND_RATES)
+        .map(|name| descriptor(name, &["drive"]))
+        .collect();
     all.push(descriptor(DRIVE_API_LATENCY_MICROS, &["drive", "api"]));
     values(all)
 }
@@ -43,21 +66,33 @@ fn drive_values() -> MetricValues {
 #[test]
 fn a_drive_sets_its_space_health_and_errors() {
     let mut set = drive_values();
-    let latency = TimedAction { count: 2, acc_time: 4_000_000, ..Default::default() };
+    let latency = TimedAction {
+        count: 2,
+        acc_time: 4_000_000,
+        ..Default::default()
+    };
     let metrics = DiskMetrics {
         total_errors_timeout: 1,
         total_errors_availability: 3,
         last_minute: HashMap::from([("ReadFile".to_string(), latency)]),
         ..Default::default()
     };
-    let drive = Disk { used_space: 5, state: "ok".to_string(), metrics: Some(metrics), ..Default::default() };
+    let drive = Disk {
+        used_space: 5,
+        state: "ok".to_string(),
+        metrics: Some(metrics),
+        ..Default::default()
+    };
     set.set_drive_basic_metrics(&drive, &["drive", "d1"]);
     set.set_drive_api_metrics(&drive, &["drive", "d1"]);
     assert_eq!(value_of(&set, DRIVE_USED_BYTES), [5.0]);
     assert_eq!(value_of(&set, DRIVE_HEALTH), [DRIVE_HEALTH_ONLINE]);
     assert_eq!(value_of(&set, DRIVE_IO_ERRORS_TOTAL), [2.0]);
     assert_eq!(value_of(&set, DRIVE_API_LATENCY_MICROS), [2000.0]);
-    let healing = Disk { healing: true, ..Default::default() };
+    let healing = Disk {
+        healing: true,
+        ..Default::default()
+    };
     let gone = Disk::default();
     let mut set = drive_values();
     set.set_drive_basic_metrics(&healing, &["drive", "d2"]);
@@ -70,11 +105,24 @@ fn a_drive_sets_its_space_health_and_errors() {
 
 #[test]
 fn the_rates_of_a_drive_have_waiting_times_only_when_it_works() {
-    let busy = DriveIOStatMetrics { reads_per_sec: 1.0, reads_await: 2.0, writes_per_sec: 3.0, writes_await: 4.0, ..Default::default() };
+    let busy = DriveIOStatMetrics {
+        reads_per_sec: 1.0,
+        reads_await: 2.0,
+        writes_per_sec: 3.0,
+        writes_await: 4.0,
+        ..Default::default()
+    };
     let mut set = drive_values();
     set.set_drive_io_stat_metrics(&busy, &["drive", "d1"]);
-    assert_eq!((value_of(&set, DRIVE_READS_AWAIT), value_of(&set, DRIVE_WRITES_AWAIT)), (vec![2.0], vec![4.0]));
-    let idle = DriveIOStatMetrics { reads_await: 2.0, writes_await: 4.0, ..Default::default() };
+    assert_eq!(
+        (value_of(&set, DRIVE_READS_AWAIT), value_of(&set, DRIVE_WRITES_AWAIT)),
+        (vec![2.0], vec![4.0])
+    );
+    let idle = DriveIOStatMetrics {
+        reads_await: 2.0,
+        writes_await: 4.0,
+        ..Default::default()
+    };
     let mut set = drive_values();
     set.set_drive_io_stat_metrics(&idle, &["drive", "d1"]);
     assert!(value_of(&set, DRIVE_READS_AWAIT).is_empty() && value_of(&set, DRIVE_WRITES_AWAIT).is_empty());
@@ -93,11 +141,19 @@ fn histogram(label: &str, observed: &[&str]) -> s3lite_promkit::HistogramVec {
 fn a_histogram_sets_its_points_renamed_filtered_and_labelled() {
     let mut set = values(vec![descriptor("points", &["name", "le", "node"])]);
     let rename = HashMap::from([("bucket".to_string(), "name".to_string())]);
-    let selection = HistogramSelection { rename_labels: &rename, bucket_filter: &["kept".to_string()], extra_labels: &["node", "n1"] };
+    let selection = HistogramSelection {
+        rename_labels: &rename,
+        bucket_filter: &["kept".to_string()],
+        extra_labels: &["node", "n1"],
+    };
     set.set_histogram("points", &histogram("bucket", &["kept", "left"]), &selection);
     let samples = &set.values["points"];
     assert!(!samples.is_empty());
-    assert!(samples.iter().all(|one| one.labels["name"] == "kept" && one.labels["node"] == "n1"));
+    assert!(
+        samples
+            .iter()
+            .all(|one| one.labels["name"] == "kept" && one.labels["node"] == "n1")
+    );
     let extra = HashMap::from([("zone".to_string(), "a".to_string())]);
     assert_eq!(set.to_prom_metrics("s3lite_test", &extra).len(), samples.len());
 }
@@ -112,7 +168,11 @@ fn a_value_without_a_description_is_refused() {
 #[should_panic(expected = "metric has no description: unknown")]
 fn a_histogram_without_a_description_is_refused() {
     let none = HashMap::new();
-    let selection = HistogramSelection { rename_labels: &none, bucket_filter: &[], extra_labels: &[] };
+    let selection = HistogramSelection {
+        rename_labels: &none,
+        bucket_filter: &[],
+        extra_labels: &[],
+    };
     values(vec![]).set_histogram("unknown", &histogram("api", &[]), &selection);
 }
 
@@ -143,6 +203,13 @@ fn a_copied_metric_holds_the_same_values() {
         ..Default::default()
     };
     let copy = metric.clone_();
-    assert_eq!((copy.value, &copy.static_labels, &copy.variable_labels, &copy.histogram),
-        (metric.value, &metric.static_labels, &metric.variable_labels, &metric.histogram));
+    assert_eq!(
+        (copy.value, &copy.static_labels, &copy.variable_labels, &copy.histogram),
+        (
+            metric.value,
+            &metric.static_labels,
+            &metric.variable_labels,
+            &metric.histogram
+        )
+    );
 }
