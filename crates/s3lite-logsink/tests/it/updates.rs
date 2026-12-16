@@ -154,7 +154,8 @@ async fn held_replacement(probe: fn(&Arc<dyn LogSink>, &Arc<dyn LogSink>)) {
     let srv = server(200);
     let held = crate::common::server_delayed(200, Duration::from_secs(3600));
     let one = HashMap::from([("a".to_string(), cfg(&srv, "a"))]);
-    let two = HashMap::from([("a".to_string(), http::Config { http_timeout: Duration::from_secs(20), ..cfg(&held, "a") })]);
+    // a queue that stays far from full: a full one counts the refused delivery at once, inside the probe
+    let two = HashMap::from([("a".to_string(), http::Config { http_timeout: Duration::from_secs(20), queue_size: 100_000, ..cfg(&held, "a") })]);
     assert!(logger::update_http_webhooks(&ctx(), &one).await.is_empty());
     let old = logger::system_targets()[0].clone();
     assert!(logger::update_http_webhooks(&ctx(), &two).await.is_empty());
@@ -191,4 +192,28 @@ async fn repro_against_the_first_value() {
         });
     })
     .await;
+}
+
+// The wait as it was, on the unheld worker, printing how many probes it needed and what the replacement had taken.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repro_probes_needed() {
+    let _e = clean();
+    let srv = server(200);
+    let one = HashMap::from([("a".to_string(), cfg(&srv, "a"))]);
+    assert!(logger::update_http_webhooks(&ctx(), &one).await.is_empty());
+    let old = logger::system_targets()[0].clone();
+    assert!(logger::update_http_webhooks(&ctx(), &one).await.is_empty());
+    let new = logger::system_targets()[0].clone();
+    let probes = std::sync::atomic::AtomicUsize::new(0);
+    wait_for("the old target to be closed", || {
+        probes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let before = new.stats().total_messages;
+        let _ = old.deliver_entry(&ctx(), &s3lite_admin_types::logger::log::Entry::default());
+        let passed = new.stats().total_messages > before;
+        if probes.load(std::sync::atomic::Ordering::SeqCst) % 50 == 1 || passed {
+            eprintln!("probe {} passed {passed} taken {} failed {}", probes.load(std::sync::atomic::Ordering::SeqCst), new.stats().total_messages, new.stats().failed_messages);
+        }
+        passed
+    });
+    stop_all(vec![new]).await;
 }
