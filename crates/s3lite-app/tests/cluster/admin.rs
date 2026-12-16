@@ -153,8 +153,13 @@ impl Node<'_> {
         let mut seen = Vec::new();
         let read = async {
             while !String::from_utf8_lossy(&seen).contains(words) {
-                let chunk = response.chunk().await.expect("the stream");
-                seen.extend_from_slice(&chunk.expect("the stream stays open"));
+                match response.chunk().await {
+                    Ok(Some(chunk)) => seen.extend_from_slice(&chunk),
+                    end => panic!(
+                        "{target} closed ({end:?}) after {}",
+                        String::from_utf8_lossy(&seen)
+                    ),
+                }
             }
         };
         let found = tokio::time::timeout(STREAM_LIMIT, read).await;

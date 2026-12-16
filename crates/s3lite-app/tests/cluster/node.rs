@@ -1,6 +1,6 @@
 //! The node processes: how the test starts them, what each runs and how they are stopped.
 use crate::probe::signal_this_process;
-use crate::server::{TempDir, free_port, start_server, wait_for_exit};
+use crate::server::{ROOT_PASSWORD, ROOT_USER, TempDir, free_port, start_server, wait_for_exit};
 use std::hash::{BuildHasher, RandomState};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -11,7 +11,7 @@ use std::time::Duration;
 const ARGUMENTS: &str = "S3LITE_TEST_NODE_ARGUMENTS";
 
 /// The root credentials of the nodes, drawn for each run: the nodes may listen on an address other hosts reach.
-static ROOT: LazyLock<[String; 2]> = LazyLock::new(|| [random("user"), random("secret")]);
+static ROOT: LazyLock<[String; 2]> = LazyLock::new(|| [random(ROOT_USER), random(ROOT_PASSWORD)]);
 
 pub fn root_user() -> &'static str {
     &ROOT[0]

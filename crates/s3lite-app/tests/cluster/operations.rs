@@ -21,12 +21,17 @@ pub async fn keys(node: &Node<'_>) {
     assert_eq!(version["version"], "v1", "{version}");
     let key = json_of(&node.done("GET", "/kms/keys/test-key/status", "").await);
     assert_eq!(key["key-id"], "test-key", "{key}");
+    counted_keys(node).await;
+    unsupported_keys(node).await;
+}
+
+/// The requests to the key service are counted and its one key is listed.
+async fn counted_keys(node: &Node<'_>) {
     let metrics = json_of(&node.done("GET", "/kms/metrics", "").await);
     assert!(metrics["kms_req_success"].as_u64() > Some(0), "{metrics}");
     assert_eq!(metrics["kms_req_failure"], 0, "{metrics}");
     let listed = json_of(&node.done("GET", "/kms/keys?pattern=*", "").await);
     assert_eq!(listed[0]["name"], "test-key", "{listed}");
-    unsupported_keys(node).await;
 }
 
 /// A static key lists no APIs of a key service and makes no keys.

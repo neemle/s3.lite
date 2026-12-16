@@ -23,7 +23,7 @@ pub async fn exercise(cluster: &Cluster) {
 async fn alive(cluster: &Cluster) {
     let http = http_client();
     for address in &cluster.addresses {
-        let url = format!("http://{address}/s3lite/health/ready");
+        let url = format!("http://{address}/s3lite/health/cluster");
         let healthy = || async { status_of(&http, &url).await == Some(200) };
         wait_until("the site is ready", Duration::from_secs(180), healthy).await;
         let s3 = client(address);
@@ -112,6 +112,17 @@ async fn share_identities(node: &Node<'_>, peer: &Node<'_>) {
 }
 
 async fn bucket_reports(node: &Node<'_>, other: &str) {
+    let arn = replication_target(node, other).await;
+    replicated(node, &arn).await;
+    let check = node.call("GET", "/buckets/shared/replication/check", "").await;
+    assert_eq!(check, (200, String::new()));
+    let waiting = node.finished("GET", "/buckets/shared/replication/mrf").await;
+    assert_eq!(waiting.trim(), "", "nothing waits for a retry");
+    reset_and_remove(node, &arn).await;
+}
+
+/// The ARN of the one replication target of the bucket, which is the other site.
+async fn replication_target(node: &Node<'_>, other: &str) -> String {
     let targets = json_of(&node.done("GET", "/buckets/shared/replication-targets", "").await);
     let target = &targets[0];
     assert_eq!(target["sourcebucket"], "shared", "{targets}");
@@ -119,12 +130,7 @@ async fn bucket_reports(node: &Node<'_>, other: &str) {
     assert_eq!(target["endpoint"], other, "{targets}");
     let arn = target["arn"].as_str().expect("the arn of the target").to_string();
     assert!(arn.starts_with("arn:s3lite:replication::"), "{arn}");
-    replicated(node, &arn).await;
-    let check = node.call("GET", "/buckets/shared/replication/check", "").await;
-    assert_eq!(check, (200, String::new()));
-    let waiting = node.finished("GET", "/buckets/shared/replication/mrf").await;
-    assert_eq!(waiting.trim(), "", "nothing waits for a retry");
-    reset_and_remove(node, &arn).await;
+    arn
 }
 
 /// The difference listing and the metrics of the bucket both count the one object as replicated.
@@ -173,7 +179,8 @@ async fn site_reports(node: &Node<'_>, cluster: &Cluster) {
         .and_then(|sites| sites.iter().find(|site| site["name"] == "two"));
     let other = other.expect("the other site").to_string();
     site_status(node).await;
-    edit_and_resync(node, &other).await;
+    refused_edits(node, &other).await;
+    resync(node, &other).await;
     speed_between_sites(node, cluster).await;
 }
 
@@ -189,8 +196,8 @@ async fn site_status(node: &Node<'_>) {
     assert_eq!(bucket["MaxBuckets"], 1, "{bucket}");
 }
 
-/// An edit that changes nothing is refused; a resync of the other site starts and is cancelled.
-async fn edit_and_resync(node: &Node<'_>, other: &str) {
+/// An edit that changes nothing is refused.
+async fn refused_edits(node: &Node<'_>, other: &str) {
     for target in [
         "/site-replication/edit?enableILMExpiryReplication=true",
         "/site-replication/edit",
@@ -199,6 +206,10 @@ async fn edit_and_resync(node: &Node<'_>, other: &str) {
         assert_eq!(code, 400, "{target}: {refusal}");
         assert!(refusal.contains("already configured in site replication"), "{refusal}");
     }
+}
+
+/// A resync of the other site starts and is cancelled.
+async fn resync(node: &Node<'_>, other: &str) {
     let started = json_of(&node.done("POST", "/site-replication/resync/start", other).await);
     assert_eq!(started["op"], "start", "{started}");
     assert_eq!(started["status"], "Ongoing", "{started}");
