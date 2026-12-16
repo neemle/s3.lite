@@ -26,7 +26,7 @@ jobs:
           scripts/dk.sh env CARGO_TERM_COLOR=never cargo clippy -p s3lite-app --tests --locked --message-format=short 2>&1 | grep -E '^crates/s3lite-app/tests|^error' | head -60 || true
           scripts/file_size_ratchet.sh check || true
       - name: Tests
-        run: scripts/dk.sh env CARGO_TERM_COLOR=never cargo test -p s3lite-app --test cluster --locked --no-fail-fast 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading)' | grep -E -A8 '^test |test result|FAILED|panicked|^error' | cut -c1-900 || true
+        run: scripts/dk.sh env CARGO_TERM_COLOR=never cargo test -p s3lite-app --test cluster --locked --no-fail-fast -- --nocapture 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading)' | grep -E -A8 'DIAG|^test test result|FAILED|panicked|^error' | cut -c1-900 || true
       - name: Formatted tests
         if: always()
         run: |
