@@ -38,6 +38,10 @@ async fn configure(node: &Node<'_>) {
     node.s3_done(200, "PUT", "/vault?encryption", ENCRYPTION).await;
     node.s3_done(200, "PUT", "/vault?notification", NOTIFICATION).await;
     node.done("PUT", "/buckets/vault/quota", QUOTA).await;
+    configure_locked(node).await;
+}
+
+async fn configure_locked(node: &Node<'_>) {
     node.locked_bucket("locked").await;
     node.s3_done(200, "PUT", "/locked?object-lock", LOCK).await;
 }
