@@ -22,7 +22,10 @@ fn without_caller_settings() {
         for (name, _) in std::env::vars_os() {
             let text = name.to_string_lossy();
             let stem = text.trim_start_matches('_');
-            if ["S3LITE_", "SILO_", "MINIO_"].iter().any(|prefix| stem.starts_with(prefix)) {
+            if ["S3LITE_", "SILO_", "MINIO_"]
+                .iter()
+                .any(|prefix| stem.starts_with(prefix))
+            {
                 // SAFETY: every test of this binary comes here before it starts a server, and waits until this is done
                 unsafe { std::env::remove_var(&name) };
             }
@@ -52,8 +55,14 @@ fn uploads<'a>(upload_id_marker: &'a str, max_uploads: i32) -> ListUploadsArgs<'
 }
 
 async fn page_of(objects: &dyn ObjectLayer, args: ListUploadsArgs<'_>) -> (Vec<String>, bool) {
-    let found = objects.list_multipart_uploads(&Ctx::background(), args).await.expect("listed");
-    (found.uploads.into_iter().map(|upload| upload.upload_id).collect(), found.is_truncated)
+    let found = objects
+        .list_multipart_uploads(&Ctx::background(), args)
+        .await
+        .expect("listed");
+    (
+        found.uploads.into_iter().map(|upload| upload.upload_id).collect(),
+        found.is_truncated,
+    )
 }
 
 async fn listed(objects: &dyn ObjectLayer, marker: &str, max_uploads: i32) -> (Vec<String>, bool) {
@@ -62,7 +71,14 @@ async fn listed(objects: &dyn ObjectLayer, marker: &str, max_uploads: i32) -> (V
 
 /// A page without any marker.
 async fn listed_from_the_start(objects: &dyn ObjectLayer, max_uploads: i32) -> (Vec<String>, bool) {
-    page_of(objects, ListUploadsArgs { key_marker: "", ..uploads("", max_uploads) }).await
+    page_of(
+        objects,
+        ListUploadsArgs {
+            key_marker: "",
+            ..uploads("", max_uploads)
+        },
+    )
+    .await
 }
 
 async fn started(objects: &dyn ObjectLayer, object: &str) -> String {
@@ -231,7 +247,10 @@ async fn the_uploads_of_an_object_are_listed_after_the_marker() {
     // the key marker is the object itself: the listing goes on after the upload of the marker
     assert_eq!(listed(&*objects, &order[0], 10).await, (vec![order[1].clone()], false));
     assert_eq!(listed(&*objects, &order[1], 10).await, (Vec::new(), false));
-    assert_eq!(listed_from_the_start(&*objects, 1).await, (vec![order[0].clone()], true));
+    assert_eq!(
+        listed_from_the_start(&*objects, 1).await,
+        (vec![order[0].clone()], true)
+    );
 }
 
 fn fail_two(faults: &DriveFaults, op: Op) {
