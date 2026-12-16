@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use s3lite_admin_types::{Disk, DiskMetrics, TimedAction};
-use s3lite_metrics_types::*;
+use s3lite_metrics_types::{CollectorPath, DRIVE_API_LATENCY_MICROS, DRIVE_AVAILABILITY_ERRORS_TOTAL, DRIVE_FREE_BYTES, DRIVE_FREE_INODES, DRIVE_HEALTH, DRIVE_HEALTH_HEALING, DRIVE_HEALTH_ONLINE, DRIVE_IO_ERRORS_TOTAL, DRIVE_PERC_UTIL, DRIVE_READS_AWAIT, DRIVE_READS_KB_PER_SEC, DRIVE_READS_PER_SEC, DRIVE_TIMEOUT_ERRORS_TOTAL, DRIVE_TOTAL_BYTES, DRIVE_TOTAL_INODES, DRIVE_USED_BYTES, DRIVE_USED_INODES, DRIVE_WAITING_IO, DRIVE_WRITES_AWAIT, DRIVE_WRITES_KB_PER_SEC, DRIVE_WRITES_PER_SEC, DriveIOStatMetrics, HistogramSelection, Loader, MetricDescriptor, MetricType, MetricV2, MetricValues, MetricsGroup, new_metric_values};
 
 fn descriptor(name: &'static str, labels: &[&str]) -> MetricDescriptor {
     MetricDescriptor {
