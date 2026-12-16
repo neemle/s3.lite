@@ -220,6 +220,10 @@ async fn resync(node: &Node<'_>, other: &str) {
     assert_eq!(started["status"], "Ongoing", "{started}");
     assert_eq!(cancelled["status"], "Canceled", "{cancelled}");
     assert_eq!(cancelled["id"], started["id"], "{cancelled}");
+    cancelled_twice(node, other).await;
+}
+
+async fn cancelled_twice(node: &Node<'_>, other: &str) {
     let (code, again) = node.call("POST", "/site-replication/resync/cancel", other).await;
     assert_eq!(code, 400, "{again}");
     assert!(again.contains("canceled"), "{again}");
