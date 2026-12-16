@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 base64 = { workspace = true }
 hex = { workspace = true }
+s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
 serde = { workspace = true, features = ["derive"] }

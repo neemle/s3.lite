@@ -1,8 +1,7 @@
 use crate::prelude::*;
 use crate::*;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
+use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_time::Timestamp;
-use chrono::{TimeZone, Utc};
 use crate::pkg::sync::errgroup;
 use crate::erasure_multipart::parts_quorum::PartsQuorum;
 
@@ -14,23 +13,16 @@ pub fn time_since(timestamp: &Timestamp) -> Duration {
     (Timestamp::now() - *timestamp).to_std().unwrap_or_default()
 }
 
-// extractModTimeFromUploadIDDir extracts creation time from the upload ID directory on disk.
-// On-disk directory names are of the form <UUID>x<UnixNano>.
-// Parse the native format first: plaintext UUIDs can also be valid Base64.
-// Preserve the previous encoded-format parser for compatibility.
-pub fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
-    if let Some(mod_time) = multipart_upload_time(upload_id_dir) {
-        return mod_time;
-    }
-    if let Ok(b64) = RawURLEncoding.decode(upload_id_dir) {
-        let text = String::from_utf8_lossy(&b64).to_string();
-        let split: Vec<&str> = text.split('x').collect();
-        if split.len() == 2
-            && let Ok(nanos) = split[1].parse::<i64>() {
-                return Timestamp(Utc.timestamp_nanos(nanos));
-            }
-    }
-    Timestamp::default()
+fn at_nanos(nanos: i64) -> Timestamp {
+    Timestamp::from_secs_nanos(0, nanos)
+}
+
+// extractModTimeFromUploadIDDir extracts creation time from the upload ID directory on disk. The native format goes
+// first: plaintext UUIDs can also be valid Base64. The older encoded format is kept for compatibility.
+pub fn extract_mod_time_from_upload_id_dir(layout: &dyn LayoutFormat, upload_id_dir: &str) -> Timestamp {
+    let native = layout.upload_started_ns(upload_id_dir);
+    let started = native.or_else(|| layout.older_upload_started_ns(upload_id_dir));
+    started.map(at_nanos).unwrap_or_default()
 }
 
 // readDirNames lists the entries of dirPath.
@@ -43,15 +35,12 @@ pub(super) fn read_dir_names(host: &dyn XlStorageHost, dir_path: &str) -> Vec<St
     names
 }
 
-pub fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
-    let mut initiated = fallback;
-    if let Some(parsed) = multipart_upload_time(upload_uuid) {
-        initiated = parsed;
-    }
+pub fn multipart_upload_info(layout: &dyn LayoutFormat, deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
+    let initiated = layout.upload_started_ns(upload_uuid).map_or(fallback, at_nanos);
     MultipartInfo {
         bucket: bucket.to_string(),
         object: object.to_string(),
-        upload_id: RawURLEncoding.encode(format!("{}.{}", deployment_id, upload_uuid).as_bytes()),
+        upload_id: layout.upload_id(deployment_id, upload_uuid),
         initiated: initiated,
         ..Default::default()
     }

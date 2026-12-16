@@ -5,7 +5,7 @@ use s3lite_types::cmd::StorageError;
 use s3lite_types::reloc::erasure::{
     BLAKE2B512, BitrotAlgorithm, BitrotStreamSpec, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
-    bitrot_verify, multipart_upload_time,
+    bitrot_verify,
 };
 use s3lite_logger::internal::logger;
 use std::io::Cursor;
@@ -159,11 +159,4 @@ fn a_shorter_last_shard_is_verified_too() {
     let want_size = bitrot_shard_file_size(10, 4, HIGHWAY_HASH256_S);
     assert_eq!(file.len() as i64, want_size);
     s3lite_rt::block_on(bitrot_verify(&mut Cursor::new(file), spec(HIGHWAY_HASH256_S, want_size, 10, 4), &[])).unwrap();
-}
-
-#[test]
-fn the_creation_time_of_an_upload_needs_a_uuid_in_front_of_it() {
-    let uuid = "00000000-0000-0000-0000-000000000001";
-    assert_eq!(multipart_upload_time(&format!("{uuid}x1700000000123456789")).unwrap().unix_nanos(), 1_700_000_000_123_456_789);
-    assert!(multipart_upload_time(&format!("{}x1700000000123456789", "z".repeat(36))).is_none(), "36 characters that are no uuid");
 }

@@ -14,7 +14,9 @@ use crate::cmd::check_object_name_for_length_and_slash;
 use s3lite_kernel::domain::kernel::objnames::has_suffix;
 use s3lite_kernel::domain::kernel::objnames::is_valid_object_name;
 use s3lite_kernel::domain::kernel::objnames::is_valid_object_prefix;
-use s3lite_types::reloc::erasure::multipart_marker_time;
+use s3lite_ports::ports::layout::LayoutFormat;
+use s3lite_time::Timestamp;
+use s3lite_v1_layout::V1Layout;
 use s3lite_kernel::domain::kernel::bucketname;
 use s3lite_ctx::Ctx;
 
@@ -167,4 +169,12 @@ pub fn check_put_object_args(_ctx: &Ctx, sys_dirs: &SysDirs, bucket: &str, objec
         .into());
     }
     Ok(())
+}
+
+/// The time inside the upload id a listing is continued from: the time is part of the immutable id, so a removed marker
+/// still identifies the same ordering boundary.
+pub fn multipart_marker_time(upload_id: &str) -> Option<Timestamp> {
+    let layout = V1Layout::default();
+    let name = layout.upload_of(upload_id).ok().flatten()?;
+    layout.upload_started_ns(&name).map(|nanos| Timestamp::from_secs_nanos(0, nanos))
 }

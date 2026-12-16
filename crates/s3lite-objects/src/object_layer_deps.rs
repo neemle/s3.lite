@@ -34,6 +34,8 @@ pub struct ObjectLayerDeps {
     pub engine: Arc<dyn EngineHost>,
     /// The disk format that says which set of a pool holds an object and which shard each drive of a set holds.
     pub shard_format: Arc<dyn s3lite_ports::ports::shards::ShardFormat>,
+    /// What unfinished uploads are called on a drive and what clients are told about them.
+    pub layout: Arc<dyn s3lite_ports::ports::layout::LayoutFormat>,
     /// What the inter-node clients (remote drives, lock clients) need from their host (`RpcClientHost`).
     pub rpc: Arc<dyn RpcClientHost>,
     /// The heal state the engine queues partial operations on and heals through (MRF, background heal state).
@@ -152,6 +154,7 @@ impl ObjectLayerDeps {
             byte_pool: new_shard_buffer_pool(256),
             engine: Arc::new(DefaultEngineHost),
             shard_format: Arc::new(s3lite_v1_shards::V1Shards),
+            layout: Arc::new(s3lite_v1_layout::V1Layout::default()),
             rpc: Arc::new(DefaultRpcClientHost),
             heal: &a.heal,
             scanner: &a.scanner,

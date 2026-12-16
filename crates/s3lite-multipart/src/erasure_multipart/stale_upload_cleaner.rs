@@ -61,7 +61,7 @@ pub(super) async fn run(&self) {
 
 /// The creation time of an upload; none when it cannot be read.
     async fn upload_mod_time(&self, upload_id_dir: &str, upload_id_path: &str) -> Option<Timestamp> {
-        let mod_time = extract_mod_time_from_upload_id_dir(upload_id_dir);
+        let mod_time = extract_mod_time_from_upload_id_dir(self.set.deps.layout.as_ref(), upload_id_dir);
         if !timestamp_is_zero(&mod_time) {
             return Some(mod_time);
         }

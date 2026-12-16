@@ -12,23 +12,24 @@ const UPLOAD_DIR: &str = "b741eec9-f331-4af9-9869-83d4953d81eax17000000000000000
 
 #[test]
 fn current_and_legacy_upload_directories_preserve_their_initiation_time() {
+    let layout = crate::ObjectLayerDeps::standalone().layout.clone();
     let initiated = Timestamp::from_secs_nanos(1_700_000_000, 0);
     let encoded_legacy = URL_SAFE_NO_PAD.encode(UPLOAD_DIR.as_bytes());
-    assert_eq!(extract_mod_time_from_upload_id_dir(UPLOAD_DIR), initiated);
-    assert_eq!(extract_mod_time_from_upload_id_dir(&encoded_legacy), initiated);
-    assert_eq!(extract_mod_time_from_upload_id_dir("legacy-upload"), Timestamp::default());
-    assert_eq!(extract_mod_time_from_upload_id_dir("old-format!"), Timestamp::default());
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), UPLOAD_DIR), initiated);
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), &encoded_legacy), initiated);
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), "legacy-upload"), Timestamp::default());
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), "old-format!"), Timestamp::default());
     let unknown_time = URL_SAFE_NO_PAD.encode("legacy-uuidxmissing-time");
-    assert_eq!(extract_mod_time_from_upload_id_dir(&unknown_time), Timestamp::default());
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), &unknown_time), Timestamp::default());
     let old_uuid = URL_SAFE_NO_PAD.encode("b741eec9-f331-4af9-9869-83d4953d81ea");
-    assert_eq!(extract_mod_time_from_upload_id_dir(&old_uuid), Timestamp::default());
+    assert_eq!(extract_mod_time_from_upload_id_dir(layout.as_ref(), &old_uuid), Timestamp::default());
 
-    let upload = multipart_upload_info("node", "photos", "image.jpg", UPLOAD_DIR, Timestamp::default());
+    let upload = multipart_upload_info(layout.as_ref(), "node", "photos", "image.jpg", UPLOAD_DIR, Timestamp::default());
     assert_eq!((upload.bucket.as_str(), upload.object.as_str()), ("photos", "image.jpg"));
     assert_eq!(upload.initiated, initiated);
     assert_eq!(URL_SAFE_NO_PAD.decode(upload.upload_id).unwrap(), format!("node.{UPLOAD_DIR}").as_bytes());
 
-    let legacy = multipart_upload_info("node", "photos", "image.jpg", "legacy-upload", initiated);
+    let legacy = multipart_upload_info(layout.as_ref(), "node", "photos", "image.jpg", "legacy-upload", initiated);
     assert_eq!(legacy.initiated, initiated);
 }
 

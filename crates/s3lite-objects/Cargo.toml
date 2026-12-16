@@ -21,6 +21,7 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
 s3lite-v1-shards = { path = "../s3lite-v1-shards" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
