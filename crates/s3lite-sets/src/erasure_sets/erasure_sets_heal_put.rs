@@ -41,7 +41,7 @@ pub(super) async fn heal_format_inner(&self, ctx: &Ctx, dry_run: bool, storage_d
         }
 
         // !reflect.DeepEqual(s.format, refFormat)
-        if serde_json::to_value(&self.format).ok() != serde_json::to_value(&ref_format).ok() {
+        if encode_format_erasure(&self.format) != encode_format_erasure(&ref_format) {
             // Format is corrupted and unrecognized by the running instance.
             healing_log_if(ctx, &anyhow!("Unable to heal the newly replaced drives due to format.json inconsistencies; please report this to s3.lite maintainers at the s3.lite issue tracker: {}",
                 StorageError::CorruptedFormat), &[]);

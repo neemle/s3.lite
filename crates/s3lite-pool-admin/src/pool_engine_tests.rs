@@ -9,7 +9,6 @@ use s3lite_erasure::{
     cmd::new_format_erasure_v3,
     env::{EngineHost, StorageOpts},
 };
-use s3lite_kernel::domain::kernel::wire_json;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_time::Timestamp;
 use s3lite_types::{

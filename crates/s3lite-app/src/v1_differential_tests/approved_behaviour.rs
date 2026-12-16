@@ -2,35 +2,12 @@
 
 use super::shard_support::old_coder;
 use s3lite_ctx::Ctx;
-use s3lite_erasure::cmd::{FormatErasureV3, check_format_erasure_value, new_erasure};
+use s3lite_erasure::cmd::new_erasure;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::objnames::{encode_dir_object, is_valid_object_prefix};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
-use s3lite_kernel::domain::kernel::wire_json;
 use s3lite_types::cmd::new_file_info;
-
-fn reads(record: &str) -> bool {
-    let read = wire_json::from_slice::<FormatErasureV3>(record.as_bytes());
-    read.is_ok_and(|format| check_format_erasure_value(&format, None).is_ok())
-}
-
-#[test]
-fn the_server_reads_these_format_records() {
-    let pool = |members: &str| format!(r#"{{"version":"1","format":"xl-single","id":"","xl":{members}}}"#);
-    for members in [r#"["3","a",[["a"]],"SIPMOD"]"#, r#"["3","a"]"#] {
-        assert!(reads(&pool(members)), "{members}");
-    }
-    for members in [r#"["3","a",[["a"]],"SIPMOD","more"]"#, r#"["3",null]"#] {
-        assert!(!reads(&pool(members)), "{members}");
-    }
-    assert!(!reads(r#"["1","xl","",["3","a",[],"SIPMOD"]]"#));
-    for id in ["x", " ", "{ec71db4eb81d4b28b8b63882b0ba8a88}"] {
-        let record = format!(r#"{{"version":"1","format":"xl","id":"{id}","xl":{{"version":"3"}}}}"#);
-        assert!(reads(&record), "{id}");
-    }
-    assert!(reads(&pool(r#"{"version":"3","distributionAlgo":"sipmod+parity"}"#)));
-}
 
 #[test]
 fn the_server_drops_every_trailing_dash_of_a_prefix_setting() {

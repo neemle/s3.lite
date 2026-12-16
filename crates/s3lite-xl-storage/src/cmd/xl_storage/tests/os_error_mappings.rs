@@ -191,9 +191,10 @@ fn strict_unit_written_size_checks_exact_short_long_and_unbounded_writes() {
 fn strict_unit_format_file_parser_reads_layout_and_types_malformed_json() {
     let bytes = br#"{"xl":{"this":"disk-a","sets":[["disk-a","disk-b"]],"distributionAlgo":"CRCMOD"}}"#;
     let parsed = parse_format_file(bytes).unwrap();
-    assert_eq!(parsed.erasure.this, "disk-a");
-    assert_eq!(parsed.erasure.sets, vec![vec!["disk-a", "disk-b"]]);
-    assert!(parsed.legacy());
+    assert_eq!(parsed.this.0, "disk-a");
+    let ids: Vec<Vec<&str>> = parsed.sets.iter().map(|set| set.iter().map(|id| id.0.as_str()).collect()).collect();
+    assert_eq!(ids, vec![vec!["disk-a", "disk-b"]]);
+    assert!(crate::cmd::xl_storage::err_error::legacy_layout(&parsed));
 
     let error = parse_format_file(b"{").unwrap_err();
     assert!(is(&error, StorageError::CorruptedFormat), "{error:#}");

@@ -4,6 +4,7 @@
 
 mod that_drives;
 mod that_cleanup;
+mod deployment_id_tests;
 pub(crate) mod dirs;
 mod node;
 pub(crate) mod engine_port_tests;

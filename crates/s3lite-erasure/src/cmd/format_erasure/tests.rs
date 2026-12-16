@@ -73,14 +73,14 @@ fn erasure_headers_distinguish_backend_and_layout_versions() {
 #[test]
 fn the_v1_drive_and_jbod_become_the_same_drive_and_order_in_a_v2_set() {
     use super::{
-        FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FormatErasureV2, format_erasure_migrate_v1_to_v2,
+        FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, decode_format_erasure, format_erasure_migrate_v1_to_v2,
         format_get_backend_erasure_version,
     };
 
     let legacy = br#"{"version":"1","format":"xl","xl":{"version":"1","drive":"disk-b","jbod":["disk-a","disk-b"]}}"#;
     let migrated = format_erasure_migrate_v1_to_v2(legacy, "1").unwrap();
     assert_eq!(format_get_backend_erasure_version(&migrated).unwrap(), "2");
-    let format: FormatErasureV2 = serde_json::from_slice(&migrated).unwrap();
+    let format = decode_format_erasure(&migrated).unwrap();
     assert_eq!(format.format_meta_v1.version, "1");
     assert_eq!(format.format_meta_v1.format, "xl");
     assert_eq!(format.erasure.this, "disk-b");

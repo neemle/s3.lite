@@ -150,10 +150,10 @@ fn a_layout_refusal_reads_as_the_drive_error_it_stands_for() {
         (LayoutError::InvalidInternalPrefix, "invalid internal metadata prefix"),
         (LayoutError::ForeignSystemDirectory, "a drive holds the system directory of another product"),
         (LayoutError::TwoSystemDirectories, "drives hold two system directories"),
-        (LayoutError::CorruptedFormat("sets"), "corrupted format: sets"),
-        (LayoutError::OlderFormat, "drive format record of an older form"),
-        (LayoutError::UnknownFormat, "drive format record of an unknown form"),
-        (LayoutError::InconsistentDrive, "inconsistent drive found"),
+        (LayoutError::UnreadableRecord("why".to_string()), "why"),
+        (LayoutError::NoDriveIdentity, "no drive identity"),
+        (LayoutError::OfflineDrive, "drive is offline"),
+        (LayoutError::UnlistedDrive, "drive is in no set"),
     ];
     for (error, text) in cases {
         assert_eq!(error.to_string(), text);

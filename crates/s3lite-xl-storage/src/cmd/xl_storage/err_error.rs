@@ -18,7 +18,9 @@ use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::{cachevalue, disk};
-use crate::format_identity::DiskFormat;
+use s3lite_ports::ports::layout::LayoutFormat;
+use s3lite_stored_model::{Distribution, DriveFormat, LayoutError};
+use s3lite_v1_layout::V1Layout;
 use crate::support::bug_log_if;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
@@ -87,12 +89,27 @@ pub(crate) fn list_vols_err(err: Error) -> Error {
     err
 }
 
-// Parses the content of format.json of a drive.
-pub(super) fn parse_format_file(bytes: &[u8]) -> Result<DiskFormat> {
-    serde_json::from_slice(bytes).map_err(|err| {
+// Reads what format.json of a drive says about the place of the drive.
+pub(super) fn parse_format_file(bytes: &[u8]) -> Result<DriveFormat> {
+    V1Layout::default().decode_identity(bytes).map_err(|err| {
         bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
         StorageError::CorruptedFormat.into()
     })
+}
+
+// findDiskIndex - the set of the drive and its index in the set, by the identity its format.json names.
+pub(crate) fn drive_place(format: &DriveFormat) -> Result<(i32, i32)> {
+    let place = V1Layout::default().position(format).map_err(|refused| -> anyhow::Error { match refused {
+        LayoutError::NoDriveIdentity => StorageError::DiskNotFound.into(),
+        LayoutError::OfflineDrive => anyhow!("DriveID: {} is offline", format.this.0),
+        _ => anyhow!("DriveID: {} not found", format.this.0),
+    }})?;
+    Ok((place.set as i32, place.drive as i32))
+}
+
+/// Whether the layout of the drive uses the legacy CRCMOD distribution.
+pub(crate) fn legacy_layout(format: &DriveFormat) -> bool {
+    Distribution::named(&format.distribution) == Some(Distribution::Crc32)
 }
 
 // List all the volumes from drivePath.
