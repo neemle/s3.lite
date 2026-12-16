@@ -5,7 +5,7 @@ pub(crate) mod object;
 mod values;
 
 use s3lite_msgp as msgp;
-use s3lite_stored_model::{DataDirId, MetadataError, Version, VersionId};
+use s3lite_stored_model::{MetadataError, Version};
 
 use crate::rules::rank::kind_code;
 use crate::wire::cursor::Cursor;
@@ -41,11 +41,4 @@ pub(crate) fn encode(version: &Version, writer_stamp: u64) -> Vec<u8> {
         Version::Unreadable(value) => return value.body.clone(),
     };
     msgp::append_uint64(msgp::append_string(out, "v"), writer_stamp)
-}
-
-/// The version and data directory ids an object body names, whatever its other values are.
-pub(crate) fn object_names(record: &[u8]) -> Result<(VersionId, DataDirId), MetadataError> {
-    let fields = Fields::read(record, &KEYS)?;
-    let section = fields.optional(2).ok_or(MetadataError::Corrupt("type"))?;
-    object::names(section.rest())
 }

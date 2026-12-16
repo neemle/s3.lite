@@ -24,6 +24,7 @@ pub trait MetadataFormat: Send + Sync {
         writer_stamp: u64,
     ) -> Result<Option<VersionEntry>, MetadataError>;
 
-    /// The names of the data the versions hold on a drive: data directories and keys of inline data.
-    fn referenced_data(&self, journal: &Journal) -> Result<Vec<Vec<u8>>, MetadataError>;
+    /// The journal of a record that is byte for byte what this format writes, and the names of the data its versions
+    /// hold on a drive (data directories and keys of inline data). None for every other record.
+    fn decode_written(&self, record: &[u8]) -> Option<(Journal, Vec<Vec<u8>>)>;
 }

@@ -15,7 +15,7 @@ use crate::cmd::subsys_log::storage_log_if;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_format_v2::constants::{HIGHWAY_HASH, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, REED_SOLOMON};
-use crate::cmd::xl_storage_format_v2::sys_meta::{has_reserved_prefix_longer_equal_fold, rfc3339_nano};
+use crate::cmd::xl_storage_format_v2::sys_meta::{has_reserved_prefix_longer_equal_fold, rfc3339_nano, uuid_string};
 use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
 use crate::cmd::xl_storage_format_v2::XlMetaV2Object;
 
@@ -56,6 +56,11 @@ pub(super) fn skip_verified_legacy_crc<'a>(metadata: &[u8], buffer: &'a [u8], mi
 // bytes.Contains
 pub(super) fn bytes_contains(haystack: &[u8], n: &[u8]) -> bool {
     haystack.windows(n.len()).any(|window| window == n)
+}
+
+/// The key of the inline data of an object version.
+pub(super) fn inline_data_key(version_id: [u8; 16]) -> String {
+    if version_id == [0u8; 16] { NULL_VERSION_ID.to_string() } else { uuid_string(version_id) }
 }
 
 /// The id of the version that a delete of fi targets. A versionId that is explicitly specified as "null" is

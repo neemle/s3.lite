@@ -81,10 +81,25 @@ fn a_relative_drive_path_is_resolved_against_the_working_directory_and_refused_w
 }
 
 #[test]
-fn strict_unit_the_directory_cleaned_is_the_one_of_the_object() {
-    use crate::cmd::xl_storage::error_glob::abandoned_base_dir;
+fn strict_unit_inline_cleanup_finds_only_unreferenced_keys_and_surfaces_invalid_format() {
+    use crate::cmd::xl_storage::error_glob::{abandoned_base_dir, stale_inline_entries};
+    use s3lite_types::cmd::XlMetaInlineData;
 
+    let mut meta = XlMetaV2::default();
+    assert!(stale_inline_entries(&meta, &[]).unwrap().is_empty());
+    for key in ["referenced", "stale-a", "stale-b"] {
+        meta.data.replace(key, key.as_bytes());
+    }
+    let wanted = ["referenced".to_owned(), "absent".to_owned(), "referenced".to_owned()];
+    let mut stale = stale_inline_entries(&meta, &wanted).unwrap();
+    stale.sort();
+    assert_eq!(stale, ["stale-a", "stale-b"]);
+    assert_eq!(meta.data.find("stale-a"), Some(b"stale-a".as_slice()));
     assert_eq!(abandoned_base_dir("/drive/bucket", "prefix/object"), "/drive/bucket/prefix/object/");
+
+    meta.data = XlMetaInlineData(vec![0xff, 0x80]);
+    let error = stale_inline_entries(&meta, &wanted).unwrap_err();
+    assert_eq!(error.to_string(), "xlMetaInlineData: unknown version");
 }
 
 #[test]

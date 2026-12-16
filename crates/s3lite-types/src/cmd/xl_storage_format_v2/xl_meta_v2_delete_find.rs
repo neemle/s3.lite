@@ -7,7 +7,7 @@ use crate::internal::bucket::{lifecycle, replication};
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, EMPTY_UUID, LEGACY_TYPE, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, OBJECT_TYPE};
 use crate::cmd::xl_storage_format_v2::sys_meta::{sys_string, uuid_string};
-use crate::cmd::xl_storage_format_v2::bytes_version::{delete_target_bytes, needs_version_update, set_delete_marker_replication_meta};
+use crate::cmd::xl_storage_format_v2::bytes_version::{delete_target_bytes, inline_data_key, needs_version_update, set_delete_marker_replication_meta};
 use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
 use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
 use crate::cmd::xl_storage_format_v2::XlMetaV2;
@@ -76,6 +76,29 @@ pub(crate) fn get_idx(&self, index: isize) -> Result<XlMetaV2Version> {
         if prev_mod != x.versions[index].header.mod_time {
             x.sort_by_mod_time();
         }
+    }
+
+/// getDataDirs will return all data directories in the metadata
+    /// as well as all version ids used for inline data.
+    pub fn get_data_dirs(&self) -> Result<Vec<String>> {
+        let x = self;
+        let mut dds: Vec<String> = Vec::with_capacity(x.versions.len() * 2);
+        for (i, ver) in x.versions.iter().enumerate() {
+            if ver.header.type_ == DELETE_TYPE {
+                continue;
+            }
+
+            let object = x.get_idx(i as isize)?;
+            if ver.header.type_ == OBJECT_TYPE {
+                let o2 = object.object_v2.as_ref().ok_or_else(|| anyhow!("obj.ObjectV2 unexpectedly nil"))?;
+                dds.push(uuid_string(o2.data_dir));
+                dds.push(inline_data_key(o2.version_id));
+            } else if ver.header.type_ == LEGACY_TYPE {
+                let o1 = object.object_v1.as_ref().ok_or_else(|| anyhow!("obj.ObjectV1 unexpectedly nil"))?;
+                dds.push(o1.data_dir.clone());
+            }
+        }
+        Ok(dds)
     }
 
 /// sortByModTime will sort versions by modtime in descending order,
