@@ -41,7 +41,9 @@ async fn deleting_replication_surfaces_a_quorum_failure_while_clearing_target_me
     let state = Prepared::of(&request.extensions).state;
     let background = Ctx::background().child();
     background.cancel();
-    state.repl.bucket_target_sys.svc_set(Some(new_bucket_target_sys(background, state)));
+    let registry = new_bucket_target_sys(background, state);
+    registry.targets_map.lock().insert(BUCKET.into(), Vec::new());
+    state.repl.bucket_target_sys.svc_set(Some(registry));
     metadata.delete_errors.lock().insert(BUCKET_TARGETS_FILE.into(), InsufficientWriteQuorum::default().into());
 
     let error = Adapter.delete_bucket_replication(request).await.unwrap_err();

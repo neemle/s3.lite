@@ -109,10 +109,26 @@ async fn deleting_a_record_that_is_not_there_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a_record_the_store_says_is_not_there_counts_as_removed() {
+    let ctx = Ctx::background();
+    let store = BatchObjects::default();
+    let job = BatchJobRequest { id: "gone".to_string(), ..Default::default() };
+    let answers: [fn() -> anyhow::Error; 2] = [
+        || crate::ConfigError::NotFound.into(),
+        || s3lite_types::cmd::ObjectNotFound::default().into(),
+    ];
+
+    for answer in answers {
+        *store.delete_error.lock().unwrap() = Some(answer);
+        job.delete(&ctx, &store).await.expect("there was nothing left to remove");
+    }
+}
+
+#[tokio::test]
 async fn a_store_that_refuses_the_delete_is_reported() {
     let ctx = Ctx::background();
     let store = BatchObjects::default();
-    *store.delete_error.lock().unwrap() = true;
+    *store.delete_error.lock().unwrap() = Some(|| anyhow::anyhow!("the meta volume is not writable"));
     let job = BatchJobRequest { id: "clean-logs".to_string(), ..Default::default() };
 
     let error = job.delete(&ctx, &store).await.expect_err("the meta volume refused the delete");

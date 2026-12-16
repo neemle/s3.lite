@@ -135,7 +135,7 @@ fn a_metadata_refusal_says_what_is_wrong_with_the_record() {
 fn a_shard_refusal_says_what_could_not_be_served() {
     assert_eq!(ShardError::Invalid("why").to_string(), "invalid shard request: why");
     let too_few = ShardError::TooFewShards { sound: 1, needed: 2 };
-    assert_eq!(too_few.to_string(), "1 sound shards, 2 needed");
+    assert_eq!(too_few.to_string(), "too few shards given");
 }
 
 #[test]

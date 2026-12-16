@@ -64,7 +64,7 @@ pub(crate) struct BatchObjects {
     // When set, a walk hands every item it found to the filter of its caller and yields only what the filter takes.
     pub(crate) walk_applies_filter: Mutex<bool>,
     pub(crate) deleted: Mutex<Vec<(String, String)>>,
-    pub(crate) delete_error: Mutex<bool>,
+    pub(crate) delete_error: Mutex<Option<fn() -> Error>>,
     // The version deletes and purges a batch expire run asked for: (bucket, object,
     // the version ID it names, whether it was the purge of a whole key).
     pub(crate) version_deletes: Mutex<Vec<(String, String, String, bool)>>,
@@ -366,8 +366,8 @@ impl ObjectLayer for BatchObjects {
         }
         assert!(options.delete_prefix && options.delete_prefix_object, "a batch document is removed by an exact prefix delete");
         self.deleted.lock().unwrap().push((bucket.into(), object.into()));
-        if *self.delete_error.lock().unwrap() {
-            return Err(anyhow::anyhow!("the meta volume is not writable"));
+        if let Some(answer) = *self.delete_error.lock().unwrap() {
+            return Err(answer());
         }
         // An exact prefix delete of a document that is not there changes nothing, as in the real store.
         self.documents.lock().unwrap().remove(object);

@@ -1,5 +1,6 @@
 //! Node 1 part 3, node 1C sections 1, 3, 4 and 7: the places of a drive and the names inside them.
 
+use super::v;
 use super::support::{bytes, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{DataDirId, LayoutError, ObjectFile, PartHome, StoredEntry, SystemPlace};
@@ -8,25 +9,25 @@ const ID: &str = "0a2c100e-2598-4cae-8aa1-492c221e51a2";
 
 #[test]
 fn every_system_place_lies_under_the_system_directory() {
-    let format = layout("minio");
+    let format = layout(v("{v}"));
     let id = bytes(ID);
     for (place, path) in [
-        (SystemPlace::FormatRecord, ".minio.sys/format.json".to_string()),
-        (SystemPlace::FormatStaging(id), format!(".minio.sys/{ID}")),
-        (SystemPlace::Staging(id), format!(".minio.sys/tmp/{ID}")),
-        (SystemPlace::Trash, ".minio.sys/tmp/.trash".to_string()),
-        (SystemPlace::TrashEntry(id), format!(".minio.sys/tmp/.trash/{ID}")),
-        (SystemPlace::OldStagingRoot, ".minio.sys/tmp-old".to_string()),
-        (SystemPlace::OldStaging(id), format!(".minio.sys/tmp-old/{ID}")),
-        (SystemPlace::Multipart, ".minio.sys/multipart".to_string()),
-        (SystemPlace::Config, ".minio.sys/config".to_string()),
-        (SystemPlace::Buckets, ".minio.sys/buckets".to_string()),
-        (SystemPlace::BatchJobs, ".minio.sys/batch-jobs".to_string()),
-        (SystemPlace::PoolState, ".minio.sys/pool.bin".to_string()),
-        (SystemPlace::HealProgress, ".minio.sys/buckets/.healing.bin".to_string()),
+        (SystemPlace::FormatRecord, v(".{v}.sys/format.json").to_string()),
+        (SystemPlace::FormatStaging(id), format!("{}/{ID}", v(".{v}.sys"))),
+        (SystemPlace::Staging(id), format!("{}/tmp/{ID}", v(".{v}.sys"))),
+        (SystemPlace::Trash, v(".{v}.sys/tmp/.trash").to_string()),
+        (SystemPlace::TrashEntry(id), format!("{}/tmp/.trash/{ID}", v(".{v}.sys"))),
+        (SystemPlace::OldStagingRoot, v(".{v}.sys/tmp-old").to_string()),
+        (SystemPlace::OldStaging(id), format!("{}/tmp-old/{ID}", v(".{v}.sys"))),
+        (SystemPlace::Multipart, v(".{v}.sys/multipart").to_string()),
+        (SystemPlace::Config, v(".{v}.sys/config").to_string()),
+        (SystemPlace::Buckets, v(".{v}.sys/buckets").to_string()),
+        (SystemPlace::BatchJobs, v(".{v}.sys/batch-jobs").to_string()),
+        (SystemPlace::PoolState, v(".{v}.sys/pool.bin").to_string()),
+        (SystemPlace::HealProgress, v(".{v}.sys/buckets/.healing.bin").to_string()),
         (
             SystemPlace::PendingRepairs,
-            ".minio.sys/buckets/.heal/mrf/list.bin".to_string(),
+            v(".{v}.sys/buckets/.heal/mrf/list.bin").to_string(),
         ),
     ] {
         assert_eq!(format.system_path(place), path);

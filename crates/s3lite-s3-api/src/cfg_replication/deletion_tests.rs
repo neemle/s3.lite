@@ -52,7 +52,7 @@ async fn deletion_preserves_a_target_that_a_concurrent_replication_configuration
 }
 
 #[tokio::test]
-async fn deleting_bucket_replication_succeeds_when_no_remote_targets_are_registered() {
+async fn deleting_bucket_replication_of_a_bucket_without_a_target_entry_answers_target_not_found() {
     let (template, objects, metadata) = request_with_metadata(
         "DeleteBucketReplication", ("records", ""), Method::DELETE, "/records?replication", headers(&[]), (),
         ScriptedObjects { bucket: Some(BucketInfo { name: "records".into(), ..Default::default() }), ..Default::default() },
@@ -72,16 +72,16 @@ async fn deleting_bucket_replication_succeeds_when_no_remote_targets_are_registe
         let response = service.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
-        assert_eq!(status, StatusCode::NO_CONTENT, "{}", String::from_utf8_lossy(&body));
-        assert!(body.is_empty());
+        assert_eq!(status, StatusCode::NOT_FOUND, "{}", String::from_utf8_lossy(&body));
+        assert!(String::from_utf8_lossy(&body).contains("AdminRemoteTargetNotFoundError</Code>"), "{}", String::from_utf8_lossy(&body));
     }
 
+    // the configuration is removed before the targets are asked for, and nothing else is written
     assert_eq!(objects.asked(), ["get_bucket_info records", "get_bucket_info records"]);
     let writes = metadata.written.lock();
-    assert_eq!(writes.len(), 4);
-    for pair in writes.chunks_exact(2) {
-        assert_eq!(pair[0], ("records".into(), BUCKET_REPLICATION_CONFIG.into(), Vec::new()));
-        assert_eq!(pair[1], ("records".into(), BUCKET_TARGETS_FILE.into(), Vec::new()));
+    assert_eq!(writes.len(), 2);
+    for write in writes.iter() {
+        assert_eq!(*write, ("records".into(), BUCKET_REPLICATION_CONFIG.into(), Vec::new()));
     }
 }
 
