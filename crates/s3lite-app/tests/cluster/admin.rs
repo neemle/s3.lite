@@ -54,7 +54,9 @@ impl Node<'_> {
             .await
             .expect("a reply of the node");
         let status = response.status().as_u16();
-        (status, response.text().await.unwrap_or_default())
+        let text = response.text().await.unwrap_or_default();
+        eprintln!("REPLY {method} {target} {status} {:?}", text.chars().take(1500).collect::<String>());
+        (status, text)
     }
 
     /// The status of an S3 call `method <path>?<query>`.
@@ -64,7 +66,10 @@ impl Node<'_> {
             .send()
             .await
             .expect("a reply of the node");
-        response.status().as_u16()
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap_or_default();
+        eprintln!("REPLY S3 {method} {target} {status} {:?}", text.chars().take(1500).collect::<String>());
+        status
     }
 
     /// Exports the metadata of the buckets and imports the archive again.
@@ -108,7 +113,8 @@ impl Node<'_> {
                 seen.extend_from_slice(&chunk);
             }
         };
-        let _ = tokio::time::timeout(STREAM_LIMIT, read).await;
+        let ended = tokio::time::timeout(STREAM_LIMIT, read).await.is_ok();
+        eprintln!("REPLY STREAM {method} {target} {status} ended={ended} len={} {:?}", seen.len(), String::from_utf8_lossy(&seen).trim().chars().take(1500).collect::<String>());
         (status, String::from_utf8_lossy(&seen).into_owned())
     }
 }

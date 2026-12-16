@@ -195,6 +195,10 @@ async fn metadata(node: &Node<'_>) {
     node.s3("PUT", "/vault?policy", policy).await;
     rules(node).await;
     node.round_trip_metadata().await;
+    for query in ["versioning", "tagging", "policy", "lifecycle", "encryption", "notification"] {
+        node.s3("GET", &format!("/vault?{query}"), "").await;
+    }
+    node.call("GET", "/buckets/vault/quota", "").await;
 }
 
 /// The lifecycle, encryption, notification and quota settings of the bucket.

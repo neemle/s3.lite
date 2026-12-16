@@ -1,0 +1,25 @@
+# TEMPORARY (DOS-352): prints the replies of the cluster tests. Lives only on tmp/DOS-352-* branches, never merged.
+name: tmp-dos352-replies
+on:
+  push:
+    branches: ['tmp/DOS-352-b1-replies']
+permissions:
+  contents: read
+jobs:
+  replies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: replies
+          target-cache: "false"
+      - name: Replies of the cluster tests
+        run: scripts/dk.sh env CARGO_TERM_COLOR=never cargo test -p s3lite-app --test cluster --locked -- --nocapture 2>&1 | grep -E '^REPLY|test result|FAILED|panicked|^error|assert|API:|Error:' || true
