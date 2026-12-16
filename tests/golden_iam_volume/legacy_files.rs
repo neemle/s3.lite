@@ -27,7 +27,7 @@ fn check_legacy_format_migration(vol: &Vol) {
         let v1 = serde_json::to_vec(&v1).unwrap();
         assert_eq!(format_get_backend_erasure_version(&v1).unwrap(), "1");
         let v2 = format_erasure_migrate_v1_to_v2(&v1, "1").expect("V1 -> V2");
-        let f: FormatErasureV2 = serde_json::from_slice(&v2).unwrap();
+        let f = decode_format_erasure(&v2).unwrap();
         assert_eq!(f.erasure.version, "2");
         assert_eq!(f.erasure.distribution_algo, "CRCMOD");
         assert_eq!(f.erasure.this, f3["xl"]["this"].as_str().unwrap());
