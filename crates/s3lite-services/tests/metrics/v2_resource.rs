@@ -18,7 +18,8 @@ async fn collecting_node(tag: &str) -> (TestServer, Ctx, tokio::task::JoinHandle
     });
     for _ in 0..100 {
         init_metrics_resource(app);
-        if resource_scrape(&server).await.has("s3lite_node_drive_total_bytes") {
+        // the collection records one drive after the other; the inode total of a drive is the last thing it records
+        if drives_of(&resource_scrape(&server).await, "s3lite_node_drive_total_inodes", "drive").len() == 4 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

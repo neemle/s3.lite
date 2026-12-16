@@ -1,6 +1,6 @@
 //! A naming fake and the encryption package of node 3 section 3, built here from the specification.
 
-use super::v;
+use super::spelled;
 use crate::V1Transform;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use hmac::{Hmac, Mac};
@@ -39,7 +39,7 @@ struct Names(StoredNames);
 
 impl InternalKeys for Names {
     fn internal_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str> {
-        ["x-s3lite-internal-", v("x-{v}-internal-"), "x-acme-internal-"]
+        ["x-s3lite-internal-", spelled("x-{v}-internal-"), "x-acme-internal-"]
             .iter()
             .find_map(|prefix| {
                 let (start, rest) = metadata_key.split_at_checked(prefix.len())?;

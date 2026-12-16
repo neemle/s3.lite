@@ -1,5 +1,6 @@
 //! The calls that heal, ask the key service, measure and watch the two nodes.
 use crate::admin::{Node, json_of, lines_of};
+use serde_json::Value;
 
 pub async fn healing(node: &Node<'_>) {
     let options = "{\"recursive\":true,\"dryRun\":false}";
@@ -67,7 +68,7 @@ async fn drives(node: &Node<'_>) {
         .flatten()
         .collect();
     assert_eq!(measured.len(), 4, "{reports:?}");
-    let works = |drive: &&serde_json::Value| drive["writeThroughput"].as_u64() > Some(0);
+    let works = |drive: &&Value| drive["writeThroughput"].as_u64() > Some(0);
     assert!(measured.iter().all(works), "{reports:?}");
 }
 
@@ -75,7 +76,7 @@ async fn network(node: &Node<'_>) {
     let report = json_of(&node.finished("POST", "/speedtest/net?duration=1s").await);
     let nodes = report["nodeResults"].as_array().expect("the results");
     assert_eq!(nodes.len(), 2, "{report}");
-    let sent = |result: &serde_json::Value| result["tx"].as_u64() > Some(0);
+    let sent = |result: &Value| result["tx"].as_u64() > Some(0);
     assert!(nodes.iter().all(sent), "{report}");
 }
 
@@ -86,13 +87,13 @@ async fn objects(node: &Node<'_>, target: &str) {
     assert_eq!(last["size"], 4096, "{last}");
 }
 
-pub async fn streams(node: &Node<'_>) {
+pub async fn streams(node: &Node<'_>, peer: &str) {
     let trace = "/trace?s3=true&internal=true&storage=true&os=true&bootstrap=true";
     let booted = |seen: &str| seen.contains("\"funcname\":\"BOOTSTRAP\"");
     node.followed(trace, booted).await;
     logs(node).await;
     host_metrics(node).await;
-    health(node).await;
+    health(node, peer).await;
 }
 
 /// The log stream sends the entries the node holds, then blanks that keep it open. A healthy node may hold none.
@@ -115,11 +116,16 @@ async fn host_metrics(node: &Node<'_>) {
 }
 
 /// Every section of the health report, with the addresses of the deployment replaced.
-async fn health(node: &Node<'_>) {
+async fn health(node: &Node<'_>, peer: &str) {
     let sections = "syscpu=true&sysdrivehw=true&sysmem=true&sysosinfo=true&sysprocess=true&sysnet=true\
         &syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&s3liteconfig=true";
     let target = format!("/health-info?{sections}&anonymize=strict&deadline=60s");
-    let report = lines_of(&node.finished("GET", &target).await);
+    let text = node.finished("GET", &target).await;
+    let report = lines_of(&text);
+    for line in &report {
+        let rest = without_counters(line.clone()).to_string();
+        assert!(!rest.contains(peer), "{}", around(&rest, peer));
+    }
     let last = report.last().expect("a report");
     assert_eq!(last["version"], "3", "{last}");
     for section in ["cpus", "meminfo", "osinfo", "services", "config"] {
@@ -129,8 +135,34 @@ async fn health(node: &Node<'_>) {
     anonymized(&last["s3lite"]["info"]["servers"], node.address);
 }
 
+/// The value with only the named hosts of its live metrics: the counters below them carry the addresses of the
+/// nodes, which the anonymization leaves as they are (as the original server does).
+fn without_counters(value: Value) -> Value {
+    match value {
+        Value::Object(mut members) => {
+            if members.remove("aggregated").is_some() {
+                let hosts = members.get("by_host").and_then(Value::as_object);
+                let named: Vec<String> = hosts.into_iter().flatten().map(|(host, _)| host.clone()).collect();
+                members.insert("by_host".to_string(), named.into());
+            }
+            let kept = members.into_iter();
+            Value::Object(kept.map(|(name, member)| (name, without_counters(member))).collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(without_counters).collect()),
+        other => other,
+    }
+}
+
+/// The text on both sides of the first place of the words.
+fn around(text: &str, words: &str) -> String {
+    let at = text.find(words).unwrap_or_default();
+    let from = at.saturating_sub(300);
+    let to = text.len().min(at + 100);
+    String::from_utf8_lossy(&text.as_bytes()[from..to]).into_owned()
+}
+
 /// Both servers, each named by a replaced endpoint, and the address of the asked node nowhere in them.
-fn anonymized(servers: &serde_json::Value, address: &str) {
+fn anonymized(servers: &Value, address: &str) {
     let listed = servers.as_array().expect("the servers");
     let mut names: Vec<&str> = listed.iter().filter_map(|server| server["endpoint"].as_str()).collect();
     names.sort_unstable();

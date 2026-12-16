@@ -1,6 +1,6 @@
 //! The server's own answers behind the crate assertions the owner approved to rewrite (DOS-320).
 
-use super::v;
+use super::spelled;
 use super::shard_support::old_coder;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::cmd::new_erasure;
@@ -12,10 +12,10 @@ use s3lite_types::cmd::new_file_info;
 
 #[test]
 fn the_server_drops_every_trailing_dash_of_a_prefix_setting() {
-    let vendor = Vendor::new(v("{v}")).unwrap();
-    for value in [v("x-{v}-internal--"), "upstream--"] {
+    let vendor = Vendor::new(spelled("{v}")).unwrap();
+    for value in [spelled("x-{v}-internal--"), "upstream--"] {
         let read = MetaPrefix::parse_for(&vendor, value).map(|prefix| prefix.lower().to_string());
-        assert_eq!(read.ok().as_deref(), Some(v("x-{v}-internal-")), "{value}");
+        assert_eq!(read.ok().as_deref(), Some(spelled("x-{v}-internal-")), "{value}");
     }
 }
 

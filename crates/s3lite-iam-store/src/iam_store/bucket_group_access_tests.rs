@@ -21,7 +21,8 @@ fn a_group_policy_counts_only_for_a_user_with_a_policy_of_its_own() {
     assert_eq!(cache.effective_user_groups("reader"), ["report-team"]);
     assert!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "reports").is_empty(), "a group policy alone lists no user");
 
-    cache.iam_user_policy_map.insert("reader".into(), new_mapped_policy("reports"));
+    // with a mapping of its own, here to a policy that is not there, the group counts
+    cache.iam_user_policy_map.insert("reader".into(), new_mapped_policy("elsewhere"));
     assert!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "unrelated").is_empty());
     assert_eq!(IAMStoreSys::bucket_policies_of_user(&cache, "reader", "reports"), "reports");
 }
