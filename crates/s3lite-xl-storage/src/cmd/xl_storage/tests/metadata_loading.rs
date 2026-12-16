@@ -44,7 +44,7 @@ fn of_codec(read: Result<StoredRecord, MetadataError>) -> Loaded {
     Ok((versions.collect(), record.inline))
 }
 
-fn agree(drive: &XlStorage, record: &[u8], case: &str) {
+pub(super) fn agree(drive: &XlStorage, record: &[u8], case: &str) {
     let format = metadata_format(drive.host.xl_meta_settings());
     let server = of_server(server_meta(drive), record);
     assert_eq!(of_codec(format.read_stored(record)), server, "{case}");
@@ -68,7 +68,7 @@ fn text(out: Vec<u8>, value: &str) -> Vec<u8> {
 }
 
 /// A container of the second form on: the map of versions in a bin, its checksum and the inline section.
-fn wrapped(minor: u8, payload: &[u8], section: &[u8]) -> Vec<u8> {
+pub(super) fn wrapped(minor: u8, payload: &[u8], section: &[u8]) -> Vec<u8> {
     let mut out = vec![b'X', b'L', b'2', b' ', 1, 0, minor, 0];
     out = msgp::append_bytes(out, payload);
     if minor >= 2 {
@@ -79,7 +79,7 @@ fn wrapped(minor: u8, payload: &[u8], section: &[u8]) -> Vec<u8> {
 }
 
 /// The map a container before the index holds, with a member the server skips.
-fn versions_map(bodies: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn versions_map(bodies: &[Vec<u8>]) -> Vec<u8> {
     let out = text(msgp::append_map_header(Vec::new(), 2), "Other");
     let out = text(msgp::append_int(out, 7), "Versions");
     let out = msgp::append_array_header(out, bodies.len() as u32);

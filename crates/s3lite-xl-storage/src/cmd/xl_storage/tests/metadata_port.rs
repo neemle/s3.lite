@@ -6,7 +6,7 @@ use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{ErasureAlgo, XlMetaV2Version};
 
-const DIR_A: &str = "77777777-7777-4777-8777-777777777777";
+pub(super) const DIR_A: &str = "77777777-7777-4777-8777-777777777777";
 
 /// A version record: its header and its body.
 pub(super) type Record = (Vec<u8>, Vec<u8>);
@@ -86,7 +86,7 @@ fn stale_section() -> Vec<u8> {
 }
 
 #[derive(Debug, PartialEq)]
-struct Outcome {
+pub(super) struct Outcome {
     answer: Result<(), String>,
     kept: Vec<String>,
     meta: Vec<u8>,
@@ -113,7 +113,7 @@ fn outcome(dir: &UnitDir, object: &str, answer: crate::prelude::Result<()>) -> O
     }
 }
 
-async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> Outcome {
+pub(super) async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> Outcome {
     let ctx = Ctx::background();
     prepare(dir, "obj", record);
     prepare(dir, "old", record);
@@ -179,7 +179,7 @@ async fn every_changed_byte_under_a_right_checksum_is_judged_as_before() {
 }
 
 /// The record of one object version after `change`.
-fn object_record(drive: &XlStorage, change: impl FnOnce(&mut XlMetaV2Version)) -> Record {
+pub(super) fn object_record(drive: &XlStorage, change: impl FnOnce(&mut XlMetaV2Version)) -> Record {
     let mut xl = server_meta(drive);
     xl.add_version(staged_upload("photos", "obj", VERSION_B, DIR_A))
         .unwrap();
