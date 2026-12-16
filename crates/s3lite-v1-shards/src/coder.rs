@@ -119,6 +119,10 @@ impl ShardCoder for Coder {
         })
     }
 
+    fn chunk_hash(&self, shard: &[u8]) -> [u8; bitrot::HASH_LENGTH] {
+        bitrot::hash(shard)
+    }
+
     fn split_block(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
         self.shards(block)
     }
