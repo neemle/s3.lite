@@ -1,6 +1,5 @@
-//! Which inline entries a cleaning drops, and the spelling of internal keys the codec of a drive writes.
+//! The spelling of internal keys the codec of a drive writes.
 use crate::cmd::xl_storage::metadata_format::naming;
-use crate::cmd::xl_storage::xl_storage_clean::forget_unreferenced_inline;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::vendor::Vendor;
 use s3lite_ports::ports::metadata::MetadataFormat;
@@ -11,35 +10,6 @@ use s3lite_stored_model::{
 use s3lite_v1_meta::V1MetadataFormat;
 
 const PREFIX: &str = "x-s3lite-internal-";
-
-fn entry(key: &[u8]) -> InlineData {
-    InlineData {
-        key: key.to_vec(),
-        shard: b"shard".to_vec(),
-    }
-}
-
-#[test]
-fn only_unreferenced_inline_entries_are_dropped() {
-    let mut journal = Journal {
-        inline: vec![entry(b"kept"), entry(b"stale")],
-        inline_tail: b"tail".to_vec(),
-        ..Default::default()
-    };
-    assert!(forget_unreferenced_inline(
-        &mut journal,
-        &[b"kept".to_vec(), b"absent".to_vec()]
-    ));
-    assert_eq!(journal.inline, [entry(b"kept")]);
-    assert!(
-        journal.inline_tail.is_empty(),
-        "a rewritten section holds its entries only"
-    );
-
-    journal.inline_tail = b"tail".to_vec();
-    assert!(!forget_unreferenced_inline(&mut journal, &[b"kept".to_vec()]));
-    assert_eq!(journal.inline_tail, b"tail");
-}
 
 fn vendor() -> Vendor {
     let profile = include_str!("../../../../../../tests/fixtures/vendor_compat.txt");

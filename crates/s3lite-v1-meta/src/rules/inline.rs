@@ -11,7 +11,7 @@ fn uuid_text(bytes: &[u8; 16]) -> Vec<u8> {
     text
 }
 
-pub(super) fn id_key(id: VersionId) -> Vec<u8> {
+pub(crate) fn id_key(id: VersionId) -> Vec<u8> {
     if id == VersionId::default() {
         b"null".to_vec()
     } else {
@@ -19,7 +19,7 @@ pub(super) fn id_key(id: VersionId) -> Vec<u8> {
     }
 }
 
-pub(super) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
+pub(crate) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
     match data_dir {
         DataDirectory::Id(data_dir) => uuid_text(&data_dir.0),
         DataDirectory::Named(name) => name.clone(),

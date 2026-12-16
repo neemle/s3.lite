@@ -106,7 +106,7 @@ fn outcome(dir: &UnitDir, object: &str, answer: crate::prelude::Result<()>) -> O
         .collect();
     kept.sort();
     Outcome {
-        answer: answer.map_err(|error| format!("{error:#}")),
+        answer: answer.map_err(|error| format!("{error}")),
         kept,
         meta: std::fs::read(dir.child(&format!("photos/{object}/xl.meta"))).unwrap(),
     }
@@ -122,7 +122,7 @@ async fn server_cleaning(drive: &XlStorage, ctx: &Ctx, record: &[u8]) -> crate::
     }
 }
 
-async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> Outcome {
+pub(super) async fn agree(drive: &XlStorage, dir: &UnitDir, record: &[u8], case: &str) -> Outcome {
     let ctx = Ctx::background();
     prepare(dir, "obj", record);
     prepare(dir, "old", record);
@@ -140,7 +140,7 @@ pub(super) async fn open(tag: &str) -> (std::sync::Arc<XlStorage>, UnitDir) {
 }
 
 /// What the server writes for the three versions and a stale entry, with the metadata block and the inline section.
-fn base(drive: &XlStorage) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+pub(super) fn base(drive: &XlStorage) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let mut xl = three_versions(drive);
     xl.data.replace(STALE_INLINE_DIR, b"leftover");
     let written = xl.append_to(vec![]).unwrap();
@@ -156,7 +156,7 @@ async fn a_record_of_the_server_is_cleaned_through_the_port_as_before() {
     let (written, _, _) = base(&drive);
     let format = metadata_format(drive.host.xl_meta_settings());
     assert!(
-        format.decode_written(&written).is_some(),
+        format.read_stored(&written).unwrap().is_some(),
         "the codec takes what the server writes"
     );
 
@@ -276,7 +276,8 @@ async fn a_header_of_an_unknown_type_and_many_stale_names_are_judged_as_before()
     let format = metadata_format(drive.host.xl_meta_settings());
     assert!(
         format
-            .decode_written(&framed(3, &block(3, &versions), &section(&names[..6])))
+            .read_stored(&framed(3, &block(3, &versions), &section(&names[..6])))
+            .unwrap()
             .is_some()
     );
     for stale in [&names[..6], &names[..]] {

@@ -10,6 +10,8 @@ pub enum MetadataError {
     TooManyVersions,
     /// A record the server's decoder refuses, with its words.
     Refused(String),
+    /// A record whose bytes do not match its checksum, or that cannot hold what it says it holds.
+    Damaged,
 }
 
 impl fmt::Display for MetadataError {
@@ -22,6 +24,7 @@ impl fmt::Display for MetadataError {
             Self::Invalid(what) => write!(out, "invalid version: {what}"),
             Self::TooManyVersions => out.write_str("too many versions of one object"),
             Self::Refused(words) => out.write_str(words),
+            Self::Damaged => out.write_str("damaged version metadata"),
         }
     }
 }

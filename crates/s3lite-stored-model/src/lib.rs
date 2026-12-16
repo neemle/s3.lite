@@ -6,13 +6,15 @@ mod merge;
 mod object;
 mod parts;
 mod shards;
+mod stored;
 mod transform;
 mod version;
 
 pub use error::MetadataError;
 pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
 pub use layout::{
-    DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, StoredEntry, StoredNames, SystemPlace,
+    DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, StoredEntry,
+    StoredNames, SystemPlace,
 };
 pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, LegacyTime};
 pub use merge::MergeRule;
@@ -21,6 +23,7 @@ pub use parts::Parts;
 pub use shards::{
     BlockSpan, DecodedShards, ScanDepth, SetHash, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
 };
+pub use stored::{StoredHeader, StoredRecord, StoredVersion};
 pub use transform::{
     CompressedPart, Compression, EncryptionRecord, KeyBinding, KmsContext, KmsDataKey, ObjectAddress, ReadPlan,
     RestoreState, SealAlgorithm, SealedField, SealedKey, SecretKey, SseKind, TransformError, Transition,

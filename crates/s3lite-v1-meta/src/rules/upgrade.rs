@@ -58,7 +58,7 @@ pub(crate) fn times(naming: &V1Naming, version: &mut Version) -> bool {
     found
 }
 
-fn marked(record: &[u8]) -> bool {
+pub(crate) fn marked(record: &[u8]) -> bool {
     MARKS
         .iter()
         .all(|mark| record.windows(mark.len()).any(|window| window == *mark))
