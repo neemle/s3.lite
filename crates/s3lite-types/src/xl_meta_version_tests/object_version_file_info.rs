@@ -5,7 +5,7 @@ use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version};
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key, object};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key};
 use crate::xl_meta_version_tests::constants::SECOND;
 use crate::xl_meta_version_tests::object_version::{legacy_object, legacy_version, marker_version, object_version, rich_object_version, stored_marker, stored_object, sys};
 
