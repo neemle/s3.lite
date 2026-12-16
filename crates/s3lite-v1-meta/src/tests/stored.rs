@@ -2,7 +2,7 @@ use s3lite_msgp as msgp;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{MetadataError, StoredRecord};
 
-use super::support::{TIME, codec, container, file, journal, marker, object, pieces, wrap};
+use super::support::{TIME, codec, container, file, journal, marker, object, wrap};
 
 fn written(versions: Vec<s3lite_stored_model::Version>) -> Vec<u8> {
     codec().encode(&journal(versions)).unwrap()

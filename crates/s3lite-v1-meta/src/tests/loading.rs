@@ -165,6 +165,10 @@ fn a_version_is_read_over_the_one_before_it() {
     assert_eq!((header.id, header.kind, header.parity, header.data), ([7; 16], 1, 2, 4));
 }
 
+fn restored(date: &str) -> Vec<(&str, Item<'_>)> {
+    vec![("x-amz-restore", Text(date))]
+}
+
 fn flags(system: Vec<(&str, Item<'_>)>, user: Vec<(&str, Item<'_>)>) -> u8 {
     let object = Map(vec![("MetaSys", Map(system)), ("MetaUsr", Map(user))]);
     loaded(vec![version(1, "V2Obj", object)])[0].header.flags
@@ -178,7 +182,6 @@ fn the_flags_of_a_header_follow_the_metadata() {
     assert_eq!(flags(Vec::new(), Vec::new()), 2);
     assert_eq!(flags(vec![(inline.as_str(), Bin(b""))], Vec::new()), 6);
     assert_eq!(flags(gone(), Vec::new()), 0);
-    let restored = |date| vec![("x-amz-restore", Text(date))];
     let future = "ongoing-request=\"false\", expiry-date=\"Fri, 01 Jan 2100 00:00:00 GMT\"";
     let past = "ongoing-request=\"false\", expiry-date=\"Mon, 01 Jan 2001 00:00:00 GMT\"";
     assert_eq!(flags(gone(), restored(future)), 2);
