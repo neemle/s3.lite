@@ -47,7 +47,7 @@ async fn an_unknown_field_nested_up_to_the_limit_loses_nothing() {
 }
 
 fn compressed<'a>() -> Vec<Entry<'a>> {
-    let key = "x-s3lite-internal-compression";
+    let key = "x-s3lite-Internal-compression";
     let system = map(&[(key, bin(b"klauspost/compress/s2"))]);
     let sizes = list(&[number(1), number(10 << 20)]);
     let indexes = list(&[bin(b"one"), bin(b"two")]);
