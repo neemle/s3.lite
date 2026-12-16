@@ -1,6 +1,6 @@
 {
  "schema": "appstate-map/1",
- "note": "static -> AppState field; read by globals_census.py and codemod.py",
+ "note": "static -> AppState field; read by arch-gates globals (tools/arch-gates)",
  "contexts": {
   "rt": {
    "struct": "RuntimeState",
