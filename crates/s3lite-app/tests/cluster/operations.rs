@@ -1,5 +1,6 @@
 //! The calls that heal, ask the key service, measure and watch the two nodes.
 use crate::admin::{Node, json_of, lines_of};
+use serde_json::Value;
 
 pub async fn healing(node: &Node<'_>) {
     let options = "{\"recursive\":true,\"dryRun\":false}";
@@ -67,7 +68,7 @@ async fn drives(node: &Node<'_>) {
         .flatten()
         .collect();
     assert_eq!(measured.len(), 4, "{reports:?}");
-    let works = |drive: &&serde_json::Value| drive["writeThroughput"].as_u64() > Some(0);
+    let works = |drive: &&Value| drive["writeThroughput"].as_u64() > Some(0);
     assert!(measured.iter().all(works), "{reports:?}");
 }
 
@@ -75,7 +76,7 @@ async fn network(node: &Node<'_>) {
     let report = json_of(&node.finished("POST", "/speedtest/net?duration=1s").await);
     let nodes = report["nodeResults"].as_array().expect("the results");
     assert_eq!(nodes.len(), 2, "{report}");
-    let sent = |result: &serde_json::Value| result["tx"].as_u64() > Some(0);
+    let sent = |result: &Value| result["tx"].as_u64() > Some(0);
     assert!(nodes.iter().all(sent), "{report}");
 }
 
@@ -156,7 +157,7 @@ fn around(text: &str, words: &str) -> String {
 }
 
 /// Both servers, each named by a replaced endpoint, and the address of the asked node nowhere in them.
-fn anonymized(servers: &serde_json::Value, address: &str) {
+fn anonymized(servers: &Value, address: &str) {
     let listed = servers.as_array().expect("the servers");
     let mut names: Vec<&str> = listed.iter().filter_map(|server| server["endpoint"].as_str()).collect();
     names.sort_unstable();
