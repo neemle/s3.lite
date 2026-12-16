@@ -4675,7 +4675,6 @@ dependencies = [
  "s3lite-tlskit",
  "s3lite-types",
  "s3lite-v1-layout",
- "s3lite-v1-meta",
  "s3lite-v1-shards",
  "s3lite-xl-storage",
  "sd-notify",
@@ -7323,6 +7322,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
+ "xxhash-rust",
  "xattr",
 ]
 

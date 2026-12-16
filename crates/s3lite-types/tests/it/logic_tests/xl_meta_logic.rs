@@ -86,6 +86,10 @@ fn the_data_directories_of_a_version_chain_are_told_apart() {
     assert_eq!(loaded.shared_data_dir_count_str("not a uuid", OLD_DIR), 0);
     assert_eq!(loaded.shared_data_dir_count_str(OLD_VERSION, "not a uuid"), 0);
     assert_eq!(loaded.shared_data_dir_count_str("null", OLD_DIR), 1, "the null version is the one without an id");
+    let dirs = loaded.get_data_dirs().unwrap();
+    assert_eq!(dirs.len(), 4, "the data directory and the inline key of each version");
+    assert!(dirs.iter().any(|dir| dir == OLD_DIR));
+    assert!(dirs.iter().any(|dir| dir == NEW_DIR));
     assert!(!loaded.is_latest_delete_marker());
 }
 

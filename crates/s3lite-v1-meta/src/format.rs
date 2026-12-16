@@ -73,7 +73,10 @@ impl MetadataFormat for V1MetadataFormat {
             .transpose()
     }
 
-    fn referenced_data(&self, journal: &Journal) -> Result<Vec<Vec<u8>>, MetadataError> {
-        rules::referenced::data(journal)
+    fn decode_written(&self, record: &[u8]) -> Option<(Journal, Vec<Vec<u8>>)> {
+        let journal = self.decode(record).ok()?;
+        let names = rules::referenced::data(&journal)?;
+        let same = self.encode(&journal).is_ok_and(|written| written == record);
+        same.then_some((journal, names))
     }
 }

@@ -1,8 +1,7 @@
-use s3lite_msgp as msgp;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, MetadataError, UnreadableVersion, Version, VersionEntry, VersionKind};
+use s3lite_stored_model::{InlineData, Journal, Version};
 
-use super::support::{TIME, codec, from_hex, journal, marker, object, pieces, wrap};
+use super::support::{TIME, codec, container, file, from_hex, journal, marker, object, pieces, wrap};
 
 fn names(data_dir: u8, id: u8) -> Vec<Vec<u8>> {
     let dashed = |byte: u8| {
@@ -12,91 +11,70 @@ fn names(data_dir: u8, id: u8) -> Vec<Vec<u8>> {
     vec![dashed(data_dir), dashed(id)]
 }
 
-fn referenced(entry: VersionEntry) -> Result<Vec<Vec<u8>>, MetadataError> {
-    let journal = Journal {
-        versions: vec![entry],
-        ..Journal::default()
-    };
-    codec().referenced_data(&journal)
+fn written(journal: &Journal) -> Vec<u8> {
+    codec().encode(journal).unwrap()
 }
 
-fn body() -> Vec<u8> {
-    let record = codec().encode(&journal(vec![wrap(object(1, TIME))])).unwrap();
-    pieces(&record).remove(0).1
-}
-
-fn refused(reason: MetadataError, kind: VersionKind, body: Vec<u8>) -> VersionEntry {
-    let mut entry = journal(vec![wrap(object(1, TIME))]).versions.remove(0);
-    entry.listed.kind = kind;
-    entry.version = Version::Unreadable(UnreadableVersion {
-        id: entry.listed.id,
-        modified_ns: TIME,
-        kind,
-        reason,
-        body,
-    });
-    entry
+fn held(record: &[u8]) -> Option<Vec<Vec<u8>>> {
+    codec().decode_written(record).map(|(_, names)| names)
 }
 
 #[test]
-fn each_object_names_its_data_directory_and_its_inline_entry() {
+fn a_record_as_written_names_the_data_of_its_objects() {
     let journal = journal(vec![wrap(object(1, TIME)), marker(2, TIME), wrap(object(0, TIME))]);
-    let found = codec().referenced_data(&journal).unwrap();
     let mut expected = names(101, 1);
     expected.extend([names(100, 0).remove(0), b"null".to_vec()]);
+    let (read, found) = codec().decode_written(&written(&journal)).unwrap();
     assert_eq!(found, expected);
+    assert_eq!(written(&read), written(&journal));
 }
 
 #[test]
-fn an_older_entry_names_its_data_directory_only() {
-    let stored = codec()
-        .decode(&from_hex(include_str!("../../tests/fixtures/legacy_entry.hex")))
-        .unwrap();
-    let Version::Legacy(legacy) = &stored.versions[0].version else {
-        panic!("legacy")
-    };
+fn a_record_that_would_not_be_written_back_the_same_is_left_to_the_caller() {
+    let record = written(&journal(vec![wrap(object(1, TIME))]));
+    let entries = pieces(&record);
+    assert_eq!(held(b"not metadata"), None);
+    assert_eq!(held(&file(3, 2, &entries)), None, "an older version of the bodies");
+    assert_eq!(held(&file(3, 3, &entries)), Some(names(101, 1)));
     assert_eq!(
-        codec().referenced_data(&stored),
-        Ok(vec![legacy.object.data_dir.clone()])
+        held(&container(&[3, 3, 0], &[2])),
+        None,
+        "an inline section of an unknown form"
     );
 }
 
 #[test]
-fn an_object_refused_for_a_value_still_names_its_data() {
-    let entry = refused(MetadataError::Invalid("coding algorithm"), VersionKind::Object, body());
-    assert_eq!(referenced(entry), Ok(names(101, 1)));
+fn a_version_that_is_not_stored_as_written_is_left_to_the_caller() {
+    let mut entries = pieces(&written(&journal(vec![wrap(object(1, TIME))])));
+    let other = pieces(&written(&journal(vec![marker(1, TIME)]))).remove(0);
+
+    let mut contradicting = entries.clone();
+    contradicting[0].1 = other.1;
+    assert_eq!(
+        held(&file(3, 3, &contradicting)),
+        None,
+        "a body of another kind than the header"
+    );
+
+    let mut longer = entries.clone();
+    longer[0].1.push(0xc0);
+    assert_eq!(held(&file(3, 3, &longer)), None, "a body with bytes behind it");
+
+    entries[0].1 = vec![0x80];
+    assert_eq!(held(&file(3, 3, &entries)), None, "a body that cannot be read");
+
+    let legacy = from_hex(include_str!("../../tests/fixtures/legacy_entry.hex"));
+    let stored = codec().decode(&legacy).unwrap();
+    assert!(matches!(stored.versions[0].version, Version::Legacy(_)));
+    assert_eq!(held(&written(&stored)), None, "an older form of object");
 }
 
 #[test]
-fn a_version_that_cannot_be_told_apart_is_an_error() {
-    let damaged = MetadataError::Corrupt("record");
-    let invalid = MetadataError::Invalid("shard counts");
-    assert_eq!(referenced(refused(damaged, VersionKind::Object, body())), Err(damaged));
-    assert_eq!(referenced(refused(invalid, VersionKind::Legacy, body())), Err(invalid));
-
-    let mut contradicting = journal(vec![wrap(object(1, TIME))]).versions.remove(0);
-    contradicting.listed.kind = VersionKind::Legacy;
-    assert_eq!(referenced(contradicting), Err(MetadataError::Corrupt("header")));
-}
-
-#[test]
-fn a_refused_object_whose_names_cannot_be_read_is_an_error() {
-    let invalid = MetadataError::Invalid("shard counts");
-    let section = |fields: &[&str]| {
-        let out = msgp::append_string(msgp::append_map_header(Vec::new(), 1), "V2Obj");
-        let out = msgp::append_map_header(out, fields.len() as u32);
-        fields
-            .iter()
-            .fold(out, |out, name| msgp::append_uint8(msgp::append_string(out, name), 1))
-    };
-    let unreadable = [
-        vec![0xc1],
-        vec![0x80],
-        vec![0x81, 0xa5, b'V', b'2', b'O', b'b', b'j', 0x01],
-        section(&["ID"]),
-        section(&["DDir"]),
-    ];
-    for found in unreadable {
-        assert!(referenced(refused(invalid, VersionKind::Object, found)).is_err());
-    }
+fn an_inline_entry_whose_name_is_not_text_is_left_to_the_caller() {
+    let mut journal = journal(vec![wrap(object(1, TIME))]);
+    journal.inline = vec![InlineData {
+        key: vec![0xff],
+        shard: vec![1],
+    }];
+    assert_eq!(held(&written(&journal)), None);
 }
