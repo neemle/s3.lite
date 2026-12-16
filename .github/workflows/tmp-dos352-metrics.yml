@@ -1,0 +1,39 @@
+name: tmp-dos352-metrics
+on:
+  push:
+    branches: ['tmp/DOS-352-it-metrics']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false"
+      - name: Slow down the collection between two drives
+        run: |
+          sed -i 's|^\(\s*\)update_resource_metrics(tele, (DRIVE_SUBSYSTEM, TOTAL_INODES).*$|&\n\1tokio::time::sleep(Duration::from_millis(500)).await;|' crates/s3lite-metrics/src/metrics_resource/resource_metrics.rs
+          grep -n -A1 "TOTAL_INODES" crates/s3lite-metrics/src/metrics_resource/resource_metrics.rs
+      - name: Test as on the fix branch (expected to pass)
+        run: scripts/dk.sh cargo test -p s3lite-services --test metrics the_resource_endpoint_reports_the_drives --locked
+      - name: Test as on main (expected to fail)
+        run: |
+          git show origin/main:crates/s3lite-services/tests/metrics/v2_resource.rs > crates/s3lite-services/tests/metrics/v2_resource.rs
+          ! scripts/dk.sh cargo test -p s3lite-services --test metrics the_resource_endpoint_reports_the_drives --locked
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
