@@ -147,12 +147,12 @@ impl Node<'_> {
         read.expect("the stream ends").expect("the whole stream")
     }
 
-    /// Reads a stream that has no end until it has sent the words.
-    pub async fn followed(&self, target: &str, words: &str) {
+    /// Reads a stream that has no end until what it has sent is enough; the text read.
+    pub async fn followed(&self, target: &str, enough: impl Fn(&str) -> bool) -> String {
         let mut response = self.opened("GET", target).await;
         let mut seen = Vec::new();
         let read = async {
-            while !String::from_utf8_lossy(&seen).contains(words) {
+            while !enough(&String::from_utf8_lossy(&seen)) {
                 match response.chunk().await {
                     Ok(Some(chunk)) => seen.extend_from_slice(&chunk),
                     end => panic!(
@@ -164,5 +164,6 @@ impl Node<'_> {
         };
         let found = tokio::time::timeout(STREAM_LIMIT, read).await;
         assert!(found.is_ok(), "{target}: {}", String::from_utf8_lossy(&seen));
+        String::from_utf8_lossy(&seen).into_owned()
     }
 }
