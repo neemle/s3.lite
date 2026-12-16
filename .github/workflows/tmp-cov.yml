@@ -14,13 +14,9 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 jobs:
   coverage:
-    name: tmp / coverage ${{ matrix.crate }}
+    name: tmp / coverage workspace
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [s3lite-erasure, s3lite-xl-storage, s3lite-sets, s3lite-v1-layout, s3lite-stored-model]
+    timeout-minutes: 240
     env:
       COV_BRANCH: "1"
     steps:
@@ -31,15 +27,16 @@ jobs:
         with:
           target: cov-workspace
           target-cache: "false"
-      - name: Unit coverage and the ratchet of the crate
+      - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh pkg ${{ matrix.crate }} --unit --lcov
-      - name: Uncovered lines and branches
+          scripts/cov_run.sh workspace workspace
+      - name: Ratchet check of every crate against its baseline
+        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json
+      - name: Files below full coverage in the crates of this change
         if: always()
         run: |
-          awk -F'[:,]' '/^SF:/{f=substr($0,4)} /^DA:/ && $3==0 {print f" line "$2} /^BRDA:/ && ($NF=="-"||$NF==0) {print f" branch "$2}' .check/cov/${{ matrix.crate }}.lcov | head -200
-          jq -r '.data[0].files[] | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/${{ matrix.crate }}.summary.json
+          jq -r '.data[0].files[] | select(.filename | test("s3lite-(erasure|xl-storage|sets|v1-layout|stored-model)/")) | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
