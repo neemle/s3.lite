@@ -50,10 +50,10 @@ impl XlStorage {
         let format = metadata_format(self.host.xl_meta_settings());
         let cleaned = match format.decode_written(&buffer) {
             Some((mut journal, referenced)) => {
-                let names = referenced.iter().map(|name| String::from_utf8_lossy(name).into_owned()).collect();
-                self.delete_stray_data_dirs(ctx, &volume_dir, path, || Ok(names)).await?;
+                let names: Vec<String> = referenced.iter().map(|name| String::from_utf8_lossy(name).into_owned()).collect();
+                self.delete_stray_data_dirs(ctx, &volume_dir, path, &|| Ok(names.clone())).await?;
                 forget_unreferenced_inline(&mut journal, &referenced)
-                    .then(|| format.encode(&journal).expect("a decoded journal encodes"))
+                    .then(|| format.encode(&journal).ok()).flatten()
             }
             None => self.clean_as_stored(ctx, &volume_dir, path, &buffer).await?,
         };
@@ -72,7 +72,7 @@ impl XlStorage {
     pub(super) async fn clean_as_stored(&self, ctx: &Ctx, volume_dir: &str, path: &str, buffer: &[u8]) -> Result<Option<Vec<u8>>> {
         let mut xl = XlMetaV2::with_settings(self.host.xl_meta_settings());
         xl.load_or_convert(buffer)?;
-        let want_dirs = self.delete_stray_data_dirs(ctx, volume_dir, path, || xl.get_data_dirs()).await?;
+        let want_dirs = self.delete_stray_data_dirs(ctx, volume_dir, path, &|| xl.get_data_dirs()).await?;
 
         // Do the same for inline data
         // The list of the inline keys fails only for a section that is not valid, which a loaded xl.meta never has
@@ -89,7 +89,7 @@ impl XlStorage {
 
 /// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
     /// returns the names the metadata does reference.
-    pub(super) async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, referenced: impl FnOnce() -> Result<Vec<String>> + Send) -> Result<Vec<String>> {
+    pub(super) async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, referenced: &(dyn Fn() -> Result<Vec<String>> + Sync)) -> Result<Vec<String>> {
         let base_dir = abandoned_base_dir(volume_dir, path);
         let mut found_dirs: HashSet<String> = HashSet::new();
         read_dir_fn(&*self.host, &base_dir, |name: String, typ: FileMode| -> Result<()> {
