@@ -13,7 +13,11 @@ fn the_vendor_name_of_the_config_environment_file_is_installed_before_anything_r
     envname::override_var(ENV_VENDOR_COMPAT, None);
     envname::override_var("S3LITE_CONFIG_ENV_FILE", file.to_str());
 
-    let status = s3lite_app::main(vec!["s3lite".to_string(), "--version".to_string()], s3lite_app::restart_process).expect("the entry runs");
+    let status = s3lite_app::main(
+        vec!["s3lite".to_string(), "--version".to_string()],
+        s3lite_app::restart_process,
+    )
+    .expect("the entry runs");
     std::fs::remove_file(&file).expect("the file goes");
 
     assert_eq!((status, vendor::active().name()), (0, name));

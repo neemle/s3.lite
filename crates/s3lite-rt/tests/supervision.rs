@@ -18,7 +18,10 @@ fn keep(line: &str) {
 fn reports(name: &str) -> Vec<String> {
     let lines = LINES.lock().expect("the lines");
     let named = lines.iter().filter(|line| line.contains(&format!("`{name}`")));
-    named.filter_map(|line| line.lines().next()).map(str::to_string).collect()
+    named
+        .filter_map(|line| line.lines().next())
+        .map(str::to_string)
+        .collect()
 }
 
 fn report(name: &str, text: &str, restart: u8, delay: &str) -> String {
@@ -48,7 +51,9 @@ async fn a_panicking_loop_is_restarted_until_it_ends() {
     set_log_sink(keep);
     let runs = Arc::new(AtomicUsize::new(0));
     let counted = runs.clone();
-    let handle = spawn_supervised("flaky", CancellationToken::new(), move || run(counted.fetch_add(1, Ordering::SeqCst)));
+    let handle = spawn_supervised("flaky", CancellationToken::new(), move || {
+        run(counted.fetch_add(1, Ordering::SeqCst))
+    });
     handle.await.expect("the loop ends");
     assert_eq!(runs.load(Ordering::SeqCst), 5);
     let expected = [
@@ -59,7 +64,10 @@ async fn a_panicking_loop_is_restarted_until_it_ends() {
     ];
     assert_eq!(reports("flaky"), expected);
     let lines = LINES.lock().expect("the lines");
-    assert!(lines.iter().any(|line| line.ends_with("stack:\nthe noted stack")), "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.ends_with("stack:\nthe noted stack")),
+        "{lines:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

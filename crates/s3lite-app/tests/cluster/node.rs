@@ -138,7 +138,10 @@ fn listens((node, address): (&Child, &String)) -> bool {
     let process = format!("/proc/{}", node.id());
     let port = address.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok());
     let port = format!(":{:04X}", port.expect("the port of a node"));
-    let open = std::fs::read_dir(format!("{process}/fd")).into_iter().flatten().flatten();
+    let open = std::fs::read_dir(format!("{process}/fd"))
+        .into_iter()
+        .flatten()
+        .flatten();
     let sockets: Vec<String> = open
         .filter_map(|entry| std::fs::read_link(entry.path()).ok())
         .filter_map(|target| socket_of(&target.to_string_lossy()))

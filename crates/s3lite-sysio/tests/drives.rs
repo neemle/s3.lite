@@ -2,15 +2,18 @@
 
 use std::io::{Read, Write};
 
-use s3lite_sysio::disk::{aligned_block, disable_direct_io, fdatasync, get_drive_stats, get_info, is_root_disk};
 use s3lite_sysio::disk::open_file_direct_io;
+use s3lite_sysio::disk::{aligned_block, disable_direct_io, fdatasync, get_drive_stats, get_info, is_root_disk};
 use s3lite_sysio::mountinfo::check_cross_device;
 use s3lite_sysio::sys::{get_max_open_file_limit, set_max_open_file_limit};
 
 #[test]
 fn the_drive_of_a_path_is_described() {
     let info = get_info("/tmp").expect("the drive of /tmp");
-    assert!(info.total > 0 && info.free <= info.total && !info.fs_type.is_empty(), "{info:?}");
+    assert!(
+        info.total > 0 && info.free <= info.total && !info.fs_type.is_empty(),
+        "{info:?}"
+    );
     assert_eq!(info.used, info.total - info.free);
     assert!(get_info("/no/such/path").is_err());
     assert!(get_info("nul\0byte").is_err());

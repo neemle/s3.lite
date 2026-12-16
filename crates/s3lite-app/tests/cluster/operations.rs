@@ -141,7 +141,10 @@ fn without_destinations(value: Value) -> Value {
     match value {
         Value::Object(members) => {
             let kept = members.into_iter().filter(|(name, _)| name != "byDestination");
-            Value::Object(kept.map(|(name, member)| (name, without_destinations(member))).collect())
+            Value::Object(
+                kept.map(|(name, member)| (name, without_destinations(member)))
+                    .collect(),
+            )
         }
         Value::Array(items) => Value::Array(items.into_iter().map(without_destinations).collect()),
         other => other,

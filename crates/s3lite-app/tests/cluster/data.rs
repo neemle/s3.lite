@@ -87,7 +87,10 @@ async fn healed(node: &Node<'_>, peer: &Node<'_>, directory: &TempDir) {
 
 fn all_between<'a>(text: &'a str, open: &str, close: &str) -> Vec<&'a str> {
     let after = text.split(open).skip(1);
-    after.filter_map(|rest| rest.split_once(close)).map(|(inside, _)| inside).collect()
+    after
+        .filter_map(|rest| rest.split_once(close))
+        .map(|(inside, _)| inside)
+        .collect()
 }
 
 fn copy_of(directory: &TempDir, drive: &str) -> PathBuf {

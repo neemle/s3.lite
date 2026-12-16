@@ -35,7 +35,9 @@ fn a_future_is_run_from_wherever_the_caller_is() {
 }
 
 fn within_a_single_threaded_runtime() {
-    let runtime = tokio::runtime::Builder::new_current_thread().build().expect("a runtime");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime");
     runtime.block_on(async {
         assert_eq!(block_on(later(3)).expect("a value"), 3);
         assert_eq!(blocking(|| 4), 4);

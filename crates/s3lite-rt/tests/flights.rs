@@ -1,8 +1,8 @@
 //! Calls for one key that share one run, and reads of an exact length.
 
 use std::io::ErrorKind;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use s3lite_rt::bounded::read_exact_vec;
 use s3lite_rt::singleflight::Group;

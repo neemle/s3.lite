@@ -4,7 +4,7 @@ use std::io::{self, ErrorKind, Read};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use s3lite_rt::io::{copy_n, read_all, read_full_or_end, BlockOnRead, BlockingRead};
+use s3lite_rt::io::{BlockOnRead, BlockingRead, copy_n, read_all, read_full_or_end};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 /// A reader and a writer that only fail.
@@ -35,9 +35,19 @@ async fn a_reader_is_read_to_its_end_or_to_a_full_buffer() {
     let data = vec![1u8; 70_000];
     assert_eq!(read_all(&mut data.as_slice()).await.expect("all"), data);
     let mut buffer = [0u8; 4];
-    assert_eq!(read_full_or_end(&mut b"abcdef".as_slice(), &mut buffer).await.expect("full"), 4);
+    assert_eq!(
+        read_full_or_end(&mut b"abcdef".as_slice(), &mut buffer)
+            .await
+            .expect("full"),
+        4
+    );
     assert_eq!(&buffer, b"abcd");
-    assert_eq!(read_full_or_end(&mut b"xy".as_slice(), &mut buffer).await.expect("short"), 2);
+    assert_eq!(
+        read_full_or_end(&mut b"xy".as_slice(), &mut buffer)
+            .await
+            .expect("short"),
+        2
+    );
     let failed = read_full_or_end(&mut Broken, &mut buffer).await.expect_err("broken");
     assert_eq!(failed.kind(), ErrorKind::ConnectionReset);
     assert!(read_all(&mut Broken).await.is_err());
@@ -53,9 +63,15 @@ async fn a_copy_of_a_number_of_bytes_says_how_far_it_came() {
     let (copied, complete) = copy_n(&mut written, &mut b"short".as_slice(), 10).await;
     assert_eq!((copied, complete.expect("an early end")), (5, false));
     let (copied, complete) = copy_n(&mut written, &mut Broken, 1).await;
-    assert_eq!((copied, complete.expect_err("the source").kind()), (0, ErrorKind::ConnectionReset));
+    assert_eq!(
+        (copied, complete.expect_err("the source").kind()),
+        (0, ErrorKind::ConnectionReset)
+    );
     let (copied, complete) = copy_n(&mut Broken, &mut b"data".as_slice(), 4).await;
-    assert_eq!((copied, complete.expect_err("the destination").kind()), (0, ErrorKind::StorageFull));
+    assert_eq!(
+        (copied, complete.expect_err("the destination").kind()),
+        (0, ErrorKind::StorageFull)
+    );
 }
 
 #[test]
@@ -64,6 +80,8 @@ fn a_reader_of_either_kind_serves_the_other() {
     let read = runtime.block_on(async { read_all(&mut BlockingRead(b"from a plain reader".as_slice())).await });
     assert_eq!(read.expect("read"), b"from a plain reader");
     let mut text = String::new();
-    BlockOnRead(b"from an async reader".as_slice()).read_to_string(&mut text).expect("read");
+    BlockOnRead(b"from an async reader".as_slice())
+        .read_to_string(&mut text)
+        .expect("read");
     assert_eq!(text, "from an async reader");
 }

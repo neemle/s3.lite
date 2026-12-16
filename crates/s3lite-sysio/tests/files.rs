@@ -1,7 +1,7 @@
 //! The file operations on a directory of the test: creating, opening by flags, reading at a place, removing.
 
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use s3lite_sysio::fsmode::FileMode;
@@ -38,7 +38,10 @@ fn the_mode_of_a_file_names_its_type_and_permissions() {
     let directory = scratch.join("directory");
     mkdir(&directory, 0o700).expect("made");
     assert!(mode_of(&directory).is_dir() && !mode_of(&directory).is_regular());
-    assert_eq!(mkdir(&directory, 0o700).expect_err("twice").kind(), ErrorKind::AlreadyExists);
+    assert_eq!(
+        mkdir(&directory, 0o700).expect_err("twice").kind(),
+        ErrorKind::AlreadyExists
+    );
     let file = scratch.join("file");
     std::fs::write(&file, b"x").expect("written");
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o7640)).expect("set");
@@ -51,12 +54,18 @@ fn the_mode_of_a_file_names_its_type_and_permissions() {
     let socket = scratch.join("socket");
     let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
     let pipe = scratch.join("pipe");
-    let made = std::process::Command::new("mkfifo").arg(&pipe).status().expect("mkfifo");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .expect("mkfifo");
     assert!(made.success());
     for (path, bit) in [(link, 1 << 27), (socket, 1 << 24), (pipe, 1 << 25)] {
         assert_eq!(mode_of(&path).0 & FileMode::TYPE.0, bit, "{}", path.display());
     }
-    assert_eq!(mode_of(Path::new("/dev/null")).0 & FileMode::TYPE.0, (1 << 26) | (1 << 21));
+    assert_eq!(
+        mode_of(Path::new("/dev/null")).0 & FileMode::TYPE.0,
+        (1 << 26) | (1 << 21)
+    );
 }
 
 #[test]
@@ -69,7 +78,10 @@ fn a_file_is_opened_as_its_flags_say() {
     let mut file = open_file(&path, new, 0o600).expect("created");
     file.write_all(b"hello").expect("written");
     close(file).expect("closed");
-    assert_eq!(open_file(&path, new, 0o600).expect_err("twice").kind(), ErrorKind::AlreadyExists);
+    assert_eq!(
+        open_file(&path, new, 0o600).expect_err("twice").kind(),
+        ErrorKind::AlreadyExists
+    );
     let mut file = open_file(&path, oflag::WRONLY | oflag::APPEND | oflag::CREATE, 0o600).expect("opened");
     file.write_all(b" world").expect("appended");
     let file = open_file(&path, oflag::RDONLY, 0).expect("opened");
@@ -88,9 +100,15 @@ fn removing_takes_files_empty_directories_and_whole_trees() {
     let (directory, file) = (scratch.join("directory"), scratch.join("directory/file"));
     mkdir(&directory, 0o700).expect("made");
     std::fs::write(&file, b"x").expect("written");
-    assert_eq!(remove(&directory).expect_err("not empty").kind(), ErrorKind::DirectoryNotEmpty);
+    assert_eq!(
+        remove(&directory).expect_err("not empty").kind(),
+        ErrorKind::DirectoryNotEmpty
+    );
     // a path through a file: the reason of the file removal is the one told
-    assert_eq!(remove(file.join("below")).expect_err("no directory").kind(), ErrorKind::NotADirectory);
+    assert_eq!(
+        remove(file.join("below")).expect_err("no directory").kind(),
+        ErrorKind::NotADirectory
+    );
     remove(&file).expect("the file");
     remove(&directory).expect("the empty directory");
     assert_eq!(remove(&directory).expect_err("gone").kind(), ErrorKind::NotFound);

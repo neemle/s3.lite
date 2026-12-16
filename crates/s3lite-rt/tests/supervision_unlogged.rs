@@ -1,7 +1,7 @@
 //! Without an installed sink the panics go to the standard error and the loop is restarted all the same.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use s3lite_rt::supervisor::spawn_supervised;
 use tokio_util::sync::CancellationToken;

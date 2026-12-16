@@ -243,7 +243,11 @@ async fn completed(node: &Node<'_>, other: &str, id: &Value) {
     let samples = lines_of(&node.finished("GET", &target).await);
     let sample = samples.last().expect("a sample");
     let report = &sample["aggregated"]["siteResync"];
-    assert_eq!((&report["resyncID"], &report["resyncStatus"]), (id, &json!("Completed")), "{sample}");
+    assert_eq!(
+        (&report["resyncID"], &report["resyncStatus"]),
+        (id, &json!("Completed")),
+        "{sample}"
+    );
 }
 
 fn refusal_of(cause: &str) -> String {
