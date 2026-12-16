@@ -127,8 +127,5 @@ async fn health(node: &Node<'_>) {
         assert_eq!(nodes, Some(2), "{section}: {last}");
     }
     let servers = last["s3lite"]["info"]["servers"].to_string();
-    for (at, _) in servers.match_indices(node.address).take(4) {
-        let from = at.saturating_sub(200);
-        eprintln!("panicked DIAG {}", String::from_utf8_lossy(&servers.as_bytes()[from..at + 100.min(servers.len() - at)]));
-    }
+    assert!(!servers.contains(node.address), "{servers}");
 }

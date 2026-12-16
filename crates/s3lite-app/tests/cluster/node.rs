@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 /// The command line of a node, one argument per line.
-const ARGUMENTS: &str = "S3LITE_TEST_NODE_ARGUMENTS";
+const ARGUMENTS: &str = "TEST_NODE_ARGUMENTS";
 
 /// The root credentials of the nodes, drawn for each run: the nodes may listen on an address other hosts reach.
 static ROOT: LazyLock<[String; 2]> = LazyLock::new(|| [random(ROOT_USER), random(ROOT_PASSWORD)]);

@@ -29,7 +29,7 @@ async fn multipart(node: &Node<'_>, peer: &Node<'_>) {
     };
     let writer = client(node.address);
     writer.put_object(&(), upload, options).await.expect("stored in parts");
-    let part = peer.s3_done(200, "GET", "/data/big?partNumber=3", "").await;
+    let part = peer.s3_done(206, "GET", "/data/big?partNumber=3", "").await;
     assert_eq!(part.len(), 1 << 20);
     let begun = node.s3_done(200, "POST", "/data/left?uploads", "").await;
     let id = between(&begun, "<UploadId>", "</UploadId>");

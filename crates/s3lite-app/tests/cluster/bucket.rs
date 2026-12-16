@@ -75,9 +75,13 @@ async fn configurations_restored(node: &Node<'_>, report: &serde_json::Value) {
         ("/vault?encryption", "<SSEAlgorithm>AES256</SSEAlgorithm>"),
         ("/vault?notification", "arn:s3lite:sqs::probe:webhook"),
     ] {
-        let text = node.s3_done(200, "GET", target, "").await;
-        assert!(text.contains(words), "{target}: {text} after {report}");
+        holds(node, target, words, report).await;
     }
+}
+
+async fn holds(node: &Node<'_>, target: &str, words: &str, report: &serde_json::Value) {
+    let text = node.s3_done(200, "GET", target, "").await;
+    assert!(text.contains(words), "{target}: {text} after {report}");
 }
 
 /// The lock of the other bucket and the quota.
