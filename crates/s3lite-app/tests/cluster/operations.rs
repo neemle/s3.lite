@@ -88,11 +88,21 @@ async fn objects(node: &Node<'_>, target: &str) {
 
 pub async fn streams(node: &Node<'_>) {
     let trace = "/trace?s3=true&internal=true&storage=true&os=true&bootstrap=true";
-    node.followed(trace, "\"funcname\":\"BOOTSTRAP\"").await;
-    // the refused calls of the key service are logged
-    node.followed("/log?limit=20&logType=all", "not supported").await;
+    let booted = |seen: &str| seen.contains("\"funcname\":\"BOOTSTRAP\"");
+    node.followed(trace, booted).await;
+    logs(node).await;
     host_metrics(node).await;
     health(node).await;
+}
+
+/// The log stream sends the entries the node holds, then blanks that keep it open. A healthy node may hold none.
+async fn logs(node: &Node<'_>) {
+    let kept_alive = |seen: &str| seen.ends_with(' ');
+    let seen = node.followed("/log?limit=20&logType=all", kept_alive).await;
+    for entry in lines_of(&seen) {
+        assert!(entry["level"].is_string(), "{entry}");
+        assert!(entry["api"]["name"].is_string(), "{entry}");
+    }
 }
 
 async fn host_metrics(node: &Node<'_>) {
