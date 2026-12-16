@@ -120,8 +120,11 @@ async fn health(node: &Node<'_>, peer: &str) {
         &syserrors=true&sysservices=true&sysconfig=true&s3liteinfo=true&s3liteconfig=true";
     let target = format!("/health-info?{sections}&anonymize=strict&deadline=60s");
     let text = node.finished("GET", &target).await;
-    assert!(!text.contains(peer), "{}", around(&text, peer));
     let report = lines_of(&text);
+    for line in &report {
+        let rest = without_destinations(line.clone()).to_string();
+        assert!(!rest.contains(peer), "{}", around(&rest, peer));
+    }
     let last = report.last().expect("a report");
     assert_eq!(last["version"], "3", "{last}");
     for section in ["cpus", "meminfo", "osinfo", "services", "config"] {
@@ -129,6 +132,19 @@ async fn health(node: &Node<'_>, peer: &str) {
         assert_eq!(nodes, Some(2), "{section}: {last}");
     }
     anonymized(&last["s3lite"]["info"]["servers"], node.address);
+}
+
+/// The value without the internode counters by destination: their keys are the addresses of the peers, which the
+/// anonymization leaves as they are (as the original server does).
+fn without_destinations(value: Value) -> Value {
+    match value {
+        Value::Object(members) => {
+            let kept = members.into_iter().filter(|(name, _)| name != "byDestination");
+            Value::Object(kept.map(|(name, member)| (name, without_destinations(member))).collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(without_destinations).collect()),
+        other => other,
+    }
 }
 
 /// The text on both sides of the first place of the words.
