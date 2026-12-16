@@ -46,7 +46,7 @@ fn version_two_migrates_to_the_current_layout_even_when_the_old_multipart_tree_c
         let directory = tmpdir("v2");
         write_format(&directory, v2);
         let (data, _) = format_erasure_migrate(directory.to_str().unwrap(), host).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let f: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&data).unwrap();
+        let f = s3lite_erasure::cmd::decode_format_erasure(&data).unwrap();
         assert_eq!((f.erasure.version.as_str(), f.erasure.this.as_str(), &f.erasure.sets), ("3", "d-1", &vec![vec!["d-1".to_string(), "d-2".to_string()]]), "{name}");
         assert_eq!(f.erasure.distribution_algo, "CRCMOD", "{name}");
         let _ = std::fs::remove_dir_all(&directory);

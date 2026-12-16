@@ -15,13 +15,12 @@ use crate::prelude::{Error, Result};
 use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::units;
-use crate::format_identity::disk_format_index_of;
 use crate::support::storage_log_once_if;
 use anyhow::anyhow;
 use std::time::Duration;
 use crate::cmd::xl_storage_disk_id_check::disk_health_check_ok;
 use crate::cmd::xl_storage::is_valid_volname;
-use crate::cmd::xl_storage::err_error::{list_vols, parse_format_file};
+use crate::cmd::xl_storage::err_error::{drive_place, legacy_layout, list_vols, parse_format_file};
 use crate::cmd::xl_storage::map_os_error;
 use crate::cmd::xl_storage::XlStorage;
 
@@ -90,14 +89,14 @@ pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
 
         let format = parse_format_file(&bytes)?;
 
-        let (set_index, n) = disk_format_index_of(&format, &format.erasure.this)?;
+        let (set_index, n) = drive_place(&format)?;
 
-        let disk_id = format.erasure.this.clone();
+        let disk_id = format.this.0.clone();
         self.check_drive_ordering(set_index, n)?;
         {
             let mut sm = self.lock_exclusive();
             sm.disk_id = disk_id.clone();
-            sm.format_legacy = format.legacy();
+            sm.format_legacy = legacy_layout(&format);
             sm.format_file_info = Some(Arc::new(fi));
             sm.format_data = bytes;
             sm.format_last_check = Timestamp::now();

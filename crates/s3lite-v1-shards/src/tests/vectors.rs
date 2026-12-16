@@ -56,3 +56,18 @@ fn parity_and_rebuilding_give_the_specified_digests() {
         );
     }
 }
+
+#[test]
+fn a_coder_hashes_a_shard_as_its_chunks_do() {
+    // computed with an implementation of HighwayHash independent of this crate
+    let coder = coder(2, 1, BLOCK);
+    assert_eq!(
+        hex(&coder.chunk_hash(b"abcd")),
+        "63c05b861c8bebd7e91439d8aa0bfc999991b1491f0192355bbf1e22ffed0644"
+    );
+    let shard: Vec<u8> = (0..65).collect();
+    assert_eq!(
+        hex(&coder.chunk_hash(&shard)),
+        "d7cc495821f59ccfaa3b63d84b91cb736c2af8181eeb9d5cf8c29cff534e922a"
+    );
+}

@@ -3,7 +3,7 @@ use crate::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::EngineHost;
 use s3lite_ports::ports::shards::ShardFormat;
-use s3lite_stored_model::{SetHash, SetPlacement};
+use s3lite_stored_model::{Distribution, SetPlacement};
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::erasure_sets::erasure_sets::ErasureSets;
 use crate::erasure_sets::constants::DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL;
@@ -118,11 +118,7 @@ pub async fn new_erasure_sets(ctx: &Ctx, init: ErasureSetsInit, deps: Arc<Object
 
 /// The set of a pool that holds `key`, as the disk format places it; -1 for an unknown algorithm or a pool without sets.
 pub fn set_index(format: &dyn ShardFormat, algo: &str, key: &str, cardinality: i32, id: [u8; 16]) -> i32 {
-    let hash = match algo {
-        FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1 => SetHash::Crc32,
-        FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2 | FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3 => SetHash::SipHash,
-        _ => return -1,
-    };
+    let Some(hash) = Distribution::named(algo).map(Distribution::set_hash) else { return -1 };
     let placement = SetPlacement {
         hash,
         deployment: id,

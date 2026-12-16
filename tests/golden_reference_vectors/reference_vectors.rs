@@ -6,8 +6,8 @@ use crate::vectors_info::vec_bytes;
 fn reference_vectors_format_json() {
     crate::compat::install_compat();
     let reference = vec_bytes("format_erasure_json");
-    let f: FormatErasureV3 = serde_json::from_slice(&reference).unwrap();
+    let f = decode_format_erasure(&reference).unwrap();
     assert_eq!(f.erasure.sets[0].len(), 4);
-    let back = serde_json::to_vec(&f).unwrap();
+    let back = encode_format_erasure(&f);
     assert_eq!(String::from_utf8_lossy(&back), String::from_utf8_lossy(&reference), "format.json must re-serialise identically");
 }

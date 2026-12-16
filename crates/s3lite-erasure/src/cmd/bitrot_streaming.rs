@@ -3,7 +3,7 @@ use crate::cmd::bitrot::{ReadAt, ShardIo};
 use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_ports::ports::storage::{FileSource, StorageAPI, StoragePath};
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotHash, DEFAULT_BITROT_ALGORITHM};
+use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotHash};
 use anyhow::anyhow;
 use crate::prelude::{Error, Result};
 use std::sync::Arc;
@@ -12,6 +12,11 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil;
 use crate::internal::ringbuffer;
+
+mod framing;
+
+use framing::{Framing, stored_file_size};
+pub(crate) use framing::shard_framing;
 
 // The ring buffer a drive writer drains: the writer side with its per-write deadline, the ring itself, the task that
 // feeds the drive from it and the pooled buffer behind the ring.
@@ -86,11 +91,11 @@ impl ShardSink {
     }
 }
 
-/// One shard file being written during an erasure encode or heal: every block of `shard_size` bytes is preceded by its
-/// bitrot hash in the stream (HighwayHash256S).
+/// One shard file being written during an erasure encode or heal: every block of `shard_size` bytes is preceded in the
+/// stream by the integrity hash of the shard format.
 pub struct ShardWriter {
     sink: ShardSink,
-    hash: BitrotHash,
+    framing: Framing,
     shard_size: i64,
     finished: bool,
 }
@@ -106,10 +111,8 @@ impl ShardWriter {
     }
 
     async fn write_block(&mut self, bytes: &[u8]) -> Result<()> {
+        let sum = self.framing.as_ref().map_err(Clone::clone)?.chunk_hash(bytes);
         self.admit_block(bytes.len())?;
-        self.hash.reset();
-        let _ = self.hash.write_from(bytes); // hashing never fails
-        let sum = self.hash.sum(&[]);
         self.sink.write(&sum).await?;
         self.sink.write(bytes).await
     }
@@ -136,15 +139,7 @@ impl ShardWriter {
 
 // newStreamingBitrotWriterBuffer returns a shard writer whose output is appended to the supplied shared buffer.
 pub fn new_streaming_bitrot_writer_buffer(buffer: Arc<std::sync::Mutex<Vec<u8>>>, shard_size: i64) -> ShardWriter {
-    ShardWriter { sink: ShardSink::Memory(buffer), hash: DEFAULT_BITROT_ALGORITHM.new(), shard_size, finished: false }
-}
-
-// The size of the shard file: the data plus the bitrot checksums (-1 for compressed objects, whose length is unknown).
-fn stream_total_size(length: i64, shard_size: i64, hsize: usize) -> i64 {
-    if length == -1 {
-        return -1;
-    }
-    ceil_frac(length, shard_size) * (hsize as i64) + length
+    ShardWriter { sink: ShardSink::Memory(buffer), framing: shard_framing(shard_size), shard_size, finished: false }
 }
 
 // Where a shard writer puts its shard file: `length` is the data size (-1 when unknown).
@@ -160,13 +155,13 @@ pub struct ShardFileSpec<'a> {
 // Returns the shard writer of a drive file: the blocks go through a ring buffer to a task that creates the file.
 pub fn new_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: ShardIo) -> ShardWriter {
     let ShardFileSpec { origvolume, volume, file_path, length, shard_size } = *file;
-    let hasher = DEFAULT_BITROT_ALGORITHM.new();
+    let framing = shard_framing(shard_size);
     let ShardIo { drive_timeout, pool } = io;
     let buffer = pool.get_value();
     let ring = ringbuffer::new_buffer(buffer.len());
 
     let drained = TaskTracker::new();
-    let total_file_size = stream_total_size(length, shard_size, hasher.size());
+    let total_file_size = stored_file_size(&framing, length);
     let drive_ring = ring.clone();
     let origvolume = origvolume.to_string();
     let path = StoragePath::new(volume.to_string(), file_path.to_string());
@@ -176,7 +171,7 @@ pub fn new_bitrot_writer(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: Sh
         drive_ring.close_with_error(result.err().map(|error| ringbuffer::RbErr::Other(error.to_string())));
     });
     let writer = ioutil::new_deadline_writer(ring.write_closer(), drive_timeout);
-    ShardWriter { sink: ShardSink::Ring(RingSink { writer, ring, drained, buffer, pool }), hash: hasher, shard_size, finished: false }
+    ShardWriter { sink: ShardSink::Ring(RingSink { writer, ring, drained, buffer, pool }), framing, shard_size, finished: false }
 }
 
 // The open stream of a streaming reader and the shard offset its next block must be read at.

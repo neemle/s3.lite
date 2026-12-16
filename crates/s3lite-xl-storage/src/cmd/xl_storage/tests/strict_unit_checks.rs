@@ -2,35 +2,36 @@ use super::*;
 
 #[test]
 fn strict_unit_disk_format_uses_the_first_matching_position_in_the_recorded_layout() {
-    use crate::format_identity::disk_format_index_of;
+    use crate::cmd::xl_storage::err_error::{drive_place, legacy_layout};
 
-    let format = parse_format_file(br#"{
+    let mut format = parse_format_file(br#"{
         "version":"1", "format":"xl",
         "xl":{"version":"3", "this":"disk-d", "distributionAlgo":"SIPMOD+PARITY",
               "sets":[["disk-a","disk-b"],["disk-c","disk-d"],["disk-d"]]}
     }"#).unwrap();
 
-    assert!(!format.legacy());
-    assert_eq!(disk_format_index_of(&format, &format.erasure.this).unwrap(), (1, 1));
-    assert_eq!(disk_format_index_of(&format, "disk-a").unwrap(), (0, 0));
-    let absent = disk_format_index_of(&format, "disk-z").unwrap_err();
-    assert_eq!(absent.to_string(), "DriveID: disk-z not found");
+    assert!(!legacy_layout(&format));
+    assert_eq!(drive_place(&format).unwrap(), (1, 1));
+    format.this.0 = "disk-a".to_string();
+    assert_eq!(drive_place(&format).unwrap(), (0, 0));
+    format.this.0 = "disk-z".to_string();
+    assert_eq!(drive_place(&format).unwrap_err().to_string(), "DriveID: disk-z not found");
 }
 
 #[test]
 fn strict_unit_disk_format_rejects_empty_offline_and_out_of_layout_drive_ids() {
-    use crate::format_identity::{disk_format_index_of, DiskFormat, OFFLINE_DISK_UUID};
+    use crate::cmd::xl_storage::err_error::drive_place;
+    use s3lite_stored_model::{DriveFormat, DriveId};
 
     let format = parse_format_file(br#"{"xl":{"sets":[["disk-a"],["disk-b","extra"]]}}"#).unwrap();
-    let empty = disk_format_index_of(&format, "").unwrap_err();
-    assert!(is(&empty, StorageError::DiskNotFound));
-    let offline = disk_format_index_of(&format, OFFLINE_DISK_UUID).unwrap_err();
-    assert_eq!(offline.to_string(), format!("DriveID: {OFFLINE_DISK_UUID} is offline"));
-    assert_eq!(disk_format_index_of(&format, "disk-b").unwrap(), (1, 0));
-    assert_eq!(disk_format_index_of(&format, "extra").unwrap_err().to_string(), "DriveID: extra not found");
+    let at = |id: &str| drive_place(&DriveFormat { this: DriveId(id.to_string()), ..format.clone() });
+    assert!(is(&at("").unwrap_err(), StorageError::DiskNotFound));
+    let offline = at(DriveId::OFFLINE).unwrap_err();
+    assert_eq!(offline.to_string(), format!("DriveID: {} is offline", DriveId::OFFLINE));
+    assert_eq!(at("disk-b").unwrap(), (1, 0));
+    assert_eq!(at("extra").unwrap_err().to_string(), "DriveID: extra not found");
     let without_layout = parse_format_file(br#"{"version":"1","format":"xl"}"#).unwrap();
-    assert_eq!(without_layout, DiskFormat::default());
-    assert_eq!(disk_format_index_of(&without_layout, "disk-a").unwrap_err().to_string(), "DriveID: disk-a not found");
+    assert_eq!(without_layout, DriveFormat::default());
 }
 
 #[test]

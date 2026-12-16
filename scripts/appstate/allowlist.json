@@ -1,6 +1,6 @@
 {
  "schema": "globals-allowlist/1",
- "note": "what may stay process-global for good (AppState design section 7); counted separately by globals_census.py",
+ "note": "what may stay process-global for good (AppState design section 7); counted separately by arch-gates globals",
  "allow": [
   {
    "reason": "logging is process-wide by owner directive (design section 7): output, targets, flags, formatters, hooks, exit hook",

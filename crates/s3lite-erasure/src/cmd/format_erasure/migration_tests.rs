@@ -57,7 +57,7 @@ fn migrates_the_original_drive_order_and_moves_legacy_multipart_data() {
 
     let (bytes, metadata) = disk.migrate(&host).unwrap();
     assert_eq!(metadata.len(), bytes.len() as u64);
-    let format: FormatErasureV3 = serde_json::from_slice(&bytes).unwrap();
+    let format: FormatErasureV3 = super::decode_format_erasure(&bytes).unwrap();
     assert_eq!(format.erasure.version, "3");
     assert_eq!(format.erasure.this, "one");
     assert_eq!(format.erasure.sets, [["one", "two"]]);
@@ -89,7 +89,7 @@ fn a_v2_drive_without_old_uploads_and_one_with_a_rename_error_load_the_new_forma
     let disk = FormatDirectory::new();
     disk.write(V2);
     let (bytes, _) = disk.migrate(&DefaultEngineHost).unwrap();
-    let format: FormatErasureV3 = serde_json::from_slice(&bytes).unwrap();
+    let format: FormatErasureV3 = super::decode_format_erasure(&bytes).unwrap();
     assert_eq!(format.erasure.this, "two");
     assert_eq!(format.erasure.version, "3");
 
@@ -142,7 +142,7 @@ fn refuses_unrecognized_format_headers_and_leaves_the_file_intact() {
 #[test]
 fn rejects_unsupported_and_foreign_drive_layouts_during_startup() {
     let reference = new_format_erasure_v3(1, 2);
-    let bytes = serde_json::to_vec(&reference).unwrap();
+    let bytes = super::encode_format_erasure(&reference);
     assert_eq!(format_get_backend_erasure_version(&bytes).unwrap(), "3");
     let mut actual = reference.clone();
     actual.format_meta_v1.version = "9".into();

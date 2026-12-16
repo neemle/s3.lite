@@ -1,7 +1,7 @@
 use crate::common::*;
 use s3lite_types::cmd::StorageError as SE;
 use s3lite_erasure::cmd::{
-    FormatLayout, check_format_erasure_value, check_format_erasure_values,
+    FormatLayout, check_format_erasure_value, check_format_erasure_values, decode_format_erasure, encode_format_erasure,
     count_errs, ec_drives_no_config,
     format_erasure_v3_check, format_get_backend_erasure_version, get_format_erasure_in_quorum,
     init_format_erasure, load_format_erasure, load_format_erasure_all, new_format_erasure_v3, quorum_unformatted_disks, save_format_erasure,
@@ -37,7 +37,7 @@ fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
 fn the_wire_shape_is_the_reference_format_json() {
     let mut f = new_format_erasure_v3(1, 2);
     f.erasure.this = f.erasure.sets[0][1].clone();
-    let parsed: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&f).unwrap()).unwrap();
+    let parsed: serde_json::Value = serde_json::from_slice(&encode_format_erasure(&f)).unwrap();
     let top: HashSet<&str> = parsed.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(top, HashSet::from(["version", "format", "id", "xl"]));
     assert_eq!(parsed["version"], "1");
@@ -46,14 +46,14 @@ fn the_wire_shape_is_the_reference_format_json() {
     assert_eq!(keys, HashSet::from(["version", "this", "sets", "distributionAlgo"]));
     assert_eq!(parsed["xl"]["this"], f.erasure.sets[0][1]);
     // and it reads back
-    let back: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_value(parsed).unwrap();
+    let back = decode_format_erasure(&serde_json::to_vec(&parsed).unwrap()).unwrap();
     assert_eq!(back.erasure.sets, f.erasure.sets);
     assert_eq!(back.erasure.this, f.erasure.this);
 }
 
 #[test]
 fn the_backend_version_is_read_from_the_file() {
-    let v3 = serde_json::to_vec(&new_format_erasure_v3(1, 4)).unwrap();
+    let v3 = encode_format_erasure(&new_format_erasure_v3(1, 4));
     assert_eq!(format_get_backend_erasure_version(&v3).unwrap(), "3");
     assert!(format_get_backend_erasure_version(b"not json").is_err());
     assert!(

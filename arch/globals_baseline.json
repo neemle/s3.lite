@@ -9,7 +9,7 @@
    "refs": 3581
   }
  ],
- "note": "ratchet: only goes down; regenerate with scripts/appstate/globals_census.py --write-baseline",
+ "note": "ratchet: only goes down; regenerate with arch-gates globals --write-baseline (tools/arch-gates)",
  "statics": {
   "total": 0,
   "by_crate": {},

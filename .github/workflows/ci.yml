@@ -85,6 +85,9 @@ jobs:
       - name: Python tests of the scripts
         if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Unit tests and clippy of tools/arch-gates
+        if: ${{ !cancelled() }}
+        run: scripts/dk.sh sh -c 'cargo test --locked --manifest-path tools/arch-gates/Cargo.toml && cargo clippy --locked --all-targets --manifest-path tools/arch-gates/Cargo.toml -- -D warnings'
       - name: archlint, crate graph
         if: ${{ !cancelled() }}
         run: |
@@ -93,10 +96,10 @@ jobs:
           python3 scripts/archlint.py --cargo --metadata .check/cargo_metadata.json
       - name: Globals census
         if: ${{ !cancelled() }}
-        run: python3 scripts/appstate/globals_census.py --check
+        run: scripts/dk.sh cargo run --locked --release --manifest-path tools/arch-gates/Cargo.toml -- globals --check
       - name: AppState ratchet
         if: ${{ !cancelled() }}
-        run: python3 scripts/appstate_ratchet.py check
+        run: scripts/dk.sh cargo run --locked --release --manifest-path tools/arch-gates/Cargo.toml -- appstate check
       - name: File size ratchet
         if: ${{ !cancelled() }}
         run: scripts/file_size_ratchet.sh check

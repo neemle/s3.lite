@@ -1,0 +1,26 @@
+# The source gates of CI that read Rust text: the census of process-wide statics and the AppState ratchet. A workspace of its
+# own that depends on no crate of the product. Built, tested and run by the static / arch job of .github/workflows/ci.yml.
+[package]
+name = "arch-gates"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# the tests scan the whole repository
+[profile.dev.package."*"]
+opt-level = 3
+
+# the limits of rulebook 301 (thresholds in the clippy.toml above) and the naming lints of the workspace
+[lints.clippy]
+too_many_arguments = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+min_ident_chars = "warn"
+many_single_char_names = "warn"

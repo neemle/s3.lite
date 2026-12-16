@@ -187,7 +187,7 @@ fn format_json_v3() {
 
 fn read_drive_format(name: &str, drive: &Path) -> (Vec<u8>, FormatErasureV3) {
     let raw = read(&drive.join(compat_sys_volume()).join("format.json"));
-    let f: FormatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let f = decode_format_erasure(&raw).unwrap_or_else(|error| panic!("{name}: {error}"));
     (raw, f)
 }
 
@@ -203,7 +203,7 @@ fn assert_format_fields(f: &FormatErasureV3) {
 
 /// The reference writes json.Marshal(format): same bytes back
 fn assert_format_reencodes(f: &FormatErasureV3, raw: &[u8]) {
-    let again = serde_json::to_vec(f).unwrap();
+    let again = encode_format_erasure(f);
     assert_eq!(again, raw, "{}", show_diff("format.json re-encode", raw, &again));
 }
 

@@ -30,6 +30,9 @@ pub trait ShardCoder: Send + Sync {
 
     fn encode_part(&self, part: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;
 
+    /// The integrity hash a shard file holds in front of `shard`: what a writer that frames the shards itself puts there.
+    fn chunk_hash(&self, shard: &[u8]) -> [u8; 32];
+
     /// The shards of a block of any length, data shards first then parity, as bytes without integrity hashes: what a
     /// writer that frames the shards itself takes. No bytes give no shards, empty ones.
     fn split_block(&self, block: &[u8]) -> Result<Vec<Vec<u8>>, ShardError>;

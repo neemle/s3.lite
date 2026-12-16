@@ -50,7 +50,11 @@ impl LayoutFormat for V1Layout {
         record::decode(bytes)
     }
 
-    fn encode_format(&self, format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
+    fn decode_identity(&self, bytes: &[u8]) -> Result<DriveFormat, LayoutError> {
+        record::decode_identity(bytes)
+    }
+
+    fn encode_format(&self, format: &DriveFormat) -> Vec<u8> {
         record::encode(format)
     }
 
