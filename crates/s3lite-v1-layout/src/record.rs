@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// A member that is missing reads as empty; `null` is refused for every member.
 #[derive(Serialize, Deserialize)]
-#[serde(rename = "formatMetaV1")]
-struct Meta {
+struct FormatMetaV1 {
     #[serde(default)]
     version: String,
     #[serde(default)]
@@ -17,8 +16,7 @@ struct Meta {
 
 /// Also read from an array of its members in the order declared here, trailing ones left out.
 #[derive(Default, Serialize, Deserialize)]
-#[serde(rename = "formatErasureV2_Erasure")]
-struct Pool {
+struct FormatErasureV2Erasure {
     #[serde(default)]
     version: String,
     #[serde(default)]
@@ -29,19 +27,18 @@ struct Pool {
     distribution: String,
 }
 
-/// The record itself must be an object. The type names are part of what a refusal says.
+/// The record itself must be an object. A refusal names the type it did not get, so the names of these types are part
+/// of what the server says.
 #[derive(Serialize, Deserialize)]
-#[serde(rename = "formatErasureV3")]
-struct Record {
+struct FormatErasureV3 {
     #[serde(flatten)]
-    meta: Meta,
+    meta: FormatMetaV1,
     #[serde(rename = "xl", default)]
-    pool: Pool,
+    pool: FormatErasureV2Erasure,
 }
 
 #[derive(Default, Deserialize)]
-#[serde(rename = "diskFormatErasure")]
-struct IdentityPool {
+struct DiskFormatErasure {
     #[serde(default)]
     this: String,
     #[serde(default)]
@@ -51,10 +48,9 @@ struct IdentityPool {
 }
 
 #[derive(Deserialize)]
-#[serde(rename = "diskFormat")]
-struct Identity {
+struct DiskFormat {
     #[serde(rename = "xl", default)]
-    pool: IdentityPool,
+    pool: DiskFormatErasure,
 }
 
 fn drive_sets(sets: Vec<Vec<String>>) -> Vec<Vec<DriveId>> {
@@ -65,7 +61,7 @@ fn drive_sets(sets: Vec<Vec<String>>) -> Vec<Vec<DriveId>> {
 /// Unknown members are passed over, but the whole record has to hold values: a number out of range or half a
 /// surrogate pair anywhere makes it no record.
 pub(crate) fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
-    let read: Record = serde_json::from_slice(record).map_err(|refused| {
+    let read: FormatErasureV3 = serde_json::from_slice(record).map_err(|refused| {
         let cut_short = refused.is_eof();
         let why = if cut_short {
             "unexpected end of JSON input".to_string()
@@ -86,7 +82,7 @@ pub(crate) fn decode(record: &[u8]) -> Result<DriveFormat, LayoutError> {
 }
 
 pub(crate) fn decode_identity(record: &[u8]) -> Result<DriveFormat, LayoutError> {
-    let read: Identity =
+    let read: DiskFormat =
         serde_json::from_slice(record).map_err(|refused| LayoutError::UnreadableRecord(refused.to_string()))?;
     Ok(DriveFormat {
         this: DriveId(read.pool.this),
@@ -98,19 +94,19 @@ pub(crate) fn decode_identity(record: &[u8]) -> Result<DriveFormat, LayoutError>
 
 pub(crate) fn encode(format: &DriveFormat) -> Vec<u8> {
     let set = |members: &Vec<DriveId>| members.iter().map(|id| id.0.clone()).collect();
-    let meta = Meta {
+    let meta = FormatMetaV1 {
         version: format.version.clone(),
         format: format.backend.clone(),
         id: format.deployment.clone(),
     };
-    let pool = Pool {
+    let pool = FormatErasureV2Erasure {
         version: format.layout_version.clone(),
         this: format.this.0.clone(),
         sets: format.sets.iter().map(set).collect(),
         distribution: format.distribution.clone(),
     };
     // strings and vectors of them always serialize
-    let text = serde_json::to_string(&Record { meta, pool }).unwrap_or_default();
+    let text = serde_json::to_string(&FormatErasureV3 { meta, pool }).unwrap_or_default();
     escaped(&text)
 }
 

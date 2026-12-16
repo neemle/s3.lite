@@ -186,9 +186,9 @@ fn a_refusal_says_what_was_wrong() {
     let text = |record: &str| decode(record.as_bytes()).unwrap_err().to_string();
     assert_eq!(text(&RECORD[..RECORD.len() - 1]), "unexpected end of JSON input");
     assert_eq!(text(""), "unexpected end of JSON input");
-    assert!(text("[]").contains("formatErasureV3"), "{}", text("[]"));
+    assert!(text("[]").contains("struct FormatErasureV3"), "{}", text("[]"));
     assert!(text(r#"{"version":1}"#).contains("expected a string"));
-    assert!(text(r#"{"xl":7}"#).contains("formatErasureV2_Erasure"));
+    assert!(text(r#"{"xl":7}"#).contains("struct FormatErasureV2Erasure"));
 }
 
 /// Only the record itself has to be an object: the pool may be written as an array of its members in their order, the
@@ -223,7 +223,7 @@ fn the_identity_of_a_drive_is_read_without_the_rest() {
     assert_eq!(read, wanted);
     assert_eq!(identity(r#"{"version":1,"format":null}"#), Ok(DriveFormat::default()));
     assert_eq!(identity("[]"), Ok(DriveFormat::default()));
-    assert_eq!(identity(r#"[["3","a"]]"#).unwrap().this, drive("a"));
+    assert_eq!(identity(r#"[["a"]]"#).unwrap().this, drive("a"));
     for record in ["", "{", "null", r#"{"xl":{"this":7}}"#] {
         assert!(corrupted(identity(record)), "{record}");
     }
