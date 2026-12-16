@@ -5,16 +5,18 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use s3lite_s2::{
-    new_reader, new_reader_sync, new_reader_sync_opts, new_writer, reader_ignore_stream_identifier,
+    WriterOption, new_reader, new_reader_sync, new_reader_sync_opts, new_writer, reader_ignore_stream_identifier,
     reader_max_block_size, writer_better_compression, writer_block_size, writer_concurrency, writer_padding,
-    writer_padding_seed, WriterOption,
+    writer_padding_seed,
 };
 use tokio::io::{AsyncReadExt, AsyncWrite};
 
 const IDENTIFIER: &[u8] = b"\xff\x06\x00\x00S2sTwO";
 
 fn text() -> Vec<u8> {
-    (0..4000_u32).flat_map(|number| format!("line {number} of the text\n").into_bytes()).collect()
+    (0..4000_u32)
+        .flat_map(|number| format!("line {number} of the text\n").into_bytes())
+        .collect()
 }
 
 /// The stream that a writer with the options makes of the data, fed in pieces.
@@ -47,7 +49,13 @@ fn decoded(stream: &[u8]) -> io::Result<Vec<u8>> {
 #[tokio::test]
 async fn what_is_written_is_read_by_both_readers() {
     let data = text();
-    let options = || vec![writer_block_size(4 << 10), writer_concurrency(2), writer_better_compression()];
+    let options = || {
+        vec![
+            writer_block_size(4 << 10),
+            writer_concurrency(2),
+            writer_better_compression(),
+        ]
+    };
     for piece in [100, 5000, data.len()] {
         let stream = written(&data, options(), piece).await;
         assert!(stream.len() < data.len() && stream.starts_with(IDENTIFIER));
@@ -68,7 +76,11 @@ async fn padding_fills_the_stream_to_a_multiple() {
             let options = vec![writer_padding(multiple), writer_padding_seed(1)];
             let stream = written(&data, options.clone(), length).await;
             assert_eq!(stream.len() % multiple, 0, "{multiple} {length}");
-            assert_eq!(stream, written(&data, options, length).await, "the same seed, the same padding");
+            assert_eq!(
+                stream,
+                written(&data, options, length).await,
+                "the same seed, the same padding"
+            );
             assert_eq!(decoded(&stream).expect("read"), data);
         }
     }
@@ -77,7 +89,10 @@ async fn padding_fills_the_stream_to_a_multiple() {
 #[tokio::test]
 async fn options_out_of_range_fail_every_use() {
     let cases = [
-        (writer_block_size(100), "s2: block size too large. Must be <= 4MB and >=4KB"),
+        (
+            writer_block_size(100),
+            "s2: block size too large. Must be <= 4MB and >=4KB",
+        ),
         (writer_concurrency(0), "concurrency must be at least 1"),
         (writer_padding(0), "s2: padding must be at least 1"),
         (writer_padding(5 << 20), "s2: padding must less than 4MB"),
@@ -122,7 +137,10 @@ async fn a_sink_that_takes_nothing_fails_the_writer() {
 
 /// The checksum of the framed format.
 fn checksum(bytes: &[u8]) -> [u8; 4] {
-    crc32c::crc32c(bytes).rotate_right(15).wrapping_add(0xa282_ead8).to_le_bytes()
+    crc32c::crc32c(bytes)
+        .rotate_right(15)
+        .wrapping_add(0xa282_ead8)
+        .to_le_bytes()
 }
 
 fn chunk(kind: u8, body: &[u8]) -> Vec<u8> {
@@ -141,7 +159,13 @@ fn stream(chunks: &[Vec<u8>]) -> Vec<u8> {
 
 #[test]
 fn skippable_and_empty_chunks_give_no_data() {
-    let bytes = stream(&[chunk(0x80, b"skipped"), stored(b""), chunk(0xfe, b"padding"), stored(b"data"), IDENTIFIER.to_vec()]);
+    let bytes = stream(&[
+        chunk(0x80, b"skipped"),
+        stored(b""),
+        chunk(0xfe, b"padding"),
+        stored(b"data"),
+        IDENTIFIER.to_vec(),
+    ]);
     assert_eq!(decoded(&bytes).expect("read"), b"data");
     assert_eq!(decoded(b"").expect("an empty stream"), b"");
     let mut without = Vec::new();
@@ -163,7 +187,10 @@ fn a_damaged_stream_is_refused_with_its_fault() {
         (stream(&[chunk(1, b"\0\0\0\0data")]), "crc mismatch"),
         (stream(&[stored(b"cut")])[..15].to_vec(), "corrupt input"),
         (stream(&[])[..2].to_vec(), "corrupt input"),
-        ([b"\xff\x06\x00\x00sNaPpY".to_vec(), stored(&large)].concat(), "corrupt input"),
+        (
+            [b"\xff\x06\x00\x00sNaPpY".to_vec(), stored(&large)].concat(),
+            "corrupt input",
+        ),
         (stream(&[chunk(0, &[0; 4])]), "corrupt input"),
     ];
     for (bytes, fault) in cases {
@@ -227,7 +254,10 @@ impl Read for Halting<'_> {
 #[test]
 fn an_interrupted_source_is_read_again_and_a_failed_one_reported() {
     let bytes = stream(&[stored(b"slow")]);
-    let mut reader = new_reader_sync(Halting { data: &bytes, interrupt: false });
+    let mut reader = new_reader_sync(Halting {
+        data: &bytes,
+        interrupt: false,
+    });
     let mut data = [0; 4];
     reader.read_exact(&mut data).expect("read");
     assert_eq!(&data, b"slow");

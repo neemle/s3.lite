@@ -1,6 +1,8 @@
 //! The index of a stream: built by the writer, loaded, searched, stripped of its frame, and refused when damaged.
 
-use s3lite_s2::{new_writer, remove_index_headers, restore_index_headers, writer_block_size, writer_padding, Index, WriterOption};
+use s3lite_s2::{
+    Index, WriterOption, new_writer, remove_index_headers, restore_index_headers, writer_block_size, writer_padding,
+};
 
 /// The index chunk and the length of the stream that the writer makes of so many zero bytes.
 async fn indexed(length: usize, options: Vec<WriterOption>) -> Vec<u8> {
@@ -27,7 +29,10 @@ async fn an_index_finds_the_block_before_an_offset() {
     let (start, first) = index.find(0).expect("the start");
     assert_eq!(first, 0);
     let (compressed, uncompressed) = index.find((3 << 20) + 1).expect("inside");
-    assert!(uncompressed == 3 << 20 && compressed > start, "{compressed} {uncompressed}");
+    assert!(
+        uncompressed == 3 << 20 && compressed > start,
+        "{compressed} {uncompressed}"
+    );
     assert_eq!(index.find(-1).expect("from the end").1, 4 << 20);
     assert!(index.find(total as i64 + 1).is_err());
     assert!(index.find(-(total as i64) - 1).is_err());
@@ -59,7 +64,13 @@ async fn the_frame_of_an_index_is_removed_and_restored() {
     short_length[1..4].copy_from_slice(&[5, 0, 0]);
     let mut other_header = bytes.clone();
     other_header[4] = b'x';
-    for damaged in [&bytes[..10], &other_kind, &short_length, &other_header, &bytes[..bytes.len() - 1]] {
+    for damaged in [
+        &bytes[..10],
+        &other_kind,
+        &short_length,
+        &other_header,
+        &bytes[..bytes.len() - 1],
+    ] {
         assert!(remove_index_headers(damaged).is_empty(), "{damaged:?}");
     }
 }
@@ -114,7 +125,7 @@ fn a_damaged_index_is_refused_with_its_fault() {
     assert!(refusal(&good[..8]).contains(cut));
     assert!(refusal(&good[..good.len() - 1]).contains(cut));
     assert!(refusal(&chunk(&[1, 1, 1, 0], &[0; 8])).contains(cut));
-    assert!(refusal(&chunk(&[1, 1, 1, 0], &[])).len() > 0);
+    assert!(refusal(&chunk(&[1, 1, 1, 0], &[])).contains(cut));
     let mut other = good.clone();
     other[0] = 0;
     assert_eq!(refusal(&other), "s2: corrupt input");

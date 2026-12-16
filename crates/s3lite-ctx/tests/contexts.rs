@@ -1,9 +1,8 @@
 //! Contexts through their public face: what cancels them, what they inherit and what they report.
 
-use std::error::Error as _;
 use std::time::Duration;
 
-use s3lite_ctx::{is_canceled, is_deadline_exceeded, Ctx, CtxError};
+use s3lite_ctx::{Ctx, CtxError, is_canceled, is_deadline_exceeded};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -17,7 +16,10 @@ fn a_context_and_its_token_cancel_each_other_one_way() {
     let below = CancellationToken::from(&borrowed);
     let moved = CancellationToken::from(owned.clone());
     below.cancel();
-    assert!(!borrowed.is_cancelled(), "a token taken from a context does not cancel it");
+    assert!(
+        !borrowed.is_cancelled(),
+        "a token taken from a context does not cancel it"
+    );
     token.cancel();
     assert!(moved.is_cancelled() && owned.is_cancelled());
     assert_eq!(borrowed.err(), Some(CtxError::Canceled));
