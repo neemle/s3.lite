@@ -135,6 +135,9 @@ fn what_the_server_could_store_but_not_read_is_refused() {
     wide.erasure.data_blocks = 256;
     let refused = format.with_version(&[], &wide).unwrap_err();
     assert_eq!(refused.to_string(), "internal error: invalid version entry generated");
+    let mut parity = info(FIRST, 100);
+    parity.erasure.parity_blocks = 256;
+    assert!(format.with_version(&[], &parity).is_err());
     let mut spread = info(FIRST, 100);
     spread.erasure.distribution = vec![300];
     assert!(format.with_version(&[], &spread).is_err());
