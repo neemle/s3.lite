@@ -8,15 +8,13 @@ const FIELDS: [u32; 3] = [4, 5, 7];
 const SIGNED: u64 = 2;
 const COUNTED: u64 = 3;
 
-fn flags_of(bits: u8) -> Result<VersionFlags, MetadataError> {
-    if bits & !(FREE_VERSION | DATA_ON_DRIVE | INLINE_DATA) != 0 {
-        return Err(MetadataError::Corrupt("flags"));
-    }
-    Ok(VersionFlags {
+fn flags_of(bits: u8) -> VersionFlags {
+    VersionFlags {
         free_version: bits & FREE_VERSION != 0,
         data_on_drive: bits & DATA_ON_DRIVE != 0,
         inline_data: bits & INLINE_DATA != 0,
-    })
+        unknown: bits & !(FREE_VERSION | DATA_ON_DRIVE | INLINE_DATA),
+    }
 }
 
 fn counts(cursor: &mut Cursor<'_>, form: u64) -> Result<ShardCounts, MetadataError> {
@@ -37,7 +35,7 @@ pub(super) fn decode(record: &[u8], form: u64) -> Result<Header, MetadataError> 
     }
     let (id, modified_ns) = (cursor.fixed()?, cursor.int()?);
     let fingerprint = if form < SIGNED { [0; 4] } else { cursor.fixed()? };
-    let (kind, flags) = (cursor.byte()?, flags_of(cursor.byte()?)?);
+    let (kind, flags) = (cursor.byte()?, flags_of(cursor.byte()?));
     let shards = counts(&mut cursor, form)?;
     cursor.finish()?;
     Ok(Header {

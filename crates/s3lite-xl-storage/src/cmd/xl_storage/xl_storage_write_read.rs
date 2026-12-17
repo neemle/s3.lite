@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use s3lite_types::cmd::{
     DeleteOptions,
-    FileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_xl2_v1_format,
+    FileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaSettings, XlMetaV2, is_xl2_v1_format,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
@@ -200,10 +200,31 @@ impl XlStorage {
 // Adds the version `fi` to the xl.meta in `buf` (a missing, legacy or corrupted one starts a new xl.meta) and
     // returns the new xl.meta bytes.
     pub(super) fn add_version_to_meta_buf(&self, buffer: Vec<u8>, file_info: FileInfo) -> Result<Vec<u8>> {
-        // A missing, legacy or corrupted one starts a new xl.meta.
-        let written = metadata_format(self.host.xl_meta_settings()).with_version(&buffer, &file_info);
+        let settings = self.host.xl_meta_settings();
+        let format = metadata_format(settings);
+        // A legacy one is both legacy and without proper version: it starts a new xl.meta.
+        let written = if is_xl2_v1_format(&buffer) {
+            self.append_to_record(settings, &buffer, &file_info)
+        } else {
+            format.with_version(&[], &file_info)
+        };
         meta_data_pool_put(buffer);
         written
+    }
+
+    // Adds the version to a record of the current form. One that cannot be loaded is replaced by a new xl.meta only when
+    // the loader of the server refuses it as well (it did, and a record it takes is no record to drop, whatever the
+    // codec makes of it): the versions and the inline data in it are never written over silently.
+    fn append_to_record(&self, settings: XlMetaSettings, buffer: &[u8], file_info: &FileInfo) -> Result<Vec<u8>> {
+        let format = metadata_format(settings);
+        let refused = match format.with_version(buffer, file_info) {
+            Ok(written) => return Ok(written),
+            Err(refused) => refused,
+        };
+        if format.decode(buffer).is_ok() || XlMetaV2::with_settings(settings).load(buffer).is_ok() {
+            return Err(refused);
+        }
+        format.with_version(&[], file_info)
     }
 
 // WriteMetadata - writes FileInfo metadata for path at `xl.meta`

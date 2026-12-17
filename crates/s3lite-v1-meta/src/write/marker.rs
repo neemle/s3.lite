@@ -1,3 +1,4 @@
+use s3lite_msgp::wire_string_to_bytes;
 use s3lite_stored_model::{DeleteMarker, VersionId};
 use s3lite_types::cmd::FileInfo;
 use s3lite_types::cmd::xl_storage_delete_marker::delete_marker_metadata;
@@ -7,7 +8,7 @@ use s3lite_types::cmd::xl_storage_delete_marker::delete_marker_metadata;
 pub(super) fn of(info: &FileInfo, id: [u8; 16]) -> DeleteMarker {
     let mut system: Vec<(Vec<u8>, Vec<u8>)> = delete_marker_metadata(info.clone())
         .into_iter()
-        .map(|(key, value)| (key.into_bytes(), value))
+        .map(|(key, value)| (wire_string_to_bytes(&key).into_owned(), value))
         .collect();
     system.sort();
     DeleteMarker {

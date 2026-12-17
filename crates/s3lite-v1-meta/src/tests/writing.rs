@@ -2,7 +2,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::StorageError;
 
-use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, same_add, same_refusal, settings};
+use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, same_add, same_refusal, same_update, settings};
 use crate::drive_format;
 
 #[test]
@@ -128,36 +128,38 @@ fn what_the_server_refuses_the_codec_refuses_in_the_same_words() {
 }
 
 #[test]
-fn what_the_server_could_store_but_not_read_is_refused() {
+fn counts_and_indexes_wider_than_a_byte_are_written_and_read_as_the_server_does() {
     let open = settings(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite, i64::MAX);
-    let format = drive_format(open);
     let mut wide = info(FIRST, 100);
-    wide.erasure.data_blocks = 256;
-    let refused = format.with_version(&[], &wide).unwrap_err();
-    assert_eq!(refused.to_string(), "internal error: invalid version entry generated");
-    let mut parity = info(FIRST, 100);
-    parity.erasure.parity_blocks = 256;
-    assert!(format.with_version(&[], &parity).is_err());
-    let mut spread = info(FIRST, 100);
-    spread.erasure.distribution = vec![300];
-    assert!(format.with_version(&[], &spread).is_err());
-    let mut indexed = info(FIRST, 100);
-    indexed.erasure.index = 300;
-    assert!(format.with_version(&[], &indexed).is_err());
+    wide.erasure.data_blocks = 300;
+    wide.erasure.parity_blocks = 256;
+    wide.erasure.index = 400;
+    wide.erasure.distribution = vec![1, 300, 2];
+    let record = same_add(open, &[], &wide, "wide");
+    let mut more = info(SECOND, 90);
+    more.erasure.data_blocks = 256;
+    more.erasure.parity_blocks = 1;
+    let record = same_add(open, &record, &more, "a second one");
+    let mut changed = info(FIRST, 100);
+    changed.metadata.insert("x-amz-meta-b".to_string(), "1".to_string());
+    let record = same_update(open, &record, &changed, "the metadata of a wide record");
+    same_add(open, &record, &marker_info(THIRD, 300), "a marker beside wide ones");
+    same_add(open, &record, &wide, "a wide one replaced");
 }
 
 #[test]
-fn a_record_that_cannot_be_loaded_starts_again() {
+fn a_record_that_cannot_be_loaded_is_refused_and_never_replaced() {
     let open = settings(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(open);
     let fresh = format.with_version(&[], &info(FIRST, 100)).unwrap();
     for record in [&b"not a record"[..], &b"XL2 "[..], &fresh[..fresh.len() - 3]] {
-        assert_eq!(format.with_version(record, &info(FIRST, 100)).unwrap(), fresh);
+        assert!(format.with_version(record, &info(FIRST, 100)).is_err());
     }
     let mut broken = fresh.clone();
     let last = broken.len() - 1;
     broken[last] ^= 0xff;
-    assert_eq!(format.with_version(&broken, &info(FIRST, 100)).unwrap(), fresh);
+    let refused = format.with_version(&broken, &info(FIRST, 100)).unwrap_err();
+    assert!(matches!(refused.downcast_ref::<StorageError>(), Some(StorageError::FileCorrupt)));
 }
 
 #[test]

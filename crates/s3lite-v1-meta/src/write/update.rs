@@ -4,7 +4,7 @@ use s3lite_stored_model::{Journal, MetadataError, ObjectVersion, Version, Versio
 use s3lite_types::cmd::{FileInfo, StorageError};
 use s3lite_types::domain::types::typed_errors::RequestError;
 
-use super::entries::put;
+use super::entries::put_text;
 use super::{failure, identifier};
 use crate::format::V1MetadataFormat;
 use crate::rules::order;
@@ -13,9 +13,9 @@ use crate::rules::order;
 fn apply(object: &mut ObjectVersion, info: &FileInfo) {
     for (key, value) in &info.metadata {
         if has_internal_prefix_longer(key) {
-            put(&mut object.system, to_logical(key).into_owned().into_bytes(), wire_string_to_bytes(value).into_owned());
+            put_text(&mut object.system, &to_logical(key), wire_string_to_bytes(value).into_owned());
         } else {
-            put(&mut object.user, key.clone().into_bytes(), value.clone().into_bytes());
+            put_text(&mut object.user, key, wire_string_to_bytes(value).into_owned());
         }
     }
     if !info.mod_time.is_zero() {
@@ -40,5 +40,7 @@ pub(crate) fn update(format: &V1MetadataFormat, journal: &mut Journal, info: &Fi
     apply(&mut object, info);
     let stamp = found.writer_stamp;
     let entry = format.sealer().rewrite(Version::Object(object), stamp).map_err(failure)?;
-    order::put(journal, entry, format.max_versions).map_err(failure)
+    // the version the header names is the one that is changed, whatever id its body carries
+    order::put_at(journal, at, entry);
+    Ok(())
 }

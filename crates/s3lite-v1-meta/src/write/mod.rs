@@ -6,8 +6,8 @@ mod object;
 mod update;
 
 use anyhow::anyhow;
-use s3lite_stored_model::{Journal, MetadataError, Version, VersionId};
-use s3lite_types::cmd::{FileInfo, StorageError, is_xl2_v1_format};
+use s3lite_stored_model::{Journal, MetadataError, Version};
+use s3lite_types::cmd::{FileInfo, StorageError};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 use crate::format::V1MetadataFormat;
@@ -20,6 +20,8 @@ fn failure(error: MetadataError) -> anyhow::Error {
     match error {
         MetadataError::TooManyVersions => StorageError::MaxVersionsExceeded.into(),
         MetadataError::Invalid(_) => anyhow!("internal error: invalid version entry generated"),
+        // the loader of the server names a record that does not match its checksum or cannot hold its versions so
+        MetadataError::Corrupt("checksum" | "version count") => StorageError::FileCorrupt.into(),
         other => other.into(),
     }
 }
@@ -55,12 +57,14 @@ fn add(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> any
     let version = if info.deleted {
         Version::DeleteMarker(marker::of(info, id))
     } else {
-        Version::Object(Box::new(object::of(info, id, data_dir).map_err(failure)?))
+        Version::Object(Box::new(object::of(info, id, data_dir)))
     };
     let entry = format.sealer().rewrite(version, format.writer_stamp).map_err(failure)?;
     order::put(journal, entry, format.max_versions).map_err(failure)?;
     if !info.deleted && carries_data(info) {
-        inline::set_shard(journal, VersionId(id), info.data.clone().unwrap_or_default());
+        // the key is the id as the caller wrote it, which is not always the one the readers look for
+        let key = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
+        inline::set_keyed(journal, key.as_bytes().to_vec(), info.data.clone().unwrap_or_default());
         // the server writes the section again from its entries
         journal.inline_tail.clear();
     }
@@ -68,13 +72,12 @@ fn add(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> any
 }
 
 pub(crate) fn with_version(format: &V1MetadataFormat, record: &[u8], info: &FileInfo) -> anyhow::Result<Vec<u8>> {
-    // a record of the oldest form is both old and without a proper version; one that cannot be loaded is started again
-    let loaded = if is_xl2_v1_format(record) {
-        container::decode(&format.sealer(), record).ok()
+    // a record that cannot be loaded is no record to start from: the drive decides what to do about it
+    let mut journal = if record.is_empty() {
+        Journal::default()
     } else {
-        None
+        container::decode(&format.sealer(), record).map_err(failure)?
     };
-    let mut journal = loaded.unwrap_or_default();
     add(format, &mut journal, info)?;
     Ok(container::encode(&format.naming, &journal))
 }

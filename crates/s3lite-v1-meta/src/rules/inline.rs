@@ -50,7 +50,11 @@ pub(crate) fn shard(journal: &Journal, id: VersionId) -> Option<&[u8]> {
 }
 
 pub(crate) fn set_shard(journal: &mut Journal, id: VersionId, shard: Vec<u8>) {
-    let key = id_key(id);
+    set_keyed(journal, id_key(id), shard);
+}
+
+/// Sets the data kept under the key, a new key coming last.
+pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
     match journal.inline.iter_mut().find(|item| item.key == key) {
         Some(item) => item.shard = shard,
         None => journal.inline.push(InlineData { key, shard }),

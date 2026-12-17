@@ -35,8 +35,8 @@ const KEYS: [&str; 18] = [
 
 pub(super) type Map<'record> = Fields<'record, 18>;
 
-fn small(cursor: &mut Cursor<'_>) -> Result<u8, MetadataError> {
-    u8::try_from(cursor.int()?).map_err(|_| MetadataError::Invalid("shard counts"))
+fn count(cursor: &mut Cursor<'_>) -> Result<usize, MetadataError> {
+    usize::try_from(cursor.int()?).map_err(|_| MetadataError::Invalid("shard counts"))
 }
 
 fn erasure(map: &Map<'_>) -> Result<Erasure, MetadataError> {
@@ -49,10 +49,10 @@ fn erasure(map: &Map<'_>) -> Result<Erasure, MetadataError> {
     Ok(Erasure {
         coding: CodingAlgorithm::ReedSolomon,
         checksum: ChecksumAlgorithm::HighwayStreaming,
-        data_shards: map.read_or_zero(3, small)?,
-        parity_shards: map.read_or_zero(4, small)?,
+        data_shards: map.read_or_zero(3, count)?,
+        parity_shards: map.read_or_zero(4, count)?,
         block_size: map.read_or_zero(5, Cursor::int)?,
-        shard_index: map.read_or_zero(6, small)?,
+        shard_index: map.read_or_zero(6, count)?,
         distribution: map.read_or_zero(7, |cursor| list(cursor, Cursor::byte))?,
     })
 }
@@ -84,10 +84,10 @@ pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
 
 fn append_layout(out: Vec<u8>, erasure: &Erasure) -> Vec<u8> {
     let out = msgp::append_uint8(msgp::append_string(out, "EcAlgo"), REED_SOLOMON);
-    let out = msgp::append_int(msgp::append_string(out, "EcM"), erasure.data_shards.into());
-    let out = msgp::append_int(msgp::append_string(out, "EcN"), erasure.parity_shards.into());
+    let out = msgp::append_int(msgp::append_string(out, "EcM"), erasure.data_shards as i64);
+    let out = msgp::append_int(msgp::append_string(out, "EcN"), erasure.parity_shards as i64);
     let out = msgp::append_int64(msgp::append_string(out, "EcBSize"), erasure.block_size);
-    let out = msgp::append_int(msgp::append_string(out, "EcIndex"), erasure.shard_index.into());
+    let out = msgp::append_int(msgp::append_string(out, "EcIndex"), erasure.shard_index as i64);
     let out = msgp::append_string(out, "EcDist");
     let out = append_list(out, &erasure.distribution, |out, shard| msgp::append_uint8(out, *shard));
     msgp::append_uint8(msgp::append_string(out, "CSumAlgo"), HIGHWAY_STREAMING)

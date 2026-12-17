@@ -65,9 +65,8 @@ fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<Vec<VersionEntry>, Meta
         let header = header::decode(cursor.binary()?, of_headers)?;
         entry::read(sealer, header, cursor.binary()?, of_bodies)
     };
-    let entries = (0..count).map(next).collect::<Result<_, _>>()?;
-    cursor.finish()?;
-    Ok(entries)
+    // what follows the declared versions is not read, as the server does not read it
+    (0..count).map(next).collect()
 }
 
 fn journal(versions: Vec<VersionEntry>, section: &[u8]) -> Journal {
