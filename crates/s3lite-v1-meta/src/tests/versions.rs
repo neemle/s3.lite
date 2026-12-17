@@ -206,3 +206,15 @@ fn a_reader_of_a_document_that_panics_names_a_corrupt_file() {
     let Err(VersionsFailure::List(error)) = found else { panic!("a panic is a failure of the listing") };
     assert_eq!(error.to_string(), StorageError::FileCorrupt.to_string());
 }
+
+#[test]
+fn a_version_without_any_shards_is_refused_as_the_server_refuses_it() {
+    let mut fields = object_fields(ID_A, &[], &[]);
+    for name in ["EcM", "EcN"] {
+        let at = fields.iter().position(|(known, _)| *known == name).unwrap();
+        fields[at].1 = number(0);
+    }
+    let version = (header(3, ID_A, NANOS, 1, 0), body(1, "V2Obj", map(&fields)));
+    compare_listing(&indexed(&[version.clone()]), "no shards");
+    compare_listing(&older(2, &versions_map(&[version.1]), &[]), "older, no shards");
+}
