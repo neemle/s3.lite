@@ -220,10 +220,10 @@ async fn forwarding_without_a_result_channel_still_saves_the_entry() {
     assert!(matches!(saved.try_recv(), Err(TryRecvError::Disconnected)));
 }
 
-// Reproduction of the coverage flake of line 150 of the cache-following listing: the keep-alive of a followed cache
-// runs in a task of its own, so its body runs only when the runtime schedules it before the test ends.
+// The keep-alive of a followed cache runs in a task of its own. Other tests reach its body only when the runtime
+// schedules that task before they end; this one waits until the task has run and let go of the host it was given.
 #[tokio::test]
-async fn the_keep_alive_of_a_followed_cache_has_run_when_the_listing_returns() {
+async fn the_keep_alive_of_a_followed_cache_stops_with_the_request() {
     let pools = pools_without_sets();
     let ctx = Ctx::background();
     let host = pools.deps.metacache.host();
@@ -232,8 +232,15 @@ async fn the_keep_alive_of_a_followed_cache_has_run_when_the_listing_returns() {
     let cache = Metacache { id: "running".into(), status: SCAN_STATE_STARTED, ..Default::default() };
 
     assert!(pools.follow_cache(&ctx, &mut options, cache, None).is_none());
+    assert_eq!(options.id, "running");
+    assert_eq!(Arc::strong_count(&host), held + 1, "the keep-alive task holds the host until it ends");
     ctx.cancel();
 
-    assert_eq!(options.id, "running");
-    assert_eq!(Arc::strong_count(&host), held, "the keep-alive task still holds the host: its body has not run");
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while Arc::strong_count(&host) != held {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the keep-alive ends when its request is canceled");
 }
