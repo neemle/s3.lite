@@ -10,7 +10,9 @@ use super::reading_support::{
 use super::support::container;
 use crate::stored::read::guarded;
 
-const SYSTEM: [(&str, &str); 9] = [
+const SYSTEM: [(&str, &str); 11] = [
+    ("x-amz-storage-class", "STANDARD"),
+    ("x-s3lite-internal-tier-free-marker", ""),
     ("x-s3lite-internal-inline-data", "true"),
     ("x-s3lite-internal-transition-status", "complete"),
     ("x-s3lite-internal-transitioned-object", "far"),
@@ -67,7 +69,7 @@ fn histories() -> Vec<Vec<Version>> {
     vec![
         vec![marker(ID_B, NANOS + 1, &REPLICATED, 0), object(ID_A, NANOS)],
         vec![object(ID_A, NANOS + 1), object([0; 16], NANOS), object(ID_B, 0)],
-        vec![(header(3, ID_B, 5, 1, 2), object_body(ID_B, &PURGED, &[]))],
+        vec![(header(3, ID_B, 5, 1, 2), object_body(ID_B, &PURGED, &[("x-amz-storage-class", "REDUCED_REDUNDANCY")]))],
         vec![free(ID_B, NANOS + 1), object(ID_A, NANOS), free([3; 16], 1)],
         vec![free(ID_A, NANOS + 1), free(ID_B, NANOS)],
         Vec::new(),
