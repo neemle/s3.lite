@@ -3,7 +3,7 @@
 mod derived;
 mod header;
 mod inline;
-mod listing;
+pub(crate) mod listing;
 mod loaded;
 mod names;
 mod older;
@@ -19,7 +19,7 @@ use xxhash_rust::xxh64::xxh64;
 
 use crate::naming::V1Naming;
 
-pub(crate) use listing::{unwound_document, all_versions, file_info_versions, listed};
+pub(crate) use listing::{all_versions, file_info_versions, listed};
 pub(crate) use names::of as names;
 pub(crate) use read::file_info;
 pub(crate) use walk::{all_free_versions, latest_is_delete_marker, shows_in_listing};
