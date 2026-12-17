@@ -219,3 +219,21 @@ async fn forwarding_without_a_result_channel_still_saves_the_entry() {
     assert!(!saved_entry.reusable);
     assert!(matches!(saved.try_recv(), Err(TryRecvError::Disconnected)));
 }
+
+// Reproduction of the coverage flake of line 150 of the cache-following listing: the keep-alive of a followed cache
+// runs in a task of its own, so its body runs only when the runtime schedules it before the test ends.
+#[tokio::test]
+async fn the_keep_alive_of_a_followed_cache_has_run_when_the_listing_returns() {
+    let pools = pools_without_sets();
+    let ctx = Ctx::background();
+    let host = pools.deps.metacache.host();
+    let held = Arc::strong_count(&host);
+    let mut options = ListPathOptions { bucket: "photos".into(), ..Default::default() };
+    let cache = Metacache { id: "running".into(), status: SCAN_STATE_STARTED, ..Default::default() };
+
+    assert!(pools.follow_cache(&ctx, &mut options, cache, None).is_none());
+    ctx.cancel();
+
+    assert_eq!(options.id, "running");
+    assert_eq!(Arc::strong_count(&host), held, "the keep-alive task still holds the host: its body has not run");
+}
