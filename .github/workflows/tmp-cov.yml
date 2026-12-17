@@ -1,0 +1,46 @@
+# TEMPORARY: unit coverage of the crates one branch touches. Lives only on this branch, never merged.
+name: tmp-cov
+on:
+  push:
+    branches: ['tmp/DOS-320-meta6-red2']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  coverage:
+    name: tmp / coverage workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      COV_BRANCH: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: cov-workspace
+          target-cache: "false"
+      - name: Instrumented unit run of the whole workspace
+        run: |
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_run.sh workspace workspace
+      - name: Ratchet check of every crate against its baseline
+        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json
+      - name: Files below full coverage in the crates of this change
+        if: always()
+        run: |
+          jq -r '.data[0].files[] | select(.filename | test("s3lite-(v1-meta|xl-storage|ports|types)/")) | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
+      - name: Regions never run in the files of this change
+        if: always()
+        run: |
+          jq -r '.data[0].functions[]? | select(.filenames[0] | test("(v1-meta|scanner|metacache)/src/")) | .name as $n | .filenames[0] as $f | .regions[] | select(.[4] == 0) | "UNRUN \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"' .check/cov/workspace.summary.json
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
