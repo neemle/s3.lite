@@ -56,7 +56,7 @@ async fn a_record_the_server_takes_is_added_to_as_the_server_does() {
     let flagged = rebuilt(&record, |entries| {
         for (header, _) in entries.iter_mut() {
             let at = header.len() - 3;
-            header[at] |= 0x88;
+            header[at] |= 0x48;
         }
     });
     let added = || inline_upload("photos", "obj", "44444444-4444-4444-8444-444444444444", b"more");
@@ -80,8 +80,8 @@ async fn a_record_only_the_server_takes_is_refused_and_not_started_again() {
 async fn a_record_nobody_loads_starts_a_new_one_as_it_did() {
     let (drive, _dir) = open("add-damaged").await;
     let mut damaged = stored(&drive);
-    let last = damaged.len() - 1;
-    damaged[last] ^= 0xff;
+    let length = u32::from_be_bytes(damaged[9..13].try_into().unwrap()) as usize;
+    damaged[17 + length] ^= 0xff;
     assert!(XlMetaV2::with_settings(drive.host.xl_meta_settings()).load(&damaged).is_err());
     let info = || inline_upload("photos", "obj", VERSION_B, b"x");
     let written = drive.add_version_to_meta_buf(damaged, info()).unwrap();

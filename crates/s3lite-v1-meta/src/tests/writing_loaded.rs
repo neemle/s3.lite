@@ -69,8 +69,8 @@ fn of_unknown_kind() -> Vec<u8> {
 fn a_record_the_server_takes_is_added_to_and_updated_as_the_server_does() {
     let cases = [
         ("unknown flag bits", flagged(0x08)),
-        ("the top flag bit", flagged(0x80)),
-        ("every unknown flag bit", flagged(0xf8)),
+        ("flag bits up to the sign", flagged(0x70)),
+        ("every unknown flag bit below the sign", flagged(0x78)),
         ("bytes after the versions", followed_by(&[0xc3, 1, 2, 3])),
         ("a smaller count of versions", declaring_fewer()),
     ];
@@ -119,8 +119,9 @@ fn the_version_the_header_names_is_the_one_that_is_updated() {
 
 #[test]
 fn inline_data_is_kept_under_the_id_as_it_was_written() {
-    let upper = FIRST.to_uppercase();
-    for id in [upper.as_str(), "", "null", FIRST] {
+    let lower = "abcdefab-abcd-4abc-8abc-abcdefabcdef";
+    let upper = lower.to_uppercase();
+    for id in [upper.as_str(), lower, "", "null", FIRST] {
         let mut stored = info(id, 100);
         stored.data = Some(vec![1, 2, 3]);
         stored.size = 3;
