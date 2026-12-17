@@ -252,9 +252,9 @@ fn a_decoded_journal_converts_only_the_name_the_server_looks_up() {
             .filter(|(_, value)| value.as_slice() == b"2024-01-02T01:04:05Z")
             .map(|(key, _)| key.as_slice())
             .collect();
-        let exact = entries.iter().find(|(key, _)| key.starts_with(PREFIXED));
-        let expected = exact.unwrap_or(&entries[0]).0.as_bytes();
-        assert_eq!(converted, [expected], "{entries:?}");
+        // a decoded journal holds the name under the spelling of the drive
+        let expected = format!("{PREFIXED}replica-timestamp");
+        assert_eq!(converted, [expected.as_bytes()], "{entries:?}");
     }
 }
 
