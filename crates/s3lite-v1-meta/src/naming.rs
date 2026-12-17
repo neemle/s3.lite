@@ -107,6 +107,8 @@ impl V1Naming {
     fn meta_length(&self, key: &[u8]) -> Option<usize> {
         let prefixes = self.read_prefixes.iter().map(|prefix| prefix.replace(INTERNAL, META));
         prefixes
+            // `x-amz-meta-*` is the namespace of every S3 client, never the metadata of a vendor
+            .filter(|prefix| !starts_like(prefix.as_bytes(), "x-amz-"))
             .filter(|prefix| starts_like(key, prefix))
             .map(|prefix| prefix.len())
             .next()
