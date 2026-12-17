@@ -166,7 +166,7 @@ fn a_tiered_object_of_no_time_leaves_no_free_version() {
 #[test]
 fn a_free_version_that_cannot_be_named_refuses_the_delete_of_its_object() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let record = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]);
+    let record = record_of(setup, &[tiered(FIRST, 100), apart(SECOND, 200)]);
     let refused = crate::drive_format(setup)
         .without_versions(&record, &[removal_of_tiered(FIRST, "not a uuid")], false)
         .unwrap_err();
