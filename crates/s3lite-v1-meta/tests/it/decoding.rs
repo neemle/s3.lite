@@ -48,7 +48,6 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
         changed(b"EcAlgo", b"EcAlgx"),
         MetadataError::Invalid("coding algorithm")
     );
-    assert_eq!(changed(b"MTime", b"MTimx"), MetadataError::Invalid("modification time"));
     assert_eq!(
         marker_with_body(b"\x81\xa4Type\x02"),
         MetadataError::Invalid("modification time")
@@ -99,8 +98,8 @@ fn a_body_that_is_not_one_whole_map_of_named_values_is_refused() {
         let refused = marker_with_body(body);
         assert!(matches!(refused, MetadataError::Refused(_)), "{body:?}: {refused}");
     }
-    let refused = marker_with_body(b"\x80\x00");
-    assert_eq!(refused, MetadataError::Corrupt("trailing bytes"));
+    // what follows the map is not read, as the server's decoder does not read it
+    assert_eq!(marker_with_body(b"\x80\x00"), MetadataError::Corrupt("type"));
 }
 
 #[test]

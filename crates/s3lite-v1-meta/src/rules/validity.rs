@@ -31,7 +31,6 @@ pub(crate) fn object(object: &ObjectVersion) -> Result<(), MetadataError> {
     if data == 0 || data < parity {
         return Err(MetadataError::Invalid("shard counts"));
     }
-    modified(object.modified_ns)?;
     if object.parts.stored_sizes.iter().any(|size| *size < 0) {
         return Err(MetadataError::Invalid("part size"));
     }

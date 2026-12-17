@@ -11,7 +11,7 @@ use s3lite_types::cmd::{FileInfo, StorageError};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 use crate::format::V1MetadataFormat;
-use crate::rules::{inline, order};
+use crate::rules::{inline, order, validity};
 use crate::wire::container;
 pub(crate) use update::update;
 
@@ -59,6 +59,9 @@ fn add(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> any
     } else {
         Version::Object(Box::new(object::of(info, id, data_dir)))
     };
+    if let Version::Object(object) = &version {
+        validity::modified(object.modified_ns).map_err(failure)?;
+    }
     let entry = format.sealer().rewrite(version, format.writer_stamp).map_err(failure)?;
     order::put(journal, entry, format.max_versions).map_err(failure)?;
     if !info.deleted && carries_data(info) {

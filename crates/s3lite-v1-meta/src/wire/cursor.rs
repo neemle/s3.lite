@@ -69,12 +69,4 @@ impl<'record> Cursor<'record> {
         self.rest = after;
         Ok(item)
     }
-
-    pub(crate) fn finish(&self) -> Result<(), MetadataError> {
-        if self.rest.is_empty() {
-            Ok(())
-        } else {
-            Err(MetadataError::Corrupt("trailing bytes"))
-        }
-    }
 }

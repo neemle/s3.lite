@@ -37,7 +37,6 @@ pub(super) fn decode(record: &[u8], form: u64) -> Result<Header, MetadataError> 
     let fingerprint = if form < SIGNED { [0; 4] } else { cursor.fixed()? };
     let (kind, flags) = (cursor.byte()?, flags_of(cursor.byte()?));
     let shards = counts(&mut cursor, form)?;
-    cursor.finish()?;
     Ok(Header {
         id,
         modified_ns,
