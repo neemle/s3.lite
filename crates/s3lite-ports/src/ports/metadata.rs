@@ -25,6 +25,17 @@ pub struct Deleted {
     pub data_dirs: Vec<String>,
 }
 
+/// A record after a version was renamed into place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Renamed {
+    pub record: Vec<u8>,
+    /// The data directory of the version that was replaced and is no longer held by any version, empty when there is none
+    /// to hand back.
+    pub old_data_dir: String,
+    /// How many versions the record holds.
+    pub versions: usize,
+}
+
 pub trait MetadataFormat: Send + Sync {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError>;
 
@@ -114,4 +125,11 @@ pub trait MetadataFormat: Send + Sync {
     /// there is skipped when `skip_missing` is set and the delete leaves no marker of it. Nothing is made when it fails, and
     /// a record that cannot be loaded is no starting point.
     fn without_versions(&self, record: &[u8], file_infos: &[FileInfo], skip_missing: bool) -> anyhow::Result<Deleted>;
+
+    /// The record with the version `file_info` stands for renamed into place, as the rename of the server does it: the free
+    /// version that tracks the tiered content of the null version it replaces is added, the data of the version it replaces
+    /// is dropped from the record unless another version holds it (when `healing`, the directory stays), and the version is
+    /// added. An empty `record` starts a new one, and a `record` that cannot be loaded is refused: what to do about it is the
+    /// decision of the caller. Nothing is made when it fails.
+    fn with_renamed_version(&self, record: &[u8], file_info: &FileInfo, healing: bool) -> anyhow::Result<Renamed>;
 }

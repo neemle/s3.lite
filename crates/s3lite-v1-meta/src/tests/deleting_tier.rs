@@ -1,6 +1,7 @@
 //! Content held by a tier: the free version that tracks it, the object that moves there, and the copy that was restored to
 //! the drive.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::FileInfo;
 
 use super::deleting::{apart, inline};
@@ -160,4 +161,14 @@ fn a_tiered_object_of_no_time_leaves_no_free_version() {
     let record = server_update(setup, &first, &epoch).unwrap();
     delete_alike(setup, &record, &[removal_of_tiered(FIRST, FREE)], false, "removed");
     delete_alike(setup, &record, &[moving(FIRST)], false, "moved");
+}
+
+#[test]
+fn a_free_version_that_cannot_be_named_refuses_the_delete_of_its_object() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let record = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]);
+    let refused = crate::drive_format(setup)
+        .without_versions(&record, &[removal_of_tiered(FIRST, "not a uuid")], false)
+        .unwrap_err();
+    assert!(refused.to_string().contains("invalid"), "{refused}");
 }

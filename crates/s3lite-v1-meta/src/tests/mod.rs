@@ -38,3 +38,4 @@ mod deleting_damaged;
 mod deleting_state;
 mod deleting_support;
 mod deleting_tier;
+mod renamed;

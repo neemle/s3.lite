@@ -18,3 +18,12 @@ pub(crate) fn without_versions(
 ) -> anyhow::Result<Deleted> {
     Err(anyhow!("not written yet"))
 }
+
+pub(crate) fn with_renamed_version(
+    _: &V1MetadataFormat,
+    _: &[u8],
+    _: &FileInfo,
+    _: bool,
+) -> anyhow::Result<s3lite_ports::ports::metadata::Renamed> {
+    Err(anyhow!("not written yet"))
+}
