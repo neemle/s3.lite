@@ -154,4 +154,9 @@ fn the_columns_the_repair_covers_are_the_ones_with_a_size() {
     assert_eq!(kept.indexes, Some(vec![Vec::new(), b"two".to_vec()]));
     let mut none_small = with(Some(vec![10 << 20]), vec![b"one"]);
     assert!(!discard_indexes(&mut none_small));
+    let mut later = with(Some(vec![10 << 20, 10, 10]), vec![b"one", b"two", b""]);
+    assert!(discard_indexes(&mut later));
+    assert_eq!(later.indexes, Some(vec![b"one".to_vec(), Vec::new(), Vec::new()]));
+    let mut empty_first = with(Some(vec![10, 10]), vec![b"", b"two"]);
+    assert!(discard_indexes(&mut empty_first) && empty_first.indexes.is_none());
 }
