@@ -20,7 +20,6 @@ fn failure(error: MetadataError) -> anyhow::Error {
     match error {
         MetadataError::TooManyVersions => StorageError::MaxVersionsExceeded.into(),
         MetadataError::Invalid(_) => anyhow!("internal error: invalid version entry generated"),
-        MetadataError::Damaged => StorageError::FileCorrupt.into(),
         other => other.into(),
     }
 }
