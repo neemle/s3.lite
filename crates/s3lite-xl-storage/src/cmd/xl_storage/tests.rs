@@ -58,6 +58,7 @@ mod metadata_port;
 mod metadata_reference;
 mod metadata_hostile;
 mod metadata_hostile_bodies;
+mod metadata_vendors;
 mod metadata_lookup;
 mod failing_reads;
 mod os_faults;
