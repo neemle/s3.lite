@@ -18,7 +18,7 @@ pub(crate) struct Loaded<'record> {
 
 /// The server's repair: the index of a part it covers with a size is cleared when the part is small, and the column
 /// goes when all it covers is empty then, whatever follows the covered entries.
-fn discard_indexes(parts: &mut Parts) -> bool {
+pub(crate) fn discard_indexes(parts: &mut Parts) -> bool {
     let sizes = parts.client_sizes.clone().unwrap_or_default();
     let Some(indexes) = parts.indexes.as_mut() else {
         return false;

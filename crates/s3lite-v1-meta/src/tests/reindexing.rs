@@ -131,3 +131,27 @@ fn an_older_object_without_the_marks_of_an_index_stays_as_stored() {
     assert_eq!(body_after(1, 1, &plain), plain);
     assert_eq!(body_after(2, 1, &plain), plain);
 }
+
+#[test]
+fn the_columns_the_repair_covers_are_the_ones_with_a_size() {
+    use crate::rules::upgrade::discard_indexes;
+    use s3lite_stored_model::Parts;
+    let with = |sizes: Option<Vec<i64>>, indexes: Vec<&[u8]>| Parts {
+        client_sizes: sizes,
+        indexes: Some(indexes.into_iter().map(<[u8]>::to_vec).collect()),
+        ..Parts::default()
+    };
+    let mut none = Parts::default();
+    assert!(!discard_indexes(&mut none));
+    let mut unsized_parts = with(None, vec![b"one"]);
+    assert!(!discard_indexes(&mut unsized_parts) && unsized_parts.indexes.is_some());
+    // the column goes with the last index it covers, whatever follows
+    let mut surplus = with(Some(vec![10]), vec![b"one", b"two"]);
+    assert!(discard_indexes(&mut surplus) && surplus.indexes.is_none());
+    // an index that is left keeps it
+    let mut kept = with(Some(vec![10, 10 << 20]), vec![b"one", b"two"]);
+    assert!(discard_indexes(&mut kept));
+    assert_eq!(kept.indexes, Some(vec![Vec::new(), b"two".to_vec()]));
+    let mut none_small = with(Some(vec![10 << 20]), vec![b"one"]);
+    assert!(!discard_indexes(&mut none_small));
+}
