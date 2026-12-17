@@ -59,10 +59,7 @@ fn erasure(map: &Map<'_>) -> Result<Erasure, MetadataError> {
 
 fn parts(map: &Map<'_>) -> Result<Parts, MetadataError> {
     let mut parts = columns::decode(map)?;
-    let count = parts.numbers.len();
     validity::normalise_etags(&mut parts);
-    parts.etags = parts.etags.filter(|etags| etags.len() == count);
-    parts.indexes = parts.indexes.filter(|indexes| indexes.len() == count);
     Ok(parts)
 }
 

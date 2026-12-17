@@ -33,19 +33,19 @@ pub(crate) fn restores_until(value: &[u8]) -> Option<NaiveDateTime> {
 
 fn restored(object: &ObjectVersion, now_ns: i64) -> bool {
     let user = object.user.iter().flatten();
-    let mut states = user.filter(|(key, _)| key.eq_ignore_ascii_case(RESTORE));
+    let mut states = user.filter(|(key, _)| key.as_slice() == RESTORE);
     let now = DateTime::from_timestamp_nanos(now_ns).naive_utc();
     states.any(|(_, value)| restores_until(value).is_some_and(|until| until > now))
 }
 
 fn data_on_drive(naming: &V1Naming, object: &ObjectVersion, now_ns: i64) -> bool {
     let system = object.system.as_deref().unwrap_or_default();
-    let status = naming.find(system, "transition-status");
+    let status = naming.position(system, "transition-status").map(|at| &system[at]);
     !status.is_some_and(|(_, value)| value == b"complete") || restored(object, now_ns)
 }
 
 pub(super) fn of(naming: &V1Naming, version: &Version, now_ns: i64) -> VersionFlags {
-    let marked = |name| naming.find(version.system(), name).is_some();
+    let marked = |name| naming.position(version.system(), name).is_some();
     match version {
         Version::Object(object) => VersionFlags {
             free_version: false,

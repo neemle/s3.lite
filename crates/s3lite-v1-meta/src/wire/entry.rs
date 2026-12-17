@@ -52,7 +52,7 @@ fn unreadable(header: &Header, listed: Listed, record: &[u8], reason: MetadataEr
 }
 
 fn converted(sealer: &Sealer<'_>, version: Version, stamp: u64) -> Result<VersionEntry, MetadataError> {
-    sealer.seal(version, stamp).map(|entry| {
+    sealer.rewrite(version, stamp).map(|entry| {
         let written = body::encode(&entry.version, stamp);
         presented(sealer.naming, entry, &written)
     })

@@ -31,6 +31,8 @@ fn respelled(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<Versio
 }
 
 fn prepared_object(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<Version, MetadataError> {
+    validity::normalise_etags(&mut object.parts);
+    validity::columns(&object.parts)?;
     split(naming, &mut object);
     let system = object.system.get_or_insert_default();
     system.retain(|(key, _)| !NEVER_STORED.iter().any(|name| naming.is(key, name)));
