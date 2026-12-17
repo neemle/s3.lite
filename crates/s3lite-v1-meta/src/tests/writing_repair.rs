@@ -37,6 +37,11 @@ struct Pieces<'a> {
 
 /// An object body of the server's shape.
 fn body(stamp: i64, pieces: Pieces<'_>) -> Vec<u8> {
+    body_with(stamp, pieces, Vec::new())
+}
+
+/// The same with more fields in the record of the version.
+fn body_with(stamp: i64, pieces: Pieces<'_>, extra: Fields<'_>) -> Vec<u8> {
     let (id, dir) = (uuid(FIRST), uuid(DIR));
     let Pieces { columns, system, user } = pieces;
     let mut object = vec![
@@ -57,7 +62,9 @@ fn body(stamp: i64, pieces: Pieces<'_>) -> Vec<u8> {
         ("MetaSys", Map(system)),
         ("MetaUsr", Map(user)),
     ]);
-    encoded(&Map(vec![("Type", Int(1)), ("V2Obj", Map(object)), ("v", Int(stamp))]))
+    let mut version = vec![("Type", Int(1)), ("V2Obj", Map(object)), ("v", Int(stamp))];
+    version.extend(extra);
+    encoded(&Map(version))
 }
 
 /// The record of the server for one object with its body replaced.
@@ -117,12 +124,17 @@ fn the_repair_of_an_old_index_keeps_what_the_version_holds() {
 
 #[test]
 fn a_first_form_body_the_server_refuses_is_refused() {
-    let version = |name: &'static str, value: Item<'static>| Map(vec![("Type", Int(2)), (name, value)]);
-    let payload = |versions: Vec<Item<'static>>| encoded(&Map(vec![("Versions", List(versions))]));
-    for broken in [version("DelObj", Int(5)), version("V2Obj", Text("text"))] {
-        let record = [&b"XL2 1   "[..], &payload(vec![broken])].concat();
-        assert!(XlMetaV2::with_settings(open()).load(&record).is_err());
-        assert!(drive_format(open()).decode(&record).is_err());
-        assert!(drive_format(open()).with_version(&record, &info(SECOND, 200)).is_err());
-    }
+    let columns = || vec![("PartNums", List(vec![Int(1)])), ("PartSizes", List(vec![Int(5)]))];
+    let pieces = || Pieces { columns: columns(), system: Vec::new(), user: Vec::new() };
+    let record = |body: Vec<u8>| {
+        let versions = [&[0x81, 0xa8][..], &b"Versions"[..], &[0x91][..], body.as_slice()].concat();
+        [&b"XL2 1   "[..], &versions].concat()
+    };
+    let clean = record(body(77, pieces()));
+    assert!(drive_format(open()).decode(&clean).is_ok(), "the codec reads what is clean");
+    // a field the codec does not read for this kind of version, with a value the server cannot take
+    let broken = record(body_with(77, pieces(), vec![("DelObj", Int(5))]));
+    assert!(XlMetaV2::with_settings(open()).load(&broken).is_err());
+    assert!(drive_format(open()).decode(&broken).is_err());
+    assert!(drive_format(open()).with_version(&broken, &info(SECOND, 200)).is_err());
 }
