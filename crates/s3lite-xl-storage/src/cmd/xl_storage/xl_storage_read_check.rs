@@ -4,7 +4,7 @@ use crate::cmd::os_instrumented::{
 };
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    FileInfo, FileInfoRequest, META_DATA_READ_DEFAULT, is_sys_err_not_dir, meta_data_pool_get,
+    FileInfo, META_DATA_READ_DEFAULT, is_sys_err_not_dir, meta_data_pool_get,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::{StorageError, os_err_to_file_err};
@@ -19,9 +19,8 @@ use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE;
 use s3lite_sysio::fsops;
 use s3lite_types::reloc::erasure::BitrotVerifier;
-use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_ports::ports::storage::{FileSlice, StoragePath, VersionLoc};
-use crate::cmd::xl_storage::metadata_format::metadata_format;
+use crate::cmd::xl_storage::metadata_format::read_file_info;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{common_open_error, direct_open_error, read_file_open_error, read_verified};
 use crate::cmd::xl_storage::convert_access_error;
@@ -52,15 +51,7 @@ impl XlStorage {
             Err(error) => return Err(error),
         };
 
-        let request = FileInfoRequest {
-            volume,
-            path,
-            version_id,
-            incl_free_vers: options.incl_free_versions,
-            all_parts: true,
-        };
-        let format = metadata_format(self.host.xl_meta_settings());
-        let mut file_info = format.file_info(&buffer, &request, options.read_data)?;
+        let mut file_info = read_file_info(self.host.xl_meta_settings(), &buffer, loc, &options)?;
 
         if file_info.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
             // We did not read inline data, so we have no references.
