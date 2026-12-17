@@ -23,7 +23,7 @@ fn apply(object: &mut ObjectVersion, info: &FileInfo) {
     }
 }
 
-pub(super) fn update(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<()> {
+pub(crate) fn update(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<()> {
     let id = VersionId(identifier(&info.version_id)?);
     let Some(at) = journal.versions.iter().position(|entry| entry.listed.id == id) else {
         return Err(StorageError::FileVersionNotFound.into());
