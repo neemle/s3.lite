@@ -1,0 +1,90 @@
+# TEMPORARY (peer_log race): coverage of the api crate lib tests. Lives only on tmp/peer-log-* branches, never merged.
+name: tmp-peerlog-cov
+on:
+  push:
+    branches: ['tmp/peer-log-**']
+concurrency:
+  group: tmp-peerlog-cov-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  cov:
+    name: cov
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: covint
+          target-cache: "false"
+      - name: Coverage of the unit tests (and of the integration tests alone, for the report)
+        run: |
+          cat > "$RUNNER_TEMP/gaps.js" <<'JS'
+          const fs = require('fs');
+          const [file, crate, label] = process.argv.slice(2);
+          const data = JSON.parse(fs.readFileSync(file, 'utf8')).data[0];
+          const short = f => f.replace(/^\/work\//, '');
+          const kinds = ['lines', 'functions', 'regions', 'branches'];
+          const t = data.totals;
+          console.log(`TOTAL ${label} ${crate} ${kinds.map(k => `${k} ${t[k].covered}/${t[k].count}`).join(' ')}`);
+          for (const f of data.files) {
+            const name = short(f.filename);
+            if (!name.startsWith(`crates/${crate}/src/`)) continue;
+            console.log(`FILE ${label} ${name} ${kinds.map(k => `${f.summary[k].covered},${f.summary[k].count}`).join(' ')}`);
+          }
+          if (label !== 'lib') process.exit(0);
+          const regions = new Map(), fns = new Map(), branches = new Map();
+          for (const fn of data.functions) {
+            if (!fn.regions || !fn.regions.length) continue;
+            const r0 = fn.regions[0];
+            const fkey = `${short(fn.filenames[0])}|${r0[0]}:${r0[1]}`;
+            fns.set(fkey, (fns.get(fkey) || 0) + fn.count);
+            for (const r of fn.regions) {
+              if (r[7] !== 0) continue;
+              const k = `${short(fn.filenames[r[5]])}|${r[0]}:${r[1]}-${r[2]}:${r[3]}`;
+              regions.set(k, (regions.get(k) || 0) + r[4]);
+            }
+            for (const b of fn.branches || []) {
+              const k = `${short(fn.filenames[b[6]])}|${b[0]}:${b[1]}-${b[2]}:${b[3]}`;
+              const v = branches.get(k) || [0, 0];
+              branches.set(k, [v[0] + b[4], v[1] + b[5]]);
+            }
+          }
+          const gap = (k, what) => {
+            const [f, pos] = k.split('|');
+            if (f.startsWith(`crates/${crate}/src/`)) console.log(`GAP ${what} ${f} ${pos}`);
+          };
+          for (const [k, c] of fns) if (!c) gap(k, 'F');
+          for (const [k, c] of regions) if (!c) gap(k, 'R');
+          for (const [k, [a, b]] of branches) if (!a || !b) gap(k, !a && !b ? 'B(TF)' : !a ? 'B(T)' : 'B(F)');
+          JS
+          mkdir -p .check/covint
+          status=0
+          for entry in s3lite-api:lib; do
+            crate=${entry%:*}
+            label=${entry#*:}
+            select=(--lib)
+            [ "$label" = lib ] || select=(--test "$label")
+            scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4 CARGO_TERM_COLOR=never \
+              cargo llvm-cov --branch -p "$crate" "${select[@]}" --locked --ignore-run-fail \
+              --ignore-filename-regex '(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/' \
+              --json --output-path "/work/.check/covint/$crate-$label.json" 2>&1 | tee ".check/covint/$crate-$label.log" || status=1
+            grep -E '^test result|^test .* FAILED$|panicked at|^error' ".check/covint/$crate-$label.log" | head -60 || true
+            sudo chmod a+r ".check/covint/$crate-$label.json" || true
+            node --max-old-space-size=8192 "$RUNNER_TEMP/gaps.js" ".check/covint/$crate-$label.json" "$crate" "$label" || status=1
+          done
+          exit $status
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh

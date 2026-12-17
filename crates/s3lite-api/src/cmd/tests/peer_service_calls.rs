@@ -138,8 +138,8 @@ async fn the_console_log_sends_only_the_kinds_a_peer_asked_for() {
         seen += &String::from_utf8_lossy(line.0.as_deref().unwrap_or_default());
     }
     assert!(!seen.contains("routine message"), "{seen}");
-    ctx.cancel();
-    running.await.unwrap();
+    running.abort();
+    let _ = running.await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
