@@ -27,11 +27,13 @@ struct Scan<'request> {
     is_latest: bool,
     successor_ns: i64,
     listed: isize,
+    wants_free: bool,
+    free: Option<FileInfo>,
     info: FileInfo,
 }
 
 impl<'request> Scan<'request> {
-    fn new(request: &'request FileInfoRequest<'request>, id: [u8; 16], versions: usize) -> Self {
+    fn new(request: &'request FileInfoRequest<'request>, id: [u8; 16], versions: usize, wants_free: bool) -> Self {
         Self {
             request,
             id,
@@ -39,6 +41,8 @@ impl<'request> Scan<'request> {
             is_latest: true,
             successor_ns: 0,
             listed: versions as isize,
+            wants_free,
+            free: None,
             info: FileInfo::default(),
         }
     }
@@ -100,18 +104,34 @@ fn version_info(naming: &V1Naming, bodies: u8, record: &[u8], request: &FileInfo
     project::version(&version, bodies, record, request)
 }
 
-/// The versions of an index, read one by one: a version behind the one asked for is read only as far as its header.
-fn walk(naming: &V1Naming, forms: (u8, u8), count: usize, mut rest: &[u8], scan: &mut Scan<'_>) -> Result<()> {
-    let (headers, bodies) = forms;
-    for _ in 0..count {
-        let (head, after_head) = msgp::read_bytes_zc(rest)?;
-        let (record, after) = msgp::read_bytes_zc(after_head)?;
-        rest = after;
-        if scan.visit(&header::decode(head, headers)?) {
+/// The versions the walk looks at, newest first: each with its header and its body.
+type Entry<'record> = Result<(StoredHeader, &'record [u8])>;
+
+/// The versions of a read, one by one: a version behind the one asked for is read only as far as its header.
+fn walk<'record>(
+    naming: &V1Naming,
+    bodies: u8,
+    entries: impl Iterator<Item = Entry<'record>>,
+    scan: &mut Scan<'_>,
+) -> Result<()> {
+    for entry in entries {
+        let (head, record) = entry?;
+        if scan.wants_free && scan.free.is_none() && head.flags & FREE_VERSION != 0 {
+            scan.free = free_version(naming, bodies, record, scan.request);
+        }
+        if scan.visit(&head) {
             scan.take(version_info(naming, bodies, record, scan.request)?);
         }
     }
     Ok(())
+}
+
+/// The next version of an index.
+fn entry<'record>(rest: &mut &'record [u8], form: u8) -> Entry<'record> {
+    let (head, after_head) = msgp::read_bytes_zc(rest)?;
+    let (record, after) = msgp::read_bytes_zc(after_head)?;
+    *rest = after;
+    Ok((header::decode(head, form)?, record))
 }
 
 /// The answer for a record that holds no version.
@@ -130,45 +150,41 @@ fn nothing(request: &FileInfoRequest<'_>) -> FileInfo {
 fn of_index(naming: &V1Naming, metadata: &[u8], request: &FileInfoRequest<'_>) -> Result<FileInfo> {
     let id = requested_version_bytes(request.version_id)?;
     let (headers, bodies, count, rest) = counted(metadata).map_err(failed)?;
-    let mut scan = Scan::new(request, id, count);
-    let walked = walk(naming, (headers, bodies), count, rest, &mut scan);
-    // a version that was not found is reported before what stopped the walk
-    let read = if scan.found {
-        walked.map(|()| scan.answer())
-    } else {
-        Err(scan.missing())
-    };
+    let mut scan = Scan::new(request, id, count, false);
+    let entries = (0..count).scan(rest, |rest, _| Some(entry(rest, headers)));
+    let walked = walk(naming, bodies, entries, &mut scan);
     // the server takes this error, wherever it comes from, for a record without versions
-    match read {
+    match conclude(scan, walked) {
         Err(error) if error.to_string() == StorageError::FileNotFound.to_string() => Ok(nothing(request)),
         read => read,
     }
 }
 
 /// The latest free version, for a read that asks for free versions; one that cannot be read is passed over.
-fn free_version(naming: &V1Naming, record: &[u8], request: &FileInfoRequest<'_>) -> Option<FileInfo> {
-    let mut found = version_info(naming, OLDER_BODIES, record, request).ok()?;
-    found.is_latest = true;
-    Some(found)
+fn free_version(naming: &V1Naming, bodies: u8, record: &[u8], request: &FileInfoRequest<'_>) -> Option<FileInfo> {
+    let latest = |mut found: FileInfo| {
+        found.is_latest = true;
+        found
+    };
+    version_info(naming, bodies, record, request).ok().map(latest)
+}
+
+/// The version that was found, else the free version a read asks for, else the error of a version that is not there.
+fn conclude(mut scan: Scan<'_>, walked: Result<()>) -> Result<FileInfo> {
+    if scan.found {
+        return walked.map(|()| scan.answer());
+    }
+    let free = scan.free.take().filter(|_| scan.request.version_id.is_empty());
+    free.ok_or_else(|| scan.missing())
 }
 
 fn of_older(naming: &V1Naming, stored: &StoredRecord, request: &FileInfoRequest<'_>) -> Result<FileInfo> {
     let id = requested_version_bytes(request.version_id)?;
-    let mut scan = Scan::new(request, id, stored.versions.len());
-    let mut free = None;
-    for version in &stored.versions {
-        if request.incl_free_vers && free.is_none() && version.header.flags & FREE_VERSION != 0 {
-            free = free_version(naming, &version.body, request);
-        }
-        if scan.visit(&version.header) {
-            scan.take(version_info(naming, OLDER_BODIES, &version.body, request)?);
-        }
-    }
-    if scan.found {
-        return Ok(scan.answer());
-    }
-    let free = free.filter(|_| request.version_id.is_empty());
-    free.ok_or_else(|| scan.missing())
+    let mut scan = Scan::new(request, id, stored.versions.len(), request.incl_free_vers);
+    let versions = stored.versions.iter();
+    let entries = versions.map(|version| -> Entry<'_> { Ok((version.header, version.body.as_slice())) });
+    let walked = walk(naming, OLDER_BODIES, entries, &mut scan);
+    conclude(scan, walked)
 }
 
 fn with_data(mut info: FileInfo, section: &[u8]) -> FileInfo {

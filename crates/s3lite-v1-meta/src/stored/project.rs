@@ -220,14 +220,14 @@ fn first_form(bodies: u8, record: &[u8], request: &FileInfoRequest<'_>) -> Resul
 }
 
 /// The record of the given name; the server does not survive a version without the one its type asks for.
-fn record_of<'value>(version: &'value Value, name: &str) -> &'value Value {
-    get(version, body::VERSION, name).expect("a version holds the record its type names")
+fn record_of<'value>(version: &'value Value, name: &str) -> Result<&'value Value> {
+    get(version, body::VERSION, name).ok_or_else(|| StorageError::FileCorrupt.into())
 }
 
 pub(super) fn version(version: &Value, bodies: u8, record: &[u8], request: &FileInfoRequest<'_>) -> Result<FileInfo> {
     let mut info = match unsigned(version, body::VERSION, "Type") as u8 {
-        OBJECT => object(record_of(version, "V2Obj"), request),
-        DELETE_MARKER => marker(record_of(version, "DelObj"), request),
+        OBJECT => object(record_of(version, "V2Obj")?, request),
+        DELETE_MARKER => marker(record_of(version, "DelObj")?, request),
         LEGACY => return first_form(bodies, record, request),
         _ => return Err(StorageError::FileNotFound.into()),
     };
