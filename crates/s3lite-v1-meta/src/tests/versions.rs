@@ -1,6 +1,8 @@
 //! The versions of a record listed through the port against the listers of the server: the same answers, the same
 //! errors and their words, for the records the server writes, every older form and records nothing writes.
 use super::reading::{FREE, SYSTEM, USER, aliased, histories, indexed, marker, object, odd_bodies};
+use s3lite_ports::ports::metadata::VersionsFailure;
+use s3lite_types::cmd::StorageError;
 use super::reading_support::{
     ID_A, ID_B, NANOS, TEXT_A, Version, bin, block, body, damaged, header, map, marker_body, number, object_body,
     object_fields, older, section, text, texts, versions_map,
@@ -196,4 +198,11 @@ fn a_version_the_server_takes_for_invalid_is_refused_as_the_server_refuses_it() 
         let version = (header(3, ID_B, NANOS, 2, 0), marker_body(ID_B, modified, &[]));
         compare_listing(&indexed(&[version]), &format!("marker {modified}"));
     }
+}
+
+#[test]
+fn a_reader_of_a_document_that_panics_names_a_corrupt_file() {
+    let found = crate::stored::unwound_document(&|| panic!("a document nothing foresaw"));
+    let Err(VersionsFailure::List(error)) = found else { panic!("a panic is a failure of the listing") };
+    assert_eq!(error.to_string(), StorageError::FileCorrupt.to_string());
 }

@@ -138,6 +138,13 @@ fn document(record: &[u8], request: &FileInfoRequest<'_>) -> Result<Vec<FileInfo
         .map_err(VersionsFailure::List)
 }
 
+/// A reader of a document that panics has met a corrupt file.
+pub(crate) fn unwound_document(
+    run: &dyn Fn() -> Result<Vec<FileInfo>, VersionsFailure>,
+) -> Result<Vec<FileInfo>, VersionsFailure> {
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err(VersionsFailure::List(StorageError::FileCorrupt.into())))
+}
+
 /// The versions of a record, loaded and listed as the server does it.
 pub(crate) fn listed(
     naming: &V1Naming,
@@ -148,8 +155,7 @@ pub(crate) fn listed(
 ) -> Result<Vec<FileInfo>, VersionsFailure> {
     let request = request(volume, path, all_parts);
     if !is_xl2_v1_format(record) {
-        return catch_unwind(AssertUnwindSafe(|| document(record, &request)))
-            .unwrap_or_else(|_| Err(VersionsFailure::List(StorageError::FileCorrupt.into())));
+        return unwound_document(&|| document(record, &request));
     }
     let (stored, bodies) = read_bodied(naming, record).map_err(|error| VersionsFailure::Load(failed(error)))?;
     unwound(&|| of_stored(naming, &stored, bodies, &request)).map_err(VersionsFailure::List)
