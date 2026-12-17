@@ -1,13 +1,13 @@
 use s3lite_stored_model::{MetadataError, VersionEntry};
 
+use super::cursor::Cursor;
 use super::entry;
-use super::fields::Fields;
 use crate::body;
 use crate::rules::rank::Header;
 use crate::rules::seal::Sealer;
 use crate::rules::upgrade;
 
-const KEYS: [&str; 1] = ["Versions"];
+const KEY: &[u8] = b"Versions";
 
 /// The version a body of the first form holds, as the server's loader takes it: a body it refuses refuses the record.
 fn converted(sealer: &Sealer<'_>, record: &[u8]) -> Result<VersionEntry, MetadataError> {
@@ -17,14 +17,27 @@ fn converted(sealer: &Sealer<'_>, record: &[u8]) -> Result<VersionEntry, Metadat
     Ok(entry::presented(sealer.naming, sealer.stamped(version, stamp), record))
 }
 
-pub(super) fn versions(sealer: &Sealer<'_>, map: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
-    let fields = Fields::read(map, &KEYS)?;
-    let Some(mut list) = fields.optional(0) else {
-        return Ok(Vec::new());
-    };
+/// The versions of one "Versions" value: an array of the bodies of the first form.
+fn listed(sealer: &Sealer<'_>, value: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
+    let mut list = Cursor::new(value);
     let count = list.array()?;
     let next = |_| converted(sealer, list.raw().unwrap_or_default());
     let mut entries = (0..count).map(next).collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|first, second| Header::of(first).full_order(&Header::of(second)));
     Ok(entries)
+}
+
+/// The versions of the map of an older container. The server reads every "Versions" in it and refuses the record for
+/// the first that is malformed; the last one stands.
+pub(super) fn versions(sealer: &Sealer<'_>, map: &[u8]) -> Result<Vec<VersionEntry>, MetadataError> {
+    let mut cursor = Cursor::new(map);
+    let mut found = Vec::new();
+    for _ in 0..cursor.map()? {
+        let key = cursor.text()?;
+        let value = cursor.raw()?;
+        if key == KEY {
+            found = listed(sealer, value)?;
+        }
+    }
+    Ok(found)
 }
