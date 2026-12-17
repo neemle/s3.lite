@@ -20,15 +20,21 @@ fn split(naming: &V1Naming, object: &mut ObjectVersion) {
     object.system.get_or_insert_default().extend(internal);
 }
 
+/// An object whose entries are sorted already: its keys in the spelling the drive writes, its values checked.
+fn respelled(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<Version, MetadataError> {
+    for entries in [object.system.as_mut(), object.user.as_mut()].into_iter().flatten() {
+        rename::keys(entries, |key| naming.write_spelling(key));
+    }
+    validity::normalise_etags(&mut object.parts);
+    validity::object(&object)?;
+    Ok(Version::Object(object))
+}
+
 fn prepared_object(naming: &V1Naming, mut object: Box<ObjectVersion>) -> Result<Version, MetadataError> {
     split(naming, &mut object);
     let system = object.system.get_or_insert_default();
     system.retain(|(key, _)| !NEVER_STORED.iter().any(|name| naming.is(key, name)));
-    rename::keys(system, |key| naming.write_spelling(key));
-    rename::keys(object.user.get_or_insert_default(), |key| naming.write_spelling(key));
-    validity::normalise_etags(&mut object.parts);
-    validity::object(&object)?;
-    Ok(Version::Object(object))
+    respelled(naming, object)
 }
 
 fn prepared_marker(naming: &V1Naming, mut marker: DeleteMarker) -> Result<Version, MetadataError> {
@@ -49,15 +55,27 @@ fn shards(version: &Version) -> ShardCounts {
     }
 }
 
+type Preparing = fn(&V1Naming, Box<ObjectVersion>) -> Result<Version, MetadataError>;
+
 impl Sealer<'_> {
-    pub(crate) fn seal(self, version: Version, writer_stamp: u64) -> Result<VersionEntry, MetadataError> {
+    fn finished(self, version: Version, writer_stamp: u64, object: Preparing) -> Result<VersionEntry, MetadataError> {
         let prepared = match version {
-            Version::Object(object) => prepared_object(self.naming, object)?,
+            Version::Object(value) => object(self.naming, value)?,
             Version::DeleteMarker(marker) => prepared_marker(self.naming, marker)?,
             Version::Legacy(_) => return Err(MetadataError::OlderForm),
             Version::Unreadable(unreadable) => return Err(unreadable.reason.clone()),
         };
         Ok(self.stamped(prepared, writer_stamp))
+    }
+
+    pub(crate) fn seal(self, version: Version, writer_stamp: u64) -> Result<VersionEntry, MetadataError> {
+        self.finished(version, writer_stamp, prepared_object)
+    }
+
+    /// The entry of a version whose entries a write has sorted into system and user ones itself: nothing moves between
+    /// them and no entry is dropped, only the keys are spelled as the drive writes them.
+    pub(crate) fn rewrite(self, version: Version, writer_stamp: u64) -> Result<VersionEntry, MetadataError> {
+        self.finished(version, writer_stamp, respelled)
     }
 
     pub(crate) fn stamped(self, version: Version, writer_stamp: u64) -> VersionEntry {

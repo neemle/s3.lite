@@ -29,6 +29,7 @@ pub fn drive_format(settings: XlMetaSettings) -> V1MetadataFormat {
     let naming = drive_naming(settings.meta_prefix, MetaPrefix::default())
         .read_as(MetaPrefix::S3lite.lower())
         .legacy_section_named(XL_V1_SECTION_MSGP.get());
-    let max_versions = usize::try_from(settings.max_versions).unwrap_or(usize::MAX);
-    V1MetadataFormat::new(naming, max_versions, now_ns)
+    // a limit below zero admits no version, as the server counts it
+    let max_versions = usize::try_from(settings.max_versions.max(0)).unwrap_or(usize::MAX);
+    V1MetadataFormat::new(naming, max_versions, now_ns).written_by(settings.version_unix)
 }

@@ -5,6 +5,7 @@ mod naming;
 mod rules;
 mod stored;
 mod wire;
+mod write;
 
 pub use drive::{drive_format, drive_naming};
 pub use format::V1MetadataFormat;

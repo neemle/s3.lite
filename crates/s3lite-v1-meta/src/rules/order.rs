@@ -30,29 +30,56 @@ fn insert(journal: &mut Journal, entry: VersionEntry) {
     journal.versions.insert(at.unwrap_or(journal.versions.len()), entry);
 }
 
-fn replace(journal: &mut Journal, at: usize, entry: VersionEntry) {
+/// Puts the entry where its predecessor of the same id stood; a changed time sorts the whole list again. The entry that
+/// was replaced is returned.
+fn retime(journal: &mut Journal, at: usize, entry: VersionEntry) -> VersionEntry {
     let old = std::mem::replace(&mut journal.versions[at], entry);
-    let new = &journal.versions[at];
-    let retimed = new.listed.modified_ns != old.listed.modified_ns;
-    let rewritten = new.version.data_dir() != old.version.data_dir();
-    if retimed {
+    if journal.versions[at].listed.modified_ns != old.listed.modified_ns {
         journal
             .versions
             .sort_by(|first, second| Header::of(first).full_order(&Header::of(second)));
     }
+    old
+}
+
+fn replace(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    let rewritten = entry.version.data_dir() != journal.versions[at].version.data_dir();
+    let old = retime(journal, at, entry);
     if rewritten {
         drop_inline(journal, &old);
     }
 }
 
-pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+fn replace_kept(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    retime(journal, at, entry);
+}
+
+type Replacing = fn(&mut Journal, usize, VersionEntry);
+
+fn place(
+    journal: &mut Journal,
+    entry: VersionEntry,
+    max_versions: usize,
+    replacing: Replacing,
+) -> Result<(), MetadataError> {
     let id = entry.listed.id;
     match journal.versions.iter().position(|old| old.listed.id == id) {
-        Some(at) => replace(journal, at, entry),
+        Some(at) => replacing(journal, at, entry),
         None if journal.versions.len() >= max_versions => return Err(MetadataError::TooManyVersions),
         None => insert(journal, entry),
     }
     Ok(())
+}
+
+/// Adds the entry; the inline data of a version it replaces goes with the data directory the replacement leaves.
+pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    place(journal, entry, max_versions, replace)
+}
+
+/// Adds the entry as a write of metadata does: the version of the same id is replaced where it stands and everything of
+/// the journal that is not the entry stays, inline data included.
+pub(crate) fn put(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    place(journal, entry, max_versions, replace_kept)
 }
 
 fn owned_directory(entry: &VersionEntry) -> Result<Option<DataDirectory>, MetadataError> {

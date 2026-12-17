@@ -88,4 +88,14 @@ pub trait MetadataFormat: Send + Sync {
 
     /// Whether the walk of a drive counts the record as an object: it is indexed and shows a version.
     fn shows_in_listing(&self, record: &[u8]) -> bool;
+
+    /// The record with the version `file_info` stands for added, as a write of the server does it: a version of the same
+    /// id is replaced where it stands, its inline data is the data `file_info` carries, and the limit of versions of one
+    /// object holds. A `record` that is empty, not of the current form or cannot be loaded starts a new record that holds
+    /// the version alone. Nothing is made when it fails.
+    fn with_version(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>>;
+
+    /// The record with the metadata and the modification time of the object version `file_info` names updated, as an
+    /// update of the server does it. Nothing is made when it fails, and a record that cannot be loaded is no starting point.
+    fn with_updated_metadata(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>>;
 }

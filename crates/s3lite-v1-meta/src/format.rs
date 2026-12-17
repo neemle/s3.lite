@@ -4,13 +4,14 @@ use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
-use crate::{rules, stored, wire};
+use crate::{rules, stored, wire, write};
 
 #[derive(Debug, Clone)]
 pub struct V1MetadataFormat {
-    naming: V1Naming,
-    max_versions: usize,
+    pub(crate) naming: V1Naming,
+    pub(crate) max_versions: usize,
     clock: fn() -> i64,
+    pub(crate) writer_stamp: u64,
 }
 
 impl V1MetadataFormat {
@@ -19,10 +20,16 @@ impl V1MetadataFormat {
             naming,
             max_versions,
             clock,
+            writer_stamp: 0,
         }
     }
 
-    fn sealer(&self) -> Sealer<'_> {
+    /// The release stamp the versions this codec writes carry.
+    pub fn written_by(self, writer_stamp: u64) -> Self {
+        Self { writer_stamp, ..self }
+    }
+
+    pub(crate) fn sealer(&self) -> Sealer<'_> {
         Sealer {
             naming: &self.naming,
             now_ns: (self.clock)(),
@@ -130,5 +137,13 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn shows_in_listing(&self, record: &[u8]) -> bool {
         stored::shows_in_listing(record)
+    }
+
+    fn with_version(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        write::with_version(self, record, file_info)
+    }
+
+    fn with_updated_metadata(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        write::with_updated_metadata(self, record, file_info)
     }
 }

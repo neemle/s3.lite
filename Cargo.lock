@@ -7259,6 +7259,7 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "serde_json",
+ "uuid",
  "xxhash-rust",
 ]
 

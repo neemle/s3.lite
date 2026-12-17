@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use s3lite_types::cmd::{
     DeleteOptions,
-    FileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_xl2_v1_format, meta_data_pool_get,
+    FileInfo, UpdateMetadataOpts, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_xl2_v1_format,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
@@ -24,6 +24,8 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{rename_legacy_err, version_not_found_err};
 use crate::cmd::xl_storage::convert_access_error;
 use crate::cmd::xl_storage::error_glob::marshal_xl_meta;
+use crate::cmd::xl_storage::metadata_format::metadata_format;
+use s3lite_ports::ports::metadata::MetadataFormat;
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::DeleteVersionReq;
 use crate::cmd::xl_storage::VolumePath;
@@ -162,12 +164,7 @@ impl XlStorage {
             return Err(StorageError::FileVersionNotFound.into());
         }
 
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl_meta.load(&buffer)?;
-
-        xl_meta.update_object_version(file_info)?;
-
-        let wbuf = marshal_xl_meta(&xl_meta);
+        let wbuf = metadata_format(self.host.xl_meta_settings()).with_updated_metadata(&buffer, &file_info)?;
         // defer metaDataPoolPut(wbuf)
 
         let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: !options.no_persistence, skip_parent: "" }).await;
@@ -189,9 +186,7 @@ impl XlStorage {
             }
         }
 
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl_meta.add_version(file_info)?;
-        let buffer = marshal_xl_meta(&xl_meta);
+        let buffer = metadata_format(self.host.xl_meta_settings()).with_version(&[], &file_info)?;
         // defer metaDataPoolPut(buf)
         // First writes for special situations do not write to stable storage.
         // this is currently used by
@@ -205,18 +200,10 @@ impl XlStorage {
 // Adds the version `fi` to the xl.meta in `buf` (a missing, legacy or corrupted one starts a new xl.meta) and
     // returns the new xl.meta bytes.
     pub(super) fn add_version_to_meta_buf(&self, buffer: Vec<u8>, file_info: FileInfo) -> Result<Vec<u8>> {
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        // A legacy one is both legacy and without proper version.
-        if is_xl2_v1_format(&buffer) && xl_meta.load(&buffer).is_err() {
-            // Corrupted data, reset and write.
-            xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        }
-
-        xl_meta.add_version(file_info)?;
-
+        // A missing, legacy or corrupted one starts a new xl.meta.
+        let written = metadata_format(self.host.xl_meta_settings()).with_version(&buffer, &file_info);
         meta_data_pool_put(buffer);
-        xl_meta.append_to(meta_data_pool_get())
-        // defer metaDataPoolPut(buf)
+        written
     }
 
 // WriteMetadata - writes FileInfo metadata for path at `xl.meta`
