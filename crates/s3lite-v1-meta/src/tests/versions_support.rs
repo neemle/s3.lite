@@ -8,7 +8,13 @@ use s3lite_types::cmd::{
     is_indexed_meta_v2, is_xl2_v1_format,
 };
 
-use super::reading_support::drive;
+use crate::drive_format;
+use s3lite_types::cmd::XlMetaSettings;
+
+/// The codec the callers without a drive use: the default profile, as the server read before the port.
+fn drive() -> crate::V1MetadataFormat {
+    drive_format(XlMetaSettings::default())
+}
 
 /// An answer as a value, or the words of its error and whether the server's own error type stands behind them.
 pub type Shown = Result<serde_json::Value, (String, bool)>;
