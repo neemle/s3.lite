@@ -6,7 +6,8 @@ use s3lite_types::cmd::{ObjectPartInfo, XlMetaV2};
 use super::loading::{Item, encoded};
 use super::support::{file, pieces};
 use super::writing_support::{
-    DIR, FIRST, SECOND, add_alike, info, same_add, server_add, server_update, settings, update_alike,
+    DIR, FIRST, SECOND, THIRD, add_alike, info, same_add, same_update, server_add, server_update, settings,
+    update_alike,
 };
 use crate::drive_format;
 use Item::{Bin, Int, List, Map, Text};
@@ -137,4 +138,60 @@ fn a_first_form_body_the_server_refuses_is_refused() {
     assert!(XlMetaV2::with_settings(open()).load(&broken).is_err());
     assert!(drive_format(open()).decode(&broken).is_err());
     assert!(drive_format(open()).with_version(&broken, &info(SECOND, 200)).is_err());
+}
+
+#[test]
+fn an_epoch_modification_time_is_kept_and_can_be_updated_again() {
+    let first = same_add(open(), &[], &info(FIRST, 100), "object");
+    let mut epoch = info(FIRST, 100);
+    epoch.mod_time = s3lite_time::Timestamp::epoch();
+    let stored = same_update(open(), &first, &epoch, "epoch");
+    same_update(open(), &stored, &info(FIRST, 200), "repaired");
+    let mut only = info(FIRST, 100);
+    only.mod_time = s3lite_time::Timestamp::zero();
+    same_update(open(), &stored, &only, "metadata only");
+    same_add(open(), &stored, &info(SECOND, 300), "an unrelated append");
+}
+
+fn padded(entry: usize, in_header: bool) -> Vec<u8> {
+    let record = same_add(open(), &[], &info(FIRST, 100), "object");
+    let record = same_add(open(), &record, &info(SECOND, 200), "second");
+    let mut entries = pieces(&record);
+    let piece = &mut entries[entry];
+    if in_header {
+        piece.0.push(0xc0);
+    } else {
+        piece.1.push(0xc0);
+    }
+    file(3, 3, &entries)
+}
+
+#[test]
+fn bytes_after_the_header_or_the_body_of_a_version_are_not_read() {
+    for in_header in [true, false] {
+        for entry in [0, 1] {
+            let record = padded(entry, in_header);
+            assert!(XlMetaV2::with_settings(open()).load(&record).is_ok(), "the server loads it");
+            let case = format!("header {in_header} entry {entry}");
+            add_alike(open(), &record, &info(THIRD, 300), &case);
+            update_alike(open(), &record, &info(FIRST, 400), &case);
+            update_alike(open(), &record, &info(SECOND, 400), &case);
+        }
+    }
+}
+
+#[test]
+fn the_repair_of_an_old_index_drops_the_whole_column_when_what_is_covered_is_cleared() {
+    let columns = vec![
+        ("PartNums", List(vec![Int(1)])),
+        ("PartETags", Item::Nil),
+        ("PartSizes", List(vec![Int(10)])),
+        ("PartASizes", List(vec![Int(10)])),
+        ("PartIdx", List(vec![Bin(b"idx"), Bin(b"surplus")])),
+    ];
+    let system = vec![("X-S3lite-Internal-compression", Bin(b"klauspost/compress/s2"))];
+    let record = replaced(2, body(1_710_000_000, Pieces { columns, system, user: Vec::new() }));
+    let written = server_add(open(), &record, &info(SECOND, 200)).unwrap();
+    assert!(!holds(&written, b"surplus"), "the server drops the column");
+    add_alike(open(), &record, &info(SECOND, 200), "surplus");
 }
