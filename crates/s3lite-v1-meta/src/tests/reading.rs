@@ -3,7 +3,10 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{FileInfoRequest, StorageError, is_indexed_meta_v2};
 
-use super::reading_support::*;
+use super::reading_support::{
+    ID_A, ID_B, NANOS, TEXT_A, TEXT_B, Version, agree, agree_damaged, bin, block, body, compare, damaged, drive,
+    header, list, map, marker_body, number, object_body, object_fields, older, section, text, texts, versions_map,
+};
 use super::support::container;
 use crate::stored::read::guarded;
 
