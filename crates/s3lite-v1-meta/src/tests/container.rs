@@ -68,13 +68,20 @@ fn damage_is_detected() {
 }
 
 #[test]
-fn impossible_counts_and_leftovers_are_corrupt() {
-    for block in [&[3, 3, 5][..], &[3, 3, 0xff], &[3, 3, 0, 0], &[3, 3], &[0xa1, b'x']] {
+fn impossible_counts_are_corrupt() {
+    for block in [&[3, 3, 5][..], &[3, 3, 0xff], &[3, 3], &[0xa1, b'x']] {
         let refused = error_of(&container(block, &[]));
         assert!(matches!(refused, MetadataError::Corrupt(_)), "{block:?}");
     }
     let huge = [3, 3, 0xd3, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
     assert!(matches!(error_of(&container(&huge, &[])), MetadataError::Corrupt(_)));
+}
+
+#[test]
+fn bytes_after_the_declared_versions_are_not_read() {
+    let decoded = codec().decode(&container(&[3, 3, 0, 0], &[])).unwrap();
+    assert!(decoded.versions.is_empty());
+    assert_eq!(codec().encode(&decoded).unwrap(), container(&[3, 3, 0], &[]));
 }
 
 #[test]
