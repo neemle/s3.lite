@@ -191,3 +191,15 @@ async fn the_console_log_says_when_its_subscription_ended_before_the_peer_left()
     let ended = stream_console_log(&grid::Ctx::background(), admin_types::LOG_MASK_ALL.0 as isize, entries, &out).await;
     assert_eq!(message(ended), "console log channel closed");
 }
+
+#[tokio::test]
+async fn the_console_log_ends_with_its_context_while_it_waits_for_an_entry() {
+    // The sender stays alive and sends nothing, so only the context can end the call. The tests that cancel the context of a
+    // running handler also close the subscription, and `select!` picks at random between the two ends: this one does not.
+    let (_sender, entries) = mpsc::channel(1);
+    let (out, _lines) = mpsc::channel(1);
+    let ctx = grid::Ctx::background().child();
+    ctx.cancel();
+    let ended = stream_console_log(&ctx, admin_types::LOG_MASK_ALL.0 as isize, entries, &out).await;
+    assert_eq!(message(ended), "context canceled");
+}
