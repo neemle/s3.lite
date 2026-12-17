@@ -33,17 +33,16 @@ fn erasure(info: &ErasureInfo) -> Result<Erasure, MetadataError> {
 }
 
 /// The part columns: tags and indexes only when a part has one, the client sizes always.
-fn parts(found: &[ObjectPartInfo]) -> Result<Parts, MetadataError> {
-    let number = |part: &ObjectPartInfo| i64::try_from(part.number).map_err(|_| MetadataError::Invalid("part number"));
+fn parts(found: &[ObjectPartInfo]) -> Parts {
     let tagged = found.iter().any(|part| !part.e_tag.is_empty());
     let indexed = found.iter().any(|part| !part.index.is_empty());
-    Ok(Parts {
-        numbers: found.iter().map(number).collect::<Result<_, _>>()?,
+    Parts {
+        numbers: found.iter().map(|part| i64::try_from(part.number).unwrap_or(i64::MAX)).collect(),
         etags: tagged.then(|| found.iter().map(|part| part.e_tag.clone().into_bytes()).collect()),
         stored_sizes: found.iter().map(|part| part.size).collect(),
         client_sizes: Some(found.iter().map(|part| part.actual_size).collect()),
         indexes: indexed.then(|| found.iter().map(|part| part.index.clone()).collect()),
-    })
+    }
 }
 
 /// The internal entries the server does not keep: they only tell how to make a free version or what a call is for.
@@ -91,7 +90,7 @@ pub(super) fn of(info: &FileInfo, id: [u8; 16], data_dir: [u8; 16]) -> Result<Ob
         id: VersionId(id),
         data_dir: DataDirId(data_dir),
         erasure: erasure(&info.erasure)?,
-        parts: parts(&info.parts)?,
+        parts: parts(&info.parts),
         size: info.size,
         modified_ns: info.mod_time.unix_nanos(),
         system: Some(Entries::new()),

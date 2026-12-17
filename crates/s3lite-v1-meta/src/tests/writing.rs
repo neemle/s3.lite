@@ -156,3 +156,15 @@ fn a_record_that_cannot_be_loaded_starts_again() {
     broken[last] ^= 0xff;
     assert_eq!(format.with_version(&broken, &info(FIRST, 100)).unwrap(), fresh);
 }
+
+#[test]
+fn a_version_the_readers_would_refuse_is_not_written() {
+    let format = drive_format(settings(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite, i64::MAX));
+    let words = "internal error: invalid version entry generated";
+    let mut untimed = info(FIRST, 100);
+    untimed.mod_time = Default::default();
+    assert_eq!(format.with_version(&[], &untimed).unwrap_err().to_string(), words);
+    let mut empty = info(FIRST, 100);
+    empty.erasure.data_blocks = 0;
+    assert_eq!(format.with_version(&[], &empty).unwrap_err().to_string(), words);
+}

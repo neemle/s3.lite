@@ -104,3 +104,17 @@ fn a_version_that_cannot_be_read_is_not_updated_and_stays_as_it_was() {
     assert_eq!(refused.to_string(), MetadataError::Corrupt("header").to_string());
     assert_eq!(journal, before);
 }
+
+#[test]
+fn a_version_that_would_not_be_valid_after_the_update_is_not_written() {
+    let format = drive_format(settings(MetaPrefix::S3lite, i64::MAX));
+    let mut object = super::support::object(1, 5);
+    object.erasure.data_shards = 0;
+    let mut journal = journal_with(super::support::wrap(object), VersionKind::Object);
+    let before = journal.clone();
+    let mut found = info(FIRST, 100);
+    found.version_id = uuid::Uuid::from_bytes([1; 16]).to_string();
+    let refused = update(&format, &mut journal, &found).unwrap_err();
+    assert_eq!(refused.to_string(), "internal error: invalid version entry generated");
+    assert_eq!(journal, before);
+}
