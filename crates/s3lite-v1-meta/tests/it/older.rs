@@ -127,6 +127,10 @@ fn an_older_container_that_cannot_be_converted_is_refused() {
     // what follows the map is not read
     assert!(codec().decode(b"XL2 1   \x80\x00").unwrap().versions.is_empty());
     assert!(codec().decode(b"XL2 1   \xc3").is_err());
+    // a key that is no text, a value that is cut short and a list of versions that is no array
+    for payload in [&b"\x81\x00\x00"[..], b"\x81\xa1k", b"\x81\xa8Versions\x00"] {
+        assert!(codec().decode(&[&b"XL2 1   "[..], payload].concat()).is_err());
+    }
     assert!(codec().decode(b"XL2 \x01\x00\x01\x00\xc0").is_err());
 }
 

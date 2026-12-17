@@ -4,6 +4,7 @@ use s3lite_stored_model::{
 
 use super::inline;
 use super::rank::Header;
+use super::validity;
 
 fn refers(journal: &Journal, data_dir: &DataDirectory) -> bool {
     journal
@@ -71,8 +72,18 @@ fn place(
     Ok(())
 }
 
+/// The server adds a version only when it holds one: an object or a marker of the time of a real instant, which a record
+/// read from a drive that an update gave the epoch does not.
+fn addable(entry: &VersionEntry) -> Result<(), MetadataError> {
+    match entry.version {
+        Version::Object(_) | Version::DeleteMarker(_) => validity::modified(entry.listed.modified_ns),
+        _ => Ok(()),
+    }
+}
+
 /// Adds the entry; the inline data of a version it replaces goes with the data directory the replacement leaves.
 pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    addable(&entry)?;
     place(journal, entry, max_versions, replace)
 }
 

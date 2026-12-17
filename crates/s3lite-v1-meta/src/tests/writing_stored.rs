@@ -10,7 +10,8 @@ use super::reading_support::{
     ID_A, NANOS, STAMP, TEXT_A, bin, body, compare, header, list, map, number, object_fields, older,
 };
 use super::versions_support::compare_listing;
-use super::writing_repair::open;
+use super::loading::Item;
+use super::writing_repair::{Pieces, open, replaced};
 use super::writing_support::{FIRST, SECOND, THIRD, add_alike, info, same_add, same_update, server_add, update_alike};
 use crate::drive_format;
 
@@ -102,4 +103,35 @@ fn part_columns_of_another_length_are_written_as_the_server_writes_them() {
         compare(&record, "", true, true, &case);
         compare_listing(&record, &case);
     }
+}
+
+#[test]
+fn the_repair_of_an_old_index_over_columns_of_another_length_is_the_server_s() {
+    let ints = |sizes: &[i64]| Item::List(sizes.iter().map(|size| Item::Int(*size)).collect());
+    let sizes: [&[i64]; 3] = [&[10], &[10 << 20], &[10, 10, 10]];
+    for (at, sizes) in sizes.into_iter().enumerate() {
+        for padded in [false, true] {
+            let columns = vec![
+                ("PartNums", ints(&[1, 2])),
+                ("PartSizes", ints(&[10, 10])),
+                ("PartASizes", ints(sizes)),
+                ("PartIdx", Item::List(vec![Item::Bin(b"one"), Item::Bin(b"two")])),
+            ];
+            let system = vec![("X-S3lite-Internal-compression", Item::Bin(b"klauspost/compress/s2"))];
+            let mut stored = stored_body(Pieces { columns, system, user: Vec::new() });
+            if padded {
+                stored.push(0xc0);
+            }
+            let record = replaced(2, stored);
+            let case = format!("sizes {at}, padded {padded}");
+            update_alike(open(), &record, &info(FIRST, 200), &case);
+            add_alike(open(), &record, &info(SECOND, 300), &case);
+            compare(&record, "", true, true, &case);
+            compare_listing(&record, &case);
+        }
+    }
+}
+
+fn stored_body(pieces: Pieces<'_>) -> Vec<u8> {
+    super::writing_repair::body(1_710_000_000, pieces)
 }
