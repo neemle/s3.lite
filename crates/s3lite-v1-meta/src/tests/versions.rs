@@ -202,7 +202,7 @@ fn a_version_the_server_takes_for_invalid_is_refused_as_the_server_refuses_it() 
 
 #[test]
 fn a_reader_of_a_document_that_panics_names_a_corrupt_file() {
-    let found = crate::stored::unwound_document(&|| panic!("a document nothing foresaw"));
+    let found = crate::stored::listing::unwound_document(&|| panic!("a document nothing foresaw"));
     let Err(VersionsFailure::List(error)) = found else { panic!("a panic is a failure of the listing") };
     assert_eq!(error.to_string(), StorageError::FileCorrupt.to_string());
 }
