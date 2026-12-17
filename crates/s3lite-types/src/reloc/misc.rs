@@ -44,7 +44,7 @@ pub(crate) fn is_link_error(err: &anyhow::Error) -> bool {
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
-pub(crate) fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
+pub fn get_internal_replication_state(map: &HashMap<String, Vec<u8>>) -> ReplicationState {
     let mut m1: HashMap<String, String> = HashMap::with_capacity(map.len());
     for (k, value) in map.iter() {
         m1.insert(k.clone(), String::from_utf8_lossy(value).to_string());

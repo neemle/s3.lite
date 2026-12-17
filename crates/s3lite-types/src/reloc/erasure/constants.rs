@@ -5,9 +5,9 @@ use std::sync::LazyLock;
 use std::collections::HashMap;
 use crate::reloc::erasure::BitrotAlgorithm;
 
-pub(crate) const TIER_FVID: &str = "tier-free-versionID";
+pub const TIER_FVID: &str = "tier-free-versionID";
 
-pub(crate) const TIER_FV_MARKER: &str = "tier-free-marker";
+pub const TIER_FV_MARKER: &str = "tier-free-marker";
 
 pub(crate) const TIER_SKIP_FVID: &str = "tier-skip-fvid";
 

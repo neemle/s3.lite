@@ -28,7 +28,7 @@ use crate::reloc::erasure::BitrotStreamSpec;
 // 1970 used for special cases when xlmeta.version == 0
 
 // getInternalReplicationState fetches internal replication state from the map m
-pub(crate) fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {
+pub fn parse_internal_replication_state(map: &HashMap<String, String>) -> ReplicationState {
     let mut replication_state = ReplicationState::default();
     for (k, value) in map.iter() {
         if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)]) {

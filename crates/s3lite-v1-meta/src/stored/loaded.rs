@@ -28,7 +28,7 @@ fn map_of<'value>(version: &'value mut Value, at: &Place) -> Option<&'value mut 
     }
 }
 
-fn rekey(version: &mut Value, spelling: impl Fn(&[u8]) -> Option<Vec<u8>>) {
+pub(super) fn rekey(version: &mut Value, spelling: impl Fn(&[u8]) -> Option<Vec<u8>>) {
     for at in &MAPS {
         if let Some(entries) = map_of(version, at) {
             rename::keys(entries, &spelling);

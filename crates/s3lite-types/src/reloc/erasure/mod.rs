@@ -18,13 +18,14 @@ mod bitrot_verifier;
 mod bitrot_stream_spec;
 mod data_movement_error;
 
-pub(crate) use constants::{ERASURE_ALGORITHM, TIER_FVID, TIER_FV_MARKER, TIER_SKIP_FVID};
+pub(crate) use constants::{ERASURE_ALGORITHM, TIER_SKIP_FVID};
+pub use constants::{TIER_FVID, TIER_FV_MARKER};
 pub use constants::{
     BLAKE2B512, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
     MAGIC_HIGHWAY_HASH256_KEY, SHA256, TIME_SENTINEL1970, VERSION_PURGE_STATUS_KEY,
     X_SRV_DATA_MOV, X_SRV_HEALING,
 };
-pub(crate) use bitrot_verify::parse_internal_replication_state;
+pub use bitrot_verify::parse_internal_replication_state;
 pub use bitrot_verify::{
     bitrot_algorithm_from_string, bitrot_shard_file_size, bitrot_verify, conv_part_err_to_int,
     new_bitrot_verifier,

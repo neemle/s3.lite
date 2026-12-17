@@ -114,7 +114,7 @@ pub(super) fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, 
 
 /// The 16 bytes of the version id a ToFileInfo asks for; zero for the empty and the "null" id. An id that is
 /// not a UUID is logged and means that no such version exists.
-pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
+pub fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
     if version_id == "" || version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }

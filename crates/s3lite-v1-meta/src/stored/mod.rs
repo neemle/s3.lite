@@ -6,6 +6,8 @@ mod inline;
 mod loaded;
 mod names;
 mod older;
+mod project;
+pub(crate) mod read;
 mod values;
 
 use anyhow::anyhow;
@@ -16,6 +18,7 @@ use xxhash_rust::xxh64::xxh64;
 use crate::naming::V1Naming;
 
 pub(crate) use names::of as names;
+pub(crate) use read::file_info;
 
 const MAGIC: &[u8] = b"XL2 ";
 const MAJOR: u16 = 1;

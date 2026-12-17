@@ -48,6 +48,12 @@ pub(super) fn loaded(section: &[u8]) -> Vec<u8> {
     if sound { section.to_vec() } else { serialized(&found) }
 }
 
+/// The shard under `key`; the entries behind a broken one are not looked at.
+pub(super) fn find<'section>(section: &'section [u8], key: &[u8]) -> Option<&'section [u8]> {
+    let (found, _) = entries(section);
+    found.into_iter().find(|(name, _)| *name == key).map(|(_, shard)| shard)
+}
+
 fn stale(found: &[Entry<'_>], names: &[String]) -> HashSet<String> {
     let listed = found.iter().map(|(key, _)| String::from_utf8_lossy(key).into_owned());
     let mut stale: HashSet<String> = listed.collect();

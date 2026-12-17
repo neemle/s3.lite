@@ -1,5 +1,6 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_types::cmd::{FileInfo, FileInfoRequest};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
@@ -83,5 +84,9 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn drop_unreferenced(&self, record: &StoredRecord, names: &[String]) -> Option<Vec<u8>> {
         stored::without_unreferenced(record, names)
+    }
+
+    fn file_info(&self, record: &[u8], request: &FileInfoRequest<'_>, data: bool) -> anyhow::Result<FileInfo> {
+        stored::file_info(&self.naming, record, request, data)
     }
 }

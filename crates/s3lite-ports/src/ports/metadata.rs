@@ -1,4 +1,5 @@
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_types::cmd::{FileInfo, FileInfoRequest};
 
 pub trait MetadataFormat: Send + Sync {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError>;
@@ -32,4 +33,7 @@ pub trait MetadataFormat: Send + Sync {
 
     /// The record without the inline entries that none of `names` names, when that drops any.
     fn drop_unreferenced(&self, record: &StoredRecord, names: &[String]) -> Option<Vec<u8>>;
+
+    /// The version a read asks for as the server answers it, with its errors; `data` asks for its inline data too.
+    fn file_info(&self, record: &[u8], request: &FileInfoRequest<'_>, data: bool) -> anyhow::Result<FileInfo>;
 }
