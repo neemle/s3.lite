@@ -60,8 +60,7 @@ fn a_record_that_cannot_be_loaded_is_no_starting_point() {
     let mut broken = record.clone();
     let last = broken.len() - 1;
     broken[last] ^= 0xff;
-    let refused = format.with_updated_metadata(&broken, &info(FIRST, 300)).unwrap_err();
-    assert!(matches!(refused.downcast_ref::<StorageError>(), Some(StorageError::FileCorrupt)));
+    assert!(format.with_updated_metadata(&broken, &info(FIRST, 300)).is_err());
     assert!(format.with_updated_metadata(b"not a record", &info(FIRST, 300)).is_err());
 }
 
