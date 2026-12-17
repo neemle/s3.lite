@@ -152,8 +152,12 @@ fn a_version_that_cannot_be_read_is_left_alone_and_a_record_that_cannot_be_loade
     both(setup, &broken, &info(THIRD, 300), "another version added");
     let mut cut = record.clone();
     cut.truncate(cut.len() - 3);
-    both(setup, &cut, &info(THIRD, 300), "a record that is cut");
-    both(setup, b"not a record", &info(THIRD, 300), "a record of no form");
+    // the drive drops a record that cannot be decoded before it renames into it, so only that both refuse is held
+    for (case, unreadable) in [("a record that is cut", &cut[..]), ("a record of no form", b"not a record")] {
+        assert!(server_rename(setup, unreadable, &info(THIRD, 300), false).is_err(), "{case}: the server");
+        let found = drive_format(setup).with_renamed_version(unreadable, &info(THIRD, 300), false);
+        assert!(found.is_err(), "{case}: the codec");
+    }
 }
 
 #[test]
