@@ -30,7 +30,7 @@ fn parts(found: &[ObjectPartInfo]) -> Parts {
     let indexed = found.iter().any(|part| !part.index.is_empty());
     Parts {
         numbers: found.iter().map(|part| i64::try_from(part.number).unwrap_or(i64::MAX)).collect(),
-        etags: tagged.then(|| found.iter().map(|part| part.e_tag.clone().into_bytes()).collect()),
+        etags: tagged.then(|| found.iter().map(|part| wire_string_to_bytes(&part.e_tag).into_owned()).collect()),
         stored_sizes: found.iter().map(|part| part.size).collect(),
         client_sizes: Some(found.iter().map(|part| part.actual_size).collect()),
         indexes: indexed.then(|| found.iter().map(|part| part.index.clone()).collect()),

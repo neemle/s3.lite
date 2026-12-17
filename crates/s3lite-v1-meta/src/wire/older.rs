@@ -9,7 +9,9 @@ use crate::rules::upgrade;
 
 const KEYS: [&str; 1] = ["Versions"];
 
+/// The version a body of the first form holds, as the server's loader takes it: a body it refuses refuses the record.
 fn converted(sealer: &Sealer<'_>, record: &[u8]) -> Result<VersionEntry, MetadataError> {
+    body::check(record, sealer.naming.legacy_section()).map_err(|error| MetadataError::Refused(error.to_string()))?;
     let (mut version, stamp) = body::decode(record)?;
     upgrade::times(sealer.naming, &mut version);
     Ok(entry::presented(sealer.naming, sealer.stamped(version, stamp), record))

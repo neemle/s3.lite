@@ -15,14 +15,13 @@ pub(crate) fn normalise_etags(parts: &mut Parts) {
         .filter(|etags| etags.iter().any(|etag| !etag.is_empty()));
 }
 
-fn columns(parts: &Parts) -> Result<(), MetadataError> {
+/// The columns a version is sealed with hold one entry for each part. A record that has others is kept as it is, as the
+/// server writes such columns again unchanged; only what a caller seals is held to this.
+pub(crate) fn columns(parts: &Parts) -> Result<(), MetadataError> {
     let count = parts.numbers.len();
     let lengths = [parts.etags.as_ref().map(Vec::len), parts.indexes.as_ref().map(Vec::len)];
     if lengths.iter().flatten().any(|length| *length != count) {
         return Err(MetadataError::Invalid("part columns"));
-    }
-    if parts.stored_sizes.iter().any(|size| *size < 0) {
-        return Err(MetadataError::Invalid("part size"));
     }
     Ok(())
 }
@@ -33,5 +32,8 @@ pub(crate) fn object(object: &ObjectVersion) -> Result<(), MetadataError> {
         return Err(MetadataError::Invalid("shard counts"));
     }
     modified(object.modified_ns)?;
-    columns(&object.parts)
+    if object.parts.stored_sizes.iter().any(|size| *size < 0) {
+        return Err(MetadataError::Invalid("part size"));
+    }
+    Ok(())
 }
