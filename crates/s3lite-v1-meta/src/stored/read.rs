@@ -111,7 +111,7 @@ type Entry<'record> = Result<(StoredHeader, &'record [u8])>;
 fn walk<'record>(
     naming: &V1Naming,
     bodies: u8,
-    entries: impl Iterator<Item = Entry<'record>>,
+    entries: &mut dyn Iterator<Item = Entry<'record>>,
     scan: &mut Scan<'_>,
 ) -> Result<()> {
     for entry in entries {
@@ -151,8 +151,8 @@ fn of_index(naming: &V1Naming, metadata: &[u8], request: &FileInfoRequest<'_>) -
     let id = requested_version_bytes(request.version_id)?;
     let (headers, bodies, count, rest) = counted(metadata).map_err(failed)?;
     let mut scan = Scan::new(request, id, count, false);
-    let entries = (0..count).scan(rest, |rest, _| Some(entry(rest, headers)));
-    let walked = walk(naming, bodies, entries, &mut scan);
+    let mut entries = (0..count).scan(rest, |rest, _| Some(entry(rest, headers)));
+    let walked = walk(naming, bodies, &mut entries, &mut scan);
     // the server takes this error, wherever it comes from, for a record without versions
     match conclude(scan, walked) {
         Err(error) if error.to_string() == StorageError::FileNotFound.to_string() => Ok(nothing(request)),
@@ -182,8 +182,8 @@ fn of_older(naming: &V1Naming, stored: &StoredRecord, request: &FileInfoRequest<
     let id = requested_version_bytes(request.version_id)?;
     let mut scan = Scan::new(request, id, stored.versions.len(), request.incl_free_vers);
     let versions = stored.versions.iter();
-    let entries = versions.map(|version| -> Entry<'_> { Ok((version.header, version.body.as_slice())) });
-    let walked = walk(naming, OLDER_BODIES, entries, &mut scan);
+    let mut entries = versions.map(|version| -> Entry<'_> { Ok((version.header, version.body.as_slice())) });
+    let walked = walk(naming, OLDER_BODIES, &mut entries, &mut scan);
     conclude(scan, walked)
 }
 
