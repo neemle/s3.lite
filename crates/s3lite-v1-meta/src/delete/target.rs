@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use s3lite_stored_model::{DeleteMarker, Journal, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{DeleteMarker, Journal, MetadataError, ObjectVersion, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, delete_state_entries};
 
 use crate::format::V1MetadataFormat;
@@ -65,4 +65,12 @@ pub(super) fn insert(format: &V1MetadataFormat, journal: &mut Journal, marker: O
         return Err(anyhow!("attempted to add invalid version"));
     };
     insert_entry(format, journal, entry)
+}
+
+/// The object the entry at `at` holds; an entry that says it holds one and does not is corrupt.
+pub(super) fn object_at(journal: &Journal, at: usize) -> anyhow::Result<ObjectVersion> {
+    match readable(&journal.versions[at])? {
+        Version::Object(object) => Ok(ObjectVersion::clone(object)),
+        _ => Err(failure(MetadataError::Corrupt("header"))),
+    }
 }

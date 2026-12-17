@@ -27,7 +27,7 @@ pub(crate) fn failure(error: MetadataError) -> anyhow::Error {
 }
 
 /// The 16 bytes of a version id; an empty id is the null version, as is the id `null`.
-fn identifier(text: &str) -> anyhow::Result<[u8; 16]> {
+pub(crate) fn identifier(text: &str) -> anyhow::Result<[u8; 16]> {
     let text = if text.is_empty() { NULL_VERSION_ID } else { text };
     if text == NULL_VERSION_ID {
         return Ok([0; 16]);
@@ -47,7 +47,7 @@ fn carries_data(info: &FileInfo) -> bool {
     info.size == 0 || info.data.as_ref().is_some_and(|data| !data.is_empty())
 }
 
-fn add(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<()> {
+pub(crate) fn add(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<()> {
     // metadata no shard size can be derived from is kept off the drive here, whatever the readers would make of it
     if info.has_negative_part_size() {
         return Err(StorageError::FileCorrupt.into());

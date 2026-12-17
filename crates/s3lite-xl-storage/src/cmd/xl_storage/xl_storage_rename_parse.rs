@@ -20,6 +20,8 @@ use s3lite_ports::ports::storage::RenameMove;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::data_paths;
 use crate::cmd::xl_storage::error_glob::{add_renamed_version, marshal_xl_meta};
+use crate::cmd::xl_storage::metadata_format::metadata_format;
+use s3lite_ports::ports::metadata::MetadataFormat;
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::rename_state::RenameState;
 
@@ -52,15 +54,18 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         let dst_buf = self.read_dst_meta(&state, format_legacy)?;
         state.set_dst_buf(dst_buf);
 
-        let mut xl_meta = self.load_dst_meta(ctx, &mut state, format_legacy).await?;
+        let record = self.load_dst_meta(ctx, &mut state, format_legacy).await?;
 
-        if let Err(error) = add_renamed_version(&mut xl_meta, file_info, state.healing, res) {
-            self.rollback_legacy(&state).await;
-            return Err(error);
-        }
+        let (new_dst_buf, versions) = match add_renamed_version(self.host.xl_meta_settings(), &record, file_info, state.healing, res) {
+            Ok(renamed) => renamed,
+            Err(error) => {
+                self.rollback_legacy(&state).await;
+                return Err(error);
+            }
+        };
         state.old_data_dir = res.old_data_dir.clone();
 
-        if xl_meta.versions.len() <= 10 {
+        if versions <= 10 {
             // any number of versions beyond this is excessive avoid healing such objects in this manner, let it
             // heal during the regular scanner cycle. Mirrored bug for bug: a non-empty Sign from a Rust drive
             // next to empty ones from the reference drives makes reduceCommonVersions index an empty slice
@@ -68,7 +73,6 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             res.sign = Vec::new();
         }
 
-        let new_dst_buf = marshal_xl_meta(&xl_meta);
         // defer metaDataPoolPut(newDstBuf) -- the buffer is simply dropped on error paths below
         let committed = self.commit_rename(ctx, &state, &new_dst_buf).await;
         meta_data_pool_put(new_dst_buf);
@@ -150,24 +154,24 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
     }
 
 /// loadDstMeta loads the destination's xl.meta and moves the legacy data that has to be preserved (could be slow,
-    /// but at max there can be 10,000 parts).
-    pub(super) async fn load_dst_meta(&self, ctx: &Ctx, state: &mut RenameState<'_>, format_legacy: bool) -> Result<XlMetaV2> {
-        let xl_meta = self.parse_dst_meta_or_legacy(ctx, state, format_legacy)?;
+    /// but at max there can be 10,000 parts). The record of the destination, empty when there is none to keep.
+    pub(super) async fn load_dst_meta(&self, ctx: &Ctx, state: &mut RenameState<'_>, format_legacy: bool) -> Result<Vec<u8>> {
+        let record = self.parse_dst_meta_or_legacy(ctx, state, format_legacy)?;
         if format_legacy {
             state.legacy_data_path = path_join(&[&state.dst_volume_dir, &state.mv.dst.path, LEGACY_DATA_DIR]);
             if state.legacy_preserved {
                 self.move_legacy_entries(state).await?;
             }
         }
-        Ok(xl_meta)
+        Ok(record)
     }
 
 /// parseDstMetaOrLegacy loads the destination's xl.meta and notes in `st` which legacy data has to be preserved.
-    pub(super) fn parse_dst_meta_or_legacy(&self, ctx: &Ctx, state: &mut RenameState<'_>, format_legacy: bool) -> Result<XlMetaV2> {
+    pub(super) fn parse_dst_meta_or_legacy(&self, ctx: &Ctx, state: &mut RenameState<'_>, format_legacy: bool) -> Result<Vec<u8>> {
         if !state.dst_buf.is_empty() {
-            let (xl_meta, legacy_preserved) = self.parse_dst_meta(ctx, &state.dst_buf, &state.dst_file_path);
+            let (record, legacy_preserved) = self.parse_dst_meta(ctx, &state.dst_buf, &state.dst_file_path);
             state.legacy_preserved = legacy_preserved;
-            return Ok(xl_meta);
+            return Ok(record);
         }
         // It is possible that some drives may not have `xl.meta` file
         // in such scenarios verify if at least `part.1` files exist
@@ -180,19 +184,18 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             state.legacy_entries = self.legacy_part_entries(&state.dst_object_dir)?;
             state.legacy_preserved = !state.legacy_entries.is_empty();
         }
-        Ok(XlMetaV2::with_settings(self.host.xl_meta_settings()))
+        Ok(Vec::new())
     }
 
-/// parseDstMeta parses a non-empty xl.meta of the destination; corrupt content is dropped. The flag tells that
-    /// the content was a legacy xl.json whose data has to be preserved.
-    pub(super) fn parse_dst_meta(&self, ctx: &Ctx, dst_buf: &[u8], dst_file_path: &str) -> (XlMetaV2, bool) {
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
+/// parseDstMeta parses a non-empty xl.meta of the destination into the record to add the version to; corrupt content is
+    /// dropped. The flag tells that the content was a legacy xl.json whose data has to be preserved.
+    pub(super) fn parse_dst_meta(&self, ctx: &Ctx, dst_buf: &[u8], dst_file_path: &str) -> (Vec<u8>, bool) {
+        let settings = self.host.xl_meta_settings();
         if is_xl2_v1_format(dst_buf) {
-            if xl_meta.load(dst_buf).is_err() {
-                // Data appears corrupt. Drop data.
-                xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-            }
-            return (xl_meta, false);
+            // a record the server reads is never dropped, whatever the codec makes of it: the write refuses it
+            let readable = metadata_format(settings).decode(dst_buf).is_ok() || XlMetaV2::with_settings(settings).load(dst_buf).is_ok();
+            // Data appears corrupt. Drop data.
+            return (if readable { dst_buf.to_vec() } else { Vec::new() }, false);
         }
         // This code-path is to preserve the legacy data.
         let legacy: Result<XlMetaV1Object> = serde_json::from_slice(dst_buf).map_err(Into::into);
@@ -201,14 +204,18 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             Err(error) => {
                 storage_log_once_if(ctx, Some(&error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
                 // Data appears corrupt. Drop data.
-                return (xl_meta, false);
+                return (Vec::new(), false);
             }
         };
         xl_meta_legacy.data_dir = LEGACY_DATA_DIR.to_string();
-        if let Err(error) = xl_meta.add_legacy(xl_meta_legacy) {
-            storage_log_once_if(ctx, Some(&error), &("read-data-add-legacy-".to_string() + dst_file_path), &[]);
+        let mut xl_meta = XlMetaV2::with_settings(settings);
+        match xl_meta.add_legacy(xl_meta_legacy) {
+            Ok(()) => (marshal_xl_meta(&xl_meta), true),
+            Err(error) => {
+                storage_log_once_if(ctx, Some(&error), &("read-data-add-legacy-".to_string() + dst_file_path), &[]);
+                (Vec::new(), true)
+            }
         }
-        (xl_meta, true)
     }
 
 /// legacyPartEntries lists the entries of an object directory that holds legacy `part.N` files, none otherwise.

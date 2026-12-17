@@ -231,41 +231,49 @@ fn strict_unit_replace_version_data_keeps_shared_and_healing_data() {
     const FIRST: &str = "11111111-1111-4111-8111-111111111111";
     const SECOND: &str = "33333333-3333-4333-8333-333333333333";
     const DATA_DIR: &str = "22222222-2222-4222-8222-222222222222";
+    let settings = unopened_drive().host.xl_meta_settings();
+    let held = |versions: &[FileInfo], inline: &[(&str, &[u8])]| {
+        let mut meta = XlMetaV2::with_settings(settings);
+        for version in versions {
+            meta.add_version(version.clone()).unwrap();
+        }
+        for (key, payload) in inline {
+            meta.data.replace(key, payload);
+        }
+        crate::cmd::xl_storage::error_glob::marshal_xl_meta(&meta)
+    };
+    let inline_of = |record: &[u8], key: &str| {
+        let journal = metadata_format(settings).decode(record).unwrap();
+        journal.inline.iter().find(|item| item.key == key.as_bytes()).map(|item| item.shard.clone())
+    };
 
-    let mut missing = XlMetaV2::default();
-    missing.data.replace("preserved", b"payload");
+    let missing = held(&[], &[("preserved", b"payload".as_slice())]);
     let mut missing_response = RenameDataResp::default();
-    replace_version_data(&mut missing, FIRST, false, &mut missing_response);
+    let (renamed, _) = add_renamed_version(settings, &missing, &strict_unit_version(FIRST, DATA_DIR, 1_000), false, &mut missing_response).unwrap();
     assert!(missing_response.old_data_dir.is_empty());
-    assert_eq!(missing.data.find("preserved"), Some(b"payload".as_slice()));
+    assert_eq!(inline_of(&renamed, "preserved").as_deref(), Some(b"payload".as_slice()));
 
-    let mut shared = XlMetaV2::default();
-    shared.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
-    shared.add_version(strict_unit_version(SECOND, DATA_DIR, 2_000)).unwrap();
-    assert_eq!(shared.shared_data_dir_count_str(FIRST, DATA_DIR), 1);
+    let shared = held(&[strict_unit_version(FIRST, DATA_DIR, 1_000), strict_unit_version(SECOND, DATA_DIR, 2_000)], &[]);
     let mut shared_response = RenameDataResp::default();
-    replace_version_data(&mut shared, FIRST, false, &mut shared_response);
+    add_renamed_version(settings, &shared, &strict_unit_version(FIRST, DATA_DIR, 3_000), false, &mut shared_response).unwrap();
     assert!(shared_response.old_data_dir.is_empty(), "a live version still references the directory");
 
-    let mut unshared = XlMetaV2::default();
-    unshared.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
-    unshared.data.replace(FIRST, b"inline payload");
-    unshared.data.replace(DATA_DIR, b"directory marker");
+    let unshared = held(
+        &[strict_unit_version(FIRST, DATA_DIR, 1_000)],
+        &[(FIRST, b"inline payload".as_slice()), (DATA_DIR, b"directory marker".as_slice())],
+    );
     let mut response = RenameDataResp::default();
-    replace_version_data(&mut unshared, FIRST, false, &mut response);
+    let replacing = strict_unit_version(FIRST, SECOND, 3_000);
+    let (renamed, _) = add_renamed_version(settings, &unshared, &replacing, false, &mut response).unwrap();
     assert_eq!(response.old_data_dir, DATA_DIR);
-    assert!(unshared.data.find(FIRST).is_none());
-    assert!(unshared.data.find(DATA_DIR).is_none());
+    assert!(inline_of(&renamed, FIRST).is_none());
+    assert!(inline_of(&renamed, DATA_DIR).is_none());
 
-    let mut healing = XlMetaV2::default();
-    healing.add_version(strict_unit_version(FIRST, DATA_DIR, 1_000)).unwrap();
-    healing.data.replace(FIRST, b"inline payload");
-    healing.data.replace(DATA_DIR, b"directory marker");
     let mut healing_response = RenameDataResp::default();
-    replace_version_data(&mut healing, FIRST, true, &mut healing_response);
+    let (renamed, _) = add_renamed_version(settings, &unshared, &replacing, true, &mut healing_response).unwrap();
     assert!(healing_response.old_data_dir.is_empty());
-    assert_eq!(healing.data.find(FIRST), Some(b"inline payload".as_slice()));
-    assert_eq!(healing.data.find(DATA_DIR), Some(b"directory marker".as_slice()));
+    assert_eq!(inline_of(&renamed, FIRST).as_deref(), Some(b"inline payload".as_slice()));
+    assert_eq!(inline_of(&renamed, DATA_DIR).as_deref(), Some(b"directory marker".as_slice()));
 }
 
 #[test]

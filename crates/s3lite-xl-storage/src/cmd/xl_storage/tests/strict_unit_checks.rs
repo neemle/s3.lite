@@ -90,56 +90,54 @@ fn strict_unit_the_abandoned_base_directory_ends_with_a_separator() {
 #[test]
 fn strict_unit_renamed_null_version_tracks_old_tier_content_only_for_an_overwrite() {
     use crate::cmd::xl_storage::error_glob::add_renamed_version;
-    use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
     const OLD_DIR: &str = "22222222-2222-4222-8222-222222222222";
     const NEW_DIR: &str = "33333333-3333-4333-8333-333333333333";
     const FREE_VERSION: &str = "44444444-4444-4444-8444-444444444444";
     const EXPLICIT: &str = "55555555-5555-4555-8555-555555555555";
+    let settings = unopened_drive().host.xl_meta_settings();
     let mut old = strict_unit_version("", OLD_DIR, 1_000);
     old.transition_status = "complete".to_owned();
     old.transition_tier = "COLD".to_owned();
     old.transitioned_obj_name = "remote/object".to_owned();
     old.transition_version_id = "remote-version".to_owned();
-    let mut base = XlMetaV2::default();
-    base.add_version(old).unwrap();
+    let (_, base) = XlMetaV2::encode_file_info(settings, old).unwrap();
+    let versions_of = |record: &[u8]| metadata_format(settings).list_versions(record, "bucket", "object", false).unwrap();
+    let find = |versions: &[FileInfo], id: &str| versions.iter().find(|version| version.version_id == id).cloned();
 
     let mut replacement = strict_unit_version("", NEW_DIR, 2_000);
     replacement.set_tier_free_version_id(FREE_VERSION);
-    let mut overwritten = base.clone();
-    add_renamed_version(&mut overwritten, &replacement, false, &mut RenameDataResp::default()).unwrap();
-    let (_, current) = overwritten.find_version_str(NULL_VERSION_ID).unwrap();
-    assert_eq!(current.get_data_dir(), NEW_DIR);
-    let (_, marker) = overwritten.find_version_str(FREE_VERSION).unwrap();
-    let marker_info = marker.to_file_info("bucket", "object", false).unwrap();
+    let (overwritten, _) = add_renamed_version(settings, &base, &replacement, false, &mut RenameDataResp::default()).unwrap();
+    let versions = versions_of(&overwritten);
+    assert_eq!(find(&versions, "").unwrap().data_dir, NEW_DIR);
+    let marker_info = find(&versions, FREE_VERSION).unwrap();
     assert!(marker_info.tier_free_version());
     assert_eq!(marker_info.transition_tier, "COLD");
     assert_eq!(marker_info.transitioned_obj_name, "remote/object");
     assert_eq!(marker_info.transition_version_id, "remote-version");
 
-    let mut restored = base.clone();
     let mut restore = replacement.clone();
     restore.metadata.insert(
         "x-amz-restore".to_owned(),
         r#"ongoing-request="false", expiry-date="Wed, 01 Jan 2031 00:00:00 GMT""#.to_owned(),
     );
     assert!(restore.is_restore_obj_req());
-    add_renamed_version(&mut restored, &restore, false, &mut RenameDataResp::default()).unwrap();
-    assert!(is(&restored.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+    let (restored, _) = add_renamed_version(settings, &base, &restore, false, &mut RenameDataResp::default()).unwrap();
+    assert!(find(&versions_of(&restored), FREE_VERSION).is_none());
 
-    let mut healed = base.clone();
     let mut heal = replacement.clone();
     heal.set_healing();
     let mut response = RenameDataResp::default();
-    add_renamed_version(&mut healed, &heal, true, &mut response).unwrap();
+    let (healed, _) = add_renamed_version(settings, &base, &heal, true, &mut response).unwrap();
     assert!(response.old_data_dir.is_empty());
-    assert!(is(&healed.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+    assert!(find(&versions_of(&healed), FREE_VERSION).is_none());
 
     replacement.version_id = EXPLICIT.to_owned();
-    add_renamed_version(&mut base, &replacement, false, &mut RenameDataResp::default()).unwrap();
-    assert_eq!(base.find_version_str(EXPLICIT).unwrap().1.get_data_dir(), NEW_DIR);
-    assert_eq!(base.find_version_str(NULL_VERSION_ID).unwrap().1.get_data_dir(), OLD_DIR);
-    assert!(is(&base.find_version_str(FREE_VERSION).unwrap_err(), StorageError::FileVersionNotFound));
+    let (kept, _) = add_renamed_version(settings, &base, &replacement, false, &mut RenameDataResp::default()).unwrap();
+    let versions = versions_of(&kept);
+    assert_eq!(find(&versions, EXPLICIT).unwrap().data_dir, NEW_DIR);
+    assert_eq!(find(&versions, "").unwrap().data_dir, OLD_DIR);
+    assert!(find(&versions, FREE_VERSION).is_none());
 }
 
 #[test]
@@ -204,17 +202,17 @@ fn the_metadata_of_a_destination_is_read_as_v2_and_dropped_when_it_cannot_be_rea
     let settings = drive.host.xl_meta_settings();
     let (_, meta_buf) = XlMetaV2::encode_file_info(settings, strict_unit_version("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", 1_000)).unwrap();
 
-    let (meta, preserved) = drive.parse_dst_meta(&ctx, &meta_buf, "/drive/bucket/obj/xl.meta");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &meta_buf, "/drive/bucket/obj/xl.meta");
     assert!(!preserved, "a v2 meta is not legacy data");
-    assert_eq!(meta.versions.len(), 1, "the version the destination already holds is read back");
+    assert_eq!(metadata_format(settings).decode(&record).unwrap().versions.len(), 1, "the version the destination already holds is read back");
 
     let mut broken = meta_buf[..8].to_vec();
     broken.extend_from_slice(b"this is not a meta at all");
-    let (meta, preserved) = drive.parse_dst_meta(&ctx, &broken, "/drive/bucket/obj/xl.meta");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &broken, "/drive/bucket/obj/xl.meta");
     assert!(!preserved, "a corrupt meta does not become legacy data");
-    assert!(meta.versions.is_empty(), "a v2 meta that cannot be decoded is dropped");
+    assert!(record.is_empty(), "a v2 meta that cannot be decoded is dropped");
 
-    let (meta, preserved) = drive.parse_dst_meta(&ctx, b"hello", "/drive/bucket/obj/xl.meta");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, b"hello", "/drive/bucket/obj/xl.meta");
     assert!(!preserved, "content of no known format is dropped");
-    assert!(meta.versions.is_empty(), "nothing is carried over from content of no known format");
+    assert!(record.is_empty(), "nothing is carried over from content of no known format");
 }

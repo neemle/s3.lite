@@ -7,8 +7,8 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use s3lite_types::cmd::{
     DiskInfo,
-    FileInfo, RenameDataResp,
-    VolInfo, XlMetaV2,
+    FileInfo,
+    VolInfo,
     is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
     is_sys_err_too_long, os_is_not_exist,
 };
@@ -267,23 +267,3 @@ pub(super) fn ctx_canceled_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
 }
 
-/// replaceVersionData drops the data of the version that `reqVID` replaces, when no other version shares it, and
-/// reports its data dir in `res.OldDataDir` unless healing.
-pub(super) fn replace_version_data(xl_meta: &mut XlMetaV2, req_vid: &str, healing: bool, res: &mut RenameDataResp) {
-    // Replace the data of null version or any other existing version-id
-    let Ok((_, ver)) = xl_meta.find_version_str(req_vid) else {
-        return;
-    };
-    let data_dir = ver.get_data_dir();
-    if data_dir == "" || xl_meta.shared_data_dir_count_str(req_vid, &data_dir) != 0 {
-        return;
-    }
-    // Purge the destination path as we are not preserving anything
-    // versioned object was not requested.
-    // If healing, the old destination path is same as new destination path
-    // there is nothing to purge, avoid setting OldDataDir at that point.
-    if !healing {
-        res.old_data_dir = data_dir.clone();
-        xl_meta.data.remove(&[req_vid, &data_dir]);
-    }
-}

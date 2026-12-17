@@ -2,17 +2,17 @@
 //! drive, and the object that moves to the tier or goes with it.
 use anyhow::anyhow;
 use s3lite_http::internal::http as headers;
-use s3lite_stored_model::{Journal, MetadataError, ObjectVersion, Version, VersionId, VersionKind};
+use s3lite_stored_model::{Journal, ObjectVersion, Version, VersionId, VersionKind};
 use s3lite_types::cmd::{
     FileInfo, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, StorageError,
 };
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 
 use super::shared::left_behind;
-use super::target::{self, Target, readable};
+use super::target::{self, Target, object_at, readable};
 use crate::format::V1MetadataFormat;
 use crate::rules::free;
-use crate::write::entries::{put_text, swap_remove};
+use crate::write::entries::{put_text, swap_remove, swap_remove_by};
 use crate::write::failure;
 
 const COMPLETE: &str = "complete";
@@ -61,10 +61,7 @@ pub(super) fn expire_restored(format: &V1MetadataFormat, journal: &mut Journal, 
     }
     let mut changed = found.clone();
     for name in [headers::AMZ_RESTORE, headers::AMZ_RESTORE_EXPIRY_DAYS, headers::AMZ_RESTORE_REQUEST_DATE] {
-        let held = changed.user.iter().flatten().position(|(key, _)| key.as_slice() == name.as_bytes());
-        if let Some(position) = held {
-            swap_remove(&mut changed.user, position);
-        }
+        swap_remove(&mut changed.user, name.as_bytes());
     }
     let (object_id, data_dir) = (changed.id, changed.data_dir);
     target::replace(format, journal, at, Version::Object(changed))?;
@@ -82,19 +79,14 @@ fn set_transition(format: &V1MetadataFormat, object: &mut ObjectVersion, info: &
     for (key, value) in kept {
         put_text(&mut object.system, key, value.clone().into_bytes());
     }
+    // the entry spelled as it is read, then the first that names the same thing in another spelling
     let exact = format!("{RESERVED_METADATA_PREFIX_LOWER}inline-data");
-    let held = object.system.iter().flatten().position(|(key, _)| key.as_slice() == exact.as_bytes());
-    if let Some(position) = held {
-        swap_remove(&mut object.system, position);
-    }
-    let alias = format.naming.position(object.system.as_deref().unwrap_or_default(), "inline-data");
-    if let Some(position) = alias {
-        swap_remove(&mut object.system, position);
-    }
+    swap_remove(&mut object.system, exact.as_bytes());
+    swap_remove_by(&mut object.system, |held| format.naming.position(held, "inline-data"));
 }
 
 /// The free version that tracks the tiered content of a removed object, when it has any to track.
-fn track_content(
+pub(super) fn track_content(
     format: &V1MetadataFormat,
     journal: &mut Journal,
     object: &ObjectVersion,
@@ -122,15 +114,12 @@ fn remove_or_transition(
     target: &Target<'_>,
 ) -> anyhow::Result<String> {
     let info = target.info;
-    let Version::Object(found) = readable(&journal.versions[at])? else {
-        return Err(failure(MetadataError::Corrupt("header")));
-    };
-    let object = found.clone();
+    let object = object_at(journal, at)?;
     let mut pending = Ok(());
     if info.transition_status == COMPLETE {
         let mut moved = object.clone();
         set_transition(format, &mut moved, info);
-        target::replace(format, journal, at, Version::Object(moved))?;
+        target::replace(format, journal, at, Version::Object(Box::new(moved)))?;
     } else {
         journal.versions.remove(at);
         pending = track_content(format, journal, &object, info);

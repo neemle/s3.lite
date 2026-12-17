@@ -1,5 +1,6 @@
 //! The deletes of a drive: the versions of a `FileInfo` taken out of a record, or changed as the server changes them to
 //! keep the state of a replication or a tier, done on the journal of the codec.
+mod rename;
 mod shared;
 mod target;
 mod tier;
@@ -13,6 +14,7 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use crate::format::V1MetadataFormat;
 use crate::wire::container;
 use crate::write::failure;
+pub(crate) use rename::with_renamed_version;
 use target::Target;
 
 /// Takes the version of `info` out of the journal, or changes it; the data directory the version leaves behind, empty
@@ -46,7 +48,7 @@ pub(crate) fn delete_version(format: &V1MetadataFormat, journal: &mut Journal, i
 }
 
 /// Drops the inline data a deleted version had: under its id, and under the data directory it left.
-fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir: &str) {
+pub(super) fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir: &str) {
     let id = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
     let before = journal.inline.len();
     journal

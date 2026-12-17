@@ -1,4 +1,4 @@
-use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, VersionsFailure};
+use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
@@ -149,5 +149,9 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn without_versions(&self, record: &[u8], file_infos: &[FileInfo], skip_missing: bool) -> anyhow::Result<Deleted> {
         delete::without_versions(self, record, file_infos, skip_missing)
+    }
+
+    fn with_renamed_version(&self, record: &[u8], file_info: &FileInfo, healing: bool) -> anyhow::Result<Renamed> {
+        delete::with_renamed_version(self, record, file_info, healing)
     }
 }

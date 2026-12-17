@@ -16,9 +16,15 @@ pub(crate) fn put_text(entries: &mut Option<Entries>, key: &str, value: Vec<u8>)
     put(entries, wire_string_to_bytes(key).into_owned(), value);
 }
 
-/// The entry at `at` taken out, the last entry taking its place as a removal from the server's map does.
-pub(crate) fn swap_remove(entries: &mut Option<Entries>, at: usize) {
-    if let Some(held) = entries.as_mut().filter(|held| at < held.len()) {
-        held.swap_remove(at);
-    }
+/// Takes out the entry that `find` points to, the last entry taking its place as a removal from the server's map does.
+pub(crate) fn swap_remove_by(entries: &mut Option<Entries>, find: impl Fn(&[(Vec<u8>, Vec<u8>)]) -> Option<usize>) {
+    let removed = entries
+        .as_mut()
+        .and_then(|held| find(held.as_slice()).map(|at| held.swap_remove(at)));
+    drop(removed);
+}
+
+/// Takes out the entry of the key, the last entry taking its place.
+pub(crate) fn swap_remove(entries: &mut Option<Entries>, key: &[u8]) {
+    swap_remove_by(entries, |held| held.iter().position(|(name, _)| name == key));
 }

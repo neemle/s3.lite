@@ -5,7 +5,7 @@ use s3lite_stored_model::{Journal, MetadataError, Version, VersionId, VersionKin
 use s3lite_types::cmd::{delete_state_entries, purge_not_complete};
 use s3lite_types::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
-use super::target::{self, Target, readable};
+use super::target::{self, Target, object_at, readable};
 use crate::format::V1MetadataFormat;
 use crate::write::entries::put_text;
 use crate::write::failure;
@@ -60,17 +60,14 @@ fn purge_status(
     at: usize,
     target: &Target<'_>,
 ) -> anyhow::Result<String> {
-    let Version::Object(found) = readable(&journal.versions[at])? else {
-        return Err(unexpected());
-    };
-    let mut changed = found.clone();
+    let mut changed = object_at(journal, at)?;
     let state = &target.info.replication_state;
     put_text(&mut changed.system, VERSION_PURGE_STATUS_KEY, state.version_purge_status_internal.clone().into_bytes());
     for (key, value) in &state.reset_statuses_map {
         put_text(&mut changed.system, key, wire_string_to_bytes(value).into_owned());
     }
     let data_dir = uuid::Uuid::from_bytes(changed.data_dir.0).to_string();
-    target::replace(format, journal, at, Version::Object(changed))?;
+    target::replace(format, journal, at, Version::Object(Box::new(changed)))?;
     Ok(data_dir)
 }
 

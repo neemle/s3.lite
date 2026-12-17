@@ -1,38 +1,24 @@
 use crate::support::file_err;
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
 use s3lite_types::cmd::{
-    FileInfo, RenameDataResp, XlMetaV2, is_sys_err_io, meta_data_pool_get, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
+    FileInfo, RenameDataResp, XlMetaSettings, XlMetaV2, is_sys_err_io, meta_data_pool_get, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_too_many_files, os_is_not_exist, os_is_permission,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::PeerError;
 use crate::prelude::{Error, Result};
-use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
-use crate::cmd::xl_storage::err_error::replace_version_data;
+use crate::cmd::xl_storage::metadata_format::metadata_format;
+use s3lite_ports::ports::metadata::MetadataFormat;
 
-/// addRenamedVersion adds `fi` to the destination's xl.meta, replacing the data of the version it overwrites.
-pub(super) fn add_renamed_version(xl_meta: &mut XlMetaV2, file_info: &FileInfo, healing: bool, res: &mut RenameDataResp) -> Result<()> {
-    let req_vid = if file_info.version_id == "" { NULL_VERSION_ID.to_string() } else { file_info.version_id.clone() };
-
-    // Empty fi.VersionID indicates that versioning is either
-    // suspended or disabled on this bucket. RenameData will replace
-    // the 'null' version. We add a free-version to track its tiered
-    // content for asynchronous deletion.
-    //
-    // Note: RestoreObject and HealObject requests don't end up replacing the
-    // null version and therefore don't require the free-version to track
-    // anything
-    if file_info.version_id == "" && !file_info.is_restore_obj_req() && !file_info.healing() {
-        // Note: Restore object request reuses PutObject/Multipart
-        // upload to copy back its data from the remote tier. This
-        // doesn't replace the existing version, so we don't need to add
-        // a free-version.
-        let _ = xl_meta.add_free_version(file_info.clone());
+/// addRenamedVersion adds `fi` to the destination's record, replacing the data of the version it overwrites: the new
+/// record and the number of versions in it.
+pub(super) fn add_renamed_version(settings: XlMetaSettings, record: &[u8], file_info: &FileInfo, healing: bool, res: &mut RenameDataResp) -> Result<(Vec<u8>, usize)> {
+    let renamed = metadata_format(settings).with_renamed_version(record, file_info, healing)?;
+    if !renamed.old_data_dir.is_empty() {
+        res.old_data_dir = renamed.old_data_dir;
     }
-
-    replace_version_data(xl_meta, &req_vid, healing, res);
-    xl_meta.add_version(file_info.clone())
+    Ok((renamed.record, renamed.versions))
 }
 
 /// renamePartError maps the error of renaming a multipart part into place: a vanished or denied source means the
