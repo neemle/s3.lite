@@ -137,7 +137,7 @@ fn stored_body(pieces: Pieces<'_>) -> Vec<u8> {
 }
 
 #[test]
-fn an_entry_that_holds_no_version_is_not_judged_by_its_time {
+fn an_entry_that_holds_no_version_is_not_judged_by_its_time() {
     let format = drive_format(open());
     let mut entry = format.decode(&epoch_record()).unwrap().versions.remove(1);
     entry.version = Version::Unreadable(UnreadableVersion {
