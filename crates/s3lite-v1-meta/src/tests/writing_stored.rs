@@ -137,7 +137,7 @@ fn stored_body(pieces: Pieces<'_>) -> Vec<u8> {
 }
 
 #[test]
-fn an_entry_that_holds_no_version_is_refused_with_its_own_reason() {
+fn an_entry_that_holds_no_version_is_not_judged_by_its_time {
     let format = drive_format(open());
     let mut entry = format.decode(&epoch_record()).unwrap().versions.remove(1);
     entry.version = Version::Unreadable(UnreadableVersion {
@@ -147,5 +147,7 @@ fn an_entry_that_holds_no_version_is_refused_with_its_own_reason() {
         reason: MetadataError::Corrupt("type"),
         body: Vec::new(),
     });
-    assert_eq!(format.add(&mut Journal::default(), entry), Err(MetadataError::Corrupt("type")));
+    let mut journal = Journal::default();
+    assert_eq!(format.add(&mut journal, entry), Ok(()));
+    assert_eq!(journal.versions.len(), 1);
 }
