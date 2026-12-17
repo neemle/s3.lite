@@ -12,37 +12,37 @@ use super::writing_support::{
 use crate::drive_format;
 use Item::{Bin, Int, List, Map, Text};
 
-fn open() -> s3lite_types::cmd::XlMetaSettings {
+pub(super) fn open() -> s3lite_types::cmd::XlMetaSettings {
     settings(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite, i64::MAX)
 }
 
-fn holds(bytes: &[u8], wanted: &[u8]) -> bool {
+pub(super) fn holds(bytes: &[u8], wanted: &[u8]) -> bool {
     bytes.windows(wanted.len()).any(|window| window == wanted)
 }
 
-fn uuid(text: &str) -> Vec<u8> {
+pub(super) fn uuid(text: &str) -> Vec<u8> {
     let digits = text.replace('-', "");
     (0..16)
         .map(|at| u8::from_str_radix(&digits[2 * at..2 * at + 2], 16).unwrap())
         .collect()
 }
 
-type Fields<'a> = Vec<(&'a str, Item<'a>)>;
+pub(super) type Fields<'a> = Vec<(&'a str, Item<'a>)>;
 
 /// The pieces of an object body: the part columns, then the system and user entries.
-struct Pieces<'a> {
-    columns: Fields<'a>,
-    system: Fields<'a>,
-    user: Fields<'a>,
+pub(super) struct Pieces<'a> {
+    pub(super) columns: Fields<'a>,
+    pub(super) system: Fields<'a>,
+    pub(super) user: Fields<'a>,
 }
 
 /// An object body of the server's shape.
-fn body(stamp: i64, pieces: Pieces<'_>) -> Vec<u8> {
+pub(super) fn body(stamp: i64, pieces: Pieces<'_>) -> Vec<u8> {
     body_with(stamp, pieces, Vec::new())
 }
 
 /// The same with more fields in the record of the version.
-fn body_with(stamp: i64, pieces: Pieces<'_>, extra: Fields<'_>) -> Vec<u8> {
+pub(super) fn body_with(stamp: i64, pieces: Pieces<'_>, extra: Fields<'_>) -> Vec<u8> {
     let (id, dir) = (uuid(FIRST), uuid(DIR));
     let Pieces { columns, system, user } = pieces;
     let mut object = vec![
@@ -69,7 +69,7 @@ fn body_with(stamp: i64, pieces: Pieces<'_>, extra: Fields<'_>) -> Vec<u8> {
 }
 
 /// The record of the server for one object with its body replaced.
-fn replaced(metadata_version: u8, stored: Vec<u8>) -> Vec<u8> {
+pub(super) fn replaced(metadata_version: u8, stored: Vec<u8>) -> Vec<u8> {
     let mut entries = pieces(&same_add(open(), &[], &info(FIRST, 100), "object"));
     entries[0].1 = stored;
     file(3, metadata_version, &entries)

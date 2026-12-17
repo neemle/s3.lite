@@ -32,3 +32,4 @@ mod writing_update;
 mod writing_loaded;
 mod writing_flags;
 mod writing_repair;
+mod writing_stored;
