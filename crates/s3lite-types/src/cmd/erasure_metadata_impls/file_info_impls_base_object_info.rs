@@ -117,7 +117,7 @@ impl FileInfo {
 
     // SkipTierFreeVersion returns true if set, false otherwise.
     // See SetSkipTierVersion for its purpose.
-    pub(crate) fn skip_tier_free_version(&self) -> bool {
+    pub fn skip_tier_free_version(&self) -> bool {
         self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_SKIP_FVID))
     }
 

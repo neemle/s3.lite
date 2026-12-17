@@ -3,11 +3,11 @@ use anyhow::anyhow;
 use crate::prelude::Result;
 use crate::cmd::storage_datatypes::FileInfo;
 use crate::cmd::storage_errors::StorageError;
-use crate::internal::bucket::{lifecycle, replication};
+use crate::internal::bucket::lifecycle;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_format_v2::constants::{DELETE_TYPE, EMPTY_UUID, LEGACY_TYPE, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, OBJECT_TYPE};
 use crate::cmd::xl_storage_format_v2::sys_meta::{sys_string, uuid_string};
-use crate::cmd::xl_storage_format_v2::bytes_version::{delete_target_bytes, needs_version_update, set_delete_marker_replication_meta};
+use crate::cmd::xl_storage_format_v2::bytes_version::{delete_target_bytes, needs_version_update, purge_not_complete, set_delete_marker_replication_meta};
 use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
 use crate::cmd::xl_storage_format_v2::XlMetaV2Version;
 use crate::cmd::xl_storage_format_v2::XlMetaV2;
@@ -225,7 +225,7 @@ pub(super) fn update_or_remove_delete_marker(&mut self, i: usize, ctx: &DeleteVe
             return Ok(String::new());
         }
         self.versions.remove(i);
-        let purge_not_complete = file_info.version_purge_status().empty() || file_info.version_purge_status() != *replication::VERSION_PURGE_COMPLETE;
+        let purge_not_complete = purge_not_complete(file_info);
         if file_info.mark_deleted && purge_not_complete {
             self.insert_version(ctx.ventry.clone())?;
         } else if file_info.deleted && uuid_string(ctx.uv) == EMPTY_UUID {

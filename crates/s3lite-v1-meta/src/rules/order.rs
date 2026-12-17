@@ -108,6 +108,16 @@ fn owned_directory(entry: &VersionEntry) -> Result<Option<DataDirectory>, Metada
     Ok(entry.version.data_dir().filter(|_| !entry.flags.inline_data))
 }
 
+/// Adds the entry as a new version beside any of the same id, as the server inserts a version: it goes before the first
+/// version that is not newer, and the limit of versions holds.
+pub(crate) fn insert_new(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    if journal.versions.len() >= max_versions {
+        return Err(MetadataError::TooManyVersions);
+    }
+    insert(journal, entry);
+    Ok(())
+}
+
 pub(crate) fn remove(journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError> {
     let Some(at) = journal.versions.iter().position(|entry| entry.listed.id == id) else {
         return Ok(None);

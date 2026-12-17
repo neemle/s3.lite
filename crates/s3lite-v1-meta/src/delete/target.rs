@@ -1,0 +1,68 @@
+use anyhow::anyhow;
+use s3lite_stored_model::{DeleteMarker, Journal, Version, VersionEntry, VersionId};
+use s3lite_types::cmd::{FileInfo, delete_state_entries};
+
+use crate::format::V1MetadataFormat;
+use crate::rules::{order, validity};
+use crate::write::entries::put_text;
+use crate::write::failure;
+
+/// What a delete asks for: the version, the delete itself and the marker it leaves where it asks for one.
+pub(super) struct Target<'info> {
+    pub(super) id: VersionId,
+    pub(super) info: &'info FileInfo,
+    /// The delete changes the replication or purge state of the version and leaves it.
+    pub(super) update: bool,
+    pub(super) marker: Option<VersionEntry>,
+}
+
+/// The version as the server reads it: a version that cannot be read is no version to change.
+pub(super) fn readable(entry: &VersionEntry) -> anyhow::Result<&Version> {
+    match &entry.version {
+        Version::Unreadable(unreadable) => Err(failure(unreadable.reason.clone())),
+        version => Ok(version),
+    }
+}
+
+/// The entry in the place of the one at `at`, sorted as the server sorts it.
+pub(super) fn replace(
+    format: &V1MetadataFormat,
+    journal: &mut Journal,
+    at: usize,
+    version: Version,
+) -> anyhow::Result<()> {
+    let stamp = journal.versions[at].writer_stamp;
+    let entry = format.sealer().rewrite(version, stamp).map_err(failure)?;
+    order::put_at(journal, at, entry);
+    Ok(())
+}
+
+/// The delete marker a delete leaves, with the state of replication it carries; none when it leaves none.
+pub(super) fn marker(format: &V1MetadataFormat, info: &FileInfo, id: VersionId) -> anyhow::Result<Option<VersionEntry>> {
+    if !info.deleted {
+        return Ok(None);
+    }
+    let mut marker = DeleteMarker::new(id, info.mod_time.unix_nanos());
+    validity::modified(marker.modified_ns).map_err(failure)?;
+    for (key, value) in delete_state_entries(info) {
+        put_text(&mut marker.system, &key, value);
+    }
+    let entry = format.sealer().rewrite(Version::DeleteMarker(marker), format.writer_stamp);
+    entry.map(Some).map_err(failure)
+}
+
+/// Inserts a version beside the others, as the server does: a version that is no version is refused.
+pub(super) fn insert_entry(format: &V1MetadataFormat, journal: &mut Journal, entry: VersionEntry) -> anyhow::Result<()> {
+    if entry.listed.modified_ns <= 0 {
+        return Err(anyhow!("attempted to add invalid version"));
+    }
+    order::insert_new(journal, entry, format.max_versions).map_err(failure)
+}
+
+/// Inserts the marker of a delete; a delete that leaves none has nothing to insert, and the server refuses that.
+pub(super) fn insert(format: &V1MetadataFormat, journal: &mut Journal, marker: Option<VersionEntry>) -> anyhow::Result<()> {
+    let Some(entry) = marker else {
+        return Err(anyhow!("attempted to add invalid version"));
+    };
+    insert_entry(format, journal, entry)
+}

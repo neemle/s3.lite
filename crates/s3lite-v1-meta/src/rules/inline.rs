@@ -60,3 +60,9 @@ pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
         None => journal.inline.push(InlineData { key, shard }),
     }
 }
+
+/// The text of a version id as the key of its inline data in the form the server asks the data for it: the null version
+/// has no name of its own there.
+pub(crate) fn id_text(id: VersionId) -> Vec<u8> {
+    uuid_text(&id.0)
+}

@@ -1,6 +1,6 @@
 //! The writes of a drive that add a version to a record or update the metadata of one: what the server does for a
 //! `FileInfo`, done on the journal of the codec.
-mod entries;
+pub(crate) mod entries;
 mod marker;
 mod object;
 mod update;
@@ -16,7 +16,7 @@ use crate::wire::container;
 pub(crate) use update::update;
 
 /// The words of the server for what the codec refuses to write or to load.
-fn failure(error: MetadataError) -> anyhow::Error {
+pub(crate) fn failure(error: MetadataError) -> anyhow::Error {
     match error {
         MetadataError::TooManyVersions => StorageError::MaxVersionsExceeded.into(),
         MetadataError::Invalid(_) => anyhow!("internal error: invalid version entry generated"),

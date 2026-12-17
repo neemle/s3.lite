@@ -16,6 +16,15 @@ impl VersionsFailure {
     }
 }
 
+/// What is left of a record after versions were deleted from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deleted {
+    /// The record without the versions; none when no version is left, which is no record to keep.
+    pub record: Option<Vec<u8>>,
+    /// The data directories the deleted versions left behind, in the order the versions were deleted.
+    pub data_dirs: Vec<String>,
+}
+
 pub trait MetadataFormat: Send + Sync {
     fn decode(&self, record: &[u8]) -> Result<Journal, MetadataError>;
 
@@ -98,4 +107,11 @@ pub trait MetadataFormat: Send + Sync {
     /// The record with the metadata and the modification time of the object version `file_info` names updated, as an
     /// update of the server does it. Nothing is made when it fails, and a record that cannot be loaded is no starting point.
     fn with_updated_metadata(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>>;
+
+    /// The record with the versions the `file_infos` stand for deleted, one after the other, as the deletes of the server do
+    /// them: the version is removed, or only changed where the delete asks to keep the state of a replication or a tier, the
+    /// free version of tiered content is added, and the inline data of a removed version goes with it. A version that is not
+    /// there is skipped when `skip_missing` is set and the delete leaves no marker of it. Nothing is made when it fails, and
+    /// a record that cannot be loaded is no starting point.
+    fn without_versions(&self, record: &[u8], file_infos: &[FileInfo], skip_missing: bool) -> anyhow::Result<Deleted>;
 }

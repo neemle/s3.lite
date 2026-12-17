@@ -1,0 +1,87 @@
+//! The deletes of a drive: the versions of a `FileInfo` taken out of a record, or changed as the server changes them to
+//! keep the state of a replication or a tier, done on the journal of the codec.
+mod shared;
+mod target;
+mod tier;
+mod versions;
+
+use s3lite_ports::ports::metadata::Deleted;
+use s3lite_stored_model::{Journal, VersionId};
+use s3lite_types::cmd::{FileInfo, StorageError, delete_target_bytes, needs_version_update};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
+
+use crate::format::V1MetadataFormat;
+use crate::wire::container;
+use crate::write::failure;
+use target::Target;
+
+/// Takes the version of `info` out of the journal, or changes it; the data directory the version leaves behind, empty
+/// when it leaves none.
+pub(crate) fn delete_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<String> {
+    let mut named = info.clone();
+    let id = VersionId(delete_target_bytes(&mut named)?);
+    if info.tier_free_version() {
+        tier::check_free_version(format, journal, id, info)?;
+    }
+    if info.expire_restored {
+        return tier::expire_restored(format, journal, id);
+    }
+    let target = Target {
+        id,
+        info,
+        update: needs_version_update(info),
+        marker: target::marker(format, info, id)?,
+    };
+    if let Some(data_dir) = versions::delete_matching(format, journal, &target)? {
+        return Ok(data_dir);
+    }
+    if let Some(data_dir) = tier::delete_object(format, journal, &target)? {
+        return Ok(data_dir);
+    }
+    if info.deleted {
+        target::insert(format, journal, target.marker)?;
+        return Ok(String::new());
+    }
+    Err(StorageError::FileVersionNotFound.into())
+}
+
+/// Drops the inline data a deleted version had: under its id, and under the data directory it left.
+fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir: &str) {
+    let id = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
+    let before = journal.inline.len();
+    journal
+        .inline
+        .retain(|item| item.key != id.as_bytes() && item.key != data_dir.as_bytes());
+    if journal.inline.len() != before {
+        // the server writes the section again from the entries that are left
+        journal.inline_tail.clear();
+    }
+}
+
+fn missing(error: &anyhow::Error) -> bool {
+    matches!(error.downcast_ref::<StorageError>(), Some(StorageError::FileVersionNotFound))
+}
+
+pub(crate) fn without_versions(
+    format: &V1MetadataFormat,
+    record: &[u8],
+    infos: &[FileInfo],
+    skip_missing: bool,
+) -> anyhow::Result<Deleted> {
+    let mut journal = container::decode(&format.sealer(), record).map_err(failure)?;
+    let mut data_dirs = Vec::new();
+    for info in infos {
+        let data_dir = match delete_version(format, &mut journal, info) {
+            Ok(data_dir) => data_dir,
+            // a version that is not there is nothing to delete, unless the delete is to leave a marker of it
+            Err(error) if skip_missing && !info.deleted && missing(&error) => continue,
+            Err(error) => return Err(error),
+        };
+        if !data_dir.is_empty() {
+            drop_inline_data(&mut journal, info, &data_dir);
+            data_dirs.push(data_dir);
+        }
+    }
+    let record = (!journal.versions.is_empty()).then(|| container::encode(&format.naming, &journal));
+    Ok(Deleted { record, data_dirs })
+}

@@ -23,7 +23,6 @@ use crate::cmd::xl_storage::XL_STORAGE_FORMAT_FILE_BACKUP;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{rename_legacy_err, version_not_found_err};
 use crate::cmd::xl_storage::convert_access_error;
-use crate::cmd::xl_storage::error_glob::marshal_xl_meta;
 use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use crate::cmd::xl_storage::XlStorage;
@@ -96,30 +95,23 @@ impl XlStorage {
             return self.delete_file(&volume_dir, &path_join(&[&volume_dir, path]), true, false).await;
         }
 
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl_meta.load_or_convert(&buffer)?;
+        let record = self.as_record(buffer)?;
+        let deleted = metadata_format(self.host.xl_meta_settings()).without_versions(&record, std::slice::from_ref(&request.fi), false)?;
 
-        let data_dir = xl_meta.delete_version(request.fi.clone())?;
-        if data_dir != "" {
-            Self::drop_inline_data(&mut xl_meta, &request.fi, &data_dir);
-        }
-
-        self.store_meta_after_delete_version(ctx, &request, &volume_dir, &xl_meta).await?;
-        let removed: Vec<String> = Some(data_dir).filter(|directory| !directory.is_empty()).into_iter().collect();
-        self.trash_removed_data_dirs(&volume_dir, path, &removed, xl_meta.versions.is_empty()).await;
+        let last_version = deleted.record.is_none();
+        self.store_meta_after_delete_version(ctx, &request, &volume_dir, deleted.record).await?;
+        self.trash_removed_data_dirs(&volume_dir, path, &deleted.data_dirs, last_version).await;
         Ok(())
     }
 
 // Stores the xl.meta of DeleteVersion after the version was removed from it: it stays for the other versions, an
     // object without versions is removed (the backup xl.meta comes back for an undone write).
     pub(super) async fn store_meta_after_delete_version(
-        &self, ctx: &Ctx, request: &DeleteVersionReq<'_>, volume_dir: &str, xl_meta: &XlMetaV2,
+        &self, ctx: &Ctx, request: &DeleteVersionReq<'_>, volume_dir: &str, record: Option<Vec<u8>>,
     ) -> Result<()> {
         let (volume, path) = (request.volume, request.path);
-        if !xl_meta.versions.is_empty() {
+        if let Some(wbuf) = record {
             // xl.meta must still exist for other versions.
-            let wbuf = marshal_xl_meta(xl_meta);
-            // defer metaDataPoolPut(buf)
             let result = self.write_all_meta(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), WriteSpec { data: &wbuf, sync: true, skip_parent: "" }).await;
             meta_data_pool_put(wbuf);
             return result;

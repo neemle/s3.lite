@@ -1,10 +1,10 @@
-use s3lite_ports::ports::metadata::{MetadataFormat, VersionsFailure};
+use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, VersionsFailure};
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
-use crate::{rules, stored, wire, write};
+use crate::{delete, rules, stored, wire, write};
 
 #[derive(Debug, Clone)]
 pub struct V1MetadataFormat {
@@ -145,5 +145,9 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn with_updated_metadata(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>> {
         write::with_updated_metadata(self, record, file_info)
+    }
+
+    fn without_versions(&self, record: &[u8], file_infos: &[FileInfo], skip_missing: bool) -> anyhow::Result<Deleted> {
+        delete::without_versions(self, record, file_infos, skip_missing)
     }
 }

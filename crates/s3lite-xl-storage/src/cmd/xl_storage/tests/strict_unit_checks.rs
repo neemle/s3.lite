@@ -88,46 +88,6 @@ fn strict_unit_the_abandoned_base_directory_ends_with_a_separator() {
 }
 
 #[test]
-fn strict_unit_metadata_removal_ignores_missing_objects_and_propagates_missing_restore_expiry() {
-    const VERSION: &str = "11111111-1111-4111-8111-111111111111";
-    const DATA_DIR: &str = "22222222-2222-4222-8222-222222222222";
-    let mut meta = XlMetaV2::default();
-    let version = strict_unit_version(VERSION, DATA_DIR, 1_000);
-    assert_eq!(XlStorage::remove_version_from_meta(&mut meta, &version).unwrap(), None);
-
-    let mut expiry = version.clone();
-    expiry.expire_restored = true;
-    expiry.deleted = true;
-    let error = XlStorage::remove_version_from_meta(&mut meta, &expiry).unwrap_err();
-    assert!(is(&error, StorageError::FileVersionNotFound));
-    assert!(meta.versions.is_empty());
-
-    meta.add_version(version.clone()).unwrap();
-    assert_eq!(XlStorage::remove_version_from_meta(&mut meta, &version).unwrap().as_deref(), Some(DATA_DIR));
-    assert!(meta.versions.is_empty());
-}
-
-#[test]
-fn strict_unit_inline_removal_clears_version_and_legacy_directory_keys() {
-    use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
-
-    let mut meta = XlMetaV2::default();
-    for key in [NULL_VERSION_ID, "explicit-version", "null-dir", "explicit-dir", "unrelated"] {
-        meta.data.replace(key, key.as_bytes());
-    }
-    XlStorage::drop_inline_data(&mut meta, &FileInfo::default(), "null-dir");
-    assert!(meta.data.find(NULL_VERSION_ID).is_none());
-    assert!(meta.data.find("null-dir").is_none());
-    assert_eq!(meta.data.find("explicit-dir"), Some(b"explicit-dir".as_slice()));
-
-    let explicit = FileInfo { version_id: "explicit-version".to_owned(), ..Default::default() };
-    XlStorage::drop_inline_data(&mut meta, &explicit, "explicit-dir");
-    assert!(meta.data.find("explicit-version").is_none());
-    assert!(meta.data.find("explicit-dir").is_none());
-    assert_eq!(meta.data.find("unrelated"), Some(b"unrelated".as_slice()));
-}
-
-#[test]
 fn strict_unit_renamed_null_version_tracks_old_tier_content_only_for_an_overwrite() {
     use crate::cmd::xl_storage::error_glob::add_renamed_version;
     use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
