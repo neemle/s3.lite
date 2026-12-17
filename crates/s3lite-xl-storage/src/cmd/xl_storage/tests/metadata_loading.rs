@@ -59,8 +59,8 @@ pub(super) fn agree_under(settings: XlMetaSettings, record: &[u8], case: &str) {
 }
 
 /// The answer to a read as both sides show it, or the words of the error.
-fn shown(answer: anyhow::Result<FileInfo>) -> Result<String, String> {
-    let value = answer.map(|info| serde_json::to_value(info).unwrap().to_string());
+fn shown(answer: anyhow::Result<FileInfo>) -> Result<serde_json::Value, String> {
+    let value = answer.map(|info| serde_json::to_value(info).unwrap());
     value.map_err(|error| error.to_string())
 }
 
