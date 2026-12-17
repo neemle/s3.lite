@@ -1,7 +1,7 @@
 use s3lite_kernel::domain::kernel::metaprefix::{has_internal_prefix_longer, to_logical};
 use s3lite_msgp::wire_string_to_bytes;
 use s3lite_stored_model::{
-    ChecksumAlgorithm, CodingAlgorithm, DataDirId, Entries, Erasure, MetadataError, ObjectVersion, Parts, VersionId,
+    ChecksumAlgorithm, CodingAlgorithm, DataDirId, Entries, Erasure, ObjectVersion, Parts, VersionId,
 };
 use s3lite_types::cmd::{
     ErasureInfo, FileInfo, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, ObjectPartInfo,
@@ -9,27 +9,19 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::erasure::{TIER_FV_MARKER, TIER_FVID, X_SRV_DATA_MOV, X_SRV_HEALING};
 use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 
-use super::entries::put;
+use super::entries::{put, put_text};
 
-/// A count the record stores in one byte; the server would store a larger one that its own readers cannot read back.
-fn small(value: usize, what: &'static str) -> Result<u8, MetadataError> {
-    u8::try_from(value).map_err(|_| MetadataError::Invalid(what))
-}
-
-fn erasure(info: &ErasureInfo) -> Result<Erasure, MetadataError> {
-    Ok(Erasure {
+/// The layout as the server stores it: the counts and the index in full width, the distribution one byte for each shard.
+fn erasure(info: &ErasureInfo) -> Erasure {
+    Erasure {
         coding: CodingAlgorithm::ReedSolomon,
         checksum: ChecksumAlgorithm::HighwayStreaming,
-        data_shards: small(info.data_blocks, "shard counts")?,
-        parity_shards: small(info.parity_blocks, "shard counts")?,
+        data_shards: info.data_blocks,
+        parity_shards: info.parity_blocks,
         block_size: info.block_size,
-        shard_index: small(info.index, "shard index")?,
-        distribution: info
-            .distribution
-            .iter()
-            .map(|shard| small(*shard, "distribution"))
-            .collect::<Result<_, _>>()?,
-    })
+        shard_index: info.index,
+        distribution: info.distribution.iter().map(|shard| *shard as u8).collect(),
+    }
 }
 
 /// The part columns: tags and indexes only when a part has one, the client sizes always.
@@ -57,12 +49,12 @@ fn is_transient(logical: &str) -> bool {
 fn copy_metadata(object: &mut ObjectVersion, info: &FileInfo) {
     for (key, value) in &info.metadata {
         if !has_internal_prefix_longer(key) {
-            put(&mut object.user, key.clone().into_bytes(), value.clone().into_bytes());
+            put_text(&mut object.user, key, wire_string_to_bytes(value).into_owned());
             continue;
         }
         let logical = to_logical(key);
         if !is_transient(&logical) {
-            put(&mut object.system, logical.into_owned().into_bytes(), wire_string_to_bytes(value).into_owned());
+            put_text(&mut object.system, &logical, wire_string_to_bytes(value).into_owned());
         }
     }
 }
@@ -85,11 +77,11 @@ fn copy_transition(object: &mut ObjectVersion, info: &FileInfo) {
 }
 
 /// The object version `info` stands for, its entries in the order of the metadata of `info`.
-pub(super) fn of(info: &FileInfo, id: [u8; 16], data_dir: [u8; 16]) -> Result<ObjectVersion, MetadataError> {
+pub(super) fn of(info: &FileInfo, id: [u8; 16], data_dir: [u8; 16]) -> ObjectVersion {
     let mut object = ObjectVersion {
         id: VersionId(id),
         data_dir: DataDirId(data_dir),
-        erasure: erasure(&info.erasure)?,
+        erasure: erasure(&info.erasure),
         parts: parts(&info.parts),
         size: info.size,
         modified_ns: info.mod_time.unix_nanos(),
@@ -98,5 +90,5 @@ pub(super) fn of(info: &FileInfo, id: [u8; 16], data_dir: [u8; 16]) -> Result<Ob
     };
     copy_metadata(&mut object, info);
     copy_transition(&mut object, info);
-    Ok(object)
+    object
 }

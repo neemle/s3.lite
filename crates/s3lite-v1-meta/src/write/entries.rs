@@ -1,3 +1,4 @@
+use s3lite_msgp::wire_string_to_bytes;
 use s3lite_stored_model::Entries;
 
 /// The entry of `key` set to `value`: an entry that is there keeps its place, a new one comes last. A map with no entry
@@ -8,4 +9,9 @@ pub(super) fn put(entries: &mut Option<Entries>, key: Vec<u8>, value: Vec<u8>) {
         Some(found) => found.1 = value,
         None => held.push((key, value)),
     }
+}
+
+/// The entry of a text key the server holds as a string: written to the record it is the bytes the string stands for.
+pub(super) fn put_text(entries: &mut Option<Entries>, key: &str, value: Vec<u8>) {
+    put(entries, wire_string_to_bytes(key).into_owned(), value);
 }

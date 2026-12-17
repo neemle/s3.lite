@@ -91,8 +91,8 @@ pub trait MetadataFormat: Send + Sync {
 
     /// The record with the version `file_info` stands for added, as a write of the server does it: a version of the same
     /// id is replaced where it stands, its inline data is the data `file_info` carries, and the limit of versions of one
-    /// object holds. A `record` that is empty, not of the current form or cannot be loaded starts a new record that holds
-    /// the version alone. Nothing is made when it fails.
+    /// object holds. An empty `record` starts a new one that holds the version alone; a `record` that cannot be loaded is
+    /// refused, never replaced: what to do about it is the decision of the caller. Nothing is made when it fails.
     fn with_version(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>>;
 
     /// The record with the metadata and the modification time of the object version `file_info` names updated, as an

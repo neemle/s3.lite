@@ -51,6 +51,7 @@ pub(super) fn of(naming: &V1Naming, version: &Version, now_ns: i64) -> VersionFl
             free_version: false,
             data_on_drive: data_on_drive(naming, object, now_ns),
             inline_data: marked("inline-data"),
+            ..VersionFlags::default()
         },
         Version::DeleteMarker(_) => VersionFlags {
             free_version: marked("free-version"),

@@ -55,6 +55,7 @@ mod metadata_naming;
 mod metadata_bodies;
 mod metadata_loading;
 mod metadata_port;
+mod metadata_writing;
 mod metadata_reference;
 mod metadata_hostile;
 mod metadata_hostile_bodies;

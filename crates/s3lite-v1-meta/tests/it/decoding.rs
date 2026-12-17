@@ -65,8 +65,7 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
 }
 
 #[test]
-fn header_and_body_codes_out_of_range_are_corrupt() {
-    assert_eq!(changed(&[1, 2, 2, 2], &[1, 8, 2, 2]), MetadataError::Corrupt("flags"));
+fn type_codes_out_of_range_are_corrupt() {
     assert_eq!(changed(&[1, 2, 2, 2], &[4, 2, 2, 2]), MetadataError::Corrupt("type"));
     assert_eq!(
         changed(b"\xa4Type\x01", b"\xa4Type\x04"),

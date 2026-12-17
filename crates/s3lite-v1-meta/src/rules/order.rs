@@ -76,6 +76,11 @@ pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usiz
     place(journal, entry, max_versions, replace)
 }
 
+/// Puts the entry in the place of the version at `at`, whatever its id: a changed time sorts the list again.
+pub(crate) fn put_at(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    retime(journal, at, entry);
+}
+
 /// Adds the entry as a write of metadata does: the version of the same id is replaced where it stands and everything of
 /// the journal that is not the entry stays, inline data included.
 pub(crate) fn put(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {

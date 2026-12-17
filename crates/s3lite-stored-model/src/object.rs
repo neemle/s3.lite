@@ -15,10 +15,10 @@ pub enum ChecksumAlgorithm {
 pub struct Erasure {
     pub coding: CodingAlgorithm,
     pub checksum: ChecksumAlgorithm,
-    pub data_shards: u8,
-    pub parity_shards: u8,
+    pub data_shards: usize,
+    pub parity_shards: usize,
     pub block_size: i64,
-    pub shard_index: u8,
+    pub shard_index: usize,
     pub distribution: Vec<u8>,
 }
 

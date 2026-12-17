@@ -48,8 +48,8 @@ fn prepared_marker(naming: &V1Naming, mut marker: DeleteMarker) -> Result<Versio
 fn shards(version: &Version) -> ShardCounts {
     match version {
         Version::Object(object) => ShardCounts {
-            parity: object.erasure.parity_shards,
-            data: object.erasure.data_shards,
+            parity: object.erasure.parity_shards as u8,
+            data: object.erasure.data_shards as u8,
         },
         _ => ShardCounts::default(),
     }
