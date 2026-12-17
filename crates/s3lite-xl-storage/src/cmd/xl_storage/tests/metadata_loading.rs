@@ -7,7 +7,9 @@ use crate::cmd::xl_storage::metadata_format::metadata_format;
 use s3lite_msgp as msgp;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{MetadataError, StoredRecord};
-use s3lite_types::cmd::{XlMetaSettings, XlMetaV2, XlMetaV2Version};
+use s3lite_types::cmd::{
+    FileInfo, FileInfoOpts, FileInfoRequest, XlMetaSettings, XlMetaV2, XlMetaV2Version, get_file_info,
+};
 
 /// A header as both sides hold it.
 type Header = ([u8; 16], i64, [u8; 4], u8, u8, u8, u8);
@@ -53,6 +55,36 @@ pub(super) fn agree_under(settings: XlMetaSettings, record: &[u8], case: &str) {
     let format = metadata_format(settings);
     let server = of_server(XlMetaV2::with_settings(settings), record);
     assert_eq!(of_codec(format.read_stored(record)), server, "{case}");
+    reads_agree(settings, record, case);
+}
+
+/// The answer to a read as both sides show it, or the words of the error.
+fn shown(answer: anyhow::Result<FileInfo>) -> Result<String, String> {
+    let value = answer.map(|info| serde_json::to_value(info).unwrap().to_string());
+    value.map_err(|error| error.to_string())
+}
+
+/// The reads of a drive with the given settings are answered as the server's reader answered them.
+pub(super) fn reads_agree(settings: XlMetaSettings, record: &[u8], case: &str) {
+    let format = metadata_format(settings);
+    for version_id in ["", "null", VERSION_A, VERSION_B] {
+        for free in [false, true] {
+            let request = FileInfoRequest {
+                volume: "photos",
+                path: "obj",
+                version_id,
+                incl_free_vers: free,
+                all_parts: true,
+            };
+            let options = FileInfoOpts {
+                incl_free_versions: free,
+                data: true,
+            };
+            let server = get_file_info(record, "photos", "obj", version_id, options);
+            let found = format.file_info(record, &request, true);
+            assert_eq!(shown(found), shown(server), "{case}: id {version_id:?}, free {free}");
+        }
+    }
 }
 
 /// Every byte of `payload` changed in turn, and every cut of it.

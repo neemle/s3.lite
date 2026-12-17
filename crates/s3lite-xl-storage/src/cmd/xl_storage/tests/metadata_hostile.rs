@@ -1,7 +1,7 @@
 //! Records no server writes, against the server's own loader and cleaning: nesting at the limit of the decoder, every
 //! string form of a key, keys and records that stand twice, a key beside an alias of it.
 use super::metadata_hostile_bodies::{Entry, FORMS, bin, list, map, map_as, nested, nil, number, text, uuid};
-use super::metadata_loading::{agree, versions_map, wrapped};
+use super::metadata_loading::{agree, reads_agree, versions_map, wrapped};
 use super::metadata_port::{DIR_A, agree as same_cleaning, block, framed, object_record, open};
 use super::*;
 
@@ -40,6 +40,7 @@ async fn an_unknown_field_nested_up_to_the_limit_loses_nothing() {
             let beside = [vec![unknown], version(1, "V2Obj", map(&held()))].concat();
             for body in [map(&version(1, "V2Obj", inside)), map(&beside)] {
                 let case = format!("depth {depth}, maps {maps}");
+                reads_agree(drive.host.xl_meta_settings(), &indexed(&drive, 3, &body), &case);
                 same_cleaning(&drive, &dir, &indexed(&drive, 3, &body), &case).await;
             }
         }
