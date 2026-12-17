@@ -61,3 +61,30 @@ jobs:
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
+  regions:
+    name: tmp / regions of the codec never run
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: cov-regions
+          target-cache: "false"
+      - name: Unit run of the codec with a report
+        env:
+          COV_BRANCH: "1"
+        run: scripts/cov_run.sh pkg s3lite-v1-meta --unit --no-ratchet --html
+      - name: Regions never run
+        if: always()
+        run: |
+          for f in read project; do
+            echo "== $f"
+            grep -n "class='red\|class='.*uncovered\|<span class=.red" ".check/cov/s3lite-v1-meta/html/coverage/work/crates/s3lite-v1-meta/src/stored/$f.rs.html" | sed 's/<[^>]*>//g' | head -40 || true
+            find .check/cov -name "$f.rs.html" | head -3
+          done
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
