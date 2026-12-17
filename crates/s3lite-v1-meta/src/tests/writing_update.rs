@@ -8,7 +8,7 @@ use s3lite_stored_model::{
 use s3lite_types::cmd::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 
-use super::writing_support::*;
+use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, same_add, same_update, server_update, settings};
 use crate::drive_format;
 use crate::write::update;
 

@@ -2,7 +2,7 @@
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::StorageError;
 
-use super::writing_support::*;
+use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, same_add, same_refusal, settings};
 use crate::drive_format;
 
 #[test]
