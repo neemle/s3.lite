@@ -1,5 +1,6 @@
 mod body;
 mod drive;
+mod delete;
 mod format;
 mod naming;
 mod rules;
