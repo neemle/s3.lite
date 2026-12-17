@@ -124,7 +124,8 @@ fn an_older_container_that_cannot_be_converted_is_refused() {
     assert_eq!(refused, MetadataError::Corrupt("type"));
     let empty = codec().decode(b"XL2 1   \x80").unwrap();
     assert!(empty.versions.is_empty());
-    assert!(codec().decode(b"XL2 1   \x80\x00").is_err());
+    // what follows the map is not read
+    assert!(codec().decode(b"XL2 1   \x80\x00").unwrap().versions.is_empty());
     assert!(codec().decode(b"XL2 \x01\x00\x01\x00\xc0").is_err());
 }
 
