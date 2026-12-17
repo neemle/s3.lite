@@ -1,7 +1,7 @@
 //! The `FileInfo` of a version: what the server answers with for the values it holds.
 use std::collections::HashMap;
 
-use anyhow::{Error, Result};
+use anyhow::Result;
 use s3lite_http::internal::http as headers;
 use s3lite_kernel::domain::kernel::metaprefix::{has_internal_prefix, has_internal_prefix_longer, to_logical};
 use s3lite_msgp::wire_string_from_bytes;
@@ -164,7 +164,7 @@ fn transition(system: &System, info: &mut FileInfo) {
     info.checksum = checksum.filter(|found| !found.is_empty()).cloned();
 }
 
-fn object(object: &Value, request: &FileInfoRequest<'_>) -> Result<FileInfo> {
+fn object(object: &Value, request: &FileInfoRequest<'_>) -> FileInfo {
     let mut info = FileInfo {
         volume: request.volume.to_string(),
         name: request.path.to_string(),
