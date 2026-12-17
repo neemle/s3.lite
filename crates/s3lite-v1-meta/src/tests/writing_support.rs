@@ -104,3 +104,30 @@ pub fn same_refusal(settings: XlMetaSettings, record: &[u8], file_info: &FileInf
     let refused = drive_format(settings).with_version(record, file_info).unwrap_err();
     assert_eq!(refused.to_string(), expected.to_string(), "{case}");
 }
+
+/// Both writers answer alike to the same record: the same bytes, or the same words of refusal.
+pub fn alike(expected: anyhow::Result<Vec<u8>>, found: anyhow::Result<Vec<u8>>, case: &str) {
+    match (expected, found) {
+        (Ok(expected), Ok(found)) => assert_eq!(found, expected, "{case}"),
+        (Err(expected), Err(found)) => assert_eq!(found.to_string(), expected.to_string(), "{case}"),
+        (expected, found) => panic!("{case}: the server {expected:?}, the codec {found:?}"),
+    }
+}
+
+/// What the two writers make of adding `file_info` to the same `record`.
+pub fn add_alike(settings: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
+    alike(
+        server_add(settings, record, file_info),
+        drive_format(settings).with_version(record, file_info),
+        case,
+    );
+}
+
+/// What the two writers make of updating the metadata of `file_info` in the same `record`.
+pub fn update_alike(settings: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
+    alike(
+        server_update(settings, record, file_info),
+        drive_format(settings).with_updated_metadata(record, file_info),
+        case,
+    );
+}
