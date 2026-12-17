@@ -258,6 +258,16 @@ fn a_decoded_journal_converts_only_the_name_the_server_looks_up() {
     }
 }
 
+fn request(version_id: &str, all_parts: bool) -> FileInfoRequest<'_> {
+    FileInfoRequest {
+        volume: "photos",
+        path: "obj",
+        version_id,
+        incl_free_vers: false,
+        all_parts,
+    }
+}
+
 #[test]
 fn a_read_without_parts_has_none() {
     let record = indexed(&[object(ID_A, NANOS)]);
