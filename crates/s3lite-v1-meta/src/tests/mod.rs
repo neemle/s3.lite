@@ -22,4 +22,5 @@ mod second;
 mod shapes;
 mod stored;
 mod support;
+mod user_metadata;
 mod wire;

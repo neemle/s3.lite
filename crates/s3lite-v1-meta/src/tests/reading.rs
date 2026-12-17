@@ -290,18 +290,3 @@ fn a_reader_that_panics_names_a_corrupt_file() {
     let error = guarded(&|| panic!("a record nothing foresaw")).unwrap_err();
     assert_eq!(error.to_string(), StorageError::FileCorrupt.to_string());
 }
-
-#[test]
-fn the_user_metadata_of_every_s3_client_keeps_its_namespace() {
-    let naming = crate::V1Naming::new(super::support::PREFIX, vec!["x-amz-internal-".to_string()])
-        .read_as(super::support::PREFIX);
-    let format = crate::V1MetadataFormat::new(naming, 10, super::support::now);
-    let user = [("x-amz-meta-a", "one"), ("x-other-meta-a", "two")];
-    let version = (header(3, ID_B, NANOS, 1, 0), object_body(ID_B, &[], &user));
-    let found = format
-        .file_info(&indexed(&[version]), &request("", true), false)
-        .unwrap();
-    let mut keys: Vec<&String> = found.metadata.keys().collect();
-    keys.sort();
-    assert_eq!(keys, ["x-amz-meta-a", "x-other-meta-a"]);
-}
