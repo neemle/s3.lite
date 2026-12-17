@@ -80,10 +80,12 @@ jobs:
       - name: Regions never run
         if: always()
         run: |
+          scripts/ci/reclaim.sh
           for f in read project; do
             echo "== $f"
-            grep -n "class='red\|class='.*uncovered\|<span class=.red" ".check/cov/s3lite-v1-meta/html/coverage/work/crates/s3lite-v1-meta/src/stored/$f.rs.html" | sed 's/<[^>]*>//g' | head -40 || true
-            find .check/cov -name "$f.rs.html" | head -3
+            p=$(find .check/cov -name "$f.rs.html" | head -1)
+            echo "$p"
+            grep -n "red" "$p" | sed 's/<[^>]*>//g' | head -40 || true
           done
       - name: Hand the checkout back to the runner user
         if: always()
