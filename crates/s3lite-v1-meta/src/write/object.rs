@@ -45,13 +45,13 @@ fn parts(found: &[ObjectPartInfo]) -> Parts {
     }
 }
 
-/// The internal entries the server does not keep: they only tell how to make a free version or what a call is for.
+/// The internal entries the server does not keep: they only tell how to make a free version or what a call is for. The
+/// server compares the logical (lower-case) spelling of a key with the canonical one of the healing and data-movement
+/// names, so those two never match; the comparison is kept as it is, as the bytes of a record are the server's.
 fn is_transient(logical: &str) -> bool {
     let reserved = |name: &str| format!("{RESERVED_METADATA_PREFIX_LOWER}{name}");
-    logical == reserved(TIER_FVID)
-        || logical == reserved(TIER_FV_MARKER)
-        || logical == X_SRV_HEALING.as_str()
-        || logical == X_SRV_DATA_MOV.as_str()
+    let skipped = [reserved(TIER_FVID), reserved(TIER_FV_MARKER), X_SRV_HEALING.clone(), X_SRV_DATA_MOV.clone()];
+    skipped.iter().any(|name| name == logical)
 }
 
 fn copy_metadata(object: &mut ObjectVersion, info: &FileInfo) {
