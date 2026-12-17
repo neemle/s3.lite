@@ -69,7 +69,10 @@ fn histories() -> Vec<Vec<Version>> {
     vec![
         vec![marker(ID_B, NANOS + 1, &REPLICATED, 0), object(ID_A, NANOS)],
         vec![object(ID_A, NANOS + 1), object([0; 16], NANOS), object(ID_B, 0)],
-        vec![(header(3, ID_B, 5, 1, 2), object_body(ID_B, &PURGED, &[("x-amz-storage-class", "REDUCED_REDUNDANCY")]))],
+        vec![(
+            header(3, ID_B, 5, 1, 2),
+            object_body(ID_B, &PURGED, &[("x-amz-storage-class", "REDUCED_REDUNDANCY")]),
+        )],
         vec![free(ID_B, NANOS + 1), object(ID_A, NANOS), free([3; 16], 1)],
         vec![free(ID_A, NANOS + 1), free(ID_B, NANOS)],
         Vec::new(),
