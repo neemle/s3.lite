@@ -135,3 +135,11 @@ fn the_repair_of_an_old_index_over_columns_of_another_length_is_the_server_s() {
 fn stored_body(pieces: Pieces<'_>) -> Vec<u8> {
     super::writing_repair::body(1_710_000_000, pieces)
 }
+
+#[test]
+fn an_entry_that_holds_no_version_is_refused_with_its_own_reason() {
+    let format = drive_format(open());
+    let record = indexed(&[(header(3, ID_A, NANOS, 1, 0), vec![0x80])]);
+    let entry = format.decode(&record).unwrap().versions.remove(0);
+    assert!(format.add(&mut Journal::default(), entry).is_err());
+}
