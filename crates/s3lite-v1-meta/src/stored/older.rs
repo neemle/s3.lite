@@ -10,7 +10,7 @@ use crate::body::{self, Value};
 use crate::naming::V1Naming;
 
 /// The bodies of these containers are read as bodies of this form.
-const BODIES: u8 = 1;
+pub(super) const BODIES: u8 = 1;
 const FIRST: &[u8] = b"1   ";
 const UNKNOWN: &str = "unknown major metadata version";
 

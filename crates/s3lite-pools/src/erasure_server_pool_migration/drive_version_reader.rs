@@ -1,6 +1,9 @@
 use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 use crate::erasure_server_pool_migration::drive_reading::DriveReading;
 
 // DriveVersionReader reads the version list of one object from one drive.
@@ -21,7 +24,7 @@ pub(super) async fn read(&self) -> DriveReading {
 // allParts=false omits part details, not free versions. Decode every
     // version before concluding absence, so corrupt metadata fails closed.
     fn decode(&self, buf: &[u8]) -> DriveReading {
-        match get_all_file_info_versions(buf, self.object.bucket, self.object.object, false) {
+        match drive_format(XlMetaSettings::default()).all_versions(buf, self.object.bucket, self.object.object, false) {
             Ok(file_info_versions) => DriveReading::Readable(file_info_versions.versions),
             Err(err) => DriveReading::Failed(err),
         }

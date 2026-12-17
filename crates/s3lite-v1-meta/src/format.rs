@@ -1,6 +1,6 @@
-use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_ports::ports::metadata::{MetadataFormat, VersionsFailure};
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
-use s3lite_types::cmd::{FileInfo, FileInfoRequest};
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
@@ -88,5 +88,47 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn file_info(&self, record: &[u8], request: &FileInfoRequest<'_>, data: bool) -> anyhow::Result<FileInfo> {
         stored::file_info(&self.naming, record, request, data)
+    }
+
+    fn all_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        all_parts: bool,
+    ) -> anyhow::Result<FileInfoVersions> {
+        stored::all_versions(&self.naming, record, volume, path, all_parts)
+    }
+
+    fn file_info_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        incl_free_versions: bool,
+    ) -> anyhow::Result<FileInfoVersions> {
+        stored::file_info_versions(&self.naming, record, volume, path, incl_free_versions)
+    }
+
+    fn list_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        all_parts: bool,
+    ) -> Result<Vec<FileInfo>, VersionsFailure> {
+        stored::listed(&self.naming, record, volume, path, all_parts)
+    }
+
+    fn latest_is_delete_marker(&self, record: &[u8]) -> bool {
+        stored::latest_is_delete_marker(&self.naming, record)
+    }
+
+    fn all_free_versions(&self, record: &[u8]) -> bool {
+        stored::all_free_versions(&self.naming, record)
+    }
+
+    fn shows_in_listing(&self, record: &[u8]) -> bool {
+        stored::shows_in_listing(record)
     }
 }

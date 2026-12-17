@@ -8,9 +8,9 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use crate::cmd::{context_canceled, internal_log_once_if};
 use s3lite_metacache::cmd::MetaCacheEntry;
-use s3lite_types::cmd::{
-    StorageError, XL_STORAGE_FORMAT_FILE_V1, is_indexed_meta_v2,
-};
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::{StorageError, XL_STORAGE_FORMAT_FILE_V1, XlMetaSettings};
+use s3lite_v1_meta::drive_format;
 use s3lite_xl_storage::cmd::{XlStorage, disk_health_check_ok, lstat};
 use s3lite_ctx::Ctx;
 use futures::future::BoxFuture;
@@ -108,10 +108,9 @@ pub(super) fn count_returned(&mut self, metadata: &[u8]) {
         if self.options.limit <= 0 {
             return;
         }
-        if let Ok((Some(versions), _)) = is_indexed_meta_v2(metadata)
-            && !versions.all_hidden(true) {
-                self.objects_returned += 1;
-            }
+        if drive_format(XlMetaSettings::default()).shows_in_listing(metadata) {
+            self.objects_returned += 1;
+        }
     }
 
 pub(super) async fn out_send(&self, entry: MetaCacheEntry) -> Result<()> {

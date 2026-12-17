@@ -9,6 +9,9 @@ use futures::FutureExt;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::erasure_object::object_info_get_fn::ObjectInfoGetFn;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 // The object info reader of an erasure set as a func value.
 pub fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
@@ -72,11 +75,8 @@ pub fn join_errs(errs: &Vec<Option<Error>>) -> String {
 }
 
 pub fn file_info_from_raw(raw_file_info: &RawFileInfo, bucket: &str, object: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
-    get_file_info(raw_file_info.buf.as_deref().unwrap_or(&[]), bucket, object, "", FileInfoOpts {
-        data: read_data,
-        incl_free_versions,
-        ..Default::default()
-    })
+    let request = FileInfoRequest { volume: bucket, path: object, version_id: "", incl_free_vers: incl_free_versions, all_parts: true };
+    drive_format(XlMetaSettings::default()).file_info(raw_file_info.buf.as_deref().unwrap_or(&[]), &request, read_data)
 }
 
 // Reads the raw xl.meta of an object from one disk.

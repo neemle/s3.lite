@@ -11,13 +11,12 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
-use super::{block, counted, header, indexed, inline, loaded, older, project};
+use super::{FREE_VERSION, block, counted, header, indexed, inline, loaded, older, project};
 use crate::body;
 use crate::naming::V1Naming;
 
 /// The versions of a record before the index are read as bodies of this form.
 const OLDER_BODIES: u8 = 1;
-const FREE_VERSION: u8 = 1;
 
 /// The walk over the versions, newest first, looking for the version asked for.
 struct Scan<'request> {
@@ -90,7 +89,7 @@ impl<'request> Scan<'request> {
     }
 }
 
-fn failed(error: MetadataError) -> Error {
+pub(super) fn failed(error: MetadataError) -> Error {
     match error {
         MetadataError::Damaged => StorageError::FileCorrupt.into(),
         other => anyhow!(other.to_string()),
@@ -217,6 +216,11 @@ fn current(naming: &V1Naming, record: &[u8], request: &FileInfoRequest<'_>, data
 
 /// A record is untrusted: one that makes its reader panic is a corrupt file, as for the server.
 pub(crate) fn guarded(read: &dyn Fn() -> Result<FileInfo>) -> Result<FileInfo> {
+    unwound(read)
+}
+
+/// Any answer of a reader of untrusted records: a panic is a corrupt file.
+pub(crate) fn unwound<T>(read: &dyn Fn() -> Result<T>) -> Result<T> {
     match catch_unwind(AssertUnwindSafe(read)) {
         Ok(found) => found,
         Err(_) => Err(StorageError::FileCorrupt.into()),

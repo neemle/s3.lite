@@ -1,8 +1,7 @@
 use s3lite_kernel::domain::kernel::objnames::SLASH_PATH_SEPARATOR;
-use s3lite_types::cmd::{
-    FileInfo, FileInfoOpts, FileInfoRequest, FileInfoVersions, XlMetaV2, get_file_info, get_file_info_versions,
-    is_indexed_meta_v2, is_xl2_v1_format,
-};
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions, XlMetaSettings, XlMetaV2};
+use s3lite_v1_meta::{V1MetadataFormat, drive_format};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
 use crate::prelude::Result;
@@ -10,6 +9,11 @@ use crate::cmd::metacache_entries::constants::OS_MODE_DIR;
 use crate::cmd::metacache_entries::ListingSet;
 use crate::cmd::metacache_entries::MatchSide;
 use crate::cmd::metacache_entries::merge_entry::compare_version_lists;
+
+// The codec of the records an entry holds; it reads them as the server of the process does.
+fn format() -> V1MetadataFormat {
+    drive_format(XlMetaSettings::default())
+}
 
 // metaCacheEntry is an object or a directory within an unknown bucket.
 #[derive(Clone, Default)]
@@ -94,21 +98,7 @@ impl MetaCacheEntry {
         if let Some(cached) = &self.cached {
             return cached.is_latest_delete_marker();
         }
-        if !is_xl2_v1_format(&self.metadata) {
-            return false;
-        }
-        match is_indexed_meta_v2(&self.metadata) {
-            Ok((Some(meta), _)) => {
-                return meta.is_latest_delete_marker();
-            }
-            Err(_) => {
-                return true;
-            }
-            _ => {}
-        }
-        // Fall back...
-        let Ok(xl_meta) = self.xlmeta() else { return true };
-        xl_meta.is_latest_delete_marker()
+        format().latest_is_delete_marker(&self.metadata)
     }
 
 // isAllFreeVersions returns if all objects are free versions.
@@ -118,21 +108,7 @@ impl MetaCacheEntry {
         if let Some(cached) = &self.cached {
             return cached.versions.iter().all(|version| version.header.free_version());
         }
-        if !is_xl2_v1_format(&self.metadata) {
-            return false;
-        }
-        match is_indexed_meta_v2(&self.metadata) {
-            Ok((Some(meta), _)) => {
-                return meta.all_hidden(false);
-            }
-            Err(_) => {
-                return true;
-            }
-            _ => {}
-        }
-        // Fall back...
-        let Ok(xl_meta) = self.xlmeta() else { return true };
-        xl_meta.versions.iter().all(|version| version.header.free_version())
+        format().all_free_versions(&self.metadata)
     }
 
 // fileInfo returns the decoded metadata.
@@ -162,7 +138,8 @@ impl MetaCacheEntry {
             let request = FileInfoRequest { volume: bucket, path: &self.name, version_id: "", incl_free_vers: false, all_parts: true };
             return cached.to_file_info_for(&request);
         }
-        get_file_info(&self.metadata, bucket, &self.name, "", FileInfoOpts::default())
+        let request = FileInfoRequest { volume: bucket, path: &self.name, version_id: "", incl_free_vers: false, all_parts: true };
+        format().file_info(&self.metadata, &request, false)
     }
 
 // xlmeta returns the decoded metadata.
@@ -212,6 +189,6 @@ pub fn get_file_info_versions(&mut self, bucket: &str, incl_free_versions: bool)
             });
         }
         // Too small gains to reuse cache here.
-        get_file_info_versions(&self.metadata, bucket, &self.name, incl_free_versions)
+        format().file_info_versions(&self.metadata, bucket, &self.name, incl_free_versions)
     }
 }

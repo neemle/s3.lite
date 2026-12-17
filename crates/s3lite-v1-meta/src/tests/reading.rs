@@ -10,7 +10,7 @@ use super::reading_support::{
 use super::support::container;
 use crate::stored::read::guarded;
 
-const SYSTEM: [(&str, &str); 11] = [
+pub(super) const SYSTEM: [(&str, &str); 11] = [
     ("x-amz-storage-class", "STANDARD"),
     ("x-s3lite-internal-tier-free-marker", ""),
     ("x-s3lite-internal-inline-data", "true"),
@@ -23,7 +23,7 @@ const SYSTEM: [(&str, &str); 11] = [
     ("x-s3lite-internal-replication-status", "arn:x=PENDING;"),
     ("plain", "not internal"),
 ];
-const USER: [(&str, &str); 4] = [
+pub(super) const USER: [(&str, &str); 4] = [
     ("content-type", "text/plain"),
     ("x-amz-storage-class", "STANDARD"),
     ("X-Amz-Meta-X-Amz-Unencrypted-Content-Md5", "hidden"),
@@ -32,39 +32,39 @@ const USER: [(&str, &str); 4] = [
         "ongoing-request=\"false\", expiry-date=\"Mon, 01 Jan 2035 00:00:00 GMT\"",
     ),
 ];
-const PURGED: [(&str, &str); 3] = [
+pub(super) const PURGED: [(&str, &str); 3] = [
     ("x-s3lite-internal-purgestatus", "arn:x=PENDING;"),
     ("x-amz-storage-class", "REDUCED_REDUNDANCY"),
     ("x-s3lite-internal-crc", ""),
 ];
-const FREE: [(&str, &str); 4] = [
+pub(super) const FREE: [(&str, &str); 4] = [
     ("x-s3lite-internal-free-version", ""),
     ("x-s3lite-internal-transition-tier", "cold"),
     ("x-s3lite-internal-transitioned-object", "far"),
     ("x-s3lite-internal-transitioned-versionID", "7"),
 ];
-const REPLICATED: [(&str, &str); 3] = [
+pub(super) const REPLICATED: [(&str, &str); 3] = [
     ("x-s3lite-internal-replica-status", "REPLICA"),
     ("x-s3lite-internal-replica-timestamp", "2024-01-02T03:04:05+02:00"),
     ("x-s3lite-internal-replication-status", "arn:x=COMPLETED;"),
 ];
 
-fn object(id: [u8; 16], modified: i64) -> Version {
+pub(super) fn object(id: [u8; 16], modified: i64) -> Version {
     let head = header(3, id, modified, 1, 6);
     (head, object_body(id, &SYSTEM, &USER))
 }
 
-fn marker(id: [u8; 16], modified: i64, system: &[(&str, &str)], flags: u8) -> Version {
+pub(super) fn marker(id: [u8; 16], modified: i64, system: &[(&str, &str)], flags: u8) -> Version {
     (header(3, id, modified, 2, flags), marker_body(id, modified, system))
 }
 
-fn indexed(versions: &[Version]) -> Vec<u8> {
+pub(super) fn indexed(versions: &[Version]) -> Vec<u8> {
     let names = [TEXT_A, "null", "77777777-7777-7777-7777-777777777777"];
     container(&block(3, 3, versions), &section(&names))
 }
 
 /// Histories: a marker over objects, free versions before and behind them, only free versions, none.
-fn histories() -> Vec<Vec<Version>> {
+pub(super) fn histories() -> Vec<Vec<Version>> {
     let free = |id, at| marker(id, at, &FREE, 1);
     vec![
         vec![marker(ID_B, NANOS + 1, &REPLICATED, 0), object(ID_A, NANOS)],
@@ -110,7 +110,7 @@ fn every_form_of_header_and_body_is_read_as_the_server_reads_it() {
 }
 
 /// Bodies no server writes: a type without its record, no type, columns that do not fit, a version of the first form.
-fn odd_bodies() -> Vec<Vec<u8>> {
+pub(super) fn odd_bodies() -> Vec<Vec<u8>> {
     let mut found = vec![
         body(1, "DelObj", map(&[])),
         body(2, "V2Obj", map(&[])),
@@ -203,7 +203,7 @@ fn the_oldest_document_and_other_bytes_are_read_by_the_reader_of_the_older_forms
 }
 
 /// The keys an internal entry can stand under, in every order, beside each other.
-fn aliased(name: &str, values: [&'static str; 3]) -> Vec<Vec<(String, &'static str)>> {
+pub(super) fn aliased(name: &str, values: [&'static str; 3]) -> Vec<Vec<(String, &'static str)>> {
     let keys = ["x-minio-internal-", "x-other-internal-", PREFIXED];
     let orders = [[0, 1, 2], [2, 0, 1], [1, 2, 0], [0, 2, 1], [1, 0, 2], [2, 1, 0]];
     let entry = |at: usize| (format!("{}{name}", keys[at]), values[at]);
@@ -212,7 +212,7 @@ fn aliased(name: &str, values: [&'static str; 3]) -> Vec<Vec<(String, &'static s
     found
 }
 
-const PREFIXED: &str = "x-s3lite-internal-";
+pub(super) const PREFIXED: &str = "x-s3lite-internal-";
 
 #[test]
 fn a_key_beside_its_alias_is_looked_up_as_the_server_does() {

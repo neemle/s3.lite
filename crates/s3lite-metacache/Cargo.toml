@@ -22,6 +22,7 @@ s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-v1-meta = { path = "../s3lite-v1-meta" }
 
 anyhow = { workspace = true }
 async-trait = { workspace = true }

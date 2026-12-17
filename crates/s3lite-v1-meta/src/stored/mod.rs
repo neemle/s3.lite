@@ -3,12 +3,14 @@
 mod derived;
 mod header;
 mod inline;
+mod listing;
 mod loaded;
 mod names;
 mod older;
 mod project;
 pub(crate) mod read;
 mod values;
+mod walk;
 
 use anyhow::anyhow;
 use s3lite_msgp as msgp;
@@ -17,8 +19,10 @@ use xxhash_rust::xxh64::xxh64;
 
 use crate::naming::V1Naming;
 
+pub(crate) use listing::{all_versions, file_info_versions, listed};
 pub(crate) use names::of as names;
 pub(crate) use read::file_info;
+pub(crate) use walk::{all_free_versions, latest_is_delete_marker, shows_in_listing};
 
 const MAGIC: &[u8] = b"XL2 ";
 const MAJOR: u16 = 1;
@@ -29,6 +33,7 @@ const CHECKSUM: u8 = 0xce;
 const OBJECT: u8 = 1;
 const DELETE_MARKER: u8 = 2;
 const LEGACY: u8 = 3;
+const FREE_VERSION: u8 = 1;
 
 fn refused(error: impl std::fmt::Display) -> MetadataError {
     MetadataError::Refused(error.to_string())
@@ -72,7 +77,7 @@ fn counted(block: &[u8]) -> Result<(u8, u8, usize, &[u8]), MetadataError> {
     Ok((headers, bodies, count, rest))
 }
 
-fn versions(naming: &V1Naming, block: &[u8]) -> Result<Vec<StoredVersion>, MetadataError> {
+fn versions(naming: &V1Naming, block: &[u8]) -> Result<(Vec<StoredVersion>, u8), MetadataError> {
     let (headers, bodies, count, mut rest) = counted(block)?;
     let mut found = Vec::with_capacity(count);
     for _ in 0..count {
@@ -83,17 +88,22 @@ fn versions(naming: &V1Naming, block: &[u8]) -> Result<Vec<StoredVersion>, Metad
         let body = body.to_vec();
         found.push(loaded::indexed(naming, bodies, StoredVersion { header, body })?);
     }
-    Ok(found)
+    Ok((found, bodies))
 }
 
-pub(crate) fn read(naming: &V1Naming, record: &[u8]) -> Result<StoredRecord, MetadataError> {
+/// The record as the server holds it after loading it, and the form of its bodies.
+pub(crate) fn read_bodied(naming: &V1Naming, record: &[u8]) -> Result<(StoredRecord, u8), MetadataError> {
     let Some(rest) = indexed(record) else {
-        return older::read(naming, record);
+        return older::read(naming, record).map(|stored| (stored, older::BODIES));
     };
     let (block, section) = block(rest)?;
     let inline = inline::loaded(section);
-    let versions = versions(naming, block)?;
-    Ok(StoredRecord { versions, inline })
+    let (versions, bodies) = versions(naming, block)?;
+    Ok((StoredRecord { versions, inline }, bodies))
+}
+
+pub(crate) fn read(naming: &V1Naming, record: &[u8]) -> Result<StoredRecord, MetadataError> {
+    read_bodied(naming, record).map(|(stored, _)| stored)
 }
 
 fn written(record: &StoredRecord, inline: &[u8]) -> Vec<u8> {
