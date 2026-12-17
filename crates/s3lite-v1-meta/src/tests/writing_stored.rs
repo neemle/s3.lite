@@ -1,7 +1,7 @@
 //! Records that only odd writes leave: what the server's listers, readers and writers make of them, the port makes of
 //! them in the same words, so that a version is never lost to a scan or carried into a record the readers refuse.
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::Journal;
+use s3lite_stored_model::{Journal, MetadataError, UnreadableVersion, Version};
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::XlMetaV2;
 
@@ -139,7 +139,13 @@ fn stored_body(pieces: Pieces<'_>) -> Vec<u8> {
 #[test]
 fn an_entry_that_holds_no_version_is_refused_with_its_own_reason() {
     let format = drive_format(open());
-    let record = indexed(&[(header(3, ID_A, NANOS, 1, 0), vec![0x80])]);
-    let entry = format.decode(&record).unwrap().versions.remove(0);
-    assert!(format.add(&mut Journal::default(), entry).is_err());
+    let mut entry = format.decode(&epoch_record()).unwrap().versions.remove(1);
+    entry.version = Version::Unreadable(UnreadableVersion {
+        id: entry.listed.id,
+        modified_ns: entry.listed.modified_ns,
+        kind: entry.listed.kind,
+        reason: MetadataError::Corrupt("type"),
+        body: Vec::new(),
+    });
+    assert_eq!(format.add(&mut Journal::default(), entry), Err(MetadataError::Corrupt("type")));
 }
