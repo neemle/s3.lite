@@ -69,11 +69,17 @@ pub(crate) fn with_renamed_version(
     let old_data_dir = replaced_data(&journal, info).filter(|_| !healing).unwrap_or_default();
     if !healing {
         // A version that reads the shard under the key of the replaced one through its data directory keeps its bytes: it
-        // gets them under its own id where the write is to put other bytes under that key.
+        // gets them under the ids it looks up where the write is to put other bytes under that key. Where such an id is
+        // in use by another version, the copy would be read by that one, so the rename is refused: nothing is lost then.
         if !info.deleted && write::carries_data(info) {
             let requested = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
             let own = identifier(requested).ok().map(VersionId);
-            inline::separate_readers(&mut journal, requested.as_bytes(), own);
+            inline::separate_readers(&mut journal, requested.as_bytes(), own, info.data_dir.as_bytes()).map_err(|taken| {
+                anyhow::anyhow!(
+                    "the shard of version {requested} is read by a version through its data directory, and {} is in use by another",
+                    String::from_utf8_lossy(&taken)
+                )
+            })?;
         }
         // The data the replaced version had inline goes whether or not another version keeps its data in the same
         // directory: only the directory is protected then, and a stale shard under the id would be read ahead of the new

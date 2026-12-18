@@ -11,7 +11,7 @@ use super::deleting::{apart, inline};
 use super::deleting_state::with_legacy;
 use super::deleting_support::{record_of, tiered};
 use super::merge_alike::{codec_list, server_list};
-use super::support::{TIME, file, internal, pieces};
+use super::support::{TIME, file, internal, pair, pieces};
 use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
 use crate::drive_format;
 use crate::rules::rank::Header;
@@ -133,6 +133,41 @@ fn the_revision_of_a_version_of_the_first_form_and_of_one_that_cannot_be_read_is
             for (version, entry) in versions.iter().zip(&entries) {
                 assert_eq!(format.revision(entry), expected(version, XL_META_VERSION), "{case}");
             }
+        }
+    }
+}
+
+/// A marker whose replication time is spelled by two vendors, each with another offset, in the order given.
+fn doubly_replicated_marker(spellings: [&str; 2]) -> Version {
+    let marker = DeleteMarker {
+        id: VersionId([1; 16]),
+        modified_ns: TIME,
+        system: Some(vec![
+            pair(&format!("{}replication-timestamp", spellings[0]), "2023-01-02T03:04:05.500+02:00"),
+            pair(&format!("{}replication-timestamp", spellings[1]), "2023-01-02T03:04:05.250-03:00"),
+        ]),
+    };
+    Version::DeleteMarker(marker)
+}
+
+#[test]
+fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_finds_after_it_loads_and_hashes() {
+    let setup = settings(prefixes()[0], i64::MAX);
+    let format = drive_format(setup);
+    let spellings = ["x-minio-internal-", "x-acme-internal-", "x-s3lite-internal-", "x-amz-internal-"];
+    for (first, second) in spellings.iter().flat_map(|first| spellings.iter().map(move |second| (first, second))) {
+        if first == second {
+            continue;
+        }
+        for metadata_version in [1, 2, 3] {
+            let record = stored(doubly_replicated_marker([first, second]), 7, metadata_version);
+            let version = server_list(setup, &Some(record.clone())).remove(0);
+            let entry = format.decode(&record).unwrap().versions.remove(0);
+            assert_eq!(
+                format.revision(&entry),
+                expected(&version, metadata_version),
+                "{first} then {second}, metadata version {metadata_version}"
+            );
         }
     }
 }
