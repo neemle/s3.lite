@@ -215,7 +215,9 @@ fn the_metadata_of_a_destination_is_read_as_v2_and_a_record_that_cannot_be_read_
     assert!(!preserved, "a corrupt meta does not become legacy data");
     assert!(record.is_empty(), "a heal writes the object again, so the record that cannot be decoded is dropped");
 
-    let (record, preserved) = drive.parse_dst_meta(&ctx, b"hello", path, false).unwrap();
-    assert!(!preserved, "content of no known format is dropped");
-    assert!(record.is_empty(), "nothing is carried over from content of no known format");
+    let error = drive.parse_dst_meta(&ctx, b"hello", path, false).unwrap_err();
+    assert!(is(&error, StorageError::FileCorrupt), "content of no known format is no destination to start from: {error:#}");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, b"hello", path, true).unwrap();
+    assert!(!preserved, "content of no known format is not legacy data");
+    assert!(record.is_empty(), "a heal drops it");
 }
