@@ -33,11 +33,6 @@ pub(super) fn replace_object(
     object: Box<ObjectVersion>,
 ) -> anyhow::Result<()> {
     let entry = format.sealer().changed_object(object, journal.versions[at].writer_stamp);
-    relist(journal, at, entry)
-}
-
-/// Puts the changed entry in the place of the one at `at`; refused where it would be listed under an id another version has.
-fn relist(journal: &mut Journal, at: usize, entry: VersionEntry) -> anyhow::Result<()> {
     let relisted = entry.listed.id != journal.versions[at].listed.id;
     if relisted && journal.versions.iter().any(|held| held.listed.id == entry.listed.id) {
         return Err(anyhow::anyhow!("the version cannot be listed under the id of its body: another version has it"));
@@ -46,16 +41,10 @@ fn relist(journal: &mut Journal, at: usize, entry: VersionEntry) -> anyhow::Resu
     Ok(())
 }
 
-/// Puts a delete marker a delete changed in the place of the entry at `at`, sorted as the server sorts it. A marker is
-/// listed under the id of its body as an object is, and is refused the same way.
-pub(super) fn replace_marker(
-    format: &V1MetadataFormat,
-    journal: &mut Journal,
-    at: usize,
-    marker: DeleteMarker,
-) -> anyhow::Result<()> {
+/// Puts a delete marker a delete changed in the place of the entry at `at`, sorted as the server sorts it.
+pub(super) fn replace_marker(format: &V1MetadataFormat, journal: &mut Journal, at: usize, marker: DeleteMarker) {
     let entry = format.sealer().changed_marker(marker, journal.versions[at].writer_stamp);
-    relist(journal, at, entry)
+    order::put_at(journal, at, entry);
 }
 
 /// The delete marker a delete leaves, with the state of replication it carries; none when it leaves none.
