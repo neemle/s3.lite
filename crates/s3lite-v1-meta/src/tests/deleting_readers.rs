@@ -7,7 +7,6 @@ use s3lite_ports::ports::metadata::MetadataFormat;
 use super::deleting::{inline, placed};
 use super::deleting_review::id_of;
 use super::deleting_support::{record_of, removal, removal_of_tiered, tiered};
-use super::support::{file, pieces};
 use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, settings};
 use crate::drive_format;
 
@@ -29,11 +28,9 @@ fn a_shard_is_kept_for_the_version_that_reads_it_by_the_id_of_its_body() {
     let format = drive_format(setup);
     let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST)]);
     // the header of the version that reads it lists another id than its body has, and a shard is kept under that other id
-    let mut entries = pieces(&record);
-    let (from, to) = (id_of(SECOND).0, id_of(THIRD).0);
-    let at = entries[0].0.windows(16).position(|window| window == from).unwrap();
-    entries[0].0[at..at + 16].copy_from_slice(&to);
-    let mut journal = format.decode(&file(3, 3, &entries)).unwrap();
+    let mut journal = format.decode(&record).unwrap();
+    let reader = journal.versions.iter_mut().find(|entry| entry.listed.id == id_of(SECOND)).unwrap();
+    reader.listed.id = id_of(THIRD);
     format.set_inline_shard(&mut journal, id_of(THIRD), vec![9; 3]);
     let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(FIRST)], false).unwrap();
     let after = format.decode(&deleted.record.unwrap()).unwrap();
