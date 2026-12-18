@@ -50,7 +50,7 @@ async fn a_range_of_an_encrypted_compressed_object_uses_the_sealed_index() {
     let start = block + 3;
     let end = start + 6;
     let headers = no_headers();
-    let found = CompressedStart::locate(host, &object, start as i64, Some(&headers)).await;
+    let found = CompressedStart::locate(host, &object, start as i64, Some(&headers)).await.unwrap();
     assert_eq!(found.part_skip, 3);
     assert!(found.decrypt_skip > 0);
     let range = HTTPRangeSpec {
@@ -90,6 +90,6 @@ async fn a_range_of_an_encrypted_compressed_object_uses_the_sealed_index() {
     assert_eq!(bytes, plain);
 
     object.parts[0].index.pop();
-    let fallback = CompressedStart::locate(host, &object, start as i64, Some(&headers)).await;
+    let fallback = CompressedStart::locate(host, &object, start as i64, Some(&headers)).await.unwrap();
     assert_eq!((fallback.compressed_offset, fallback.part_skip), (0, start as i64));
 }

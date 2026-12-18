@@ -52,6 +52,8 @@ mod cmd_object_api_utils_get_compressed_offsets;
 pub use cmd_object_api_utils_get_compressed_offsets::*;
 mod compression_index_decrypt;
 pub use compression_index_decrypt::*;
+mod stored_transform;
+pub use stored_transform::*;
 mod cmd_object_api_utils_has_space_for;
 pub use cmd_object_api_utils_has_space_for::*;
 mod cmd_shared_with_handlers;
