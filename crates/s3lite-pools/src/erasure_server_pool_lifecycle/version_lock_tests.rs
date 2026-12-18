@@ -10,17 +10,33 @@ use super::version_lock::{lock_revisions_ordered, replication_states_agree, set_
 use crate::internal::bucket::object::lock as objectlock;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::{Listed, MetadataError, ShardCounts, UnreadableVersion, Version, VersionEntry, VersionFlags, VersionId, VersionKind};
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
-fn version(id: u8, mod_time: i64, meta: &[u8]) -> XlMetaV2ShallowVersion {
-    XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { version_id: [id; 16], mod_time, flags: XlFlags(0), ..Default::default() }, meta: meta.to_vec() }
+// A version of the history whose body cannot be read: the drives tell versions of the kind apart by their bytes alone.
+fn listed_with(id: u8, mod_time: i64, flags: VersionFlags, meta: &[u8]) -> VersionEntry {
+    let listed = Listed { id: VersionId([id; 16]), modified_ns: mod_time, kind: VersionKind::Object };
+    let version = Version::Unreadable(UnreadableVersion { id: listed.id, modified_ns: mod_time, kind: listed.kind, reason: MetadataError::Damaged, body: meta.to_vec() });
+    VersionEntry { version, listed, fingerprint: [0; 4], flags, shards: ShardCounts::default(), writer_stamp: 0, carried: None }
 }
 
-fn free_version(id: u8, mod_time: i64) -> XlMetaV2ShallowVersion {
-    XlMetaV2ShallowVersion { header: XlMetaV2VersionHeader { version_id: [id; 16], mod_time, flags: XL_FLAG_FREE_VERSION, ..Default::default() }, meta: Vec::new() }
+fn version(id: u8, mod_time: i64, meta: &[u8]) -> VersionEntry {
+    listed_with(id, mod_time, VersionFlags::default(), meta)
 }
 
-fn drives(lists: Vec<Vec<XlMetaV2ShallowVersion>>) -> DriveMetas {
-    DriveMetas { meta_versions: vec![XL_META_VERSION; lists.len()], meta_v: XL_META_VERSION, metas: lists, ..Default::default() }
+fn free_version(id: u8, mod_time: i64) -> VersionEntry {
+    listed_with(id, mod_time, VersionFlags { free_version: true, ..Default::default() }, &[])
+}
+
+fn format() -> impl MetadataFormat {
+    drive_format(XlMetaSettings::default())
+}
+
+fn drives(lists: Vec<Vec<VersionEntry>>) -> DriveMetas {
+    let revisions = lists.iter().map(|list| list.iter().map(|entry| format().revision(entry)).collect()).collect();
+    DriveMetas { metas: lists, revisions, ..Default::default() }
 }
 
 fn is_read_quorum(error: &Error) -> bool {
@@ -31,10 +47,10 @@ fn is_read_quorum(error: &Error) -> bool {
 fn a_history_that_the_majority_of_the_drives_holds_is_the_history_of_the_object() {
     // a drive may list a version twice (an older write of it under the newer one): the first listing counts
     let history = || vec![version(1, 30, b"a"), version(2, 20, b"b"), version(2, 15, b"b-older"), free_version(9, 10)];
-    let held = authoritative_history(&Ctx::background(), &drives(vec![history(), history(), history()]), 2, &|_, _| 2).unwrap().expect("a history");
-    assert_eq!(held.iter().filter(|ver| !ver.header.free_version()).count(), 2);
+    let held = authoritative_history(&Ctx::background(), &drives(vec![history(), history(), history()]), 2, &|_| 2).unwrap().expect("a history");
+    assert_eq!(held.iter().filter(|ver| !ver.flags.free_version).count(), 2);
 
-    let nothing = authoritative_history(&Ctx::background(), &drives(vec![Vec::new(), Vec::new(), Vec::new()]), 2, &|_, _| 2).unwrap();
+    let nothing = authoritative_history(&Ctx::background(), &drives(vec![Vec::new(), Vec::new(), Vec::new()]), 2, &|_| 2).unwrap();
     assert!(nothing.is_none(), "no live version: no history");
 }
 
@@ -42,10 +58,10 @@ fn a_history_that_the_majority_of_the_drives_holds_is_the_history_of_the_object(
 fn a_history_that_the_drives_cannot_tell_is_refused_with_the_read_quorum() {
     // three drives, three revisions of the version
     let scattered = drives(vec![vec![version(1, 30, b"a")], vec![version(1, 30, b"b")], vec![version(1, 30, b"c")]]);
-    assert!(is_read_quorum(&authoritative_history(&Ctx::background(), &scattered, 2, &|_, _| 1).unwrap_err()));
+    assert!(is_read_quorum(&authoritative_history(&Ctx::background(), &scattered, 2, &|_| 1).unwrap_err()));
     // the revision is held by the majority, but not by as many drives as its erasure set reads
     let same = || vec![version(1, 30, b"a")];
-    assert!(is_read_quorum(&authoritative_history(&Ctx::background(), &drives(vec![same(), same(), same()]), 2, &|_, _| 4).unwrap_err()));
+    assert!(is_read_quorum(&authoritative_history(&Ctx::background(), &drives(vec![same(), same(), same()]), 2, &|_| 4).unwrap_err()));
 }
 
 #[test]
@@ -53,13 +69,13 @@ fn a_history_is_not_read_for_a_request_that_is_over() {
     let same = || vec![version(1, 30, b"a")];
     let ended = Ctx::background().child();
     ended.cancel();
-    let error = authoritative_history(&ended, &drives(vec![same(), same(), same()]), 2, &|_, _| 2).unwrap_err();
+    let error = authoritative_history(&ended, &drives(vec![same(), same(), same()]), 2, &|_| 2).unwrap_err();
     assert!(s3lite_ctx::is_canceled(&error));
 
     // the request ends while the quorum of the revisions is asked
     let ctx = Ctx::background().child();
     let canceler = ctx.clone();
-    let error = authoritative_history(&ctx, &drives(vec![same(), same(), same()]), 2, &|_, _| {
+    let error = authoritative_history(&ctx, &drives(vec![same(), same(), same()]), 2, &|_| {
         canceler.cancel();
         2
     })
@@ -71,24 +87,26 @@ fn a_history_is_not_read_for_a_request_that_is_over() {
 fn the_merge_of_a_history_holds_each_accepted_revision_once_and_nothing_else_but_free_versions() {
     let first = version(1, 30, b"a");
     let second = version(2, 20, b"b");
-    let accepted = HashMap::from([(first.header.version_id, version_revision(&first, XL_META_VERSION)), (second.header.version_id, version_revision(&second, XL_META_VERSION))]);
-    verify_merged(&[first.clone(), free_version(9, 5), second.clone()], &accepted, XL_META_VERSION).unwrap();
-    assert!(is_read_quorum(&verify_merged(&[first.clone(), first.clone(), second.clone()], &accepted, XL_META_VERSION).unwrap_err()), "a version twice");
-    assert!(is_read_quorum(&verify_merged(&[first.clone(), version(3, 10, b"c"), second.clone()], &accepted, XL_META_VERSION).unwrap_err()), "a version that was not accepted");
-    assert!(is_read_quorum(&verify_merged(&[first.clone(), version(2, 20, b"another revision")], &accepted, XL_META_VERSION).unwrap_err()), "another revision of an accepted version");
-    assert!(is_read_quorum(&verify_merged(&[first], &accepted, XL_META_VERSION).unwrap_err()), "an accepted version that the merge lost");
+    let accepted = HashMap::from([(first.listed.id.0, format().revision(&first)), (second.listed.id.0, format().revision(&second))]);
+    let verify = |merged: &[VersionEntry]| verify_merged(&format(), merged, &accepted);
+    verify(&[first.clone(), free_version(9, 5), second.clone()]).unwrap();
+    assert!(is_read_quorum(&verify(&[first.clone(), first.clone(), second.clone()]).unwrap_err()), "a version twice");
+    assert!(is_read_quorum(&verify(&[first.clone(), version(3, 10, b"c"), second.clone()]).unwrap_err()), "a version that was not accepted");
+    assert!(is_read_quorum(&verify(&[first.clone(), version(2, 20, b"another revision")]).unwrap_err()), "another revision of an accepted version");
+    assert!(is_read_quorum(&verify(&[first]).unwrap_err()), "an accepted version that the merge lost");
 }
 
 #[test]
 fn a_version_is_in_the_merge_only_as_its_accepted_revision_and_a_free_version_always() {
     let accepted_one = version(1, 30, b"a");
-    let key = version_revision(&accepted_one, XL_META_VERSION);
-    let accepted = HashMap::from([(accepted_one.header.version_id, key.clone())]);
-    assert!(accepted_version(&free_version(9, 5), &RevisionKey::default(), &accepted).is_some());
-    assert!(accepted_version(&accepted_one, &key, &accepted).is_some());
+    let key = format().revision(&accepted_one);
+    let accepted = HashMap::from([(accepted_one.listed.id.0, key)]);
+    assert!(accepted_version(&free_version(9, 5), &None, &accepted).is_some());
+    assert!(accepted_version(&accepted_one, &Some(key), &accepted).is_some());
     let other = version(1, 30, b"another revision");
-    assert!(accepted_version(&other, &version_revision(&other, XL_META_VERSION), &accepted).is_none(), "a revision that is not the accepted one");
-    assert!(accepted_version(&version(7, 1, b"x"), &key, &accepted).is_none(), "a version that is not accepted at all");
+    assert!(accepted_version(&other, &Some(format().revision(&other)), &accepted).is_none(), "a revision that is not the accepted one");
+    assert!(accepted_version(&accepted_one, &None, &accepted).is_none(), "a version that its drive lists again");
+    assert!(accepted_version(&version(7, 1, b"x"), &Some(key), &accepted).is_none(), "a version that is not accepted at all");
 }
 
 fn copy(index: usize, change: impl Fn(&mut ObjectInfo)) -> PoolObjInfo {
@@ -230,6 +248,6 @@ fn a_history_that_the_merge_cannot_hold_whole_is_refused_with_the_read_quorum() 
     // first and drops the newer one from their streams, so the history it gives is not the one the drives hold
     let newest_first = || vec![version(1, 30, b"a"), version(2, 20, b"b")];
     let oldest_first = || vec![version(2, 20, b"b"), version(1, 30, b"a")];
-    let error = authoritative_history(&Ctx::background(), &drives(vec![newest_first(), oldest_first(), oldest_first()]), 2, &|_, _| 2).unwrap_err();
+    let error = authoritative_history(&Ctx::background(), &drives(vec![newest_first(), oldest_first(), oldest_first()]), 2, &|_| 2).unwrap_err();
     assert!(is_read_quorum(&error));
 }

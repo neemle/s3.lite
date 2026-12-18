@@ -3,7 +3,11 @@ use crate::*;
 use crate::internal::bucket::object::lock as objectlock;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::{MergeRule, Revision as StoredRevision, VersionEntry};
 use s3lite_time::Timestamp;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::{drive_format, revised};
 use crate::erasure_server_pool_lifecycle::drive_metas::DriveMetas;
 use crate::erasure_server_pool_lifecycle::revision_tally::RevisionTally;
 
@@ -14,12 +18,12 @@ pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
 
 // shallowVersionIDs returns the IDs of the versions in metas that are not
 // free versions, each once, nullVersionID for the null version.
-pub fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
+pub fn shallow_version_i_ds(metas: &[Vec<VersionEntry>]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashSet<[u8; 16]> = HashSet::new();
     for ver in metas.iter().flatten() {
-        let id = ver.header.version_id;
-        if ver.header.free_version() || !seen.insert(id) {
+        let id = ver.listed.id.0;
+        if ver.flags.free_version || !seen.insert(id) {
             continue;
         }
         if id == [0u8; 16] {
@@ -31,15 +35,14 @@ pub fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String
     ids
 }
 
-// The version as the merge sees it, none when it is not the accepted revision of its version.
-pub(super) fn accepted_version(ver: &XlMetaV2ShallowVersion, key: &RevisionKey, accepted: &HashMap<[u8; 16], RevisionKey>) -> Option<XlMetaV2ShallowVersion> {
-    let mut ver = ver.clone();
-    if ver.header.free_version() {
-        return Some(ver);
+// The version as the merge sees it, none when it is not the accepted revision of its version. The merge sees the version
+// under the header of its accepted revision, which does not differ between the drives of a revision.
+pub(super) fn accepted_version(ver: &VersionEntry, key: &Option<StoredRevision>, accepted: &HashMap<[u8; 16], StoredRevision>) -> Option<VersionEntry> {
+    if ver.flags.free_version {
+        return Some(ver.clone());
     }
-    let accepted_key = accepted.get(&ver.header.version_id).filter(|accepted_key| *accepted_key == key)?;
-    ver.header = accepted_key.header.clone();
-    Some(ver)
+    let accepted_key = accepted.get(&ver.listed.id.0).filter(|accepted_key| Some(**accepted_key) == *key)?;
+    Some(revised(ver, accepted_key))
 }
 
 // authoritativeHistory returns the versions of the drives that answered, as
@@ -47,15 +50,17 @@ pub(super) fn accepted_version(ver: &XlMetaV2ShallowVersion, key: &RevisionKey, 
 // revision that at least majority drives and its readQuorum hold. It returns
 // no versions when none is live, ErasureError::ReadQuorum when the drives
 // cannot tell the history, and the error of ctx once it ends.
-pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, read_quorum: &dyn Fn(&XlMetaV2ShallowVersion, u8) -> usize) -> Result<Option<Vec<XlMetaV2ShallowVersion>>> {
+pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, read_quorum: &dyn Fn(&VersionEntry) -> usize) -> Result<Option<Vec<VersionEntry>>> {
     let tally = RevisionTally::count(ctx, drives)?;
     let accepted = tally.accept(majority, read_quorum)?;
     let filtered = tally.accepted_versions(drives, &accepted);
     if let Some(err) = context_error(ctx) {
         return Err(err);
     }
-    let merged = merge_xlv2_versions(majority, true, 0, &filtered);
-    verify_merged(&merged, &accepted, drives.meta_v)?;
+    let lists: Vec<&[VersionEntry]> = filtered.iter().map(Vec::as_slice).collect();
+    let format = drive_format(XlMetaSettings::default());
+    let merged = format.merge(&lists, MergeRule { quorum: majority, strict: true, wanted: 0 });
+    verify_merged(&format, &merged, &accepted)?;
     if accepted.is_empty() {
         return Ok(None);
     }
@@ -63,15 +68,15 @@ pub fn authoritative_history(ctx: &Ctx, drives: &DriveMetas, majority: usize, re
 }
 
 // The merge must hold each accepted revision once, and nothing else but free versions.
-pub(super) fn verify_merged(merged: &[XlMetaV2ShallowVersion], accepted: &HashMap<[u8; 16], RevisionKey>, meta_v: u8) -> Result<()> {
+pub(super) fn verify_merged(format: &dyn MetadataFormat, merged: &[VersionEntry], accepted: &HashMap<[u8; 16], StoredRevision>) -> Result<()> {
     let mut emitted: HashSet<[u8; 16]> = HashSet::with_capacity(accepted.len());
     for ver in merged {
-        if ver.header.free_version() {
+        if ver.flags.free_version {
             continue;
         }
-        let id = ver.header.version_id;
+        let id = ver.listed.id.0;
         match accepted.get(&id) {
-            Some(key) if !emitted.contains(&id) && version_revision(ver, meta_v) == *key => {}
+            Some(key) if !emitted.contains(&id) && format.revision(ver) == *key => {}
             _ => return Err(anyhow::Error::new(ErasureError::ReadQuorum)),
         }
         emitted.insert(id);
