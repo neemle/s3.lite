@@ -29,9 +29,10 @@ pub(crate) fn from_layout(error: LayoutError) -> DriveError {
         LayoutError::InvalidVolume => DriveError::VolumeNotFound,
         LayoutError::InvalidPath => DriveError::FileAccessDenied,
         LayoutError::NameTooLong | LayoutError::KeyTooLong => DriveError::NameTooLong,
-        LayoutError::InconsistentDrive => DriveError::InconsistentDrive,
-        LayoutError::CorruptedFormat(_) | LayoutError::UnknownFormat => DriveError::CorruptedFormat,
-        LayoutError::OlderFormat => DriveError::OlderForm,
+        LayoutError::NoDriveIdentity => DriveError::DriveNotFound,
+        LayoutError::OfflineDrive | LayoutError::UnlistedDrive => DriveError::InconsistentDrive,
+        LayoutError::UnreadableRecord(_) => DriveError::CorruptedFormat,
+        LayoutError::ForeignSystemDirectory | LayoutError::TwoSystemDirectories => DriveError::ForeignSystemDirectory,
         _ => DriveError::InvalidArgument,
     }
 }

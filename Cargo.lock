@@ -7348,8 +7348,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
- "xxhash-rust",
  "xattr",
+ "xxhash-rust",
 ]
 
 [[package]]

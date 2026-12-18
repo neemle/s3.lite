@@ -12,12 +12,14 @@ use std::path::PathBuf;
 /// One inline block: the largest data that comes with a record.
 const INLINE_BLOCK: u64 = 128 * 1024;
 
-pub(crate) fn geometry(version: &ObjectVersion) -> ShardGeometry {
-    ShardGeometry {
-        data_shards: version.erasure.data_shards,
-        parity_shards: version.erasure.parity_shards,
+/// The geometry a version was coded with; a count no shard set can have is a damaged record.
+pub(crate) fn geometry(version: &ObjectVersion) -> Result<ShardGeometry, DriveError> {
+    let count = |shards: usize| u8::try_from(shards).map_err(|_| DriveError::FileCorrupt);
+    Ok(ShardGeometry {
+        data_shards: count(version.erasure.data_shards)?,
+        parity_shards: count(version.erasure.parity_shards)?,
         block_size: version.erasure.block_size,
-    }
+    })
 }
 
 /// The version asked for, or the first that is not a free version.
@@ -34,7 +36,7 @@ fn select(journal: &Journal, id: Option<VersionId>) -> Result<&VersionEntry, Dri
 /// The version with its place among the versions that are not free versions.
 fn placed(journal: &Journal, entry: &VersionEntry) -> Result<ReadVersion, DriveError> {
     if let Version::Unreadable(unreadable) = &entry.version {
-        return Err(from_metadata(unreadable.reason));
+        return Err(from_metadata(unreadable.reason.clone()));
     }
     let visible: Vec<&VersionEntry> = journal.versions.iter().filter(|entry| !entry.flags.free_version).collect();
     let place = visible.iter().position(|other| other.listed.id == entry.listed.id);
@@ -83,7 +85,7 @@ impl V1Drive {
         };
         let client = version.parts.client_sizes.as_ref().and_then(|sizes| sizes.first().copied());
         let size = u64::try_from(client.unwrap_or(version.size)).unwrap_or(u64::MAX);
-        let coder = self.formats.shards.coder(geometry(version)).map_err(from_shards)?;
+        let coder = self.formats.shards.coder(geometry(version)?).map_err(from_shards)?;
         let length = coder.data_length(Some(size)).map_err(from_shards)?;
         let mut system = version.system.iter().flatten();
         let transition = system.any(|(key, _)| self.internal(key) == Some("transition-status"));

@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicBool;
 fn listable(journal: &Journal) -> Result<(), DriveError> {
     for entry in &journal.versions {
         if let Version::Unreadable(unreadable) = &entry.version {
-            return Err(from_metadata(unreadable.reason));
+            return Err(from_metadata(unreadable.reason.clone()));
         }
     }
     Ok(())

@@ -79,7 +79,7 @@ impl V1Drive {
             Err(DriveError::VolumeNotFound) => return Ok(vec![PartState::VolumeNotFound; count]),
             Err(error) => return Err(error),
         };
-        let coder = self.formats.shards.coder(geometry(version)).map_err(from_shards)?;
+        let coder = self.formats.shards.coder(geometry(version)?).map_err(from_shards)?;
         let check = Check { version, coder, depth };
         let states = (0..count).map(|index| {
             let state = self.part_state(&object, &check, index, inline);

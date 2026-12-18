@@ -1,8 +1,8 @@
 use super::{Fuse, SYSTEM, hex};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{
-    DataDirId, DeploymentId, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, PoolKind,
-    StoredEntry, StoredNames, SystemPlace,
+    DataDirId, DeploymentId, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, StoredEntry,
+    StoredNames, SystemPlace,
 };
 
 fn unhex(text: &str) -> Option<[u8; 16]> {
@@ -92,27 +92,32 @@ impl LayoutFormat for FakeLayout {
     }
 
     fn decode_format(&self, record: &[u8]) -> Result<DriveFormat, LayoutError> {
-        self.check(LayoutError::CorruptedFormat("fuse"))?;
-        let this = record.strip_prefix(b"drive:").ok_or(LayoutError::CorruptedFormat("fake"))?;
-        let this = String::from_utf8_lossy(this);
+        self.check(LayoutError::UnreadableRecord("fuse".to_string()))?;
+        let text = record.strip_prefix(b"drive:");
+        let text = text.ok_or_else(|| LayoutError::UnreadableRecord("fake".to_string()))?;
+        let text = String::from_utf8_lossy(text);
+        let (this, distribution) = text.split_once(';').unwrap_or((&text, "SIPMOD+PARITY"));
         let id = |text: &str| DriveId(text.to_string());
         Ok(DriveFormat {
-            kind: PoolKind::Erasure,
-            deployment: None,
-            this: id(&this),
+            this: id(this),
             sets: vec![vec![id("a"), id("b")]],
-            distribution: None,
+            distribution: distribution.to_string(),
+            ..DriveFormat::default()
         })
     }
 
-    fn encode_format(&self, _: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
-        Ok(Vec::new())
+    fn decode_identity(&self, record: &[u8]) -> Result<DriveFormat, LayoutError> {
+        self.decode_format(record)
+    }
+
+    fn encode_format(&self, _: &DriveFormat) -> Vec<u8> {
+        Vec::new()
     }
 
     fn position(&self, format: &DriveFormat) -> Result<DrivePosition, LayoutError> {
-        self.check(LayoutError::InconsistentDrive)?;
+        self.check(LayoutError::OfflineDrive)?;
         let drive = format.sets[0].iter().position(|id| *id == format.this);
-        let drive = drive.ok_or(LayoutError::InconsistentDrive)?;
+        let drive = drive.ok_or(LayoutError::UnlistedDrive)?;
         Ok(DrivePosition { set: 0, drive })
     }
 
@@ -177,23 +182,31 @@ impl LayoutFormat for FakeLayout {
         None
     }
 
-    fn upload_name(&self, upload: [u8; 16], _: u64) -> String {
+    fn upload_name(&self, upload: [u8; 16], _: i64) -> String {
         hex(upload)
     }
 
-    fn upload_started_ns(&self, _: &str) -> Option<u64> {
+    fn upload_started_ns(&self, _: &str) -> Option<i64> {
         None
     }
 
-    fn upload_directory(&self, _: &str, _: &str, upload_name: &str) -> Result<String, LayoutError> {
-        Ok(upload_name.to_string())
+    fn older_upload_started_ns(&self, _: &str) -> Option<i64> {
+        None
     }
 
-    fn upload_id(&self, _: &DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
-        Ok(upload_name.to_string())
+    fn upload_set(&self, _: &str, _: &str) -> String {
+        String::new()
     }
 
-    fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError> {
-        Ok(upload_id.to_string())
+    fn upload_directory(&self, _: &str, _: &str, upload_name: &str) -> String {
+        upload_name.to_string()
+    }
+
+    fn upload_id(&self, _: &str, upload_name: &str) -> String {
+        upload_name.to_string()
+    }
+
+    fn upload_of(&self, upload_id: &str) -> Result<Option<String>, LayoutError> {
+        Ok(Some(upload_id.to_string()))
     }
 }

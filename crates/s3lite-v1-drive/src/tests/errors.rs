@@ -28,10 +28,12 @@ fn the_refusals_of_the_layout() {
         (LayoutError::InvalidPath, DriveError::FileAccessDenied),
         (LayoutError::NameTooLong, DriveError::NameTooLong),
         (LayoutError::KeyTooLong, DriveError::NameTooLong),
-        (LayoutError::InconsistentDrive, DriveError::InconsistentDrive),
-        (LayoutError::CorruptedFormat("x"), DriveError::CorruptedFormat),
-        (LayoutError::UnknownFormat, DriveError::CorruptedFormat),
-        (LayoutError::OlderFormat, DriveError::OlderForm),
+        (LayoutError::NoDriveIdentity, DriveError::DriveNotFound),
+        (LayoutError::OfflineDrive, DriveError::InconsistentDrive),
+        (LayoutError::UnlistedDrive, DriveError::InconsistentDrive),
+        (LayoutError::UnreadableRecord("x".to_string()), DriveError::CorruptedFormat),
+        (LayoutError::ForeignSystemDirectory, DriveError::ForeignSystemDirectory),
+        (LayoutError::TwoSystemDirectories, DriveError::ForeignSystemDirectory),
         (LayoutError::InvalidPartNumber, DriveError::InvalidArgument),
     ];
     for (error, answer) in expected {

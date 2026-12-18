@@ -1,10 +1,10 @@
 use super::Fuse;
-use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
 use s3lite_stored_model::{
-    DataDirectory,
-    DeleteMarker, InlineData, Journal, Listed, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionFlags,
-    VersionId,
+    DataDirectory, DeleteMarker, InlineData, Journal, Listed, MergeRule, MetadataError, Removal, Revision, StoredRecord,
+    Version, VersionEntry, VersionFlags, VersionId,
 };
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 use std::sync::Mutex;
 
 pub const TRANSITION: &[u8] = b"x-test-internal-transition-status";
@@ -29,6 +29,7 @@ fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
             free_version: free,
             data_on_drive: on_drive(&version),
             inline_data: version.system().iter().any(|(key, _)| key.ends_with(b"inline-data")),
+            unknown: 0,
         },
         shards: Default::default(),
         writer_stamp,
@@ -149,5 +150,73 @@ impl MetadataFormat for FakeMetadata {
         let mut marker = DeleteMarker::new(free_id, replaced.modified_ns());
         marker.system = Some(vec![(b"free".to_vec(), Vec::new())]);
         Ok(Some(entry_of(Version::DeleteMarker(marker), writer_stamp)))
+    }
+
+    fn revision(&self, entry: &VersionEntry) -> Revision {
+        Revision {
+            id: entry.listed.id,
+            modified_ns: entry.listed.modified_ns,
+            kind: 0,
+            fingerprint: entry.fingerprint,
+            flags: 0,
+            shards: Default::default(),
+            digest: [0; 32],
+        }
+    }
+
+    fn read_stored(&self, _: &[u8]) -> Result<StoredRecord, MetadataError> {
+        Err(MetadataError::Invalid("unused"))
+    }
+
+    fn stored_names(&self, _: &StoredRecord) -> Result<Vec<String>, MetadataError> {
+        Err(MetadataError::Invalid("unused"))
+    }
+
+    fn drop_unreferenced(&self, _: &StoredRecord, _: &[String]) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn file_info(&self, _: &[u8], _: &FileInfoRequest<'_>, _: bool) -> anyhow::Result<FileInfo> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn all_versions(&self, _: &[u8], _: &str, _: &str, _: bool) -> anyhow::Result<FileInfoVersions> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn file_info_versions(&self, _: &[u8], _: &str, _: &str, _: bool) -> anyhow::Result<FileInfoVersions> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn list_versions(&self, _: &[u8], _: &str, _: &str, _: bool) -> Result<Vec<FileInfo>, VersionsFailure> {
+        Err(VersionsFailure::Load(anyhow::anyhow!("unused")))
+    }
+
+    fn latest_is_delete_marker(&self, _: &[u8]) -> bool {
+        false
+    }
+
+    fn all_free_versions(&self, _: &[u8]) -> bool {
+        false
+    }
+
+    fn shows_in_listing(&self, _: &[u8]) -> bool {
+        false
+    }
+
+    fn with_version(&self, _: &[u8], _: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn with_updated_metadata(&self, _: &[u8], _: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn without_versions(&self, _: &[u8], _: &[FileInfo], _: bool) -> anyhow::Result<Deleted> {
+        Err(anyhow::anyhow!("unused"))
+    }
+
+    fn with_renamed_version(&self, _: &[u8], _: &FileInfo, _: bool) -> anyhow::Result<Renamed> {
+        Err(anyhow::anyhow!("unused"))
     }
 }

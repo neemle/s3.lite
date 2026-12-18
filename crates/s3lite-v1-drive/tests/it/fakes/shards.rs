@@ -75,7 +75,33 @@ impl ShardCoder for FakeCoder {
         unused()
     }
 
+    fn chunk_hash(&self, _: &[u8]) -> [u8; 32] {
+        [0; 32]
+    }
+
+    fn split_block(&self, _: &[u8]) -> Result<Vec<Vec<u8>>, ShardError> {
+        unused()
+    }
+
+    fn rebuild_data(&self, _: &mut [Vec<u8>]) -> Result<(), ShardError> {
+        unused()
+    }
+
+    fn rebuild_all(&self, _: &mut [Vec<u8>]) -> Result<(), ShardError> {
+        unused()
+    }
+
     fn decode_block(&self, _: u64, _: &[Option<&[u8]>]) -> Result<DecodedShards, ShardError> {
+        unused()
+    }
+
+    fn decode_range_preferring(
+        &self,
+        _: u64,
+        _: Range<u64>,
+        _: &[ShardSource<'_>],
+        _: &[bool],
+    ) -> Result<DecodedShards, ShardError> {
         unused()
     }
 
