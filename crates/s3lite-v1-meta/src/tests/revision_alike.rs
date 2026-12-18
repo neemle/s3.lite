@@ -166,8 +166,28 @@ fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_f
             assert_eq!(
                 format.revision(&entry),
                 expected(&version, metadata_version),
-                "{first} then {second}, metadata version {metadata_version}"
+                "{first} then {second}, metadata version {metadata_version}: the server hashes [{}], the codec holds [{}]",
+                server_times(&version, metadata_version),
+                codec_times(&entry)
             );
         }
     }
+}
+
+/// What the server reads the times of the version it hashes as, to tell what differs when two revisions do not agree.
+fn server_times(shallow: &XlMetaV2ShallowVersion, meta_v: u8) -> String {
+    let mut read = s3lite_types::cmd::XlMetaV2Version::default();
+    read.unmarshal_v(meta_v, &shallow.meta).unwrap();
+    let marker = read.delete_marker.unwrap();
+    marker.meta_sys.iter().map(|(key, value)| format!("{key}={}", String::from_utf8_lossy(value))).collect::<Vec<_>>().join(" ")
+}
+
+fn codec_times(entry: &VersionEntry) -> String {
+    entry
+        .version
+        .system()
+        .iter()
+        .map(|(key, value)| format!("{}={}", String::from_utf8_lossy(key), String::from_utf8_lossy(value)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
