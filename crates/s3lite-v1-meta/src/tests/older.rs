@@ -178,3 +178,29 @@ fn a_damaged_body_or_list_refuses_an_older_container() {
     }
     assert!(codec().decode(b"XL2 1   \x81\xa8Versions\xc3").is_err());
 }
+
+#[test]
+fn a_negative_size_of_a_part_in_a_container_of_an_older_form_does_not_block_a_delete() {
+    use super::deleting_support::{record_of, removal};
+    use super::deleting::apart;
+    use super::writing_support::{FIRST, SECOND, info, settings};
+    use crate::drive_format;
+    use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[info(FIRST, 100), apart(SECOND, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    for entry in &mut journal.versions {
+        if let Version::Object(object) = &mut entry.version {
+            object.parts.stored_sizes.iter_mut().for_each(|size| *size = -1);
+        }
+    }
+    let bodies: Vec<Vec<u8>> = pieces(&format.encode(&journal).unwrap()).into_iter().map(|(_, body)| body).collect();
+    for minor in 0..=2 {
+        let stored = older(minor, &bodies, &[]);
+        let loaded = format.decode(&stored).unwrap();
+        assert!(loaded.versions.iter().all(|entry| matches!(entry.version, Version::Unreadable(_))), "minor {minor}");
+        let deleted = format.without_versions(&stored, &[removal(FIRST)], false).unwrap();
+        assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 1, "minor {minor}");
+    }
+}

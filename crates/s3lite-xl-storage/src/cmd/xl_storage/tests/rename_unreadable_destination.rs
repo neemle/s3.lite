@@ -40,3 +40,19 @@ async fn a_rename_into_a_record_that_cannot_be_read_is_refused_and_leaves_it_unl
         assert_ne!(std::fs::read(dir.child("photos/obj/xl.meta")).unwrap(), content, "{case}: a heal brings the object back from the other drives and writes it again");
     }
 }
+
+#[tokio::test]
+async fn a_destination_of_no_bytes_holds_no_version_and_is_written_as_one_that_is_not_there() {
+    // the server reads the destination only when it has bytes, so an empty file is as good as none: nothing is lost
+    let (drive, dir) = open_drive("rename-empty-destination", FORMAT);
+    let ctx = Ctx::background();
+    drive.make_vol(&ctx, "photos").await.unwrap();
+    std::fs::create_dir_all(dir.child("photos/obj")).unwrap();
+    std::fs::write(dir.child("photos/obj/xl.meta"), b"").unwrap();
+    let staged = inline_upload("photos", ".tmp/empty", VERSION_A, b"hello");
+    drive
+        .rename_data(&ctx, &rename_within("photos", ".tmp/empty", "obj"), staged, s3lite_types::cmd::RenameOptions::default())
+        .await
+        .unwrap();
+    assert!(!std::fs::read(dir.child("photos/obj/xl.meta")).unwrap().is_empty());
+}

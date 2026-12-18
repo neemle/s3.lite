@@ -152,3 +152,9 @@ pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
         *entry = read.unwrap_or(entry.clone());
     }
 }
+
+/// The entry of a body of an older container that is read as it stands but for the guard on the sizes of its parts: the
+/// same entry that a body of the current container with that fault makes, which a delete reads again with `admitted`.
+pub(super) fn guarded(entry: &VersionEntry, record: &[u8]) -> VersionEntry {
+    unreadable(&Header::of(entry), entry.listed, record, MetadataError::Invalid("part size"))
+}
