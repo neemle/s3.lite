@@ -112,7 +112,7 @@ fn the_lists_of_drives_that_agree_merge_as_the_server_merges_them() {
 fn the_lists_of_drives_that_differ_merge_as_the_server_merges_them() {
     let setup = settings(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite, i64::MAX);
     for seed in 1..=150u64 {
-        let mut dice = Dice(seed * 0x9E37_79B9_7F4A_7C15);
+        let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let count = 1 + dice.roll(5) as usize;
         let drives: Vec<Option<Vec<u8>>> = (0..count).map(|_| drive(&mut dice, setup)).collect();
         merge_alike(setup, &drives, &format!("seed {seed}"));
