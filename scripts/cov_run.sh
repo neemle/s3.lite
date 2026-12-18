@@ -90,7 +90,7 @@ EOF
 esac
 LCOV_CMD=""
 REPORT_SEL=(); [[ "$MODE" == pkg ]] && REPORT_SEL=(-p "$NAME")  # report alone ignores every workspace crate
-if [[ $LCOV == 1 ]]; then LCOV_CMD="${CARGO[*]} report ${REPORT_SEL[*]} --lcov --output-path /work/$OUT/$NAME.lcov --ignore-filename-regex '$IGNORE'"; fi
+if [[ $LCOV == 1 ]]; then LCOV_CMD="${CARGO[*]} report ${REPORT_SEL[*]} --lcov --output-path /work/$OUT/$NAME.lcov --ignore-filename-regex '$IGNORE' && ${CARGO[*]} report -p s3lite-v1-meta -p s3lite-xl-storage -p s3lite-ports -p s3lite-types --json --output-path /work/$OUT/$NAME.full.json --ignore-filename-regex '$IGNORE'"; fi
 if [[ $HTML == 1 ]]; then COVFLAGS=(--html --output-dir "/work/$OUT/$NAME/html" --ignore-filename-regex "$IGNORE"); fi
 
 cleanup() {
