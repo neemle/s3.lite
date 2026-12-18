@@ -7,7 +7,7 @@ const AFFECTED: u64 = 1_710_000_000;
 const SMALL: i64 = 8 * 1024 * 1024;
 const S2: &str = "klauspost/compress/s2";
 
-fn record(version: Version, stamp: u64, metadata_version: u8) -> Vec<u8> {
+pub(super) fn record(version: Version, stamp: u64, metadata_version: u8) -> Vec<u8> {
     let mut journal = s3lite_stored_model::Journal::default();
     journal.versions.push(codec().seal(version, stamp).unwrap());
     let current = codec().encode(&journal).unwrap();
