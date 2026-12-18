@@ -2,7 +2,7 @@
 //! same record, the same old data directory, and the same words when it is refused.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_types::cmd::{FileInfo, XlMetaSettings, XlMetaV2};
+use s3lite_types::cmd::{FileInfo, StorageError, XlMetaSettings, XlMetaV2};
 
 use super::deleting::{apart, inline};
 use super::deleting_state::with_legacy;
@@ -130,7 +130,11 @@ fn the_content_of_a_tier_the_null_version_held_is_tracked_by_a_free_version() {
         }
         let limited = settings(prefix, 2);
         let full = record_of(limited, &[tiered("", 100), info(SECOND, 200)]);
-        both(limited, &full, &with(removal_of_tiered("", FREE)), "no room for the free version");
+        // the server goes on without the free version and leaves the content of the tier with nothing that tracks it; a
+        // record that is full has no room for it, and the rename says so
+        assert!(server_rename(limited, &full, &with(removal_of_tiered("", FREE)), false).is_ok());
+        let error = drive_format(limited).with_renamed_version(&full, &with(removal_of_tiered("", FREE)), false).unwrap_err();
+        assert!(matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded)), "{error:#}");
     }
 }
 

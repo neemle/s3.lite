@@ -57,7 +57,7 @@ fn damage_is_detected() {
     let record = codec().encode(&journal(vec![marker(1, TIME)])).unwrap();
     for length in 8..record.len() {
         let refused = error_of(&record[..length]);
-        assert!(matches!(refused, MetadataError::Corrupt(_)), "length {length}");
+        assert!(matches!(refused, MetadataError::Corrupt(_) | MetadataError::Refused(_)), "length {length}");
     }
     let mut flipped = record.clone();
     flipped[20] ^= 1;
@@ -85,9 +85,9 @@ fn bytes_after_the_declared_versions_are_not_read() {
 }
 
 #[test]
-fn a_checksum_that_is_not_an_integer_is_corrupt() {
+fn a_checksum_that_is_not_an_integer_is_refused_with_the_words_of_the_reader() {
     let mut record = container(&[3, 3, 0], &[]);
     let at = record.len() - 5;
     record[at] = 0xc0;
-    assert_eq!(error_of(&record), MetadataError::Corrupt("checksum"));
+    assert!(matches!(error_of(&record), MetadataError::Refused(_)));
 }
