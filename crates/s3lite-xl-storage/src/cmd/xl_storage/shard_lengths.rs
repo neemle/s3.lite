@@ -74,16 +74,4 @@ mod tests {
     fn a_part_size_no_file_can_have_is_corrupt_metadata() {
         assert!(is_corrupt(data_length(&layout(4, 100), -2)));
     }
-
-    /// The oracle: the arithmetic of the original server, kept until the commit that removes it.
-    #[test]
-    fn the_lengths_are_those_of_the_original_arithmetic() {
-        for (data, parity, block) in [(1, 0, 1), (2, 2, 5), (3, 2, 100), (4, 2, 1_048_576), (8, 8, 1_048_576), (255, 1, 7)] {
-            let erasure = ErasureInfo { data_blocks: data, parity_blocks: parity, block_size: block, ..Default::default() };
-            assert_eq!(shard_size(&erasure).unwrap(), erasure.shard_size(), "{data}+{parity} {block}");
-            for size in [-1, 0, 1, 4, 5, 99, 100, 101, 250, 1_048_575, 1_048_576, 1_048_577, 5_000_001, i64::MAX / 2] {
-                assert_eq!(data_length(&erasure, size).unwrap(), erasure.shard_file_size(size), "{data}+{parity} {block} {size}");
-            }
-        }
-    }
 }
