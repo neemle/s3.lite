@@ -117,12 +117,16 @@ pub(super) fn track_content(
     if info.skip_tier_free_version() || !free::transitioned(&format.naming, &removed) {
         return Ok(());
     }
-    let free_id = uuid::Uuid::parse_str(&info.tier_free_version_id())?;
-    let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
-    // a version of no time is no version to add, whatever the one it tracks was
-    if marker.modified_ns <= 0 {
+    // a version of no time is no version to add, whatever the one it tracks was and whatever its id: that is looked at first
+    if removed.modified_ns() <= 0 {
         return Err(NoTime.into());
     }
+    let free_id = uuid::Uuid::parse_str(&info.tier_free_version_id())?;
+    // the nil id is the id of a version that is no free version: it would sort in front of the object with the same id
+    if free_id.is_nil() {
+        return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}"));
+    }
+    let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);
     order::insert_new(journal, entry, max_versions).map_err(failure)
 }

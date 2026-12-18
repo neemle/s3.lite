@@ -8,6 +8,7 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use super::target::{object_at, readable};
 use super::{drop_inline_data, shared, tier};
 use crate::format::V1MetadataFormat;
+use crate::rules::validity;
 use crate::wire::{container, entry};
 use crate::write::{self, failure, identifier};
 
@@ -33,7 +34,8 @@ fn replaced_data(journal: &Journal, info: &FileInfo) -> Option<String> {
     let entry = journal.versions.iter().find(|entry| entry.listed.id == id)?;
     // a version that cannot be read has no data directory to name
     let data_dir = match readable(entry).ok()? {
-        Version::Object(object) if object.modified_ns > 0 => uuid::Uuid::from_bytes(object.data_dir.0).to_string(),
+        // an object the server takes for invalid (no algorithm set, no shards) names no directory
+        Version::Object(object) if validity::complete(object) => uuid::Uuid::from_bytes(object.data_dir.0).to_string(),
         Version::Legacy(legacy) => String::from_utf8_lossy(&legacy.object.data_dir).into_owned(),
         _ => String::new(),
     };

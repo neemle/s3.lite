@@ -1,4 +1,4 @@
-use s3lite_stored_model::{MetadataError, ObjectVersion, Parts};
+use s3lite_stored_model::{ChecksumAlgorithm, CodingAlgorithm, MetadataError, ObjectVersion, Parts};
 
 pub(crate) fn modified(modified_ns: i64) -> Result<(), MetadataError> {
     if modified_ns > 0 {
@@ -27,6 +27,12 @@ pub(crate) fn columns(parts: &Parts) -> Result<(), MetadataError> {
 }
 
 pub(crate) fn object(object: &ObjectVersion) -> Result<(), MetadataError> {
+    if object.erasure.coding != CodingAlgorithm::ReedSolomon {
+        return Err(MetadataError::Invalid("coding algorithm"));
+    }
+    if object.erasure.checksum != ChecksumAlgorithm::HighwayStreaming {
+        return Err(MetadataError::Invalid("checksum algorithm"));
+    }
     let (data, parity) = (object.erasure.data_shards, object.erasure.parity_shards);
     if data == 0 || data < parity {
         return Err(MetadataError::Invalid("shard counts"));
@@ -37,8 +43,20 @@ pub(crate) fn object(object: &ObjectVersion) -> Result<(), MetadataError> {
     Ok(())
 }
 
+/// Whether the server takes the object for a valid version, as it does when it names the data directory of it: its algorithms
+/// are set, its shards counted, and it has a time. A version that is not has no data directory to name.
+pub(crate) fn complete(object: &ObjectVersion) -> bool {
+    let (data, parity) = (object.erasure.data_shards, object.erasure.parity_shards);
+    let named = object.erasure.coding == CodingAlgorithm::ReedSolomon
+        && object.erasure.checksum == ChecksumAlgorithm::HighwayStreaming;
+    named && data > 0 && data >= parity && object.modified_ns > 0
+}
+
 /// Whether the reason is one of the guards an object is held to when it is written, which the loader of the server does
 /// not know: a record that has such an object is still a record.
 pub(crate) fn is_guard(reason: &MetadataError) -> bool {
-    matches!(reason, MetadataError::Invalid("part size" | "shard counts"))
+    matches!(
+        reason,
+        MetadataError::Invalid("part size" | "shard counts" | "coding algorithm" | "checksum algorithm")
+    )
 }
