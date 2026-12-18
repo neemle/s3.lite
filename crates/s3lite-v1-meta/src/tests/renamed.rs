@@ -11,10 +11,10 @@ use super::support::{file, pieces};
 use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
 use crate::drive_format;
 
-const FREE: &str = "66666666-6666-4666-8666-666666666666";
+pub(super) const FREE: &str = "66666666-6666-4666-8666-666666666666";
 
 /// The rename as the drive made it with the server's code only.
-fn server_rename(
+pub(super) fn server_rename(
     settings: XlMetaSettings,
     record: &[u8],
     file_info: &FileInfo,
@@ -42,7 +42,7 @@ fn server_rename(
     Ok((server.append_to(Vec::new())?, old_data_dir, versions))
 }
 
-fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, healing: bool, case: &str) {
+pub(super) fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, healing: bool, case: &str) {
     let expected = server_rename(setup, record, file_info, healing);
     let found = drive_format(setup).with_renamed_version(record, file_info, healing);
     match (expected, found) {
@@ -56,7 +56,7 @@ fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, heal
     }
 }
 
-fn both(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
+pub(super) fn both(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
     rename_alike(setup, record, file_info, false, case);
     rename_alike(setup, record, file_info, true, case);
 }
@@ -142,7 +142,7 @@ fn the_content_of_a_tier_the_null_version_held_is_tracked_by_a_free_version() {
 }
 
 /// The write of a version over what the delete asks for: the version and its metadata.
-fn with(mut file_info: FileInfo) -> FileInfo {
+pub(super) fn with(mut file_info: FileInfo) -> FileInfo {
     let mut found = info(&file_info.version_id, 300);
     found.metadata.extend(file_info.metadata.drain());
     found

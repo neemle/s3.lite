@@ -12,7 +12,7 @@ fn outer_map(bodies: &[Vec<u8>]) -> Vec<u8> {
     bodies.iter().fold(head, |out, body| [out, body.clone()].concat())
 }
 
-fn older(minor: u8, bodies: &[Vec<u8>], inline: &[u8]) -> Vec<u8> {
+pub(super) fn older(minor: u8, bodies: &[Vec<u8>], inline: &[u8]) -> Vec<u8> {
     let head = [&b"XL2 \x01\x00"[..], &[minor, 0]].concat();
     let map = outer_map(bodies);
     if minor == 0 {
