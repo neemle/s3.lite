@@ -145,9 +145,10 @@ pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
             }
             _ => continue,
         };
-        if let Ok((version, stamp)) = body::decode_unchecked(&body) {
-            let read = VersionEntry { version, writer_stamp: stamp, ..entry.clone() };
-            *entry = presented(naming, read, &body);
-        }
+        // the body was refused for the guard alone, so it reads; were it not, the entry stays as it is
+        let read = body::decode_unchecked(&body).ok().map(|(version, stamp)| {
+            presented(naming, VersionEntry { version, writer_stamp: stamp, ..entry.clone() }, &body)
+        });
+        *entry = read.unwrap_or(entry.clone());
     }
 }
