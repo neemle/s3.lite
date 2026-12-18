@@ -69,7 +69,7 @@ fn a_shard_another_version_reads_through_its_data_directory_stays_when_the_versi
         assert_eq!(kept_shard(setup, &deleted.record, id_of(SECOND)), Some(vec![1; 3]), "{case}");
     }
     // the shard of a version that goes with nobody naming its key is dropped as before
-    let alone = record_of(setup, &[inline(FIRST, 100, 1), info(SECOND, 200)]);
+    let alone = record_of(setup, &[inline(FIRST, 100, 1), apart(SECOND, 200)]);
     let deleted = format.without_versions(&alone, &[removal(FIRST)], false).unwrap();
     assert!(format.decode(&deleted.record.unwrap()).unwrap().inline.is_empty());
     delete_alike(setup, &alone, &[removal(FIRST)], false, "nobody names the key");
@@ -128,6 +128,10 @@ fn a_version_without_shards_is_read_as_the_server_reads_it() {
         let setup = settings(prefix, i64::MAX);
         for (case, record) in zero_shard_cases(setup) {
             for id in [FIRST, SECOND, ""] {
+                // the server panics on the free version of a tier it is given no id for
+                if id.is_empty() && case.contains("tier") {
+                    continue;
+                }
                 both(setup, &record, &info(id, 300), &format!("{case}: written over {id:?}"));
                 delete_alike(setup, &record, &[removal(id)], true, &format!("{case}: removed {id:?}"));
             }
