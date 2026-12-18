@@ -44,7 +44,8 @@ jobs:
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
-      - name: Lines and branches never run in the files of this change
+      - name: Regions and branches never run in the files of this change
         if: always()
         run: |
-          awk -F'[:,]' '/^SF:/ {file=$2} /^DA:/ && $3 == 0 && file ~ /(v1-meta|xl-storage|ports|types)\/src/ {print "LINE " file ":" $2} /^BRDA:/ && ($5 == 0 || $5 == "-") && file ~ /(v1-meta|xl-storage|ports|types)\/src/ {print "BRANCH " file ":" $2 " block " $3 " branch " $4}' .check/cov/workspace.lcov
+          ls -la .check/cov
+          jq -r '.data[0].functions[]? | select(.filenames[0] | test("s3lite-(v1-meta|xl-storage|ports|types)/src/")) | .name as $n | .filenames[0] as $f | (.regions[]? | select(.[4] == 0 and .[7] == 0) | "REGION \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"), (.branches[]? | select(.[4] == 0 or .[5] == 0) | "BRANCH \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) taken \(.[4]) not \(.[5]) \($n)")' .check/cov/workspace.full.json | sort -u
