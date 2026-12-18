@@ -86,7 +86,7 @@ fn a_failure_to_track_the_content_is_told_only_when_no_other_version_holds_the_d
 fn a_free_version_is_deleted_only_as_the_free_version_of_the_content_it_tracks() {
     for prefix in prefixes() {
         let setup = settings(prefix, i64::MAX);
-        let record = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]);
+        let record = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200), marker_info(THIRD, 300)]);
         let (left, _) = server_delete(setup, &record, &[removal_of_tiered(FIRST, FREE)], false).unwrap();
         let record = left.unwrap();
         let freed = |change: fn(&mut FileInfo)| {
@@ -98,13 +98,14 @@ fn a_free_version_is_deleted_only_as_the_free_version_of_the_content_it_tracks()
             change(&mut asked);
             asked
         };
-        let cases: [(&str, fn(&mut FileInfo)); 6] = [
+        let cases: [(&str, fn(&mut FileInfo)); 7] = [
             ("the same content", |_| {}),
             ("another tier", |asked| asked.transition_tier = "OTHER".to_string()),
             ("another name", |asked| asked.transitioned_obj_name = "other".to_string()),
             ("another version", |asked| asked.transition_version_id = "other".to_string()),
-            ("another id", |asked| asked.version_id = THIRD.to_string()),
+            ("another id", |asked| asked.version_id = "99999999-9999-4999-8999-999999999999".to_string()),
             ("an object", |asked| asked.version_id = SECOND.to_string()),
+            ("a marker that is no free version", |asked| asked.version_id = THIRD.to_string()),
         ];
         for (case, change) in cases {
             delete_alike(setup, &record, &[freed(change)], false, case);

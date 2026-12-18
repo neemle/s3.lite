@@ -81,6 +81,21 @@ impl Sealer<'_> {
         self.finished(version, writer_stamp, respelled)
     }
 
+    /// The entry of an object a delete changed where it stands: its keys spelled as the drive writes them and nothing else
+    /// checked, as the server does not check a version it updates.
+    pub(crate) fn changed_object(self, mut object: Box<ObjectVersion>, writer_stamp: u64) -> VersionEntry {
+        let spelled = object.system.iter_mut().chain(object.user.iter_mut());
+        spelled.for_each(|entries| rename::keys(entries, |key| self.naming.write_spelling(key)));
+        self.stamped(Version::Object(object), writer_stamp)
+    }
+
+    /// The entry of a delete marker a delete changed where it stands, or made to keep the place of tiered content.
+    pub(crate) fn changed_marker(self, mut marker: DeleteMarker, writer_stamp: u64) -> VersionEntry {
+        let spelled = marker.system.iter_mut();
+        spelled.for_each(|entries| rename::keys(entries, |key| self.naming.write_spelling(key)));
+        self.stamped(Version::DeleteMarker(marker), writer_stamp)
+    }
+
     pub(crate) fn stamped(self, version: Version, writer_stamp: u64) -> VersionEntry {
         let fingerprint = fingerprint::of(&version);
         let flags = flags::of(self.naming, &version, self.now_ns);

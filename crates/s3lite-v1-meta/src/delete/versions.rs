@@ -39,7 +39,7 @@ fn marker(format: &V1MetadataFormat, journal: &mut Journal, at: usize, target: &
         for (key, value) in delete_state_entries(info) {
             put_text(&mut changed.system, &key, value);
         }
-        target::replace(format, journal, at, Version::DeleteMarker(changed))?;
+        target::replace_marker(format, journal, at, changed);
         return Ok(String::new());
     }
     // a marker that cannot be read is removed all the same
@@ -67,7 +67,7 @@ fn purge_status(
         put_text(&mut changed.system, key, wire_string_to_bytes(value).into_owned());
     }
     let data_dir = uuid::Uuid::from_bytes(changed.data_dir.0).to_string();
-    target::replace(format, journal, at, Version::Object(Box::new(changed)))?;
+    target::replace_object(format, journal, at, Box::new(changed));
     Ok(data_dir)
 }
 

@@ -35,6 +35,7 @@ mod writing_repair;
 mod writing_stored;
 mod deleting;
 mod deleting_damaged;
+mod deleting_limits;
 mod deleting_state;
 mod deleting_support;
 mod deleting_tier;

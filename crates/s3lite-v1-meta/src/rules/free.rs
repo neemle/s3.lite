@@ -12,19 +12,19 @@ pub(crate) fn transitioned(naming: &V1Naming, replaced: &Version) -> bool {
 
 /// The marker that keeps the place of the tiered content of the version: the entries that name it, in the order the
 /// version holds them.
-pub(crate) fn marker_for(naming: &V1Naming, replaced: &Version, free_id: VersionId) -> Version {
+pub(crate) fn marker_for(naming: &V1Naming, replaced: &Version, free_id: VersionId) -> DeleteMarker {
     let system = replaced.system();
     let mut found: Vec<usize> = REMEMBERED.iter().filter_map(|name| naming.position(system, name)).collect();
     found.sort_unstable();
     let mut kept: Entries = vec![(naming.key("free-version"), Vec::new())];
     kept.extend(found.into_iter().map(|at| system[at].clone()));
-    Version::DeleteMarker(DeleteMarker {
+    DeleteMarker {
         id: free_id,
         modified_ns: replaced.modified_ns(),
         system: Some(kept),
-    })
+    }
 }
 
 pub(crate) fn remember(naming: &V1Naming, replaced: &Version, free_id: VersionId) -> Option<Version> {
-    transitioned(naming, replaced).then(|| marker_for(naming, replaced, free_id))
+    transitioned(naming, replaced).then(|| Version::DeleteMarker(marker_for(naming, replaced, free_id)))
 }

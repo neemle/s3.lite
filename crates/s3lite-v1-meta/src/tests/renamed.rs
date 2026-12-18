@@ -179,3 +179,14 @@ fn a_free_version_that_cannot_be_named_is_not_added_and_the_rename_goes_on() {
         .unwrap();
     assert_eq!(renamed.versions, 2, "the null version is replaced and no free version is added");
 }
+
+#[test]
+fn an_unreadable_null_version_is_replaced_as_the_server_replaces_it() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let record = record_of(setup, &[info(SECOND, 200), info("", 100)]);
+    let mut entries = pieces(&record);
+    entries[1].1 = vec![0xc1];
+    let broken = file(3, 3, &entries);
+    both(setup, &broken, &info("", 300), "the null version replaced");
+    both(setup, &broken, &info(THIRD, 300), "another version added");
+}
