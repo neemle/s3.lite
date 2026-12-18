@@ -130,15 +130,16 @@ pub(super) fn track_content(
     if free_id.is_nil() {
         return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}"));
     }
-    // an id a version has is no id for another: a lookup of it would find the first and hide the other
-    let taken = VersionId(*free_id.as_bytes());
-    if room.reserved == Some(taken) || journal.versions.iter().any(|entry| entry.listed.id == taken) {
-        return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}: a version has it"));
-    }
     // A version of no time is no version to add. Only where the id says what the server does (it swallows that when another
     // version keeps the directory) is it told apart from an id that cannot be used, which the server stops at.
     if removed.modified_ns() <= 0 {
         return Err(NoTime.into());
+    }
+    // an id a version has is no id for another: a lookup of it would find the first and hide the other. Only a free version
+    // that is to be inserted needs an id of its own, so this is asked where it is.
+    let taken = VersionId(*free_id.as_bytes());
+    if room.reserved == Some(taken) || journal.versions.iter().any(|entry| entry.listed.id == taken) {
+        return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}: a version has it"));
     }
     let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);
@@ -174,7 +175,13 @@ fn remove_or_transition(
     // the first thing that went wrong is what is told: the marker of a delete does not make up for a content that nothing
     // tracks, and a directory another version keeps does not either
     if info.deleted && pending.is_ok() {
-        pending = target::insert(format, journal, target.marker.clone());
+        // the object that stays, moved to its tier, keeps its id: a marker with it would be hidden behind it
+        let held = journal.versions.iter().any(|entry| entry.listed.id == target.id);
+        pending = if held && target.marker.is_some() {
+            Err(anyhow::anyhow!("the marker of a delete cannot take the id of a version that stays: {}", target.info.version_id))
+        } else {
+            target::insert(format, journal, target.marker.clone())
+        };
     }
     pending.map(|()| left_behind(journal, object.id, object.data_dir))
 }
