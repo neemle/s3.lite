@@ -40,13 +40,17 @@ fn shard_geometry_respects_empty_objects_and_the_last_partial_block() {
         Err(error) if s3lite_errkit::has(&error, &RequestError::InvalidArgument)
     ));
     let erasure = new_erasure(&ctx, 2, 1, 8).unwrap();
-    assert_eq!(erasure.shard_size(), 4);
-    assert_eq!(erasure.shard_file_size(-1), -1);
-    assert_eq!(erasure.shard_file_size(0), 0);
-    assert_eq!(erasure.shard_file_size(11), 6);
-    assert_eq!(erasure.shard_file_offset(0, 7, 11), 4);
-    assert_eq!(erasure.shard_file_offset(8, 3, 11), 6);
-    assert_eq!(Erasure::default().shard_file_size(11), 0);
+    assert_eq!(erasure.shard_size().unwrap(), 4);
+    assert_eq!(erasure.shard_file_size(-1).unwrap(), -1);
+    assert_eq!(erasure.shard_file_size(0).unwrap(), 0);
+    assert_eq!(erasure.shard_file_size(11).unwrap(), 6);
+    assert_eq!(erasure.shard_file_offset(0, 7, 11).unwrap(), 4);
+    assert_eq!(erasure.shard_file_offset(8, 3, 11).unwrap(), 6);
+    assert!(Erasure::default().shard_file_size(11).is_err(), "the empty coder has no geometry to give a length");
+    assert!(erasure.shard_file_size(-2).is_err(), "a negative length other than unknown is no length");
+    assert!(erasure.shard_file_offset(8, 4, 11).is_err(), "a read past the end of the part");
+    assert!(erasure.shard_file_offset(i64::MAX, 1, 11).is_err());
+    assert!(erasure.shard_file_offset(-1, 1, 11).is_err());
 }
 
 #[test]

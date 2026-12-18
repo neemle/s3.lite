@@ -4,7 +4,6 @@ use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
 use s3lite_stored_model::{ShardError, ShardGeometry};
 use s3lite_v1_shards::V1Shards;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
-use s3lite_kernel::domain::kernel::miscutil::ceil_frac;
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use anyhow::bail;
@@ -110,39 +109,25 @@ impl Erasure {
         Ok(self.encoder()?.rebuild_all(data)?)
     }
 
-    // ShardSize - returns actual shared size from erasure blockSize.
-    pub fn shard_size(&self) -> i64 {
-        ceil_frac(self.block_size, self.data_blocks as i64)
+    // ShardSize - bytes one shard takes of a full block, hashes not counted.
+    pub fn shard_size(&self) -> Result<i64> {
+        Ok(i64::try_from(self.encoder()?.shard_size())?)
     }
 
-    // ShardFileSize - returns final erasure size from original size.
-    pub fn shard_file_size(&self, total_length: i64) -> i64 {
-        if total_length == 0 {
-            return 0;
-        }
-        if total_length == -1 {
-            return -1;
-        }
-        // NewErasure validates dataBlocks and parityBlocks but not blockSize, and
-        // the values reach it from FileInfo.Erasure - i.e. from xl.meta, which a
-        // peer can write. Mirrors the guard on ErasureInfo.ShardFileSize; without
-        // it a zero block size is an integer divide-by-zero here instead.
-        if self.block_size <= 0 {
-            return 0;
-        }
-        let num_shards = total_length / self.block_size;
-        let last_block_size = total_length % self.block_size;
-        let last_shard_size = ceil_frac(last_block_size, self.data_blocks as i64);
-        num_shards * self.shard_size() + last_shard_size
+    // ShardFileSize - the bytes of a part of `total_length` bytes in one shard file, hashes not counted; -1, an unknown
+    // length, stays -1.
+    pub fn shard_file_size(&self, total_length: i64) -> Result<i64> {
+        let stored = if total_length == -1 { None } else { Some(u64::try_from(total_length)?) };
+        let length = self.encoder()?.data_length(stored)?;
+        length.map_or(Ok(-1), |length| Ok(i64::try_from(length)?))
     }
 
-    // ShardFileOffset - returns the effective offset where erasure reading begins.
-    pub fn shard_file_offset(&self, start_offset: i64, length: i64, total_length: i64) -> i64 {
-        let shard_size = self.shard_size();
-        let shard_file_size = self.shard_file_size(total_length);
-        let end_shard = (start_offset + length) / self.block_size;
-        
-        std::cmp::min(end_shard * shard_size + shard_size, shard_file_size)
+    // ShardFileOffset - the end of the shard data a read of `length` bytes from `start_offset` of a part of
+    // `total_length` bytes asks of each shard file, hashes not counted.
+    pub fn shard_file_offset(&self, start_offset: i64, length: i64, total_length: i64) -> Result<i64> {
+        let end = start_offset.checked_add(length).ok_or(ShardError::Invalid("range outside the part"))?;
+        let wanted = u64::try_from(start_offset)?..u64::try_from(end)?;
+        Ok(i64::try_from(self.encoder()?.read_data_length(u64::try_from(total_length)?, wanted)?)?)
     }
 }
 
