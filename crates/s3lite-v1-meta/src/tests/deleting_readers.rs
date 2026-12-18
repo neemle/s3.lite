@@ -11,15 +11,21 @@ use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, settings};
 use crate::drive_format;
 
 #[test]
-fn a_replacement_that_carries_data_does_not_overwrite_the_shard_a_version_reads_through_the_directory() {
+fn a_replacement_of_a_shard_another_version_reads_is_refused_unless_it_writes_the_same_bytes() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
     // SECOND names the id of FIRST as its data directory and has no shard of its own: it reads the one of FIRST
     let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST)]);
-    let renamed = format.with_renamed_version(&record, &inline(FIRST, 300, 7), false).unwrap();
+    // other bytes would be read by SECOND as its own, and a replacement kept on the disk would be read after them
+    assert!(format.with_renamed_version(&record, &inline(FIRST, 300, 7), false).is_err());
+    assert!(format.with_renamed_version(&record, &info(FIRST, 300), false).is_err());
+    assert!(format.with_renamed_version(&record, &marker_info(FIRST, 300), false).is_err());
+    // the same bytes change nothing for it, and no other key is made
+    let renamed = format.with_renamed_version(&record, &inline(FIRST, 300, 1), false).unwrap();
     let journal = format.decode(&renamed.record).unwrap();
-    assert_eq!(format.inline_shard(&journal, id_of(FIRST)), Some(&[7; 3][..]), "the new FIRST reads its own");
-    assert_eq!(format.inline_shard(&journal, id_of(SECOND)), Some(&[1; 3][..]), "SECOND keeps the bytes it read");
+    assert_eq!(journal.inline.len(), 1);
+    assert_eq!(format.inline_shard(&journal, id_of(FIRST)), Some(&[1; 3][..]));
+    assert_eq!(format.inline_shard(&journal, id_of(SECOND)), Some(&[1; 3][..]));
 }
 
 #[test]

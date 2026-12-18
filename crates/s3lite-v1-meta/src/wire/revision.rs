@@ -1,6 +1,7 @@
 use s3lite_stored_model::{Revision, ShardCounts, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{XL_META_VERSION, XlMetaV2ShallowVersion, XlMetaV2VersionHeader, version_revision};
 
+use super::container::Held;
 use super::{entry, header};
 use crate::body;
 use crate::naming::V1Naming;
@@ -18,17 +19,14 @@ fn read_as_current(naming: &V1Naming, version: &VersionEntry) -> Vec<u8> {
     }
 }
 
-/// The revision the server tells the version apart by: its header and the digest of its bytes, found by the server's own
-/// code from the header the entry is listed under and the bytes it is read as.
-pub(crate) fn of(naming: &V1Naming, version: &VersionEntry) -> Revision {
+/// The revision the server finds from the bytes `meta`, read as the form `meta_v` says, of the version listed as the entry is:
+/// found by the server's own code from the header the entry is listed under.
+fn found(version: &VersionEntry, meta: Vec<u8>, meta_v: u8) -> Revision {
     let mut listed = XlMetaV2VersionHeader::default();
     // the header is the one the container writes, which the server reads back whole
     listed.unmarshal_msg(&header::encode(&Header::of(version))).ok();
-    let shallow = XlMetaV2ShallowVersion {
-        header: listed,
-        meta: read_as_current(naming, version),
-    };
-    let key = version_revision(&shallow, XL_META_VERSION);
+    let shallow = XlMetaV2ShallowVersion { header: listed, meta };
+    let key = version_revision(&shallow, meta_v);
     Revision {
         id: VersionId(key.header.version_id),
         modified_ns: key.header.mod_time,
@@ -43,15 +41,24 @@ pub(crate) fn of(naming: &V1Naming, version: &VersionEntry) -> Revision {
     }
 }
 
-/// The revision of a version of a record whose bodies are of the form `bodies`. The server holds such a version as it
-/// loaded it, and reads its bytes as that form says when it hashes them: the times of a delete marker of the first forms
-/// become UTC again, now for the spelling that wins once the keys are named as the server names them, which is another one
-/// than the first load converted where a time is spelled twice.
-pub(crate) fn of_loaded(naming: &V1Naming, version: &VersionEntry, bodies: u64) -> Revision {
-    if bodies >= 2 {
-        return of(naming, version);
+/// The revision the server tells the version apart by: its header and the digest of its bytes, as the current form reads them.
+pub(crate) fn of(naming: &V1Naming, version: &VersionEntry) -> Revision {
+    found(version, read_as_current(naming, version), XL_META_VERSION)
+}
+
+/// The revision of a version of a record the server holds as `held` says. The loader of an older container keeps the bytes
+/// of the version as they were read, and the server reads them as the first form when it hashes them: the first spelling of
+/// a time it finds is the one it turns to UTC. An indexed record of the first forms is written again when it is loaded, with
+/// the first spelling converted and the keys named as the server names them, and is read as the first form once more: the
+/// spelling that wins by then is converted too.
+pub(crate) fn of_loaded(naming: &V1Naming, version: &VersionEntry, held: Held) -> Revision {
+    match held {
+        Held::Raw => found(version, entry::body_of(naming, version), 1),
+        Held::Indexed(bodies) if bodies < 2 => {
+            let mut again = version.clone();
+            upgrade::times(naming, &mut again.version);
+            of(naming, &again)
+        }
+        Held::Indexed(_) => of(naming, version),
     }
-    let mut again = version.clone();
-    upgrade::times(naming, &mut again.version);
-    of(naming, &again)
 }
