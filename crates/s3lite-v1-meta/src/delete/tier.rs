@@ -102,10 +102,6 @@ pub(super) fn track_content(
     info: &FileInfo,
     max_versions: usize,
 ) -> anyhow::Result<()> {
-    journal: &mut Journal,
-    object: &ObjectVersion,
-    info: &FileInfo,
-) -> anyhow::Result<()> {
     let removed = Version::Object(Box::new(object.clone()));
     if info.skip_tier_free_version() || !free::transitioned(&format.naming, &removed) {
         return Ok(());
