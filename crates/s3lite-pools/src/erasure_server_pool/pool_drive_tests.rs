@@ -7,7 +7,10 @@ use s3lite_ports::{
         DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath, VersionLoc,
     },
 };
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_stored_model::ShardGeometry;
 use s3lite_time::Timestamp;
+use s3lite_v1_shards::V1Shards;
 use s3lite_types::{
     cmd::{
         CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN,
@@ -1059,7 +1062,9 @@ impl StorageAPI for TestDrive {
         let mut response = CheckPartsResp { results: vec![CHECK_PART_UNKNOWN; file_info.parts.len()] };
         for (index, part) in file_info.parts.iter().enumerate() {
             let part_path = format!("{path}/{}/part.{}", file_info.data_dir, part.number);
-            let expected = file_info.erasure.shard_file_size(part.size);
+            let erasure = &file_info.erasure;
+            let geometry = ShardGeometry { data_shards: erasure.data_blocks as u8, parity_shards: erasure.parity_blocks as u8, block_size: erasure.block_size };
+            let expected = V1Shards.coder(geometry).unwrap().data_length(Some(part.size as u64)).unwrap().unwrap() as i64;
             response.results[index] = match files.get(&(volume.clone(), part_path)) {
                 None => CHECK_PART_FILE_NOT_FOUND,
                 Some(bytes) if (bytes.len() as i64) < expected => CHECK_PART_FILE_CORRUPT,

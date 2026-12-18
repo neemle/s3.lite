@@ -10,6 +10,9 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::erasure::{
     bitrot_shard_file_size, bitrot_verify, BitrotStreamSpec, HIGHWAY_HASH256_S, new_bitrot_verifier, SHA256,
 };
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_stored_model::ShardGeometry;
+use s3lite_v1_shards::V1Shards;
 use uuid::Uuid;
 
 const BUCKET: &str = "bucket-a";
@@ -63,7 +66,9 @@ async fn put_part(drive: &Drive, file_info: &FileInfo, file: Vec<u8>) -> String 
 }
 
 fn shard_payload(file_info: &FileInfo) -> Vec<u8> {
-    let n = file_info.erasure.shard_file_size(file_info.parts[0].size) as usize;
+    let erasure = &file_info.erasure;
+    let geometry = ShardGeometry { data_shards: erasure.data_blocks as u8, parity_shards: erasure.parity_blocks as u8, block_size: erasure.block_size };
+    let n = V1Shards.coder(geometry).unwrap().data_length(Some(file_info.parts[0].size as u64)).unwrap().unwrap() as usize;
     (0..n).map(|i| (i * 31 % 251) as u8).collect()
 }
 

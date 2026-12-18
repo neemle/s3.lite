@@ -92,6 +92,10 @@ impl Coder {
 }
 
 impl ShardCoder for Coder {
+    fn shard_size(&self) -> u64 {
+        self.geometry.shard_length(self.geometry.block_size())
+    }
+
     fn data_length(&self, stored_length: Option<u64>) -> Result<Option<u64>, ShardError> {
         Ok(stored_length.map(|stored| self.geometry.data_length(stored)))
     }

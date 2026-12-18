@@ -17,6 +17,10 @@ pub trait ShardFormat: Send + Sync {
 /// Coding of one geometry. Shard files and chunks are indexed by shard number less one, not by drive position. A chunk
 /// is the piece of one block in a shard file, its integrity hash included.
 pub trait ShardCoder: Send + Sync {
+    /// Bytes one shard takes of a block of the full block size, hash not counted: how much a writer of shard files
+    /// puts between two hashes.
+    fn shard_size(&self) -> u64;
+
     /// Shard bytes in one shard file, hashes not counted; an unknown length stays unknown.
     fn data_length(&self, stored_length: Option<u64>) -> Result<Option<u64>, ShardError>;
 
