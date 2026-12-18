@@ -4,7 +4,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{FileInfo, StorageError, XlMetaSettings, XlMetaV2};
 
-use super::deleting::{apart, inline};
+use super::deleting::{OTHER_DIR, THIRD_DIR, apart, inline, placed};
 use super::deleting_state::with_legacy;
 use super::deleting_support::{record_of, removal_of_tiered, skipping_free_version, tiered};
 use super::support::{file, pieces};
@@ -82,7 +82,10 @@ fn a_version_is_renamed_into_place_with_the_data_directory_it_leaves() {
 fn the_inline_data_of_a_version_that_is_replaced_is_dropped_with_it() {
     for prefix in prefixes() {
         let setup = settings(prefix, i64::MAX);
-        let record = record_of(setup, &[inline(FIRST, 100, 1), inline("", 200, 2), info(SECOND, 50)]);
+        let record = record_of(
+            setup,
+            &[inline(FIRST, 100, 1), placed(inline("", 200, 2), OTHER_DIR), placed(info(SECOND, 50), THIRD_DIR)],
+        );
         for id in [FIRST, "", "null", SECOND] {
             both(setup, &record, &inline(id, 300, 9), &format!("inline over {id:?}"));
             both(setup, &record, &apart(id, 300), &format!("data on the drive over {id:?}"));
@@ -175,13 +178,13 @@ fn a_tiered_object_of_no_time_has_no_data_directory_to_hand_back() {
 }
 
 #[test]
-fn a_free_version_that_cannot_be_named_is_not_added_and_the_rename_goes_on() {
+fn a_free_version_that_cannot_be_named_refuses_the_rename_that_would_lose_the_content_of_the_tier() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let held = record_of(setup, &[tiered("", 100), info(SECOND, 200)]);
-    let renamed = drive_format(setup)
-        .with_renamed_version(&held, &with(removal_of_tiered("", "not a uuid")), false)
-        .unwrap();
-    assert_eq!(renamed.versions, 2, "the null version is replaced and no free version is added");
+    let asked = with(removal_of_tiered("", "not a uuid"));
+    // the server goes on without the free version, and nothing tracks the content of the tier any more
+    assert!(server_rename(setup, &held, &asked, false).is_ok());
+    assert!(drive_format(setup).with_renamed_version(&held, &asked, false).is_err());
 }
 
 #[test]

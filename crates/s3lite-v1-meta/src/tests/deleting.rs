@@ -10,7 +10,16 @@ use super::deleting_support::{delete_alike, record_of, removal};
 use super::writing_support::{DIR, FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
 use crate::drive_format;
 
-const OTHER_DIR: &str = "55555555-5555-4555-8555-555555555555";
+pub(super) const OTHER_DIR: &str = "55555555-5555-4555-8555-555555555555";
+
+pub(super) const NULL_DIR: &str = "66666666-6666-4666-8666-666666666666";
+pub(super) const THIRD_DIR: &str = "77777777-7777-4777-8777-777777777777";
+
+/// The version with the data directory `dir`, for a record whose versions do not share what a test is not about.
+pub(super) fn placed(mut found: FileInfo, dir: &str) -> FileInfo {
+    found.data_dir = dir.to_string();
+    found
+}
 
 pub(super) fn apart(id: &str, seconds: i64) -> FileInfo {
     let mut found = info(id, seconds);
@@ -98,7 +107,15 @@ fn a_delete_that_leaves_a_marker_adds_it_where_no_version_is_found() {
 fn the_inline_data_of_a_version_goes_with_it() {
     for prefix in prefixes() {
         let setup = settings(prefix, i64::MAX);
-        let record = record_of(setup, &[inline(FIRST, 100, 1), inline(SECOND, 200, 2), inline("", 300, 3), info(THIRD, 50)]);
+        let record = record_of(
+            setup,
+            &[
+                inline(FIRST, 100, 1),
+                placed(inline(SECOND, 200, 2), OTHER_DIR),
+                placed(inline("", 300, 3), NULL_DIR),
+                placed(info(THIRD, 50), THIRD_DIR),
+            ],
+        );
         for ids in [vec![FIRST], vec![SECOND], vec![""], vec!["null"], vec![FIRST, SECOND, ""], vec![THIRD]] {
             let infos: Vec<FileInfo> = ids.iter().map(|id| removal(id)).collect();
             both(setup, &record, &infos, &format!("{ids:?}"));
