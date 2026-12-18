@@ -189,8 +189,8 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
 
 /// parseDstMeta parses a non-empty xl.meta of the destination into the record to add the version to. The flag tells that
     /// the content was a legacy xl.json whose data has to be preserved. A record of this format that cannot be read is the
-    /// only metadata of the versions in it: it is refused, and only a heal, which writes the object again, drops it. Other
-    /// corrupt content is dropped.
+    /// only metadata of the versions in it: it is refused, and only a heal, which writes the object again, drops it. So is
+    /// content that is neither this format nor a legacy xl.json that parses.
     pub(super) fn parse_dst_meta(&self, ctx: &Ctx, dst_buf: &[u8], dst_file_path: &str, healing: bool) -> Result<(Vec<u8>, bool)> {
         let settings = self.host.xl_meta_settings();
         if is_xl2_v1_format(dst_buf) {
@@ -211,7 +211,12 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             Ok(left) => left,
             Err(error) => {
                 storage_log_once_if(ctx, Some(&error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
-                // Data appears corrupt. Drop data.
+                // Neither a record of this format nor a legacy xl.json: of an XL2 record of another major version, a cut
+                // header, or garbage the same holds as of a record that cannot be read. Only a heal drops it.
+                if !healing {
+                    return Err(StorageError::FileCorrupt.into());
+                }
+                // Data appears corrupt, and the heal brings the object back from the other drives. Drop data.
                 return Ok((Vec::new(), false));
             }
         };

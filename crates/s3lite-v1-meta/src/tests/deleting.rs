@@ -113,7 +113,7 @@ fn the_inline_data_of_a_version_goes_with_it() {
 fn the_inline_data_kept_under_the_data_directory_goes_with_the_version_as_well() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
-    let record = record_of(setup, &[inline(FIRST, 100, 1), info(SECOND, 200)]);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), apart(SECOND, 200)]);
     let mut journal = format.decode(&record).unwrap();
     assert_eq!(journal.inline.len(), 1, "the version keeps its data under its own id");
     journal.inline.push(InlineData { key: DIR.as_bytes().to_vec(), shard: vec![9; 3] });

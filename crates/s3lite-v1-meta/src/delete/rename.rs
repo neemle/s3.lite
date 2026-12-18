@@ -8,7 +8,7 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use super::target::{object_at, readable};
 use super::{drop_inline_data, shared, tier};
 use crate::format::V1MetadataFormat;
-use crate::wire::container;
+use crate::wire::{container, entry};
 use crate::write::{self, failure, identifier};
 
 /// Adds the free version that tracks the tiered content of the null version a write replaces.
@@ -20,7 +20,9 @@ fn track_replaced(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
     let Some(at) = found else {
         return Ok(());
     };
-    let object = object_at(journal, at)?;
+    let Ok(object) = object_at(journal, at) else {
+        return Ok(());
+    };
     tier::track_content(format, journal, &object, info)
 }
 
@@ -53,13 +55,13 @@ pub(crate) fn with_renamed_version(
     } else {
         container::decode(&format.sealer(), record).map_err(failure)?
     };
-    // Empty id: the null version is replaced, and what its tier holds is to be deleted later. Restoring and healing replace
-    // nothing. Why no free version could be added is of no concern to the write, unless the record is full: the content of
-    // the tier would be left with nothing that tracks it.
-    let tracking = info.version_id.is_empty() && !info.is_restore_obj_req() && !info.healing();
-    let failed = tracking.then(|| track_replaced(format, &mut journal, info));
-    if let Some(error) = failed.and_then(Result::err).filter(tier::is_full) {
-        return Err(error);
+    entry::admitted(&format.naming, &mut journal.versions);
+    // Empty id, or the id of the null version: the null version is replaced, and what its tier holds is to be deleted
+    // later. Restoring and healing replace nothing. A free version that cannot be added is told, or the content of the
+    // tier would be left with nothing that tracks it.
+    let null = info.version_id.is_empty() || info.version_id == NULL_VERSION_ID;
+    if null && !info.is_restore_obj_req() && !info.healing() {
+        track_replaced(format, &mut journal, info)?;
     }
     let mut old_data_dir = String::new();
     // when healing, the old directory is the new one: there is nothing to purge

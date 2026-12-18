@@ -64,8 +64,15 @@ fn parts(map: &Map<'_>) -> Result<Parts, MetadataError> {
 }
 
 pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
+    let object = decode_unchecked(record)?;
+    validity::object(&object)?;
+    Ok(object)
+}
+
+/// The object a body holds, read as the fields say and not held to what an object is written with.
+pub(super) fn decode_unchecked(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
     let map = Fields::read(record, &KEYS)?;
-    let object = ObjectVersion {
+    Ok(ObjectVersion {
         id: VersionId(map.read_or_zero(0, Cursor::fixed)?),
         data_dir: DataDirId(map.read_or_zero(1, Cursor::fixed)?),
         erasure: erasure(&map)?,
@@ -74,9 +81,7 @@ pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
         modified_ns: map.read_or_zero(15, Cursor::int)?,
         system: map.read_or_zero(16, |cursor| nullable_entries(cursor, Cursor::binary))?,
         user: map.read_or_zero(17, |cursor| nullable_entries(cursor, Cursor::text))?,
-    };
-    validity::object(&object)?;
-    Ok(object)
+    })
 }
 
 fn append_layout(out: Vec<u8>, erasure: &Erasure) -> Vec<u8> {

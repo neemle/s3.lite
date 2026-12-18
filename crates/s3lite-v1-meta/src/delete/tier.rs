@@ -136,7 +136,7 @@ fn remove_or_transition(
 }
 
 /// Whether the error says that the record holds as many versions as it may.
-pub(super) fn is_full(error: &anyhow::Error) -> bool {
+fn is_full(error: &anyhow::Error) -> bool {
     matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded))
 }
 
