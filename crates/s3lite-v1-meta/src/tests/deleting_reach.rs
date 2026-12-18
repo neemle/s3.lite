@@ -157,3 +157,23 @@ fn a_tiered_object_of_no_time_whose_directory_stays_is_replaced_by_the_marker_ev
     let deleted = format.without_versions(&record, &[elsewhere], false).unwrap();
     assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 3);
 }
+
+#[test]
+fn a_shard_under_the_id_of_the_body_of_a_deleted_version_stays_where_another_version_is_listed_under_that_id() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[apart(SECOND, 100), apart(OTHER_DIR, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    // the version of the body SECOND is listed under THIRD, and another version is listed under SECOND
+    for entry in &mut journal.versions {
+        if entry.listed.id == id_of(SECOND) {
+            entry.listed.id = id_of(THIRD);
+        } else if entry.listed.id == id_of(OTHER_DIR) {
+            entry.listed.id = id_of(SECOND);
+        }
+    }
+    format.set_inline_shard(&mut journal, id_of(SECOND), vec![4; 3]);
+    let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(THIRD)], false).unwrap();
+    let after = format.decode(&deleted.record.unwrap()).unwrap();
+    assert_eq!(format.inline_shard(&after, id_of(SECOND)), Some(&[4; 3][..]));
+}

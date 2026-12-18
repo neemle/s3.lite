@@ -177,7 +177,7 @@ fn remove_or_transition(
     if info.deleted && pending.is_ok() {
         // the object that stays, moved to its tier, keeps its id: a marker with it would be hidden behind it
         let held = journal.versions.iter().any(|entry| entry.listed.id == target.id);
-        pending = if held && target.marker.is_some() {
+        pending = if held {
             Err(anyhow::anyhow!("the marker of a delete cannot take the id of a version that stays: {}", target.info.version_id))
         } else {
             target::insert(format, journal, target.marker.clone())
