@@ -62,6 +62,11 @@ impl MetadataFormat for V1MetadataFormat {
         wire::revision::of(&self.naming, entry)
     }
 
+    fn revisions(&self, record: &[u8]) -> Result<Vec<Revision>, MetadataError> {
+        let (journal, bodies) = wire::container::decode_bodied(&self.sealer(), record)?;
+        Ok(journal.versions.iter().map(|entry| wire::revision::of_loaded(&self.naming, entry, bodies)).collect())
+    }
+
     fn merge(&self, lists: &[&[VersionEntry]], rule: MergeRule) -> Vec<VersionEntry> {
         rules::merge::merge(lists, rule)
     }

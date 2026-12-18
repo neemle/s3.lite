@@ -110,6 +110,7 @@ fn the_revision_of_a_version_is_the_one_the_server_finds_from_the_form_the_recor
         let version = server_list(setup, &Some(record.clone())).remove(0);
         let entry = format.decode(&record).unwrap().versions.remove(0);
         assert_eq!(format.revision(&entry), expected(&version, metadata_version), "metadata version {metadata_version}");
+        assert_eq!(format.revisions(&record).unwrap(), vec![expected(&version, metadata_version)], "of the record");
     }
     // a record of an older container: the server reads its bodies as the first form
     let body = pieces(&stored(replicated_marker(), 7, 3)).remove(0).1;
@@ -117,6 +118,8 @@ fn the_revision_of_a_version_is_the_one_the_server_finds_from_the_form_the_recor
     let entry = format.decode(&older).unwrap().versions.remove(0);
     let shallow = XlMetaV2ShallowVersion { header: listed_as_server(&entry), meta: body };
     assert_eq!(format.revision(&entry), expected(&shallow, 1));
+    assert_eq!(format.revisions(&older).unwrap(), vec![expected(&shallow, 1)]);
+    assert!(format.revisions(b"not a record").is_err());
 }
 
 #[test]
@@ -164,7 +167,7 @@ fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_f
             let version = server_list(setup, &Some(record.clone())).remove(0);
             let entry = format.decode(&record).unwrap().versions.remove(0);
             assert_eq!(
-                format.revision(&entry),
+                format.revisions(&record).unwrap().remove(0),
                 expected(&version, metadata_version),
                 "{first} then {second}, metadata version {metadata_version}: the server hashes [{}], the codec holds [{}]",
                 server_times(&version, metadata_version),
