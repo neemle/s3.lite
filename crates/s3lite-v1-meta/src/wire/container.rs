@@ -50,7 +50,7 @@ fn block_versions(cursor: &mut Cursor<'_>) -> Result<(u64, u64), MetadataError> 
     Ok((of_headers, of_bodies))
 }
 
-fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<(Vec<VersionEntry>, Held), MetadataError> {
+fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<(Vec<VersionEntry>, u64), MetadataError> {
     let mut cursor = Cursor::new(block);
     let (of_headers, of_bodies) = block_versions(&mut cursor)?;
     let count = usize::try_from(cursor.int()?).map_err(|_| MetadataError::Corrupt("version count"))?;
@@ -62,7 +62,7 @@ fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<(Vec<VersionEntry>, Hel
         entry::read(sealer, header, cursor.binary()?, of_bodies)
     };
     // what follows the declared versions is not read, as the server does not read it
-    (0..count).map(next).collect::<Result<Vec<_>, _>>().map(|entries| (entries, Held::Indexed(of_bodies)))
+    (0..count).map(next).collect::<Result<Vec<_>, _>>().map(|entries| (entries, of_bodies))
 }
 
 fn journal(versions: Vec<VersionEntry>, section: &[u8]) -> Journal {
@@ -74,20 +74,14 @@ fn journal(versions: Vec<VersionEntry>, section: &[u8]) -> Journal {
     }
 }
 
-/// How the server holds the versions of a record it loaded, which tells what bytes it hashes them from: the bodies of an
-/// older container stay as they were read, those of an indexed record are as the server wrote them when it loaded the record,
-/// of the form the record says.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Held {
-    Raw,
-    Indexed(u64),
-}
+/// The form the bodies of an older container are of.
+const FIRST_BODIES: u64 = 1;
 
-fn framed(sealer: &Sealer<'_>, rest: &[u8], minor: u16) -> Result<(Journal, Held), MetadataError> {
+fn framed(sealer: &Sealer<'_>, rest: &[u8], minor: u16) -> Result<(Journal, u64), MetadataError> {
     let mut cursor = Cursor::new(rest);
     let found = block(&mut cursor, minor >= 2)?;
     let (entries, bodies) = if minor < MINOR {
-        (older::versions(sealer, found)?, Held::Raw)
+        (older::versions(sealer, found)?, FIRST_BODIES)
     } else {
         versions(sealer, found)?
     };
@@ -99,10 +93,10 @@ pub(crate) fn decode(sealer: &Sealer<'_>, record: &[u8]) -> Result<Journal, Meta
 }
 
 /// The journal of a record and the form its bodies are of, which tells how the server reads them again.
-pub(crate) fn decode_bodied(sealer: &Sealer<'_>, record: &[u8]) -> Result<(Journal, Held), MetadataError> {
+pub(crate) fn decode_bodied(sealer: &Sealer<'_>, record: &[u8]) -> Result<(Journal, u64), MetadataError> {
     let (minor, rest) = minor_form(record)?;
     if minor == 0 {
-        return Ok((journal(older::versions(sealer, rest)?, &[]), Held::Raw));
+        return Ok((journal(older::versions(sealer, rest)?, &[]), FIRST_BODIES));
     }
     framed(sealer, rest, minor)
 }

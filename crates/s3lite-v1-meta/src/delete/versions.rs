@@ -66,7 +66,7 @@ fn purge_status(
     for (key, value) in &state.reset_statuses_map {
         put_text(&mut changed.system, key, wire_string_to_bytes(value).into_owned());
     }
-    target::replace_object(format, journal, at, Box::new(changed))?;
+    target::replace_object(format, journal, at, Box::new(changed));
     Ok(String::new())
 }
 

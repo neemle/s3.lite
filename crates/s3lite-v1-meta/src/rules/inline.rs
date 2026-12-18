@@ -76,7 +76,7 @@ fn names_dir(entry: &VersionEntry, key: &[u8]) -> bool {
 }
 
 fn has_shard(journal: &Journal, id: VersionId) -> bool {
-    kept(journal, &id_key(id)).is_some()
+    find(journal, &id_key(id)).is_some_and(|shard| !shard.is_empty())
 }
 
 /// Whether a lookup of the entry, by any of the ids it starts from, can end at the shard under the key: it asks for that
@@ -89,7 +89,7 @@ pub(crate) fn reaches(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bo
 }
 
 /// Whether a version other than the ones listed under `except` can reach the shard under the key. Whether a shard goes
-/// with a version that goes, or is replaced, is told by this and nothing else.
+/// with a version that goes, or is copied for the versions that read it, is told by this and nothing else.
 pub(crate) fn reached(journal: &Journal, key: &[u8], except: Option<VersionId>) -> bool {
     journal
         .versions
@@ -98,7 +98,44 @@ pub(crate) fn reached(journal: &Journal, key: &[u8], except: Option<VersionId>) 
         .any(|entry| reaches(journal, entry, key))
 }
 
-/// The shard kept under the key, when it is not empty.
-pub(crate) fn kept<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u8]> {
-    find(journal, key).filter(|shard| !shard.is_empty())
+/// Whether the entry looks up, or names as its data directory, the key.
+fn uses(entry: &VersionEntry, key: &[u8]) -> bool {
+    names_dir(entry, key) || lookup_ids(entry).into_iter().any(|id| id_key(id) == key)
+}
+
+/// Gives each version that reads the shard under the key through its data directory a shard of its own under each id it
+/// looks up, the bytes it reads now, so that what is written under the key for another version does not become what it
+/// reads. A key that another version looks up or names as its data directory (or that `incoming` names) is no place for
+/// them: the key that is in the way is the error, and nothing is made then.
+pub(crate) fn separate_readers(
+    journal: &mut Journal,
+    key: &[u8],
+    own: Option<VersionId>,
+    incoming: &[u8],
+) -> Result<(), Vec<u8>> {
+    let Some(shard) = find(journal, key).filter(|shard| !shard.is_empty()).map(<[u8]>::to_vec) else {
+        return Ok(());
+    };
+    let mut gifts: Vec<Vec<u8>> = Vec::new();
+    let others = |at: usize, target: &[u8]| {
+        let free = |(other, entry): &(usize, &VersionEntry)| *other != at && Some(entry.listed.id) != own;
+        journal.versions.iter().enumerate().filter(free).any(|(_, entry)| uses(entry, target))
+    };
+    for (at, entry) in journal.versions.iter().enumerate() {
+        if Some(entry.listed.id) == own || !names_dir(entry, key) {
+            continue;
+        }
+        for id in lookup_ids(entry).into_iter().filter(|id| !has_shard(journal, *id)) {
+            // it has no shard under this key, so the key is not the one of the shard it reads
+            let target = id_key(id);
+            if target == incoming || others(at, &target) {
+                return Err(target);
+            }
+            gifts.push(target);
+        }
+    }
+    for target in gifts {
+        set_keyed(journal, target, shard.clone());
+    }
+    Ok(())
 }

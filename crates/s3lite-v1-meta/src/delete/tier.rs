@@ -68,7 +68,7 @@ pub(super) fn expire_restored(
         swap_remove(&mut changed.user, name.as_bytes());
     }
     let (object_id, data_dir) = (changed.id, changed.data_dir);
-    target::replace_object(format, journal, at, changed)?;
+    target::replace_object(format, journal, at, changed);
     // the restored copy was kept inline under the id of the object, whoever else keeps the data directory
     super::drop_inline_data(journal, info, "");
     Ok(left_behind(journal, object_id, data_dir))
@@ -159,7 +159,7 @@ fn remove_or_transition(
     if info.transition_status == COMPLETE {
         let mut moved = object.clone();
         set_transition(format, &mut moved, info);
-        target::replace_object(format, journal, at, Box::new(moved))?;
+        target::replace_object(format, journal, at, Box::new(moved));
         // what it kept inline under its own id is bytes of a version that has no data of its own now, whoever else keeps
         // the data directory
         super::drop_inline_data(journal, info, "");
