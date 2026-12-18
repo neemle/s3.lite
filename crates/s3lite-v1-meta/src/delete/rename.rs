@@ -8,7 +8,7 @@ use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use super::target::{object_at, readable};
 use super::{drop_inline_data, shared, tier};
 use crate::format::V1MetadataFormat;
-use crate::rules::validity;
+use crate::rules::{inline, validity};
 use crate::wire::{container, entry};
 use crate::write::{self, failure, identifier};
 
@@ -24,7 +24,7 @@ fn track_replaced(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
     let Ok(object) = object_at(journal, at) else {
         return Ok(());
     };
-    tier::track_content(format, journal, &object, info, format.max_versions)
+    tier::track_content(format, journal, &object, info, format.max_versions, None)
 }
 
 /// The data directory of the version the write replaces, when it has one that no other version holds.
@@ -68,6 +68,13 @@ pub(crate) fn with_renamed_version(
     // when healing, the old directory is the new one: there is nothing to purge
     let old_data_dir = replaced_data(&journal, info).filter(|_| !healing).unwrap_or_default();
     if !healing {
+        // A version that reads the shard under the key of the replaced one through its data directory keeps its bytes: it
+        // gets them under its own id where the write is to put other bytes under that key.
+        if !info.deleted && write::carries_data(info) {
+            let requested = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
+            let own = identifier(requested).ok().map(VersionId);
+            inline::separate_readers(&mut journal, requested.as_bytes(), own);
+        }
         // The data the replaced version had inline goes whether or not another version keeps its data in the same
         // directory: only the directory is protected then, and a stale shard under the id would be read ahead of the new
         // data.

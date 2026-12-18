@@ -105,13 +105,15 @@ impl std::error::Error for NoTime {}
 
 /// The free version that tracks the tiered content of a removed object, when it has any to track. The record may hold
 /// `max_versions` versions at most: a delete takes a version out first, so it asks for no more room than the record has
-/// and passes no limit; a write that replaces a version in place needs a place of its own for it.
+/// and passes no limit; a write that replaces a version in place needs a place of its own for it. `reserved` is the id of
+/// the marker a delete is to leave: the free version does not take it either.
 pub(super) fn track_content(
     format: &V1MetadataFormat,
     journal: &mut Journal,
     object: &ObjectVersion,
     info: &FileInfo,
     max_versions: usize,
+    reserved: Option<VersionId>,
 ) -> anyhow::Result<()> {
     let removed = Version::Object(Box::new(object.clone()));
     if info.skip_tier_free_version() || !free::transitioned(&format.naming, &removed) {
@@ -124,7 +126,7 @@ pub(super) fn track_content(
     }
     // an id a version has is no id for another: a lookup of it would find the first and hide the other
     let taken = VersionId(*free_id.as_bytes());
-    if journal.versions.iter().any(|entry| entry.listed.id == taken) {
+    if reserved == Some(taken) || journal.versions.iter().any(|entry| entry.listed.id == taken) {
         return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}: a version has it"));
     }
     // A version of no time is no version to add. Only where the id says what the server does (it swallows that when another
@@ -159,7 +161,7 @@ fn remove_or_transition(
         // a version of no time cannot be tracked at all, and where another version keeps the directory that is no reason to
         // refuse the delete
         let shared = left_behind(journal, object.id, object.data_dir).is_empty();
-        pending = track_content(format, journal, &object, info, usize::MAX)
+        pending = track_content(format, journal, &object, info, usize::MAX, info.deleted.then_some(target.id))
             .or_else(|error| if error.is::<NoTime>() && shared { Ok(()) } else { Err(error) });
     }
     // the first thing that went wrong is what is told: the marker of a delete does not make up for a content that nothing

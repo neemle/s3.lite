@@ -67,7 +67,7 @@ pub(super) fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir:
     let key = parsed.map_or_else(|| requested.as_bytes().to_vec(), inline::id_key);
     let left = |entry: &&VersionEntry| Some(entry.listed.id) != parsed;
     let read_through = journal.versions.iter().filter(left).any(|entry| inline::reads_through(journal, entry, &key));
-    let named_by_id = |entry: &VersionEntry| inline::id_key(entry.listed.id) == data_dir.as_bytes();
+    let named_by_id = |entry: &VersionEntry| inline::id_key(entry.version.id()) == data_dir.as_bytes();
     let own_shard = !data_dir.is_empty() && journal.versions.iter().filter(left).any(named_by_id);
     let before = journal.inline.len();
     journal

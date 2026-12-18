@@ -64,7 +64,24 @@ pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
 /// Whether the entry reads the shard under the key: it has none of its own under its id, and names the key as its data
 /// directory, which is where `shard` looks next.
 pub(crate) fn reads_through(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bool {
-    let own = find(journal, &id_key(entry.listed.id));
+    let own = find(journal, &id_key(entry.version.id()));
     let names = entry.version.data_dir().is_some_and(|held| data_dir_key(&held) == key);
     names && own.is_none_or(<[u8]>::is_empty)
+}
+
+/// Gives each version that reads the shard under the key through its data directory a shard of its own under its id, the
+/// bytes it reads now, so that what is written under the key for another version does not become what it reads.
+pub(crate) fn separate_readers(journal: &mut Journal, key: &[u8], own: Option<VersionId>) {
+    let Some(shard) = find(journal, key).filter(|shard| !shard.is_empty()).map(<[u8]>::to_vec) else {
+        return;
+    };
+    let readers: Vec<VersionId> = journal
+        .versions
+        .iter()
+        .filter(|entry| Some(entry.listed.id) != own && reads_through(journal, entry, key))
+        .map(|entry| entry.version.id())
+        .collect();
+    for id in readers {
+        set_keyed(journal, id_key(id), shard.clone());
+    }
 }
