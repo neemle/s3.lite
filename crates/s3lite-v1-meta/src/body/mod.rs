@@ -35,6 +35,15 @@ pub(crate) fn decode_unchecked(record: &[u8]) -> Result<(Version, u64), Metadata
     decoded_with(record, object::decode_unchecked)
 }
 
+/// The map of the object a body of that type holds. A body that has none is no object with every field zero: its type says
+/// what it was meant to be, and nothing is there to be read.
+fn carried<'record>(fields: &Fields<'record, 5>) -> Result<&'record [u8], MetadataError> {
+    fields
+        .optional(2)
+        .map(|cursor| cursor.rest())
+        .ok_or(MetadataError::Invalid("coding algorithm"))
+}
+
 fn decoded_with(
     record: &[u8],
     object_of: fn(&[u8]) -> Result<ObjectVersion, MetadataError>,
@@ -42,7 +51,7 @@ fn decoded_with(
     let fields = Fields::read(record, &KEYS)?;
     let section = |slot: usize| fields.optional(slot).map_or(EMPTY_MAP, |cursor| cursor.rest());
     let version = match fields.read_or_zero(0, Cursor::byte)? {
-        OBJECT => Version::Object(Box::new(object_of(section(2))?)),
+        OBJECT => Version::Object(Box::new(object_of(carried(&fields)?)?)),
         DELETE_MARKER => Version::DeleteMarker(marker::decode(section(3))?),
         LEGACY => Version::Legacy(Box::new(legacy::decode(section(1), record)?)),
         _ => return Err(MetadataError::Corrupt("type")),

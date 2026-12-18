@@ -17,7 +17,7 @@ use crate::drive_format;
 const MIXED: &str = "abcdefab-cdef-4abc-8def-abcdefabcdef";
 const NIL: &str = "00000000-0000-0000-0000-000000000000";
 
-fn id_of(text: &str) -> VersionId {
+pub(super) fn id_of(text: &str) -> VersionId {
     VersionId(*uuid::Uuid::parse_str(text).unwrap().as_bytes())
 }
 
@@ -34,14 +34,14 @@ fn without_shards(body: &mut [u8]) {
     }
 }
 
-fn shardless(record: &[u8], place: usize) -> Vec<u8> {
+pub(super) fn shardless(record: &[u8], place: usize) -> Vec<u8> {
     let mut entries = pieces(record);
     without_shards(&mut entries[place].1);
     file(3, 3, &entries)
 }
 
 /// The record with the object at `place` of no time at all.
-fn untimed(setup: XlMetaSettings, record: &[u8], place: usize) -> Vec<u8> {
+pub(super) fn untimed(setup: XlMetaSettings, record: &[u8], place: usize) -> Vec<u8> {
     let format = drive_format(setup);
     let mut journal = format.decode(record).unwrap();
     journal.versions[place].listed.modified_ns = 0;
@@ -51,7 +51,7 @@ fn untimed(setup: XlMetaSettings, record: &[u8], place: usize) -> Vec<u8> {
     format.encode(&journal).unwrap()
 }
 
-fn kept_shard(setup: XlMetaSettings, record: &Option<Vec<u8>>, id: VersionId) -> Option<Vec<u8>> {
+pub(super) fn kept_shard(setup: XlMetaSettings, record: &Option<Vec<u8>>, id: VersionId) -> Option<Vec<u8>> {
     let format = drive_format(setup);
     let journal = format.decode(record.as_ref().unwrap()).unwrap();
     format.inline_shard(&journal, id).map(<[u8]>::to_vec)
@@ -161,19 +161,19 @@ fn a_version_without_shards_that_names_a_tier_keeps_its_free_version_in_every_fo
 }
 
 #[test]
-fn a_tiered_object_of_no_time_whose_directory_stays_is_deleted_whatever_its_free_version_id() {
+fn a_tiered_object_of_no_time_whose_directory_stays_is_deleted_only_with_a_free_version_id_the_server_takes() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
     let record = untimed(setup, &record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]), 1);
-    for (case, asked) in [
-        ("no id", removal(FIRST)),
-        ("not an id", removal_of_tiered(FIRST, "not a uuid")),
-        ("an id", removal_of_tiered(FIRST, FREE)),
-    ] {
-        let deleted = format.without_versions(&record, &[asked], false).unwrap();
-        assert!(deleted.data_dirs.is_empty(), "{case}: the other version keeps the directory");
-        assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 1, "{case}");
+    // the server stops at an id it cannot parse, and the content of the tier would be left with nothing that tracks it
+    for (case, asked) in [("no id", removal(FIRST)), ("not an id", removal_of_tiered(FIRST, "not a uuid"))] {
+        assert!(format.without_versions(&record, &[asked], false).is_err(), "{case}");
     }
+    // with an id it takes the server goes on without the free version of a version of no time, where another version keeps
+    // the directory; the content of the tier stays untracked there, as it does for the server
+    let deleted = format.without_versions(&record, &[removal_of_tiered(FIRST, FREE)], false).unwrap();
+    assert!(deleted.data_dirs.is_empty(), "the other version keeps the directory");
+    assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 1);
     // where nobody keeps the directory the content of the tier would be left with nothing that tracks it
     let alone = untimed(setup, &record_of(setup, &[tiered(FIRST, 100)]), 0);
     assert!(format.without_versions(&alone, &[removal_of_tiered(FIRST, FREE)], false).is_err());
