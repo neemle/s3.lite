@@ -210,14 +210,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         let mut xl_meta_legacy = match legacy {
             Ok(left) => left,
             Err(error) => {
-                storage_log_once_if(ctx, Some(&error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
-                // Neither a record of this format nor a legacy xl.json: of an XL2 record of another major version, a cut
-                // header, or garbage the same holds as of a record that cannot be read. Only a heal drops it.
-                if !healing {
-                    return Err(StorageError::FileCorrupt.into());
-                }
-                // Data appears corrupt, and the heal brings the object back from the other drives. Drop data.
-                return Ok((Vec::new(), false));
+                return Self::unreadable_destination(ctx, &error, dst_file_path, healing);
             }
         };
         xl_meta_legacy.data_dir = LEGACY_DATA_DIR.to_string();
@@ -229,6 +222,17 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
                 Ok((Vec::new(), true))
             }
         }
+    }
+
+    /// The destination that is neither a record of this format nor a legacy xl.json that parses (a record of another major
+    /// version, a cut header, garbage) is as much the only metadata of its versions as a record that cannot be read: only a
+    /// heal, which writes the object again from the other drives, drops it.
+    fn unreadable_destination(ctx: &Ctx, error: &anyhow::Error, dst_file_path: &str, healing: bool) -> Result<(Vec<u8>, bool)> {
+        storage_log_once_if(ctx, Some(error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
+        if healing {
+            return Ok((Vec::new(), false));
+        }
+        Err(StorageError::FileCorrupt.into())
     }
 
 /// legacyPartEntries lists the entries of an object directory that holds legacy `part.N` files, none otherwise.
