@@ -194,3 +194,25 @@ fn codec_times(entry: &VersionEntry) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+#[test]
+fn the_revision_of_a_marker_of_an_older_container_is_found_from_the_bytes_as_they_were_read() {
+    let setup = settings(prefixes()[0], i64::MAX);
+    let format = drive_format(setup);
+    let spellings = ["x-minio-internal-", "x-acme-internal-", "x-s3lite-internal-", "x-amz-internal-"];
+    for (first, second) in spellings.iter().flat_map(|first| spellings.iter().map(move |second| (first, second))) {
+        if first == second {
+            continue;
+        }
+        // the server keeps the bytes as they were read, and turns the first spelling it finds to UTC when it hashes them
+        let body = pieces(&stored(doubly_replicated_marker([*first, *second]), 7, 3)).remove(0).1;
+        let older = [&b"XL2 1   \x81\xa8Versions\x91"[..], &body].concat();
+        let version = server_list(setup, &Some(older.clone())).remove(0);
+        assert_eq!(
+            format.revisions(&older).unwrap().remove(0),
+            expected(&version, 1),
+            "{first} then {second}: the server hashes [{}]",
+            server_times(&version, 1)
+        );
+    }
+}

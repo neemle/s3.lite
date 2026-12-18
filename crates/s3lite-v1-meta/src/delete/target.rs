@@ -23,10 +23,22 @@ pub(super) fn readable(entry: &VersionEntry) -> anyhow::Result<&Version> {
     }
 }
 
-/// Puts an object a delete changed in the place of the entry at `at`, sorted as the server sorts it.
-pub(super) fn replace_object(format: &V1MetadataFormat, journal: &mut Journal, at: usize, object: Box<ObjectVersion>) {
+/// Puts an object a delete changed in the place of the entry at `at`, sorted as the server sorts it. The object is listed
+/// under the id of its body: where that is another id than the entry was listed under, and another version has it, the two
+/// would be one id for two versions, and the change is refused.
+pub(super) fn replace_object(
+    format: &V1MetadataFormat,
+    journal: &mut Journal,
+    at: usize,
+    object: Box<ObjectVersion>,
+) -> anyhow::Result<()> {
     let entry = format.sealer().changed_object(object, journal.versions[at].writer_stamp);
+    let relisted = entry.listed.id != journal.versions[at].listed.id;
+    if relisted && journal.versions.iter().any(|held| held.listed.id == entry.listed.id) {
+        return Err(anyhow::anyhow!("the version cannot be listed under the id of its body: another version has it"));
+    }
     order::put_at(journal, at, entry);
+    Ok(())
 }
 
 /// Puts a delete marker a delete changed in the place of the entry at `at`, sorted as the server sorts it.

@@ -1,12 +1,12 @@
-//! What the fourth review of the deletes and the renames found: whether a version can reach a shard is told by one
-//! function for the delete, the rename and the copy; a rename that would let a version read bytes of another is refused;
-//! the marker of a delete takes no id a version that stays has. Where the server loses data or writes ids twice the test
-//! is codec only and states the safe behaviour; the deviation is deliberate.
+//! What the fourth and the fifth review of the deletes and the renames found: whether a version can reach a shard is told by
+//! one function for the delete and the rename; a rename that would replace a shard another version can reach is refused, and
+//! no shard is ever copied; a version is never listed under an id another version has. Where the server loses data or writes
+//! ids twice the test is codec only and states the safe behaviour; the deviation is deliberate.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, Version};
+use s3lite_stored_model::{Journal, Version, VersionEntry};
 
-use super::deleting::{OTHER_DIR, apart, inline, placed};
+use super::deleting::{OTHER_DIR, apart, inline};
 use super::deleting_review::{id_of, untimed};
 use super::deleting_support::{record_of, removal, removal_of_tiered, tiered};
 use super::renamed::FREE;
@@ -21,71 +21,80 @@ fn stays(keys: &[Vec<u8>], id: &str) -> bool {
     keys.iter().any(|key| key == id.as_bytes())
 }
 
-#[test]
-fn a_copy_for_a_reader_is_refused_where_another_version_reads_the_directory_the_reader_names() {
+/// The record of the version `first`, listed under THIRD and holding the body of the id it had, and of another version that
+/// is listed under the id of that body.
+fn listed_under_the_id_of_a_body(first: s3lite_types::cmd::FileInfo) -> (crate::V1MetadataFormat, Vec<u8>) {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
-    // SECOND reads the shard of FIRST, and THIRD names the id of SECOND as its directory without a shard of its own: a copy
-    // under the id of SECOND would be read by THIRD instead of its bytes on disk
-    let held = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST), placed(info(THIRD, 300), SECOND)]);
-    assert!(format.with_renamed_version(&held, &inline(FIRST, 400, 7), false).is_err());
-    // with nobody else in the way it is copied, and refused nowhere else
-    let free = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST), apart(THIRD, 300)]);
-    let renamed = format.with_renamed_version(&free, &inline(FIRST, 400, 7), false).unwrap();
-    let journal = format.decode(&renamed.record).unwrap();
-    assert_eq!(format.inline_shard(&journal, id_of(SECOND)), Some(&[1; 3][..]));
-    assert_eq!(format.inline_shard(&journal, id_of(FIRST)), Some(&[7; 3][..]));
-}
-
-#[test]
-fn a_copy_for_a_reader_is_refused_where_another_version_is_listed_under_the_id_of_the_copy() {
-    let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let format = drive_format(setup);
-    let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST), apart(OTHER_DIR, 300)]);
+    let id = id_of(&first.version_id);
+    let record = record_of(setup, &[first, apart(OTHER_DIR, 300)]);
     let mut journal = format.decode(&record).unwrap();
-    // the reader is listed under THIRD and its body has the id SECOND; another version is listed under SECOND
     for entry in &mut journal.versions {
-        if entry.listed.id == id_of(SECOND) {
+        if entry.listed.id == id {
             entry.listed.id = id_of(THIRD);
         } else if entry.listed.id == id_of(OTHER_DIR) {
-            entry.listed.id = id_of(SECOND);
+            entry.listed.id = id;
         }
     }
     let record = format.encode(&journal).unwrap();
-    assert!(format.with_renamed_version(&record, &inline(FIRST, 400, 7), false).is_err());
+    (format, record)
 }
 
 #[test]
-fn a_copy_for_a_reader_is_refused_where_the_new_directory_is_the_id_of_the_copy() {
+fn a_replacement_is_refused_where_a_version_reads_the_shard_by_the_id_of_its_body() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
-    let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST)]);
-    assert!(format.with_renamed_version(&record, &placed(inline(FIRST, 400, 7), SECOND), false).is_err());
-}
-
-#[test]
-fn a_reader_listed_under_another_id_than_its_body_reads_its_bytes_by_both_and_they_go_with_it() {
-    let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let format = drive_format(setup);
-    let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST)]);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), apart(SECOND, 200)]);
     let mut journal = format.decode(&record).unwrap();
+    // the version of the body SECOND is listed under THIRD, and the version of the body FIRST is one that reads its shard
     let reader = journal.versions.iter_mut().find(|entry| entry.listed.id == id_of(SECOND)).unwrap();
+    if let Version::Object(object) = &mut reader.version {
+        object.id = id_of(FIRST);
+    }
     reader.listed.id = id_of(THIRD);
     let record = format.encode(&journal).unwrap();
-    let renamed = format.with_renamed_version(&record, &inline(FIRST, 400, 7), false).unwrap();
-    let journal = format.decode(&renamed.record).unwrap();
-    assert_eq!(format.inline_shard(&journal, id_of(THIRD)), Some(&[1; 3][..]), "by the id it is listed under");
-    assert!(stays(&keys(&journal), SECOND), "by the id of its body");
-    // the copies do not outlive the version
-    let deleted = format.without_versions(&renamed.record, &[removal(THIRD)], false).unwrap();
-    let after = keys(&format.decode(&deleted.record.unwrap()).unwrap());
-    assert!(!stays(&after, SECOND) && !stays(&after, THIRD), "nothing is left under the ids of the version that went");
-    assert!(stays(&after, FIRST), "the shard of the version that replaced FIRST stays");
+    assert!(format.with_renamed_version(&record, &inline(FIRST, 300, 7), false).is_err());
+}
+
+#[test]
+fn a_replacement_that_no_version_reads_goes_with_its_shard_and_makes_no_other_key() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), apart(SECOND, 200)]);
+    let disk = format.with_renamed_version(&record, &info(FIRST, 300), false).unwrap();
+    assert!(keys(&format.decode(&disk.record).unwrap()).is_empty(), "the stale shard is gone");
+    let renamed = format.with_renamed_version(&record, &inline(FIRST, 300, 7), false).unwrap();
+    assert_eq!(keys(&format.decode(&renamed.record).unwrap()), vec![FIRST.as_bytes().to_vec()]);
+    // a version that is new has nothing under its key to protect
+    let added = format.with_renamed_version(&record, &inline(THIRD, 400, 5), false).unwrap();
+    assert_eq!(format.decode(&added.record).unwrap().inline.len(), 2);
+}
+
+#[test]
+fn a_shard_under_the_id_of_the_body_of_a_version_that_goes_stays_where_another_version_is_listed_under_that_id() {
+    let (format, record) = listed_under_the_id_of_a_body(info(SECOND, 100));
+    let mut journal = format.decode(&record).unwrap();
+    format.set_inline_shard(&mut journal, id_of(SECOND), vec![3; 3]);
+    let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(THIRD)], false).unwrap();
+    let after = format.decode(&deleted.record.unwrap()).unwrap();
+    assert_eq!(format.inline_shard(&after, id_of(SECOND)), Some(&[3; 3][..]));
+}
+
+#[test]
+fn the_shard_under_the_id_of_a_body_goes_with_the_version_when_nothing_reads_it() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[apart(SECOND, 100), apart(OTHER_DIR, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    journal.versions.iter_mut().filter(|entry| entry.listed.id == id_of(SECOND)).for_each(|entry| entry.listed.id = id_of(THIRD));
+    format.set_inline_shard(&mut journal, id_of(SECOND), vec![3; 3]);
+    let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(THIRD)], false).unwrap();
+    assert!(!stays(&keys(&format.decode(&deleted.record.unwrap()).unwrap()), SECOND));
 }
 
 /// FIRST is deleted and leaves the directory DIR; SECOND is changed by `change` and has no shard of its own, and a shard is
 /// kept under the text of DIR.
-fn after_deleting_first(change: impl Fn(&mut s3lite_stored_model::VersionEntry)) -> Vec<Vec<u8>> {
+fn after_deleting_first(change: impl Fn(&mut VersionEntry)) -> Vec<Vec<u8>> {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
     let record = record_of(setup, &[info(FIRST, 100), apart(SECOND, 200)]);
@@ -100,7 +109,7 @@ fn after_deleting_first(change: impl Fn(&mut s3lite_stored_model::VersionEntry))
 fn a_shard_under_the_directory_a_delete_leaves_stays_for_every_version_that_can_reach_it() {
     assert!(!stays(&after_deleting_first(|_| {}), DIR), "no version reaches it");
     assert!(stays(&after_deleting_first(|entry| entry.listed.id = id_of(DIR)), DIR), "a version listed under it");
-    let by_body = |entry: &mut s3lite_stored_model::VersionEntry| {
+    let by_body = |entry: &mut VersionEntry| {
         if let Version::Object(object) = &mut entry.version {
             object.id = id_of(DIR);
         }
@@ -112,8 +121,14 @@ fn a_shard_under_the_directory_a_delete_leaves_stays_for_every_version_that_can_
 fn a_shard_under_the_id_of_a_deleted_version_goes_where_the_version_that_names_it_has_a_shard_of_its_own() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
-    let record = record_of(setup, &[inline(FIRST, 100, 1), placed(info(SECOND, 200), FIRST)]);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), apart(SECOND, 200)]);
     let mut journal = format.decode(&record).unwrap();
+    // SECOND names the directory FIRST, and has a shard of its own: it never reads the one under FIRST
+    journal.versions.iter_mut().filter(|entry| entry.listed.id == id_of(SECOND)).for_each(|entry| {
+        if let Version::Object(object) = &mut entry.version {
+            object.data_dir = s3lite_stored_model::DataDirId(id_of(FIRST).0);
+        }
+    });
     format.set_inline_shard(&mut journal, id_of(SECOND), vec![2; 3]);
     let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(FIRST)], false).unwrap();
     let after = format.decode(&deleted.record.unwrap()).unwrap();
@@ -138,6 +153,30 @@ fn the_marker_of_a_delete_does_not_take_the_id_of_an_object_that_moves_to_its_ti
 }
 
 #[test]
+fn an_object_is_not_listed_under_the_id_of_its_body_where_another_version_is() {
+    // a transition to the tier lists the object under the id of its body
+    let (format, record) = listed_under_the_id_of_a_body(info(SECOND, 100));
+    let mut moving = removal(THIRD);
+    moving.transition_status = "complete".to_string();
+    assert!(format.without_versions(&record, &[moving], false).is_err());
+    // so does the state of a purge
+    let mut purging = removal(THIRD);
+    purging.mark_deleted = true;
+    assert!(format.without_versions(&record, &[purging], false).is_err());
+    // and the expiry of the restored copy of a tiered object
+    let (format, record) = listed_under_the_id_of_a_body(tiered(SECOND, 100));
+    let mut expiring = removal(THIRD);
+    expiring.expire_restored = true;
+    assert!(format.without_versions(&record, &[expiring], false).is_err());
+    // where nobody has the id of the body it is listed under that id, and the delete goes on
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let alone = record_of(setup, &[info(SECOND, 100)]);
+    let mut moving = removal(SECOND);
+    moving.transition_status = "complete".to_string();
+    assert!(format.without_versions(&alone, &[moving], false).is_ok());
+}
+
+#[test]
 fn a_tiered_object_of_no_time_whose_directory_stays_is_replaced_by_the_marker_even_with_the_id_of_the_marker_as_free_id() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
@@ -156,24 +195,4 @@ fn a_tiered_object_of_no_time_whose_directory_stays_is_replaced_by_the_marker_ev
     elsewhere.mod_time = marker_info(FIRST, 300).mod_time;
     let deleted = format.without_versions(&record, &[elsewhere], false).unwrap();
     assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 3);
-}
-
-#[test]
-fn a_shard_under_the_id_of_the_body_of_a_deleted_version_stays_where_another_version_is_listed_under_that_id() {
-    let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let format = drive_format(setup);
-    let record = record_of(setup, &[apart(SECOND, 100), apart(OTHER_DIR, 200)]);
-    let mut journal = format.decode(&record).unwrap();
-    // the version of the body SECOND is listed under THIRD, and another version is listed under SECOND
-    for entry in &mut journal.versions {
-        if entry.listed.id == id_of(SECOND) {
-            entry.listed.id = id_of(THIRD);
-        } else if entry.listed.id == id_of(OTHER_DIR) {
-            entry.listed.id = id_of(SECOND);
-        }
-    }
-    format.set_inline_shard(&mut journal, id_of(SECOND), vec![4; 3]);
-    let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(THIRD)], false).unwrap();
-    let after = format.decode(&deleted.record.unwrap()).unwrap();
-    assert_eq!(format.inline_shard(&after, id_of(SECOND)), Some(&[4; 3][..]));
 }
