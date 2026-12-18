@@ -50,14 +50,14 @@ fn drive(dice: &mut Dice, setup: XlMetaSettings) -> Option<Vec<u8>> {
     (!infos.is_empty()).then(|| record_of(setup, &infos))
 }
 
-fn server_list(setup: XlMetaSettings, record: &Option<Vec<u8>>) -> Vec<XlMetaV2ShallowVersion> {
+pub(super) fn server_list(setup: XlMetaSettings, record: &Option<Vec<u8>>) -> Vec<XlMetaV2ShallowVersion> {
     let Some(record) = record else { return Vec::new() };
     let mut server = XlMetaV2::with_settings(setup);
     server.load_or_convert(record).unwrap();
     server.versions.clone()
 }
 
-fn codec_list(setup: XlMetaSettings, record: &Option<Vec<u8>>) -> Vec<VersionEntry> {
+pub(super) fn codec_list(setup: XlMetaSettings, record: &Option<Vec<u8>>) -> Vec<VersionEntry> {
     let Some(record) = record else { return Vec::new() };
     drive_format(setup).decode(record).unwrap().versions
 }

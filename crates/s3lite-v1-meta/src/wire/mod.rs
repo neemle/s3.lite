@@ -5,3 +5,4 @@ pub(crate) mod fields;
 mod header;
 mod inline;
 mod older;
+pub(crate) mod revision;

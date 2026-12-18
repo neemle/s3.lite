@@ -5,6 +5,7 @@ mod legacy;
 mod merge;
 mod object;
 mod parts;
+mod revision;
 mod shards;
 mod stored;
 mod transform;
@@ -20,6 +21,7 @@ pub use legacy::{LegacyChecksum, LegacyErasure, LegacyObject, LegacyPart, Legacy
 pub use merge::MergeRule;
 pub use object::{ChecksumAlgorithm, CodingAlgorithm, Erasure, ObjectVersion};
 pub use parts::Parts;
+pub use revision::Revision;
 pub use shards::{
     BlockSpan, DecodedShards, ScanDepth, SetHash, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
 };

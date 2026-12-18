@@ -9,7 +9,7 @@ pub struct VersionFlags {
     pub unknown: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ShardCounts {
     pub parity: u8,
     pub data: u8,

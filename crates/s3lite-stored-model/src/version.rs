@@ -6,7 +6,7 @@ pub type Entries = Vec<(Vec<u8>, Vec<u8>)>;
 
 pub type Fingerprint = [u8; 4];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct VersionId(pub [u8; 16]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -1,5 +1,5 @@
 use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
@@ -56,6 +56,10 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn remove(&self, journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError> {
         rules::order::remove(journal, id)
+    }
+
+    fn revision(&self, entry: &VersionEntry) -> Revision {
+        wire::revision::of(&self.naming, entry)
     }
 
     fn merge(&self, lists: &[&[VersionEntry]], rule: MergeRule) -> Vec<VersionEntry> {

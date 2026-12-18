@@ -128,7 +128,7 @@ fn unchanged(naming: &V1Naming, entry: &VersionEntry, record: &[u8]) -> bool {
     })
 }
 
-pub(super) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
+pub(crate) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
     match entry.carried.as_ref().filter(|record| unchanged(naming, entry, record)) {
         Some(record) => record.clone(),
         None => body::encode(&entry.version, entry.writer_stamp),

@@ -49,6 +49,8 @@ pub use bytes_version::{
     requested_version_bytes,
 };
 pub use merge_versions::merge_xlv2_versions;
+mod version_revision;
+pub use version_revision::{RevisionKey, version_revision};
 pub use xl_meta_v2_add_shared::body_data_dir;
 pub(crate) use merge_versions::count_xlv2_versions;
 #[cfg(test)]

@@ -12,6 +12,7 @@ mod listing;
 mod loading;
 mod merge;
 mod merge_alike;
+mod revision_alike;
 mod older;
 mod reading;
 mod reading_support;

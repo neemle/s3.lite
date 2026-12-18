@@ -1,4 +1,4 @@
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 /// Why the versions of a record cannot be listed: the record cannot be loaded, or a version of it cannot be read.
@@ -48,6 +48,9 @@ pub trait MetadataFormat: Send + Sync {
     fn remove(&self, journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError>;
 
     fn merge(&self, lists: &[&[VersionEntry]], rule: MergeRule) -> Vec<VersionEntry>;
+
+    /// The revision of the version the entry holds, as the quorum of a read tells the versions of one object apart.
+    fn revision(&self, entry: &VersionEntry) -> Revision;
 
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]>;
 
