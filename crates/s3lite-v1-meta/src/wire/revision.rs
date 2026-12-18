@@ -5,6 +5,7 @@ use super::{entry, header};
 use crate::body;
 use crate::naming::V1Naming;
 use crate::rules::rank::Header;
+use crate::rules::upgrade;
 
 /// The bytes the server hashes the version from: the version as the server reads it, which is the entry as it stands. The
 /// bytes a version of an older record carries are of the form it was stored in, and the server reads those as that form
@@ -40,4 +41,17 @@ pub(crate) fn of(naming: &V1Naming, version: &VersionEntry) -> Revision {
         },
         digest: key.digest,
     }
+}
+
+/// The revision of a version of a record whose bodies are of the form `bodies`. The server holds such a version as it
+/// loaded it, and reads its bytes as that form says when it hashes them: the times of a delete marker of the first forms
+/// become UTC again, now for the spelling that wins once the keys are named as the server names them, which is another one
+/// than the first load converted where a time is spelled twice.
+pub(crate) fn of_loaded(naming: &V1Naming, version: &VersionEntry, bodies: u64) -> Revision {
+    if bodies >= 2 {
+        return of(naming, version);
+    }
+    let mut again = version.clone();
+    upgrade::times(naming, &mut again.version);
+    of(naming, &again)
 }
