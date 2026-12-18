@@ -60,4 +60,3 @@ pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
         None => journal.inline.push(InlineData { key, shard }),
     }
 }
-}
