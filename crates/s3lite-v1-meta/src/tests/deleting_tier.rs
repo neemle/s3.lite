@@ -161,6 +161,9 @@ fn a_tiered_object_of_no_time_leaves_no_free_version() {
     let record = server_update(setup, &first, &epoch).unwrap();
     delete_alike(setup, &record, &[removal_of_tiered(FIRST, FREE)], false, "removed");
     delete_alike(setup, &record, &[moving(FIRST)], false, "moved");
+    // where no other version keeps the directory the server refuses the delete, and so does the codec
+    let alone = server_update(setup, &record_of(setup, &[tiered(FIRST, 100), apart(SECOND, 200)]), &epoch).unwrap();
+    delete_alike(setup, &alone, &[removal_of_tiered(FIRST, FREE)], false, "removed, its directory its own");
 }
 
 #[test]
