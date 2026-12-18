@@ -214,3 +214,15 @@ fn an_object_that_names_no_algorithm_is_unreadable_for_it_and_is_moved_to_its_ti
         delete_alike(setup, &record, &[moved], false, "moved to its tier");
     }
 }
+
+#[test]
+fn a_rename_over_a_version_with_fewer_data_than_parity_shards_hands_back_no_directory() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let mut entries = pieces(&record_of(setup, &[info(FIRST, 100)]));
+    let at = entries[0].1.windows(4).position(|window| window == b"EcM\x02").unwrap();
+    entries[0].1[at + 3] = 1;
+    let record = file(3, 3, &entries);
+    both(setup, &record, &info(FIRST, 300), "over a version with fewer data shards");
+    let renamed = drive_format(setup).with_renamed_version(&record, &info(FIRST, 300), false).unwrap();
+    assert!(renamed.old_data_dir.is_empty());
+}
