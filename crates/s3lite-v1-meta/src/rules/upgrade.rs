@@ -2,6 +2,7 @@ use chrono::{DateTime, Timelike, Utc};
 use s3lite_stored_model::{DeleteMarker, Parts, Version, VersionKind};
 
 use crate::naming::V1Naming;
+use super::rename;
 
 pub(crate) const AFFECTED_AFTER: u64 = 1_701_471_618;
 pub(crate) const AFFECTED_BEFORE: u64 = 1_730_156_418;
@@ -64,6 +65,19 @@ pub(crate) fn times(naming: &V1Naming, version: &mut Version) -> bool {
             entries[at].1 = converted;
         }
     }
+    found
+}
+
+/// What the server does to a delete marker of the first forms that carries a replication time when it loads the record: it
+/// writes the marker again under the prefix it stores, and reads that as the first form once more when it hashes it. Whether
+/// the marker was written again is told by the result.
+pub(crate) fn reloaded(naming: &V1Naming, version: &mut Version) -> bool {
+    if let Version::DeleteMarker(marker) = version {
+        let stored = marker.system.iter_mut();
+        stored.for_each(|entries| rename::keys(entries, |key| naming.write_spelling(key)));
+    }
+    let found = times(naming, version);
+    rename::decoded(naming, version);
     found
 }
 
