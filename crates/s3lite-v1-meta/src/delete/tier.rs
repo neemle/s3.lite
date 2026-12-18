@@ -1,6 +1,5 @@
 //! The deletes that concern content held by a tier: the free version that tracks it, the copy of it restored to the
 //! drive, and the object that moves to the tier or goes with it.
-use anyhow::anyhow;
 use s3lite_http::internal::http as headers;
 use s3lite_stored_model::{Journal, ObjectVersion, Version, VersionId, VersionKind};
 use s3lite_types::cmd::{
@@ -92,6 +91,18 @@ fn set_transition(format: &V1MetadataFormat, object: &mut ObjectVersion, info: &
     swap_remove_by(&mut object.system, |held| format.naming.position(held, "inline-data"));
 }
 
+/// The version to track is of no time, and no version of no time is added to a record.
+#[derive(Debug)]
+struct NoTime;
+
+impl std::fmt::Display for NoTime {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("attempted to add invalid version")
+    }
+}
+
+impl std::error::Error for NoTime {}
+
 /// The free version that tracks the tiered content of a removed object, when it has any to track. The record may hold
 /// `max_versions` versions at most: a delete takes a version out first, so it asks for no more room than the record has
 /// and passes no limit; a write that replaces a version in place needs a place of its own for it.
@@ -110,7 +121,7 @@ pub(super) fn track_content(
     let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     // a version of no time is no version to add, whatever the one it tracks was
     if marker.modified_ns <= 0 {
-        return Err(anyhow!("attempted to add invalid version"));
+        return Err(NoTime.into());
     }
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);
     order::insert_new(journal, entry, max_versions).map_err(failure)
@@ -135,7 +146,11 @@ fn remove_or_transition(
         super::drop_inline_data(journal, info, "");
     } else {
         journal.versions.remove(at);
-        pending = track_content(format, journal, &object, info, usize::MAX);
+        // a version of no time cannot be tracked at all, and where another version keeps the directory that is no reason to
+        // refuse the delete
+        let shared = left_behind(journal, object.id, object.data_dir).is_empty();
+        pending = track_content(format, journal, &object, info, usize::MAX)
+            .or_else(|error| if error.is::<NoTime>() && shared { Ok(()) } else { Err(error) });
     }
     // the first thing that went wrong is what is told: the marker of a delete does not make up for a content that nothing
     // tracks, and a directory another version keeps does not either
