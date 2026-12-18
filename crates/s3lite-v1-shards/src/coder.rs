@@ -147,6 +147,10 @@ impl ShardCoder for Coder {
         self.needed_length(stored_length, &wanted)
     }
 
+    fn read_data_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError> {
+        self.needed_data_length(stored_length, &wanted)
+    }
+
     fn decode_range(
         &self,
         stored_length: u64,

@@ -55,6 +55,10 @@ pub trait ShardCoder: Send + Sync {
     /// How long a shard file on a drive must be to take part in a read of the bytes `wanted` of a part.
     fn read_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError>;
 
+    /// The same without the integrity hashes: how many bytes of shard data a read of the bytes `wanted` of a part asks
+    /// of each shard file.
+    fn read_data_length(&self, stored_length: u64, wanted: Range<u64>) -> Result<u64, ShardError>;
+
     /// The bytes `wanted` of a part. A shard that fails is dropped for the rest of the read; a drive shard shorter than
     /// `read_length` is not used at all, a shard in memory serves the blocks it holds in full.
     fn decode_range(
