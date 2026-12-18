@@ -13,7 +13,6 @@ use super::target::{self, Target, object_at, readable};
 use crate::format::V1MetadataFormat;
 use crate::rules::free;
 use crate::write::entries::{put_text, swap_remove, swap_remove_by};
-use crate::write::failure;
 
 const COMPLETE: &str = "complete";
 
@@ -64,7 +63,7 @@ pub(super) fn expire_restored(format: &V1MetadataFormat, journal: &mut Journal, 
         swap_remove(&mut changed.user, name.as_bytes());
     }
     let (object_id, data_dir) = (changed.id, changed.data_dir);
-    target::replace(format, journal, at, Version::Object(changed))?;
+    target::replace_object(format, journal, at, changed);
     Ok(left_behind(journal, object_id, data_dir))
 }
 
@@ -99,10 +98,10 @@ pub(super) fn track_content(
     let free_id = uuid::Uuid::parse_str(&info.tier_free_version_id())?;
     let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     // a version of no time is no version to add, whatever the one it tracks was
-    if marker.modified_ns() <= 0 {
+    if marker.modified_ns <= 0 {
         return Err(anyhow!("attempted to add invalid version"));
     }
-    let entry = format.sealer().rewrite(marker, format.writer_stamp).map_err(failure)?;
+    let entry = format.sealer().changed_marker(marker, format.writer_stamp);
     target::insert_entry(format, journal, entry)
 }
 
@@ -119,7 +118,7 @@ fn remove_or_transition(
     if info.transition_status == COMPLETE {
         let mut moved = object.clone();
         set_transition(format, &mut moved, info);
-        target::replace(format, journal, at, Version::Object(Box::new(moved)))?;
+        target::replace_object(format, journal, at, Box::new(moved));
     } else {
         journal.versions.remove(at);
         pending = track_content(format, journal, &object, info);

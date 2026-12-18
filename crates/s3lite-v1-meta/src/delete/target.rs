@@ -23,17 +23,16 @@ pub(super) fn readable(entry: &VersionEntry) -> anyhow::Result<&Version> {
     }
 }
 
-/// The entry in the place of the one at `at`, sorted as the server sorts it.
-pub(super) fn replace(
-    format: &V1MetadataFormat,
-    journal: &mut Journal,
-    at: usize,
-    version: Version,
-) -> anyhow::Result<()> {
-    let stamp = journal.versions[at].writer_stamp;
-    let entry = format.sealer().rewrite(version, stamp).map_err(failure)?;
+/// Puts an object a delete changed in the place of the entry at `at`, sorted as the server sorts it.
+pub(super) fn replace_object(format: &V1MetadataFormat, journal: &mut Journal, at: usize, object: Box<ObjectVersion>) {
+    let entry = format.sealer().changed_object(object, journal.versions[at].writer_stamp);
     order::put_at(journal, at, entry);
-    Ok(())
+}
+
+/// Puts a delete marker a delete changed in the place of the entry at `at`, sorted as the server sorts it.
+pub(super) fn replace_marker(format: &V1MetadataFormat, journal: &mut Journal, at: usize, marker: DeleteMarker) {
+    let entry = format.sealer().changed_marker(marker, journal.versions[at].writer_stamp);
+    order::put_at(journal, at, entry);
 }
 
 /// The delete marker a delete leaves, with the state of replication it carries; none when it leaves none.
