@@ -4,7 +4,7 @@ use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{FileInfo, StorageError};
 
-use super::deleting::{apart, inline};
+use super::deleting::{OTHER_DIR, apart, inline, placed};
 use super::deleting_support::{
     delete_alike, record_of, removal, removal_of_tiered, server_delete, skipping_free_version, tiered,
 };
@@ -64,10 +64,10 @@ fn an_object_that_is_not_of_a_tier_leaves_no_free_version() {
 fn an_object_that_moves_loses_its_inline_marker_and_data() {
     for prefix in prefixes() {
         let setup = settings(prefix, i64::MAX);
-        let record = record_of(setup, &[inline(FIRST, 100, 1), inline(SECOND, 200, 2)]);
+        let record = record_of(setup, &[inline(FIRST, 100, 1), placed(inline(SECOND, 200, 2), OTHER_DIR)]);
         delete_alike(setup, &record, &[moving(FIRST)], false, "moved");
         delete_alike(setup, &record, &[moving(FIRST), moving(SECOND)], false, "both moved");
-        let again = record_of(setup, &[tiered(FIRST, 100), inline(SECOND, 200, 2)]);
+        let again = record_of(setup, &[tiered(FIRST, 100), placed(inline(SECOND, 200, 2), OTHER_DIR)]);
         delete_alike(setup, &again, &[moving(FIRST)], false, "moved again");
         delete_alike(setup, &again, &[removal_of_tiered(FIRST, FREE)], false, "removed");
     }

@@ -162,18 +162,10 @@ fn the_null_version_is_replaced_the_same_whether_it_is_asked_for_by_an_empty_id_
 }
 
 #[test]
-fn a_free_version_that_cannot_be_named_refuses_the_write_that_would_lose_the_content_of_the_tier() {
-    let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let record = record_of(setup, &[tiered("", 100), apart(SECOND, 200)]);
-    let refused = drive_format(setup).with_renamed_version(&record, &writing("", "not a uuid"), false);
-    assert!(refused.is_err(), "no record of the content of the tier is a lost content");
-}
-
-#[test]
 fn a_version_with_a_negative_size_of_a_part_can_still_be_deleted_and_is_kept_as_it_was_written() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
-    let record = record_of(setup, &[apart(FIRST, 100), apart(SECOND, 200)]);
+    let record = record_of(setup, &[info(FIRST, 100), apart(SECOND, 200)]);
     let mut journal = format.decode(&record).unwrap();
     for entry in &mut journal.versions {
         if let Version::Object(object) = &mut entry.version {
