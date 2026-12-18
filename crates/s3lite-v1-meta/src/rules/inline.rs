@@ -26,7 +26,7 @@ pub(crate) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
     }
 }
 
-pub(super) fn forget(journal: &mut Journal, key: &[u8]) {
+pub(crate) fn forget(journal: &mut Journal, key: &[u8]) {
     journal.inline.retain(|item| item.key != key);
 }
 

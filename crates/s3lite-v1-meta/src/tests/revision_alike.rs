@@ -160,7 +160,7 @@ fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_f
             continue;
         }
         for metadata_version in [1, 2, 3] {
-            let record = stored(doubly_replicated_marker([first, second]), 7, metadata_version);
+            let record = stored(doubly_replicated_marker([*first, *second]), 7, metadata_version);
             let version = server_list(setup, &Some(record.clone())).remove(0);
             let entry = format.decode(&record).unwrap().versions.remove(0);
             assert_eq!(
