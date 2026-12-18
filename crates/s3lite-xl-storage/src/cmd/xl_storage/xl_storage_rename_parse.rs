@@ -169,7 +169,7 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
 /// parseDstMetaOrLegacy loads the destination's xl.meta and notes in `st` which legacy data has to be preserved.
     pub(super) fn parse_dst_meta_or_legacy(&self, ctx: &Ctx, state: &mut RenameState<'_>, format_legacy: bool) -> Result<Vec<u8>> {
         if !state.dst_buf.is_empty() {
-            let (record, legacy_preserved) = self.parse_dst_meta(ctx, &state.dst_buf, &state.dst_file_path);
+            let (record, legacy_preserved) = self.parse_dst_meta(ctx, &state.dst_buf, &state.dst_file_path, state.healing)?;
             state.legacy_preserved = legacy_preserved;
             return Ok(record);
         }
@@ -187,15 +187,23 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
         Ok(Vec::new())
     }
 
-/// parseDstMeta parses a non-empty xl.meta of the destination into the record to add the version to; corrupt content is
-    /// dropped. The flag tells that the content was a legacy xl.json whose data has to be preserved.
-    pub(super) fn parse_dst_meta(&self, ctx: &Ctx, dst_buf: &[u8], dst_file_path: &str) -> (Vec<u8>, bool) {
+/// parseDstMeta parses a non-empty xl.meta of the destination into the record to add the version to. The flag tells that
+    /// the content was a legacy xl.json whose data has to be preserved. A record of this format that cannot be read is the
+    /// only metadata of the versions in it: it is refused, and only a heal, which writes the object again, drops it. Other
+    /// corrupt content is dropped.
+    pub(super) fn parse_dst_meta(&self, ctx: &Ctx, dst_buf: &[u8], dst_file_path: &str, healing: bool) -> Result<(Vec<u8>, bool)> {
         let settings = self.host.xl_meta_settings();
         if is_xl2_v1_format(dst_buf) {
             // a record the server reads is never dropped, whatever the codec makes of it: the write refuses it
             let readable = metadata_format(settings).decode(dst_buf).is_ok() || XlMetaV2::with_settings(settings).load(dst_buf).is_ok();
-            // Data appears corrupt. Drop data.
-            return (if readable { dst_buf.to_vec() } else { Vec::new() }, false);
+            if readable {
+                return Ok((dst_buf.to_vec(), false));
+            }
+            if !healing {
+                return Err(StorageError::FileCorrupt.into());
+            }
+            // Data appears corrupt, and the heal brings the object back from the other drives. Drop data.
+            return Ok((Vec::new(), false));
         }
         // This code-path is to preserve the legacy data.
         let legacy: Result<XlMetaV1Object> = serde_json::from_slice(dst_buf).map_err(Into::into);
@@ -204,16 +212,16 @@ pub(super) async fn rename_data_body(&self, ctx: &Ctx, mv: &RenameMove, file_inf
             Err(error) => {
                 storage_log_once_if(ctx, Some(&error), &("read-data-unmarshal-".to_string() + dst_file_path), &[]);
                 // Data appears corrupt. Drop data.
-                return (Vec::new(), false);
+                return Ok((Vec::new(), false));
             }
         };
         xl_meta_legacy.data_dir = LEGACY_DATA_DIR.to_string();
         let mut xl_meta = XlMetaV2::with_settings(settings);
         match xl_meta.add_legacy(xl_meta_legacy) {
-            Ok(()) => (marshal_xl_meta(&xl_meta), true),
+            Ok(()) => Ok((marshal_xl_meta(&xl_meta), true)),
             Err(error) => {
                 storage_log_once_if(ctx, Some(&error), &("read-data-add-legacy-".to_string() + dst_file_path), &[]);
-                (Vec::new(), true)
+                Ok((Vec::new(), true))
             }
         }
     }

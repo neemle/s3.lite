@@ -2,10 +2,13 @@
 //! the same deletes, and the same words when a delete is refused.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_time::Timestamp;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::InlineData;
 use s3lite_types::cmd::FileInfo;
 
 use super::deleting_support::{delete_alike, record_of, removal};
-use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
+use super::writing_support::{DIR, FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
+use crate::drive_format;
 
 const OTHER_DIR: &str = "55555555-5555-4555-8555-555555555555";
 
@@ -104,4 +107,19 @@ fn the_inline_data_of_a_version_goes_with_it() {
         both(setup, &only, &[removal(FIRST)], "the only inline version");
         both(setup, &only, &[marker_info(FIRST, 300)], "a marker over it");
     }
+}
+
+#[test]
+fn the_inline_data_kept_under_the_data_directory_goes_with_the_version_as_well() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), info(SECOND, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    assert_eq!(journal.inline.len(), 1, "the version keeps its data under its own id");
+    journal.inline.push(InlineData { key: DIR.as_bytes().to_vec(), shard: vec![9; 3] });
+    let record = format.encode(&journal).unwrap();
+    let deleted = format.without_versions(&record, &[removal(FIRST)], false).unwrap();
+    assert_eq!(deleted.data_dirs, vec![DIR.to_string()]);
+    let left = format.decode(&deleted.record.unwrap()).unwrap();
+    assert!(left.inline.is_empty(), "the key of the version and the key of its data directory both go: {:?}", left.inline);
 }

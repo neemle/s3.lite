@@ -54,9 +54,12 @@ pub(crate) fn with_renamed_version(
         container::decode(&format.sealer(), record).map_err(failure)?
     };
     // Empty id: the null version is replaced, and what its tier holds is to be deleted later. Restoring and healing replace
-    // nothing. Why no free version could be added is of no concern to the write.
-    if info.version_id.is_empty() && !info.is_restore_obj_req() && !info.healing() {
-        let _ = track_replaced(format, &mut journal, info);
+    // nothing. Why no free version could be added is of no concern to the write, unless the record is full: the content of
+    // the tier would be left with nothing that tracks it.
+    let tracking = info.version_id.is_empty() && !info.is_restore_obj_req() && !info.healing();
+    let failed = tracking.then(|| track_replaced(format, &mut journal, info));
+    if let Some(error) = failed.and_then(Result::err).filter(tier::is_full) {
+        return Err(error);
     }
     let mut old_data_dir = String::new();
     // when healing, the old directory is the new one: there is nothing to purge

@@ -127,12 +127,17 @@ fn remove_or_transition(
         pending = target::insert(format, journal, target.marker.clone());
     }
     let data_dir = left_behind(journal, object.id, object.data_dir);
-    // data another version keeps is not left behind, and a failure to track the content is not told then
-    if data_dir.is_empty() {
-        return Ok(data_dir);
+    // Data another version keeps is not left behind, and a failure to track the content is not told then. But a record that
+    // is full has no room for the marker, which is what keeps the content from being lost: that is told whatever is kept.
+    match pending {
+        Err(error) if data_dir.is_empty() && !is_full(&error) => Ok(data_dir),
+        other => other.map(|()| data_dir),
     }
-    pending?;
-    Ok(data_dir)
+}
+
+/// Whether the error says that the record holds as many versions as it may.
+pub(super) fn is_full(error: &anyhow::Error) -> bool {
+    matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded))
 }
 
 /// Removes the first object that has the id, or moves it to its tier; the data directory it leaves, none when no object

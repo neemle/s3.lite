@@ -144,3 +144,20 @@ fn a_version_that_cannot_be_read_is_refused_with_its_reason_and_left_as_it_is() 
     assert_eq!(delete_version(&format, &mut found, &asked(1)).unwrap(), "");
     assert!(found.versions.is_empty());
 }
+
+#[test]
+fn a_checksum_that_cannot_be_read_is_refused_with_the_words_of_the_reader_and_one_that_differs_as_corrupt() {
+    use super::support::container;
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let sound = container(&[3, 3, 0], &[]);
+    let mut nil = sound.clone();
+    let at = nil.len() - 5;
+    nil[at] = 0xc0;
+    let cut = sound[..sound.len() - 3].to_vec();
+    let mut differing = sound.clone();
+    let last = differing.len() - 1;
+    differing[last] ^= 1;
+    for (case, record) in [("not an integer", &nil), ("cut short", &cut), ("differing", &differing)] {
+        delete_alike(setup, record, &[removal(FIRST)], false, case);
+    }
+}

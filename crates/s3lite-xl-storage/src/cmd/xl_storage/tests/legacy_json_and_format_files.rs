@@ -13,7 +13,7 @@ fn a_legacy_xl_json_at_the_destination_is_kept_as_a_legacy_version() {
     };
     let buf = serde_json::to_vec(&legacy).unwrap();
 
-    let (record, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json", false).unwrap();
     assert!(preserved, "the data an xl.json describes has to survive the rename");
     let journal = metadata_format(drive.host.xl_meta_settings()).decode(&record).unwrap();
     assert_eq!(journal.versions.len(), 1, "the xl.json becomes one legacy version");
@@ -33,7 +33,7 @@ fn a_legacy_xl_json_that_is_not_a_usable_object_is_dropped() {
     };
     let buf = serde_json::to_vec(&unusable).unwrap();
 
-    let (record, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &buf, "/drive/bucket/obj/xl.json", false).unwrap();
     assert!(preserved, "the destination still says it was a legacy file");
     assert!(record.is_empty(), "an xl.json without a usable erasure layout adds no version");
 }
