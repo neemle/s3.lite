@@ -4,11 +4,14 @@ use crate::version::{DataDirId, Entries, VersionId};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodingAlgorithm {
     ReedSolomon,
+    /// The field is zero: the body of a version that has no shards names no algorithm, and the server reads it so.
+    Unset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChecksumAlgorithm {
     HighwayStreaming,
+    Unset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,7 +3,7 @@ use s3lite_stored_model::{Listed, MetadataError, UnreadableVersion, Version, Ver
 use crate::body;
 use crate::naming::V1Naming;
 use crate::rules::rank::{Header, kind_code};
-use crate::rules::rename;
+use crate::rules::{rename, validity};
 use crate::rules::seal::Sealer;
 use crate::rules::upgrade::{self, Loaded};
 
@@ -136,11 +136,12 @@ pub(crate) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
 }
 
 /// Reads again the versions that were refused only for what a version is held to when it is written (a negative size of a
-/// part): the server reads them, and a delete has nothing to do with the sizes. The bytes of the version stay as they were.
+/// part, or the counts of its shards): the server reads them, and a delete has nothing to do with either. The bytes of the
+/// version stay as they were.
 pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
     for entry in entries {
         let body = match &entry.version {
-            Version::Unreadable(unreadable) if unreadable.reason == MetadataError::Invalid("part size") => {
+            Version::Unreadable(unreadable) if validity::is_guard(&unreadable.reason) => {
                 unreadable.body.clone()
             }
             _ => continue,
@@ -155,6 +156,6 @@ pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
 
 /// The entry of a body of an older container that is read as it stands but for the guard on the sizes of its parts: the
 /// same entry that a body of the current container with that fault makes, which a delete reads again with `admitted`.
-pub(super) fn guarded(entry: &VersionEntry, record: &[u8]) -> VersionEntry {
-    unreadable(&Header::of(entry), entry.listed, record, MetadataError::Invalid("part size"))
+pub(super) fn guarded(entry: &VersionEntry, record: &[u8], reason: MetadataError) -> VersionEntry {
+    unreadable(&Header::of(entry), entry.listed, record, reason)
 }

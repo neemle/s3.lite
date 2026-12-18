@@ -4,6 +4,8 @@
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::InlineData;
+
+use s3lite_stored_model::Version;
 use s3lite_types::cmd::{FileInfo, StorageError};
 
 use super::deleting::{apart, inline};
@@ -82,10 +84,10 @@ fn the_free_version_of_tiered_content_is_added_where_the_record_has_room_for_it(
     delete_alike(limited, &record, &[removal_of_tiered(FIRST, FREE)], false, "room after the removal");
     let deleted = drive_format(limited).without_versions(&record, &[removal_of_tiered(FIRST, FREE)], false).unwrap();
     assert_eq!(drive_format(limited).decode(&deleted.record.unwrap()).unwrap().versions.len(), 3);
-    // a record the limit is already under has no room for it: the delete is refused
+    // a record the limit is already over has no room for it either, and the delete goes on: it took a version out
     let tight = settings(MetaPrefix::S3lite, 2);
-    let error = drive_format(tight).without_versions(&record, &[removal_of_tiered(FIRST, FREE)], false).unwrap_err();
-    assert!(matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded)), "{error:#}");
+    let deleted = drive_format(tight).without_versions(&record, &[removal_of_tiered(FIRST, FREE)], false).unwrap();
+    assert_eq!(drive_format(tight).decode(&deleted.record.unwrap()).unwrap().versions.len(), 3);
 }
 
 #[test]
@@ -101,4 +103,54 @@ fn an_overwrite_of_a_tiered_null_version_needs_the_room_of_its_free_version() {
     let full = settings(MetaPrefix::S3lite, 2);
     let error = drive_format(full).with_renamed_version(&record, &asked, false).unwrap_err();
     assert!(matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded)), "{error:#}");
+}
+
+fn without_shards(record: &[u8], setup: s3lite_types::cmd::XlMetaSettings) -> Vec<u8> {
+    let format = drive_format(setup);
+    let mut journal = format.decode(record).unwrap();
+    for entry in &mut journal.versions {
+        if let Version::Object(object) = &mut entry.version {
+            object.erasure.data_shards = 0;
+        }
+    }
+    format.encode(&journal).unwrap()
+}
+
+#[test]
+fn a_tiered_version_with_no_shards_is_tracked_when_it_is_overwritten_and_can_be_deleted() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    // the loader of the server reads a body that says no shards, and keeps the reference to the tier in it
+    let record = without_shards(&record_of(setup, &[tiered("", 100), info(SECOND, 200)]), setup);
+    let mut asked = info("", 300);
+    asked.metadata.extend(removal_of_tiered("", FREE).metadata);
+    let renamed = format.with_renamed_version(&record, &asked, false).unwrap();
+    assert_eq!(renamed.versions, 3, "the free version tracks the content of the tier");
+    let deleted = format.without_versions(&record, &[removal_of_tiered("", FREE)], false).unwrap();
+    assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 2);
+}
+
+#[test]
+fn the_shard_under_the_id_goes_when_a_marker_takes_the_id_or_the_restored_copy_expires() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), info(SECOND, 200)]);
+    let mut marking = removal(FIRST);
+    marking.deleted = true;
+    marking.mod_time = super::writing_support::marker_info(THIRD, 400).mod_time;
+    let deleted = format.without_versions(&record, &[marking], false).unwrap();
+    assert!(deleted.data_dirs.is_empty(), "the other version keeps the directory");
+    assert!(keys(&deleted.record.unwrap(), setup).is_empty(), "the marker of the same id does not keep the shard of the object");
+
+    let mut restored = tiered(FIRST, 100);
+    restored.data = Some(vec![1; 3]);
+    restored.metadata.insert("x-s3lite-internal-inline-data".to_string(), "true".to_string());
+    let record = record_of(setup, &[restored, info(SECOND, 200)]);
+    assert_eq!(keys(&record, setup).len(), 1);
+    let mut expiring = removal(FIRST);
+    expiring.expire_restored = true;
+    let expired = format.without_versions(&record, &[expiring], false).unwrap();
+    let left = expired.record.unwrap();
+    assert_eq!(format.decode(&left).unwrap().versions.len(), 2, "the object stays");
+    assert!(keys(&left, setup).is_empty(), "the restored copy that was kept inline goes");
 }

@@ -7,13 +7,14 @@ mod tier;
 mod versions;
 
 use s3lite_ports::ports::metadata::Deleted;
-use s3lite_stored_model::{Journal, VersionId};
+use s3lite_stored_model::{Journal, VersionEntry, VersionId, VersionKind};
 use s3lite_types::cmd::{FileInfo, StorageError, delete_target_bytes, needs_version_update};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 use crate::format::V1MetadataFormat;
+use crate::rules::inline;
 use crate::wire::{container, entry};
-use crate::write::failure;
+use crate::write::{failure, identifier};
 pub(crate) use rename::with_renamed_version;
 use target::Target;
 
@@ -23,7 +24,9 @@ use target::Target;
 pub(crate) fn delete_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<String> {
     let id = VersionId(delete_target_bytes(&mut info.clone())?);
     let data_dir = remove_version(format, journal, info, id)?;
-    if data_dir.is_empty() && !journal.versions.iter().any(|entry| entry.listed.id == id) {
+    // a marker that takes the id of the object it replaces does not keep the object (nor its shard) there
+    let kept = |entry: &VersionEntry| entry.listed.id == id && entry.listed.kind == VersionKind::Object;
+    if data_dir.is_empty() && !journal.versions.iter().any(kept) {
         drop_inline_data(journal, info, "");
     }
     Ok(data_dir)
@@ -34,7 +37,7 @@ fn remove_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
         tier::check_free_version(format, journal, id, info)?;
     }
     if info.expire_restored {
-        return tier::expire_restored(format, journal, id);
+        return tier::expire_restored(format, journal, info, id);
     }
     let target = Target {
         id,
@@ -55,13 +58,21 @@ fn remove_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
     Err(StorageError::FileVersionNotFound.into())
 }
 
-/// Drops the inline data a deleted version had: under its id, and under the data directory it left.
+/// Drops the inline data a deleted version had: under its id, in the form the writer keys it, and under the data directory it
+/// left. The shard under the id stays where another version names that key as its data directory: it is read from there.
 pub(super) fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir: &str) {
-    let id = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
+    let requested = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
+    let parsed = identifier(requested).ok().map(VersionId);
+    let key = parsed.map_or_else(|| requested.as_bytes().to_vec(), inline::id_key);
+    let named = |entry: &VersionEntry| {
+        let own = Some(entry.listed.id) == parsed;
+        !own && entry.version.data_dir().is_some_and(|held| inline::data_dir_key(&held) == key)
+    };
+    let kept = journal.versions.iter().any(named);
     let before = journal.inline.len();
     journal
         .inline
-        .retain(|item| item.key != id.as_bytes() && item.key != data_dir.as_bytes());
+        .retain(|item| (kept || item.key != key) && item.key != data_dir.as_bytes());
     if journal.inline.len() != before {
         // the server writes the section again from the entries that are left
         journal.inline_tail.clear();
