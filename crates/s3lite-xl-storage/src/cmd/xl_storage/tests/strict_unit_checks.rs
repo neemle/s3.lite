@@ -196,23 +196,26 @@ fn a_directory_of_the_drive_is_empty_only_when_it_holds_nothing() {
 }
 
 #[test]
-fn the_metadata_of_a_destination_is_read_as_v2_and_dropped_when_it_cannot_be_read() {
+fn the_metadata_of_a_destination_is_read_as_v2_and_a_record_that_cannot_be_read_is_refused_unless_healed() {
     let drive = unopened_drive();
     let ctx = Ctx::background();
     let settings = drive.host.xl_meta_settings();
     let (_, meta_buf) = XlMetaV2::encode_file_info(settings, strict_unit_version("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", 1_000)).unwrap();
+    let path = "/drive/bucket/obj/xl.meta";
 
-    let (record, preserved) = drive.parse_dst_meta(&ctx, &meta_buf, "/drive/bucket/obj/xl.meta");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &meta_buf, path, false).unwrap();
     assert!(!preserved, "a v2 meta is not legacy data");
     assert_eq!(metadata_format(settings).decode(&record).unwrap().versions.len(), 1, "the version the destination already holds is read back");
 
     let mut broken = meta_buf[..8].to_vec();
     broken.extend_from_slice(b"this is not a meta at all");
-    let (record, preserved) = drive.parse_dst_meta(&ctx, &broken, "/drive/bucket/obj/xl.meta");
+    let error = drive.parse_dst_meta(&ctx, &broken, path, false).unwrap_err();
+    assert!(is(&error, StorageError::FileCorrupt), "the only metadata of the versions of a destination is not overwritten: {error:#}");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, &broken, path, true).unwrap();
     assert!(!preserved, "a corrupt meta does not become legacy data");
-    assert!(record.is_empty(), "a v2 meta that cannot be decoded is dropped");
+    assert!(record.is_empty(), "a heal writes the object again, so the record that cannot be decoded is dropped");
 
-    let (record, preserved) = drive.parse_dst_meta(&ctx, b"hello", "/drive/bucket/obj/xl.meta");
+    let (record, preserved) = drive.parse_dst_meta(&ctx, b"hello", path, false).unwrap();
     assert!(!preserved, "content of no known format is dropped");
     assert!(record.is_empty(), "nothing is carried over from content of no known format");
 }

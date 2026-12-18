@@ -1,6 +1,17 @@
 use s3lite_stored_model::{DataDirId, Journal, Version, VersionEntry, VersionId, VersionKind};
+use s3lite_types::cmd::body_data_dir;
 
 use crate::rules::inline;
+
+/// The data directory a version names, read as the server reads it for this count: a body that cannot be read as a whole
+/// still names the directory its object keeps its data in.
+fn directory(entry: &VersionEntry) -> Option<[u8; 16]> {
+    match &entry.version {
+        Version::Object(object) => Some(object.data_dir.0),
+        Version::Unreadable(unreadable) => body_data_dir(&unreadable.body),
+        _ => None,
+    }
+}
 
 /// How many other versions keep their data in the data directory: those of objects that hold data on the drive.
 pub(super) fn count(journal: &Journal, id: VersionId, data_dir: DataDirId) -> usize {
@@ -10,8 +21,8 @@ pub(super) fn count(journal: &Journal, id: VersionId, data_dir: DataDirId) -> us
         return 0;
     }
     let holds = |entry: &VersionEntry| {
-        let same = matches!(&entry.version, Version::Object(object) if object.data_dir == data_dir);
-        entry.listed.kind == VersionKind::Object && entry.listed.id != id && entry.flags.data_on_drive && same
+        let other = entry.listed.kind == VersionKind::Object && entry.listed.id != id && entry.flags.data_on_drive;
+        other && directory(entry) == Some(data_dir.0)
     };
     journal.versions.iter().filter(|entry| holds(entry)).count()
 }

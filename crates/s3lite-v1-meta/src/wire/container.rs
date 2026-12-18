@@ -32,12 +32,8 @@ fn minor_form(record: &[u8]) -> Result<(u16, &[u8]), MetadataError> {
 
 fn block<'record>(cursor: &mut Cursor<'record>, checked: bool) -> Result<&'record [u8], MetadataError> {
     let block = cursor.binary().map_err(|_| MetadataError::Corrupt("length"))?;
-    let expected = if checked {
-        cursor.uint().map_err(|_| MetadataError::Corrupt("checksum"))?
-    } else {
-        0
-    };
-    if checked && u64::from(xxh64(block, 0) as u32) != expected {
+    let expected = if checked { cursor.checksum()? } else { 0 };
+    if checked && xxh64(block, 0) as u32 != expected {
         return Err(MetadataError::Corrupt("checksum"));
     }
     Ok(block)

@@ -6,7 +6,7 @@ const REMEMBERED: [&str; 3] = ["transition-tier", "transitioned-object", "transi
 
 /// Whether the content of the version is held by a tier, its own copy gone from the drive.
 pub(crate) fn transitioned(naming: &V1Naming, replaced: &Version) -> bool {
-    let status = naming.find(replaced.system(), "transition-status");
+    let status = naming.exact(replaced.system(), "transition-status");
     status.is_some_and(|(_, status)| status == b"complete")
 }
 

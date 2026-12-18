@@ -43,6 +43,7 @@ mod volume_names_and_glob;
 mod rename_and_listing_faults;
 mod metadata_rename_faults;
 mod legacy_rename_and_version_delete;
+mod rename_unreadable_destination;
 mod metadata_cleaning;
 mod delete_and_append_faults;
 mod drive_counters_and_cleanups;

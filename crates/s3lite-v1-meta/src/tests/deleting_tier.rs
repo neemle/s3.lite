@@ -2,13 +2,14 @@
 //! the drive.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_types::cmd::FileInfo;
+use s3lite_types::cmd::{FileInfo, StorageError};
 
 use super::deleting::{apart, inline};
 use super::deleting_support::{
     delete_alike, record_of, removal, removal_of_tiered, server_delete, skipping_free_version, tiered,
 };
 use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, server_update, settings};
+use crate::drive_format;
 
 const FREE: &str = "66666666-6666-4666-8666-666666666666";
 
@@ -73,12 +74,10 @@ fn an_object_that_moves_loses_its_inline_marker_and_data() {
 }
 
 #[test]
-fn a_failure_to_track_the_content_is_told_only_when_no_other_version_holds_the_data() {
+fn a_failure_to_track_the_content_is_told_where_the_data_goes_with_the_version() {
     let setup = settings(MetaPrefix::S3lite, 2);
-    let shared = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]);
     let apart_record = record_of(setup, &[tiered(FIRST, 100), apart(SECOND, 200)]);
     let asked = deleted(removal_of_tiered(FIRST, FREE));
-    delete_alike(setup, &shared, std::slice::from_ref(&asked), false, "shared data");
     delete_alike(setup, &apart_record, std::slice::from_ref(&asked), false, "data of its own");
 }
 
@@ -172,4 +171,28 @@ fn a_free_version_that_cannot_be_named_refuses_the_delete_of_its_object() {
         .without_versions(&record, &[removal_of_tiered(FIRST, "not a uuid")], false)
         .unwrap_err();
     assert!(refused.to_string().contains("invalid"), "{refused}");
+}
+
+#[test]
+fn the_restored_copy_of_a_version_that_is_not_there_is_refused_by_name_even_where_missing_versions_are_skipped() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let record = record_of(setup, &[info(SECOND, 200)]);
+    let mut expiry = removal(FIRST);
+    expiry.expire_restored = true;
+    let missing = |error: &anyhow::Error| {
+        matches!(error.downcast_ref::<StorageError>(), Some(StorageError::FileVersionNotFound))
+    };
+    let format = drive_format(setup);
+    // a delete that is to leave a marker does not skip what is not there
+    let mut marking = expiry.clone();
+    marking.deleted = true;
+    marking.mod_time = marker_info(THIRD, 400).mod_time;
+    for skip in [false, true] {
+        delete_alike(setup, &record, std::slice::from_ref(&marking), skip, "marking");
+        let error = format.without_versions(&record, std::slice::from_ref(&marking), skip).unwrap_err();
+        assert!(missing(&error), "skip {skip}: {error:#}");
+    }
+    delete_alike(setup, &record, std::slice::from_ref(&expiry), true, "skipped");
+    let error = format.without_versions(&record, std::slice::from_ref(&expiry), false).unwrap_err();
+    assert!(missing(&error), "{error:#}");
 }

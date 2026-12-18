@@ -52,8 +52,8 @@ fn marker(format: &V1MetadataFormat, journal: &mut Journal, at: usize, target: &
     Ok(String::new())
 }
 
-/// Records the state of the purge on the object at `at`; the server answers with the data directory of the object, which
-/// stays where it is.
+/// Records the state of the purge on the object at `at`. The server answers with the data directory of the object, which
+/// the drive then trashes while the version still names it. This does not: the version stays, and so does its data.
 fn purge_status(
     format: &V1MetadataFormat,
     journal: &mut Journal,
@@ -66,9 +66,8 @@ fn purge_status(
     for (key, value) in &state.reset_statuses_map {
         put_text(&mut changed.system, key, wire_string_to_bytes(value).into_owned());
     }
-    let data_dir = uuid::Uuid::from_bytes(changed.data_dir.0).to_string();
     target::replace_object(format, journal, at, Box::new(changed));
-    Ok(data_dir)
+    Ok(String::new())
 }
 
 /// Deletes, or changes, the first version that has the id and a kind the delete applies to; the data directory it leaves,

@@ -121,6 +121,16 @@ impl V1Naming {
         found.or_else(|| entries.iter().position(|(key, _)| self.means(key, name)))
     }
 
+    /// The internal entry `name` as the server reads it: the key spelled exactly that way, and no alias of it.
+    pub(crate) fn exact<'entries>(
+        &self,
+        entries: &'entries [(Vec<u8>, Vec<u8>)],
+        name: &str,
+    ) -> Option<&'entries (Vec<u8>, Vec<u8>)> {
+        let wanted = [self.decoded_prefix.as_bytes(), name.as_bytes()].concat();
+        entries.iter().find(|(key, _)| *key == wanted)
+    }
+
     /// Whether the key names the internal entry `name` in the spelling it is read in, by any vendor the drive knows.
     pub(crate) fn means(&self, key: &[u8], name: &str) -> bool {
         let spelled = self.read_spelling(key).unwrap_or_else(|| key.to_vec());
@@ -134,14 +144,6 @@ impl V1Naming {
     pub(crate) fn is(&self, key: &[u8], name: &str) -> bool {
         self.internal_length(key)
             .is_some_and(|length| key[length..] == *name.as_bytes())
-    }
-
-    pub(crate) fn find<'entries>(
-        &self,
-        entries: &'entries [(Vec<u8>, Vec<u8>)],
-        name: &str,
-    ) -> Option<&'entries (Vec<u8>, Vec<u8>)> {
-        entries.iter().find(|(key, _)| self.is(key, name))
     }
 
     fn spelled(&self, key: &[u8], internal: &str, meta: &str) -> Option<Vec<u8>> {
