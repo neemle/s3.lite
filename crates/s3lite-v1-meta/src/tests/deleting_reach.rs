@@ -169,9 +169,10 @@ fn an_object_is_not_listed_under_the_id_of_its_body_where_another_version_is() {
     expiring.expire_restored = true;
     assert!(format.without_versions(&record, &[expiring], false).is_err());
     // where nobody has the id of the body it is listed under that id, and the delete goes on
-    let setup = settings(MetaPrefix::S3lite, i64::MAX);
-    let alone = record_of(setup, &[info(SECOND, 100)]);
-    let mut moving = removal(SECOND);
+    let mut journal = format.decode(&record).unwrap();
+    journal.versions.retain(|entry| entry.listed.id == id_of(THIRD));
+    let alone = format.encode(&journal).unwrap();
+    let mut moving = removal(THIRD);
     moving.transition_status = "complete".to_string();
     assert!(format.without_versions(&alone, &[moving], false).is_ok());
 }
