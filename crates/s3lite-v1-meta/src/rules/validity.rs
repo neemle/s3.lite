@@ -36,3 +36,9 @@ pub(crate) fn object(object: &ObjectVersion) -> Result<(), MetadataError> {
     }
     Ok(())
 }
+
+/// Whether the reason is one of the guards an object is held to when it is written, which the loader of the server does
+/// not know: a record that has such an object is still a record.
+pub(crate) fn is_guard(reason: &MetadataError) -> bool {
+    matches!(reason, MetadataError::Invalid("part size" | "shard counts"))
+}

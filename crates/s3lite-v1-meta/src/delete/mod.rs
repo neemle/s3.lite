@@ -7,7 +7,7 @@ mod tier;
 mod versions;
 
 use s3lite_ports::ports::metadata::Deleted;
-use s3lite_stored_model::{Journal, VersionId};
+use s3lite_stored_model::{Journal, VersionEntry, VersionId, VersionKind};
 use s3lite_types::cmd::{FileInfo, StorageError, delete_target_bytes, needs_version_update};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
@@ -23,7 +23,9 @@ use target::Target;
 pub(crate) fn delete_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<String> {
     let id = VersionId(delete_target_bytes(&mut info.clone())?);
     let data_dir = remove_version(format, journal, info, id)?;
-    if data_dir.is_empty() && !journal.versions.iter().any(|entry| entry.listed.id == id) {
+    // a marker that takes the id of the object it replaces does not keep the object (nor its shard) there
+    let kept = |entry: &VersionEntry| entry.listed.id == id && entry.listed.kind == VersionKind::Object;
+    if data_dir.is_empty() && !journal.versions.iter().any(kept) {
         drop_inline_data(journal, info, "");
     }
     Ok(data_dir)
@@ -34,7 +36,7 @@ fn remove_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
         tier::check_free_version(format, journal, id, info)?;
     }
     if info.expire_restored {
-        return tier::expire_restored(format, journal, id);
+        return tier::expire_restored(format, journal, info, id);
     }
     let target = Target {
         id,

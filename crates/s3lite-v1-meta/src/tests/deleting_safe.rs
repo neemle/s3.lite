@@ -89,18 +89,36 @@ fn a_version_that_is_no_object_names_no_directory_to_protect() {
 }
 
 #[test]
-fn a_record_that_is_full_refuses_a_delete_it_has_no_room_to_track_even_where_the_data_is_shared() {
+fn a_delete_is_never_blocked_by_the_room_for_the_free_version_it_leaves() {
     let roomy = settings(MetaPrefix::S3lite, i64::MAX);
+    // the limit was lowered below the size of the record
     let tight = settings(MetaPrefix::S3lite, 2);
     let record = record_of(roomy, &[tiered(FIRST, 100), info(SECOND, 200), info(THIRD, 300)]);
-    let mut deleting = removal_of_tiered(FIRST, FREE);
-    for (case, marked) in [("free version only", false), ("under a marker", true)] {
-        deleting.deleted = marked;
-        deleting.mod_time = marker_info(THIRD, 400).mod_time;
-        let server = server_delete(tight, &record, std::slice::from_ref(&deleting), false);
-        assert!(server.is_ok(), "{case}: the server drops the failure and leaves the content of the tier untracked");
-        let error = drive_format(tight).without_versions(&record, std::slice::from_ref(&deleting), false).unwrap_err();
-        assert!(matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded)), "{case}: {error:#}");
+    let format = drive_format(tight);
+    let deleting = removal_of_tiered(FIRST, FREE);
+    // the server drops the failure where the directory is shared and leaves the content of the tier untracked
+    assert!(server_delete(tight, &record, std::slice::from_ref(&deleting), false).is_ok());
+    let deleted = format.without_versions(&record, std::slice::from_ref(&deleting), false).unwrap();
+    let left = format.decode(&deleted.record.unwrap()).unwrap();
+    assert_eq!(left.versions.len(), 3, "the free version takes the place of the version that went: the record does not grow");
+    // the marker of the delete is a version more, and what the limit refuses it refuses
+    let mut marked = deleting.clone();
+    marked.deleted = true;
+    marked.mod_time = marker_info(THIRD, 400).mod_time;
+    let error = format.without_versions(&record, std::slice::from_ref(&marked), false).unwrap_err();
+    assert!(matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded)), "{error:#}");
+}
+
+#[test]
+fn a_free_version_that_cannot_be_named_fails_the_delete_whatever_else_it_leaves_or_shares() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let shared = record_of(setup, &[tiered(FIRST, 100), info(SECOND, 200)]);
+    for (case, marked) in [("removed", false), ("under a marker", true)] {
+        let mut asked = removal_of_tiered(FIRST, "not a uuid");
+        asked.deleted = marked;
+        asked.mod_time = marker_info(THIRD, 400).mod_time;
+        assert!(format.without_versions(&shared, &[asked], false).is_err(), "{case}: the content of the tier is not left untracked");
     }
 }
 

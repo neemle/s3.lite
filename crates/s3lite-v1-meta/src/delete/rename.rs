@@ -23,7 +23,7 @@ fn track_replaced(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
     let Ok(object) = object_at(journal, at) else {
         return Ok(());
     };
-    tier::track_content(format, journal, &object, info)
+    tier::track_content(format, journal, &object, info, format.max_versions)
 }
 
 /// The data directory of the version the write replaces, when it has one that no other version holds.

@@ -11,8 +11,9 @@ use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use super::shared::left_behind;
 use super::target::{self, Target, object_at, readable};
 use crate::format::V1MetadataFormat;
-use crate::rules::free;
+use crate::rules::{free, order};
 use crate::write::entries::{put_text, swap_remove, swap_remove_by};
+use crate::write::failure;
 
 const COMPLETE: &str = "complete";
 
@@ -47,7 +48,12 @@ pub(super) fn check_free_version(
 }
 
 /// Removes the restored copy of a tiered object from its record; the data directory to delete, if any.
-pub(super) fn expire_restored(format: &V1MetadataFormat, journal: &mut Journal, id: VersionId) -> anyhow::Result<String> {
+pub(super) fn expire_restored(
+    format: &V1MetadataFormat,
+    journal: &mut Journal,
+    info: &FileInfo,
+    id: VersionId,
+) -> anyhow::Result<String> {
     let Some(at) = journal.versions.iter().position(|entry| entry.listed.id == id) else {
         return Err(StorageError::FileVersionNotFound.into());
     };
@@ -64,6 +70,8 @@ pub(super) fn expire_restored(format: &V1MetadataFormat, journal: &mut Journal, 
     }
     let (object_id, data_dir) = (changed.id, changed.data_dir);
     target::replace_object(format, journal, at, changed);
+    // the restored copy was kept inline under the id of the object, whoever else keeps the data directory
+    super::drop_inline_data(journal, info, "");
     Ok(left_behind(journal, object_id, data_dir))
 }
 
@@ -84,9 +92,16 @@ fn set_transition(format: &V1MetadataFormat, object: &mut ObjectVersion, info: &
     swap_remove_by(&mut object.system, |held| format.naming.position(held, "inline-data"));
 }
 
-/// The free version that tracks the tiered content of a removed object, when it has any to track.
+/// The free version that tracks the tiered content of a removed object, when it has any to track. The record may hold
+/// `max_versions` versions at most: a delete takes a version out first, so it asks for no more room than the record has
+/// and passes no limit; a write that replaces a version in place needs a place of its own for it.
 pub(super) fn track_content(
     format: &V1MetadataFormat,
+    journal: &mut Journal,
+    object: &ObjectVersion,
+    info: &FileInfo,
+    max_versions: usize,
+) -> anyhow::Result<()> {
     journal: &mut Journal,
     object: &ObjectVersion,
     info: &FileInfo,
@@ -102,7 +117,7 @@ pub(super) fn track_content(
         return Err(anyhow!("attempted to add invalid version"));
     }
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);
-    target::insert_entry(format, journal, entry)
+    order::insert_new(journal, entry, max_versions).map_err(failure)
 }
 
 /// Removes the object at `at`, or moves it to its tier; the data directory it leaves.
@@ -124,23 +139,14 @@ fn remove_or_transition(
         super::drop_inline_data(journal, info, "");
     } else {
         journal.versions.remove(at);
-        pending = track_content(format, journal, &object, info);
+        pending = track_content(format, journal, &object, info, usize::MAX);
     }
-    if info.deleted {
+    // the first thing that went wrong is what is told: the marker of a delete does not make up for a content that nothing
+    // tracks, and a directory another version keeps does not either
+    if info.deleted && pending.is_ok() {
         pending = target::insert(format, journal, target.marker.clone());
     }
-    let data_dir = left_behind(journal, object.id, object.data_dir);
-    // Data another version keeps is not left behind, and a failure to track the content is not told then. But a record that
-    // is full has no room for the marker, which is what keeps the content from being lost: that is told whatever is kept.
-    match pending {
-        Err(error) if data_dir.is_empty() && !is_full(&error) => Ok(data_dir),
-        other => other.map(|()| data_dir),
-    }
-}
-
-/// Whether the error says that the record holds as many versions as it may.
-fn is_full(error: &anyhow::Error) -> bool {
-    matches!(error.downcast_ref::<StorageError>(), Some(StorageError::MaxVersionsExceeded))
+    pending.map(|()| left_behind(journal, object.id, object.data_dir))
 }
 
 /// Removes the first object that has the id, or moves it to its tier; the data directory it leaves, none when no object
