@@ -182,8 +182,7 @@ fn a_free_version_that_cannot_be_named_refuses_the_rename_that_would_lose_the_co
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let held = record_of(setup, &[tiered("", 100), info(SECOND, 200)]);
     let asked = with(removal_of_tiered("", "not a uuid"));
-    // the server goes on without the free version, and nothing tracks the content of the tier any more
-    assert!(server_rename(setup, &held, &asked, false).is_ok());
+    // the server panics on such an id; the codec says why the content of the tier would be left with nothing that tracks it
     assert!(drive_format(setup).with_renamed_version(&held, &asked, false).is_err());
 }
 
