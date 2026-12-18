@@ -184,6 +184,12 @@ async fn a_version_delete_of_an_object_whose_metadata_cannot_be_read_says_why_an
     let error = drive.delete_version(&ctx, delete_req("photos", "rotten", new_file_info("rotten", 4, 2))).await.unwrap_err();
     assert!(!is(&error, StorageError::FileNotFound) && !is(&error, StorageError::FileVersionNotFound), "an xl.meta of this format whose content cannot be read is a broken object, not a missing one: {error:#}");
     assert!(holds(&dir, "photos/rotten/xl.meta"), "nothing of a broken object is removed before its metadata could be read");
+
+    // Content that is neither of this format nor the xl.json of an older drive is refused before anything is removed.
+    std::fs::create_dir_all(dir.child("photos/plain")).unwrap();
+    std::fs::write(dir.child("photos/plain/xl.meta"), b"just some text").unwrap();
+    drive.delete_version(&ctx, delete_req("photos", "plain", new_file_info("plain", 4, 2))).await.unwrap_err();
+    assert!(holds(&dir, "photos/plain/xl.meta"), "content that cannot be read is left where it is");
 }
 
 #[tokio::test]
