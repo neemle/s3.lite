@@ -44,8 +44,7 @@ jobs:
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
-      - name: Regions and branches never run in the files of this change
+      - name: Regions and branches never run in any instance in the files of this change
         if: always()
         run: |
-          ls -la .check/cov
-          jq -r '.data[0].functions[]? | select(.filenames[0] | test("s3lite-(v1-meta|xl-storage|ports|types)/src/")) | .name as $n | .filenames[0] as $f | (.regions[]? | select(.[4] == 0 and .[7] == 0) | "REGION \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"), (.branches[]? | select(.[4] == 0 or .[5] == 0) | "BRANCH \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) taken \(.[4]) not \(.[5]) \($n)")' .check/cov/workspace.full.json | sort -u
+          jq -r '[.data[0].functions[]? | select(.filenames[0] | test("s3lite-(v1-meta|xl-storage)/src/")) | .filenames[0] as $f | (.regions[]? | select(.[7] == 0) | {k: "REGION \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[4]}), (.branches[]? | {k: "BRANCHTRUE \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[4]}, {k: "BRANCHFALSE \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[5]})] | group_by(.k) | map({k: .[0].k, c: (map(.c) | max)}) | .[] | select(.c == 0) | .k' .check/cov/workspace.full.json
