@@ -119,7 +119,7 @@ pub(super) fn read(
 }
 
 fn unchanged(naming: &V1Naming, entry: &VersionEntry, record: &[u8]) -> bool {
-    body::decode(record).is_ok_and(|(mut version, stamp)| {
+    body::decode_unchecked(record).is_ok_and(|(mut version, stamp)| {
         let mut timed = version.clone();
         upgrade::times(naming, &mut timed);
         rename::decoded(naming, &mut version);
@@ -132,5 +132,22 @@ pub(super) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
     match entry.carried.as_ref().filter(|record| unchanged(naming, entry, record)) {
         Some(record) => record.clone(),
         None => body::encode(&entry.version, entry.writer_stamp),
+    }
+}
+
+/// Reads again the versions that were refused only for what a version is held to when it is written (a negative size of a
+/// part): the server reads them, and a delete has nothing to do with the sizes. The bytes of the version stay as they were.
+pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
+    for entry in entries {
+        let body = match &entry.version {
+            Version::Unreadable(unreadable) if unreadable.reason == MetadataError::Invalid("part size") => {
+                unreadable.body.clone()
+            }
+            _ => continue,
+        };
+        if let Ok((version, stamp)) = body::decode_unchecked(&body) {
+            let read = VersionEntry { version, writer_stamp: stamp, ..entry.clone() };
+            *entry = presented(naming, read, &body);
+        }
     }
 }

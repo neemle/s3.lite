@@ -3,14 +3,14 @@
 //! safe behaviour; the deviation from the server is deliberate.
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, Version, VersionEntry, VersionFlags, VersionId, VersionKind};
+use s3lite_stored_model::{InlineData, Journal, Version, VersionEntry, VersionFlags, VersionId, VersionKind};
 use s3lite_types::cmd::{FileInfo, StorageError};
 
 use super::deleting::{apart, inline};
 use super::deleting_support::{
     delete_alike, naming_only, record_of, removal, removal_of_tiered, server_delete, tiered,
 };
-use super::support::{marker, object, wrap};
+use super::support::{marker, object, pieces, wrap};
 use super::writing_support::{DIR, FIRST, SECOND, THIRD, info, marker_info, settings};
 use crate::delete::delete_version;
 use crate::drive_format;
@@ -127,4 +127,67 @@ fn a_stale_spelling_of_the_status_before_the_exact_one_does_not_hide_the_tiered_
     asked.metadata = removal_of_tiered("", FREE).metadata;
     let renamed = format.with_renamed_version(&record, &asked, false).unwrap();
     assert_eq!(renamed.versions, 2, "the exact key says the content is held by a tier, so a free version tracks it");
+}
+
+#[test]
+fn the_data_a_version_that_stays_reads_is_kept_when_a_copy_that_holds_none_is_deleted() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[inline(FIRST, 100, 1), info(SECOND, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    journal.inline.push(InlineData { key: DIR.as_bytes().to_vec(), shard: vec![9; 3] });
+    let record = format.encode(&journal).unwrap();
+    let deleted = format.without_versions(&record, &[removal(FIRST)], false).unwrap();
+    assert!(deleted.data_dirs.is_empty(), "the other version keeps its data in the directory");
+    let left = format.decode(&deleted.record.unwrap()).unwrap();
+    assert_eq!(left.inline.len(), 1, "{:?}", left.inline);
+    assert_eq!(left.inline[0].key, DIR.as_bytes(), "the shard the directory keys stays, the one of the deleted version goes");
+}
+
+fn writing(id: &str, free: &str) -> FileInfo {
+    let mut found = info(id, 300);
+    found.metadata.extend(removal_of_tiered(id, free).metadata);
+    found
+}
+
+#[test]
+fn the_null_version_is_replaced_the_same_whether_it_is_asked_for_by_an_empty_id_or_by_its_name() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[tiered("", 100), apart(SECOND, 200)]);
+    let by_name = format.with_renamed_version(&record, &writing("null", FREE), false).unwrap();
+    let by_nothing = format.with_renamed_version(&record, &writing("", FREE), false).unwrap();
+    assert_eq!(by_nothing.versions, 3, "the object, the one that stays and the free version of the tier content");
+    assert_eq!(by_name.versions, by_nothing.versions, "the content of the tier is tracked either way");
+}
+
+#[test]
+fn a_free_version_that_cannot_be_named_refuses_the_write_that_would_lose_the_content_of_the_tier() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let record = record_of(setup, &[tiered("", 100), apart(SECOND, 200)]);
+    let refused = drive_format(setup).with_renamed_version(&record, &writing("", "not a uuid"), false);
+    assert!(refused.is_err(), "no record of the content of the tier is a lost content");
+}
+
+#[test]
+fn a_version_with_a_negative_size_of_a_part_can_still_be_deleted_and_is_kept_as_it_was_written() {
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[apart(FIRST, 100), apart(SECOND, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    for entry in &mut journal.versions {
+        if let Version::Object(object) = &mut entry.version {
+            assert!(!object.parts.stored_sizes.is_empty());
+            object.parts.stored_sizes.iter_mut().for_each(|size| *size = -1);
+        }
+    }
+    let damaged = format.encode(&journal).unwrap();
+    let guard = format.decode(&damaged).unwrap();
+    assert!(guard.versions.iter().all(|entry| matches!(entry.version, Version::Unreadable(_))), "written before the guard");
+    delete_alike(setup, &damaged, &[removal(FIRST)], false, "the older one");
+    delete_alike(setup, &damaged, &[removal(SECOND)], false, "the newer one");
+    let deleted = format.without_versions(&damaged, &[removal(SECOND)], false).unwrap();
+    assert_eq!(deleted.data_dirs.len(), 1);
+    let left = deleted.record.unwrap();
+    assert_eq!(pieces(&left)[0].1, pieces(&damaged)[1].1, "the version that stays is not written again");
 }

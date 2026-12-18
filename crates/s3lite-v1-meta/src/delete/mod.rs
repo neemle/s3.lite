@@ -12,16 +12,24 @@ use s3lite_types::cmd::{FileInfo, StorageError, delete_target_bytes, needs_versi
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 use crate::format::V1MetadataFormat;
-use crate::wire::container;
+use crate::wire::{container, entry};
 use crate::write::failure;
 pub(crate) use rename::with_renamed_version;
 use target::Target;
 
 /// Takes the version of `info` out of the journal, or changes it; the data directory the version leaves behind, empty
-/// when it leaves none.
+/// when it leaves none. The inline data a version had under its own id goes with it, whether or not another version
+/// still keeps its data in the same directory.
 pub(crate) fn delete_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo) -> anyhow::Result<String> {
-    let mut named = info.clone();
-    let id = VersionId(delete_target_bytes(&mut named)?);
+    let id = VersionId(delete_target_bytes(&mut info.clone())?);
+    let data_dir = remove_version(format, journal, info, id)?;
+    if data_dir.is_empty() && !journal.versions.iter().any(|entry| entry.listed.id == id) {
+        drop_inline_data(journal, info, "");
+    }
+    Ok(data_dir)
+}
+
+fn remove_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileInfo, id: VersionId) -> anyhow::Result<String> {
     if info.tier_free_version() {
         tier::check_free_version(format, journal, id, info)?;
     }
@@ -71,6 +79,7 @@ pub(crate) fn without_versions(
     skip_missing: bool,
 ) -> anyhow::Result<Deleted> {
     let mut journal = container::decode(&format.sealer(), record).map_err(failure)?;
+    entry::admitted(&format.naming, &mut journal.versions);
     let mut data_dirs = Vec::new();
     for info in infos {
         let data_dir = match delete_version(format, &mut journal, info) {
