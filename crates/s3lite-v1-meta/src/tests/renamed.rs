@@ -14,7 +14,7 @@ use crate::drive_format;
 const FREE: &str = "66666666-6666-4666-8666-666666666666";
 
 /// The rename as the drive made it with the server's code only.
-fn server_rename(
+pub(super) fn server_rename(
     settings: XlMetaSettings,
     record: &[u8],
     file_info: &FileInfo,
@@ -42,7 +42,7 @@ fn server_rename(
     Ok((server.append_to(Vec::new())?, old_data_dir, versions))
 }
 
-fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, healing: bool, case: &str) {
+pub(super) fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, healing: bool, case: &str) {
     let expected = server_rename(setup, record, file_info, healing);
     let found = drive_format(setup).with_renamed_version(record, file_info, healing);
     match (expected, found) {
@@ -56,7 +56,7 @@ fn rename_alike(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, heal
     }
 }
 
-fn both(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
+pub(super) fn both(setup: XlMetaSettings, record: &[u8], file_info: &FileInfo, case: &str) {
     rename_alike(setup, record, file_info, false, case);
     rename_alike(setup, record, file_info, true, case);
 }
