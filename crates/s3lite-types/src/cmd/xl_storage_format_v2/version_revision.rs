@@ -20,11 +20,12 @@ impl RevisionKey {
             let length = self.header.signature.len();
             self.header.signature.copy_from_slice(&self.digest[..length]);
         } else if version.type_ == OBJECT_TYPE {
-            let object = version.object_v2.as_ref().unwrap();
-            self.header.signature = object.signature();
-            self.header.ec_n = object.erasure_n as u8;
-            self.header.ec_m = object.erasure_m as u8;
-            self.header.flags = self.header.flags & XlFlags(!XL_FLAG_USES_DATA_DIR.0);
+            for object in &version.object_v2 {
+                self.header.signature = object.signature();
+                self.header.ec_n = object.erasure_n as u8;
+                self.header.ec_m = object.erasure_m as u8;
+                self.header.flags = self.header.flags & XlFlags(!XL_FLAG_USES_DATA_DIR.0);
+            }
         }
     }
 }
