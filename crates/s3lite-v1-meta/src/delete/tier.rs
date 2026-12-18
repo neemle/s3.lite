@@ -119,6 +119,9 @@ fn remove_or_transition(
         let mut moved = object.clone();
         set_transition(format, &mut moved, info);
         target::replace_object(format, journal, at, Box::new(moved));
+        // what it kept inline under its own id is bytes of a version that has no data of its own now, whoever else keeps
+        // the data directory
+        super::drop_inline_data(journal, info, "");
     } else {
         journal.versions.remove(at);
         pending = track_content(format, journal, &object, info);

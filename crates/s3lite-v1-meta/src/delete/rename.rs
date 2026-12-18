@@ -63,11 +63,13 @@ pub(crate) fn with_renamed_version(
     if null && !info.is_restore_obj_req() && !info.healing() {
         track_replaced(format, &mut journal, info)?;
     }
-    let mut old_data_dir = String::new();
     // when healing, the old directory is the new one: there is nothing to purge
-    if let Some(data_dir) = replaced_data(&journal, info).filter(|_| !healing) {
-        drop_inline_data(&mut journal, info, &data_dir);
-        old_data_dir = data_dir;
+    let old_data_dir = replaced_data(&journal, info).filter(|_| !healing).unwrap_or_default();
+    if !healing {
+        // The data the replaced version had inline goes whether or not another version keeps its data in the same
+        // directory: only the directory is protected then, and a stale shard under the id would be read ahead of the new
+        // data.
+        drop_inline_data(&mut journal, info, &old_data_dir);
     }
     write::add(format, &mut journal, info)?;
     let versions = journal.versions.len();

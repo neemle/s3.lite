@@ -1,5 +1,5 @@
 use s3lite_msgp as msgp;
-use s3lite_stored_model::{MetadataError, VersionEntry};
+use s3lite_stored_model::{MetadataError, Version, VersionEntry};
 
 use super::cursor::Cursor;
 use super::entry;
@@ -10,13 +10,26 @@ use crate::rules::upgrade;
 
 const KEY: &[u8] = b"Versions";
 
+/// Whether the version is an object with a negative size of a part: what the current loader holds back from a version, and
+/// the server does not.
+fn negative_part(version: &Version) -> bool {
+    matches!(version, Version::Object(object) if object.parts.stored_sizes.iter().any(|size| *size < 0))
+}
+
 /// The version a body of the first form holds, as the server's loader takes it: a body it refuses refuses the record.
+/// A body whose only fault is a negative size of a part is no reason to refuse the record: it is kept as it was written,
+/// as an entry that cannot be read as a whole, as the current container keeps it.
 fn converted(sealer: &Sealer<'_>, record: &[u8], at: u32) -> Result<VersionEntry, MetadataError> {
     let refused = |error| MetadataError::Refused(msgp::wrap_error(error, &["Versions", &at.to_string()]).to_string());
     body::check(record, sealer.naming.legacy_section()).map_err(refused)?;
-    let (mut version, stamp) = body::decode(record)?;
+    let decoded = body::decode(record).or_else(|error| match error {
+        MetadataError::Invalid("part size") => body::decode_unchecked(record),
+        other => Err(other),
+    });
+    let (mut version, stamp) = decoded?;
     upgrade::times(sealer.naming, &mut version);
-    Ok(entry::presented(sealer.naming, sealer.stamped(version, stamp), record))
+    let entry = entry::presented(sealer.naming, sealer.stamped(version, stamp), record);
+    Ok(if negative_part(&entry.version) { entry::guarded(&entry, record) } else { entry })
 }
 
 /// The versions of one "Versions" value: an array of the bodies of the first form.
