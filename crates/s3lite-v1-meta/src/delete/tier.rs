@@ -117,14 +117,20 @@ pub(super) fn track_content(
     if info.skip_tier_free_version() || !free::transitioned(&format.naming, &removed) {
         return Ok(());
     }
-    // a version of no time is no version to add, whatever the one it tracks was and whatever its id: that is looked at first
-    if removed.modified_ns() <= 0 {
-        return Err(NoTime.into());
-    }
     let free_id = uuid::Uuid::parse_str(&info.tier_free_version_id())?;
     // the nil id is the id of a version that is no free version: it would sort in front of the object with the same id
     if free_id.is_nil() {
         return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}"));
+    }
+    // an id a version has is no id for another: a lookup of it would find the first and hide the other
+    let taken = VersionId(*free_id.as_bytes());
+    if journal.versions.iter().any(|entry| entry.listed.id == taken) {
+        return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}: a version has it"));
+    }
+    // A version of no time is no version to add. Only where the id says what the server does (it swallows that when another
+    // version keeps the directory) is it told apart from an id that cannot be used, which the server stops at.
+    if removed.modified_ns() <= 0 {
+        return Err(NoTime.into());
     }
     let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);

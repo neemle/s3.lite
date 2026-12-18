@@ -59,20 +59,20 @@ fn remove_version(format: &V1MetadataFormat, journal: &mut Journal, info: &FileI
 }
 
 /// Drops the inline data a deleted version had: under its id, in the form the writer keys it, and under the data directory it
-/// left. The shard under the id stays where another version names that key as its data directory: it is read from there.
+/// left. A shard stays where a version that is left reads it: through its data directory when it has no shard of its own, or
+/// by its own id where the directory the deleted version left is that id.
 pub(super) fn drop_inline_data(journal: &mut Journal, info: &FileInfo, data_dir: &str) {
     let requested = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
     let parsed = identifier(requested).ok().map(VersionId);
     let key = parsed.map_or_else(|| requested.as_bytes().to_vec(), inline::id_key);
-    let named = |entry: &VersionEntry| {
-        let own = Some(entry.listed.id) == parsed;
-        !own && entry.version.data_dir().is_some_and(|held| inline::data_dir_key(&held) == key)
-    };
-    let kept = journal.versions.iter().any(named);
+    let left = |entry: &&VersionEntry| Some(entry.listed.id) != parsed;
+    let read_through = journal.versions.iter().filter(left).any(|entry| inline::reads_through(journal, entry, &key));
+    let named_by_id = |entry: &VersionEntry| inline::id_key(entry.listed.id) == data_dir.as_bytes();
+    let own_shard = !data_dir.is_empty() && journal.versions.iter().filter(left).any(named_by_id);
     let before = journal.inline.len();
     journal
         .inline
-        .retain(|item| (kept || item.key != key) && item.key != data_dir.as_bytes());
+        .retain(|item| (read_through || item.key != key) && (own_shard || item.key != data_dir.as_bytes()));
     if journal.inline.len() != before {
         // the server writes the section again from the entries that are left
         journal.inline_tail.clear();
