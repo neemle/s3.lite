@@ -103,6 +103,13 @@ impl std::fmt::Display for NoTime {
 
 impl std::error::Error for NoTime {}
 
+/// How much room the free version of tiered content has: the record may hold `max_versions` versions at most, and the
+/// free version does not take the id `reserved` either.
+pub(super) struct Room {
+    pub(super) max_versions: usize,
+    pub(super) reserved: Option<VersionId>,
+}
+
 /// The free version that tracks the tiered content of a removed object, when it has any to track. The record may hold
 /// `max_versions` versions at most: a delete takes a version out first, so it asks for no more room than the record has
 /// and passes no limit; a write that replaces a version in place needs a place of its own for it. `reserved` is the id of
@@ -112,8 +119,7 @@ pub(super) fn track_content(
     journal: &mut Journal,
     object: &ObjectVersion,
     info: &FileInfo,
-    max_versions: usize,
-    reserved: Option<VersionId>,
+    room: Room,
 ) -> anyhow::Result<()> {
     let removed = Version::Object(Box::new(object.clone()));
     if info.skip_tier_free_version() || !free::transitioned(&format.naming, &removed) {
@@ -126,7 +132,7 @@ pub(super) fn track_content(
     }
     // an id a version has is no id for another: a lookup of it would find the first and hide the other
     let taken = VersionId(*free_id.as_bytes());
-    if reserved == Some(taken) || journal.versions.iter().any(|entry| entry.listed.id == taken) {
+    if room.reserved == Some(taken) || journal.versions.iter().any(|entry| entry.listed.id == taken) {
         return Err(anyhow::anyhow!("Invalid Tier Object delete marker versionId {free_id}: a version has it"));
     }
     // A version of no time is no version to add. Only where the id says what the server does (it swallows that when another
@@ -136,7 +142,7 @@ pub(super) fn track_content(
     }
     let marker = free::marker_for(&format.naming, &removed, VersionId(*free_id.as_bytes()));
     let entry = format.sealer().changed_marker(marker, format.writer_stamp);
-    order::insert_new(journal, entry, max_versions).map_err(failure)
+    order::insert_new(journal, entry, room.max_versions).map_err(failure)
 }
 
 /// Removes the object at `at`, or moves it to its tier; the data directory it leaves.
@@ -161,7 +167,8 @@ fn remove_or_transition(
         // a version of no time cannot be tracked at all, and where another version keeps the directory that is no reason to
         // refuse the delete
         let shared = left_behind(journal, object.id, object.data_dir).is_empty();
-        pending = track_content(format, journal, &object, info, usize::MAX, info.deleted.then_some(target.id))
+        let room = Room { max_versions: usize::MAX, reserved: info.deleted.then_some(target.id) };
+        pending = track_content(format, journal, &object, info, room)
             .or_else(|error| if error.is::<NoTime>() && shared { Ok(()) } else { Err(error) });
     }
     // the first thing that went wrong is what is told: the marker of a delete does not make up for a content that nothing
