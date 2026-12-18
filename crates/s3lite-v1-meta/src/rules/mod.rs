@@ -1,5 +1,5 @@
-mod fingerprint;
-mod flags;
+pub(crate) mod fingerprint;
+pub(crate) mod flags;
 pub(crate) mod free;
 pub(crate) mod inline;
 pub(crate) mod merge;

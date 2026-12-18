@@ -31,6 +31,14 @@ impl<'record> Cursor<'record> {
         self.take(msgp::read_uint64_bytes)
     }
 
+
+    /// The checksum of a block, read as the loader of the server reads it: a value that is no unsigned 32 bit integer is
+    /// refused with the words of the reader.
+    pub(crate) fn checksum(&mut self) -> Result<u32, MetadataError> {
+        let (value, rest) = msgp::read_uint32_bytes(self.rest).map_err(|error| MetadataError::Refused(error.to_string()))?;
+        self.rest = rest;
+        Ok(value)
+    }
     pub(crate) fn byte(&mut self) -> Result<u8, MetadataError> {
         self.take(msgp::read_uint8_bytes)
     }
@@ -68,13 +76,5 @@ impl<'record> Cursor<'record> {
         let item = &self.rest[..self.rest.len() - after.len()];
         self.rest = after;
         Ok(item)
-    }
-
-    pub(crate) fn finish(&self) -> Result<(), MetadataError> {
-        if self.rest.is_empty() {
-            Ok(())
-        } else {
-            Err(MetadataError::Corrupt("trailing bytes"))
-        }
     }
 }

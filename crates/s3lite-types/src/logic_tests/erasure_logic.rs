@@ -6,28 +6,12 @@ use crate::cmd::storage_errors::StorageError;
 use crate::reloc::erasure::{
 BLAKE2B512, BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
 HealthResult, HealthResultESHealth, SHA256, VERSION_PURGE_STATUS_KEY,
-bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int, hash_order,
-multipart_marker_time, multipart_upload_time, new_bitrot_verifier,
+bitrot_algorithm_from_string, bitrot_shard_file_size, conv_part_err_to_int,
+new_bitrot_verifier,
 parse_internal_replication_state,
 };
 use s3lite_bucket_rules::internal::bucket::replication as status;
 use std::collections::HashMap;
-
-#[test]
-fn the_distribution_of_a_key_is_a_rotation_of_one_to_cardinality() {
-    assert!(hash_order("object", 0).is_empty());
-    assert!(hash_order("object", -3).is_empty());
-    for cardinality in [1usize, 4, 16] {
-        let order = hash_order("bucket/object", cardinality as i64);
-        let mut sorted = order.clone();
-        sorted.sort_unstable();
-        assert_eq!(sorted, (1..=cardinality).collect::<Vec<_>>());
-        for pair in order.windows(2) {
-            assert_eq!(pair[1], pair[0] % cardinality + 1, "consecutive drives follow each other");
-        }
-    }
-    assert_eq!(hash_order("same", 8), hash_order("same", 8));
-}
 
 #[test]
 fn a_health_result_lists_the_sets() {
@@ -39,37 +23,6 @@ fn a_health_result_lists_the_sets() {
     ];
     // the separator follows every set but the first (as the reference does): the sets run together
     assert_eq!(result.string(), "(Pool: 0 Set: 1 Healthy: true)(Pool: 2 Set: 3 Healthy: false) | ");
-}
-
-const UPLOAD: &str = "9f1c6e0e-3b52-4f4e-8c57-0a0f6b0d2b11";
-
-#[test]
-fn a_multipart_upload_id_carries_its_creation_time() {
-    let id = format!("{UPLOAD}x1700000000123456789");
-    assert_eq!(multipart_upload_time(&id).unwrap().unix_nanos(), 1_700_000_000_123_456_789);
-    for malformed in [
-        UPLOAD.to_string(),
-        format!("{UPLOAD}y1700000000123456789"),
-        format!("not-a-uuid-not-a-uuid-not-a-uuid-xx{}", "x1"),
-        format!("{UPLOAD}x0"),
-        format!("{UPLOAD}x-5"),
-        format!("{UPLOAD}x0123"),
-        format!("{UPLOAD}xabc"),
-        format!("{}\u{e9}x1700000000123456789", &UPLOAD[..35]),
-    ] {
-        assert!(multipart_upload_time(&malformed).is_none(), "{malformed:?}");
-    }
-}
-
-#[test]
-fn a_continuation_marker_wraps_the_upload_id_in_url_safe_base64() {
-    use base64::Engine;
-    let marker = |text: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text);
-    let id = format!("{UPLOAD}x1700000000123456789");
-    assert_eq!(multipart_marker_time(&marker(&format!("object.{id}"))).unwrap().unix_nanos(), 1_700_000_000_123_456_789);
-    assert!(multipart_marker_time(&marker("no dot here")).is_none());
-    assert!(multipart_marker_time(&marker("object.garbage")).is_none());
-    assert!(multipart_marker_time("***").is_none());
 }
 
 #[test]

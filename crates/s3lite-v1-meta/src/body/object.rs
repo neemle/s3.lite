@@ -35,40 +35,54 @@ const KEYS: [&str; 18] = [
 
 pub(super) type Map<'record> = Fields<'record, 18>;
 
-fn small(cursor: &mut Cursor<'_>) -> Result<u8, MetadataError> {
-    u8::try_from(cursor.int()?).map_err(|_| MetadataError::Invalid("shard counts"))
+fn count(cursor: &mut Cursor<'_>) -> Result<usize, MetadataError> {
+    usize::try_from(cursor.int()?).map_err(|_| MetadataError::Invalid("shard counts"))
+}
+
+fn coding(map: &Map<'_>) -> Result<CodingAlgorithm, MetadataError> {
+    match map.read_or_zero(2, Cursor::byte)? {
+        REED_SOLOMON => Ok(CodingAlgorithm::ReedSolomon),
+        0 => Ok(CodingAlgorithm::Unset),
+        _ => Err(MetadataError::Invalid("coding algorithm")),
+    }
+}
+
+fn checksum(map: &Map<'_>) -> Result<ChecksumAlgorithm, MetadataError> {
+    match map.read_or_zero(8, Cursor::byte)? {
+        HIGHWAY_STREAMING => Ok(ChecksumAlgorithm::HighwayStreaming),
+        0 => Ok(ChecksumAlgorithm::Unset),
+        _ => Err(MetadataError::Invalid("checksum algorithm")),
+    }
 }
 
 fn erasure(map: &Map<'_>) -> Result<Erasure, MetadataError> {
-    if map.read_or_zero(2, Cursor::byte)? != REED_SOLOMON {
-        return Err(MetadataError::Invalid("coding algorithm"));
-    }
-    if map.read_or_zero(8, Cursor::byte)? != HIGHWAY_STREAMING {
-        return Err(MetadataError::Invalid("checksum algorithm"));
-    }
     Ok(Erasure {
-        coding: CodingAlgorithm::ReedSolomon,
-        checksum: ChecksumAlgorithm::HighwayStreaming,
-        data_shards: map.read_or_zero(3, small)?,
-        parity_shards: map.read_or_zero(4, small)?,
+        coding: coding(map)?,
+        checksum: checksum(map)?,
+        data_shards: map.read_or_zero(3, count)?,
+        parity_shards: map.read_or_zero(4, count)?,
         block_size: map.read_or_zero(5, Cursor::int)?,
-        shard_index: map.read_or_zero(6, small)?,
+        shard_index: map.read_or_zero(6, count)?,
         distribution: map.read_or_zero(7, |cursor| list(cursor, Cursor::byte))?,
     })
 }
 
 fn parts(map: &Map<'_>) -> Result<Parts, MetadataError> {
     let mut parts = columns::decode(map)?;
-    let count = parts.numbers.len();
     validity::normalise_etags(&mut parts);
-    parts.etags = parts.etags.filter(|etags| etags.len() == count);
-    parts.indexes = parts.indexes.filter(|indexes| indexes.len() == count);
     Ok(parts)
 }
 
 pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
+    let object = decode_unchecked(record)?;
+    validity::object(&object)?;
+    Ok(object)
+}
+
+/// The object a body holds, read as the fields say and not held to what an object is written with.
+pub(super) fn decode_unchecked(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
     let map = Fields::read(record, &KEYS)?;
-    let object = ObjectVersion {
+    Ok(ObjectVersion {
         id: VersionId(map.read_or_zero(0, Cursor::fixed)?),
         data_dir: DataDirId(map.read_or_zero(1, Cursor::fixed)?),
         erasure: erasure(&map)?,
@@ -77,20 +91,32 @@ pub(super) fn decode(record: &[u8]) -> Result<ObjectVersion, MetadataError> {
         modified_ns: map.read_or_zero(15, Cursor::int)?,
         system: map.read_or_zero(16, |cursor| nullable_entries(cursor, Cursor::binary))?,
         user: map.read_or_zero(17, |cursor| nullable_entries(cursor, Cursor::text))?,
-    };
-    validity::object(&object)?;
-    Ok(object)
+    })
+}
+
+fn coding_code(coding: CodingAlgorithm) -> u8 {
+    match coding {
+        CodingAlgorithm::ReedSolomon => REED_SOLOMON,
+        CodingAlgorithm::Unset => 0,
+    }
+}
+
+fn checksum_code(checksum: ChecksumAlgorithm) -> u8 {
+    match checksum {
+        ChecksumAlgorithm::HighwayStreaming => HIGHWAY_STREAMING,
+        ChecksumAlgorithm::Unset => 0,
+    }
 }
 
 fn append_layout(out: Vec<u8>, erasure: &Erasure) -> Vec<u8> {
-    let out = msgp::append_uint8(msgp::append_string(out, "EcAlgo"), REED_SOLOMON);
-    let out = msgp::append_int(msgp::append_string(out, "EcM"), erasure.data_shards.into());
-    let out = msgp::append_int(msgp::append_string(out, "EcN"), erasure.parity_shards.into());
+    let out = msgp::append_uint8(msgp::append_string(out, "EcAlgo"), coding_code(erasure.coding));
+    let out = msgp::append_int(msgp::append_string(out, "EcM"), erasure.data_shards as i64);
+    let out = msgp::append_int(msgp::append_string(out, "EcN"), erasure.parity_shards as i64);
     let out = msgp::append_int64(msgp::append_string(out, "EcBSize"), erasure.block_size);
-    let out = msgp::append_int(msgp::append_string(out, "EcIndex"), erasure.shard_index.into());
+    let out = msgp::append_int(msgp::append_string(out, "EcIndex"), erasure.shard_index as i64);
     let out = msgp::append_string(out, "EcDist");
     let out = append_list(out, &erasure.distribution, |out, shard| msgp::append_uint8(out, *shard));
-    msgp::append_uint8(msgp::append_string(out, "CSumAlgo"), HIGHWAY_STREAMING)
+    msgp::append_uint8(msgp::append_string(out, "CSumAlgo"), checksum_code(erasure.checksum))
 }
 
 pub(crate) fn append(out: Vec<u8>, object: &ObjectVersion) -> Vec<u8> {

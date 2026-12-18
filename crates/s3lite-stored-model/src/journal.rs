@@ -5,9 +5,11 @@ pub struct VersionFlags {
     pub free_version: bool,
     pub data_on_drive: bool,
     pub inline_data: bool,
+    /// The bits of the stored flags that no rule here knows: a record that has them keeps them when it is written again.
+    pub unknown: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ShardCounts {
     pub parity: u8,
     pub data: u8,

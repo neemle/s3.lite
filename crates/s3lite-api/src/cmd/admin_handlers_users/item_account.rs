@@ -4,6 +4,8 @@ use crate::cmd::rest_kit::{AdminCall, AdminErr};
 use crate::admin_types;
 use crate::pkg::policy;
 use s3lite_time::Timestamp;
+use s3lite_types::domain::types::RequestError;
+use s3lite_types::reloc::api_errors::ERR_ADMIN_INVALID_ARGUMENT;
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::cmd::admin_handlers_users::constants::{ALL_SVC_ACCTS_FILE, IAM_ASSETS_DIR};
@@ -228,6 +230,14 @@ pub(super) fn import_fail(call: &AdminCall, code: APIErrorCode, error: impl std:
 /// The error reply of an entity of the import that cannot be applied.
 pub(super) fn import_failed(call: &AdminCall, error: impl std::fmt::Display, file: &str, entity: &str) -> AdminErr {
     call.fail_api(import_error(&call.ctx, error, file, entity))
+}
+
+/// The error reply of a policy of the import that cannot be applied: a refused name is an error of the request.
+pub(super) fn policy_import_failed(call: &AdminCall, error: &anyhow::Error, file: &str, entity: &str) -> AdminErr {
+    if s3lite_errkit::has(error, &RequestError::InvalidArgument) {
+        return import_fail(call, ERR_ADMIN_INVALID_ARGUMENT, error, file, entity);
+    }
+    import_failed(call, error, file, entity)
 }
 
 /// The JSON document of a file of the import, or none when the zip has no such file.

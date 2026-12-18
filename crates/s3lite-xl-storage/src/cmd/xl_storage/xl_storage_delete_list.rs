@@ -6,13 +6,13 @@ use crate::cmd::os_reliable::remove_directory_tree;
 use s3lite_types::cmd::{
     DeleteOptions,
     FileInfo, FileInfoVersions,
-    VolInfo, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_sys_err_not_empty,
+    VolInfo, XL_STORAGE_FORMAT_FILE_V1, XlMetaV2, is_sys_err_not_empty, is_xl2_v1_format,
     meta_data_pool_put, os_is_not_exist,
 };
 use s3lite_types::cmd::storage_errors::StorageError;
 use crate::prelude::{Error, Result};
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::xl_consts::{NULL_VERSION_ID, XL_STORAGE_FORMAT_FILE};
+use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
 use crate::support::{context_canceled, internal_log_if};
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
@@ -22,6 +22,8 @@ use crate::cmd::os_unix::list_entries;
 use s3lite_ports::ports::storage::StoragePath;
 use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::error_glob::{convert_access_error, map_os_error, marshal_xl_meta};
+use crate::cmd::xl_storage::metadata_format::metadata_format;
+use s3lite_ports::ports::metadata::MetadataFormat;
 use crate::cmd::xl_storage::XlStorage;
 
 impl XlStorage {
@@ -127,30 +129,15 @@ impl XlStorage {
         }
     }
 
-// Removes the version of fi from xlMeta; the data directory of the version, if it has one. A version that does not
-    // exist is ignored (None).
-    pub(super) fn remove_version_from_meta(xl_meta: &mut XlMetaV2, file_info: &FileInfo) -> Result<Option<String>> {
-        match xl_meta.delete_version(file_info.clone()) {
-            Ok(data_dir) => Ok(Some(data_dir)),
-            Err(error) => {
-                let missing = s3lite_errkit::has(&error, &StorageError::FileVersionNotFound);
-                // Ignore these since they do not exist
-                if !file_info.deleted & missing { Ok(None) } else { Err(error) }
-            }
+// The record of an xl.meta that holds the xl.json of an older drive instead: the server makes it a record of the one
+    // version of the first form it describes, and refuses what it cannot read.
+    pub(super) fn as_record(&self, buffer: Vec<u8>) -> Result<Vec<u8>> {
+        if is_xl2_v1_format(&buffer) {
+            return Ok(buffer);
         }
-    }
-
-// Drops the inline data of a version that was removed from xlMeta.
-    pub(super) fn drop_inline_data(xl_meta: &mut XlMetaV2, file_info: &FileInfo, data_dir: &str) {
-        let mut version_id = file_info.version_id.clone();
-        if version_id == "" {
-            version_id = NULL_VERSION_ID.to_string();
-        }
-
-        // PR #11758 used DataDir, preserve it
-        // for users who might have used master
-        // branch
-        xl_meta.data.remove(&[&version_id, data_dir]);
+        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
+        xl_meta.load_or_convert(&buffer)?;
+        Ok(marshal_xl_meta(&xl_meta))
     }
 
 // Deletes the data directory of a version that was removed from xlMeta.
@@ -177,37 +164,22 @@ pub(crate) async fn delete_file_versions(&self, ctx: &Ctx, volume: &str, path: &
             return self.delete_file(&volume_dir, &path_join(&[&volume_dir, path]), true, false).await;
         }
 
-        let mut xl_meta = XlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl_meta.load_or_convert(&buffer)?;
+        let record = self.as_record(buffer)?;
+        // a version that is not there is nothing to delete, unless the delete is to leave a marker of it
+        let deleted = metadata_format(self.host.xl_meta_settings()).without_versions(&record, fis, true)?;
 
-        let removed = Self::remove_versions_from_meta(&mut xl_meta, fis)?;
-
-        let last_version = xl_meta.versions.is_empty();
-        if last_version {
-            self.delete_file(&volume_dir, &path_join(&[&volume_dir, path, XL_STORAGE_FORMAT_FILE]), true, false).await?;
-        } else {
-            let wbuf = marshal_xl_meta(&xl_meta);
-            // defer metaDataPoolPut(buf)
-            let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
-            meta_data_pool_put(wbuf);
-            result?;
-        }
-
-        self.trash_removed_data_dirs(&volume_dir, path, &removed, last_version).await;
-        Ok(())
-    }
-
-// Removes the versions of fis from xlMeta with their inline data; the data directories they leave behind.
-    fn remove_versions_from_meta(xl_meta: &mut XlMetaV2, fis: &[FileInfo]) -> Result<Vec<String>> {
-        let mut removed = Vec::new();
-        for file_info in fis.iter() {
-            let data_dir = Self::remove_version_from_meta(xl_meta, file_info)?.unwrap_or_default();
-            if data_dir != "" {
-                Self::drop_inline_data(xl_meta, file_info, &data_dir);
-                removed.push(data_dir);
+        let last_version = deleted.record.is_none();
+        match deleted.record {
+            None => self.delete_file(&volume_dir, &path_join(&[&volume_dir, path, XL_STORAGE_FORMAT_FILE]), true, false).await?,
+            Some(wbuf) => {
+                let result = self.replace_xl_meta(ctx, volume, path, &wbuf).await;
+                meta_data_pool_put(wbuf);
+                result?;
             }
         }
-        Ok(removed)
+
+        self.trash_removed_data_dirs(&volume_dir, path, &deleted.data_dirs, last_version).await;
+        Ok(())
     }
 
 // Moves the data directories of removed versions to the trash. To be called only once the metadata on the drive no

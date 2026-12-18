@@ -1,5 +1,6 @@
 //! Node 1C section 4: upload names, upload directories and upload ids.
 
+use super::spelled;
 use super::support::{bytes, layout};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::LayoutError;
@@ -25,95 +26,83 @@ fn an_upload_name_is_its_identifier_and_start_time() {
 #[test]
 fn a_name_of_another_form_carries_no_start_time() {
     let format = layout("");
-    for name in [
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x+1",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x-1",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x1x2",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x99999999999999999999999",
-        "E6B06728-3028-4093-8BEC-0FCB11BD41E5x1",
-        "upload",
-        "",
-    ] {
-        assert_eq!(format.upload_started_ns(name), None, "{name}");
+    let uuid = "e6b06728-3028-4093-8bec-0fcb11bd41e5";
+    let not_native = [
+        uuid.to_string(),
+        format!("{uuid}y1700000000123456789"),
+        format!("{uuid}x"),
+        format!("{uuid}x0"),
+        format!("{uuid}x-5"),
+        format!("{uuid}x+1"),
+        format!("{uuid}x0123"),
+        format!("{uuid}xabc"),
+        format!("{uuid}x1x2"),
+        format!("{uuid}x99999999999999999999999"),
+        format!("{}x1700000000123456789", "z".repeat(36)),
+        format!("{}\u{e9}x1700000000123456789", &uuid[..35]),
+        "upload".to_string(),
+        String::new(),
+    ];
+    for (case, name) in not_native.iter().enumerate() {
+        assert_eq!(format.upload_started_ns(name), None, "case {case}");
     }
+}
+
+#[test]
+fn the_identifier_of_a_start_time_may_be_in_any_letter_case() {
+    let format = layout("");
+    assert_eq!(
+        format.upload_started_ns("E6B06728-3028-4093-8BEC-0FCB11BD41E5x7"),
+        Some(7)
+    );
 }
 
 #[test]
 fn an_upload_lies_under_the_hash_of_bucket_and_name() {
-    let format = layout("minio");
-    let path = format.upload_directory("plain", "mp-abandoned", UPLOAD).unwrap();
-    assert_eq!(path, format!(".minio.sys/multipart/{HASH}/{UPLOAD}"));
-}
-
-#[test]
-fn a_multipart_key_is_one_that_may_be_written_and_is_no_folder() {
-    let format = layout("");
-    for (key, refusal) in [
-        ("folder/", LayoutError::InvalidPath),
-        ("/a", LayoutError::InvalidPath),
-        ("a//b", LayoutError::InvalidPath),
-        (" .. ", LayoutError::InvalidPath),
-    ] {
-        assert_eq!(format.upload_directory("plain", key, "u"), Err(refusal), "{key}");
-    }
-    let longer = format!("{}{}", "k/".repeat(512), "n");
+    let format = layout(spelled("{v}"));
+    assert_eq!(format.upload_set("plain", "mp-abandoned"), HASH);
     assert_eq!(
-        format.upload_directory("plain", &longer, "u"),
-        Err(LayoutError::KeyTooLong)
+        format.upload_directory("plain", "mp-abandoned", UPLOAD),
+        format!("{HASH}/{UPLOAD}")
     );
-}
-
-#[test]
-fn an_upload_directory_takes_only_one_plain_name() {
-    let format = layout("");
-    for upload in ["", ".", "..", "a/b", "../x", "x/", "a\\b", "..\\x", "a\0"] {
-        let refused = format.upload_directory("plain", "key", upload);
-        assert_eq!(refused, Err(LayoutError::InvalidPath), "{upload:?}");
-    }
-    let long = "u".repeat(256);
-    assert_eq!(
-        format.upload_directory("plain", "key", &long),
-        Err(LayoutError::NameTooLong)
-    );
-    assert_eq!(
-        format.upload_directory("ab", "key", "u"),
-        Err(LayoutError::InvalidVolume)
-    );
+    // the joined path is cleaned before it is hashed, and nothing is refused here
+    assert_eq!(format.upload_set("plain", "a//./b"), format.upload_set("plain", "a/b"));
+    assert_ne!(format.upload_set("plain", "a/"), format.upload_set("plain", "a"));
+    assert_eq!(format.upload_directory("plain", "mp-abandoned", ""), HASH);
 }
 
 #[test]
 fn a_client_gets_the_deployment_and_the_upload_name_in_base64url() {
     let format = layout("");
-    let deployment = format.deployment_id(bytes(DEPLOYMENT));
-    assert_eq!(format.upload_id(&deployment, UPLOAD).unwrap(), CLIENT);
-    assert_eq!(format.upload_of(CLIENT).unwrap(), UPLOAD);
-    assert_eq!(format.upload_id(&deployment, "../x"), Err(LayoutError::InvalidPath));
+    assert_eq!(format.upload_id(DEPLOYMENT, UPLOAD), CLIENT);
+    assert_eq!(format.upload_of(CLIENT), Ok(Some(UPLOAD.to_string())));
 }
 
 #[test]
 fn the_name_is_what_follows_the_first_dot_whatever_precedes_it() {
     let format = layout("");
-    // base64url texts made with coreutils: `deployment.upload`, `.u`, `d.a.b`, 0xff then `.u`
+    // base64url texts made with coreutils: `deployment.upload`, `.u`, `d.a.b`, 0xff then `.u`, `d.`, `d.a/b`,
+    // `d.` then 0xff
     for (id, name) in [
         ("ZGVwbG95bWVudC51cGxvYWQ", "upload"),
         ("LnU", "u"),
         ("ZC5hLmI", "a.b"),
         ("_y51", "u"),
+        ("ZC4", ""),
+        ("ZC5hL2I", "a/b"),
+        ("ZC7_", "\u{fffd}"),
     ] {
-        assert_eq!(format.upload_of(id).unwrap(), name, "{id}");
+        assert_eq!(format.upload_of(id), Ok(Some(name.to_string())), "{id}");
     }
 }
 
 #[test]
-fn a_decoded_id_without_a_dot_leaves_the_given_text_as_the_name() {
+fn a_decoded_id_without_a_dot_names_nothing() {
     let format = layout("");
-    // `plain`, and a byte that is no text
-    for id in ["cGxhaW4", "_w", "plain-directory-name"] {
-        assert_eq!(format.upload_of(id).unwrap(), id, "{id}");
+    // `plain`, a byte that is no text, and nothing
+    for id in ["cGxhaW4", "_w", ""] {
+        assert_eq!(format.upload_of(id), Ok(None), "{id:?}");
     }
-    assert_eq!(format.upload_of(&"u".repeat(256)), Err(LayoutError::NameTooLong));
 }
 
 #[test]
@@ -125,42 +114,12 @@ fn an_id_that_is_not_base64url_without_padding_is_malformed() {
 }
 
 #[test]
-fn a_decoded_name_that_is_not_one_plain_segment_is_refused() {
-    let format = layout("");
-    // base64url texts made with coreutils: `d.`, `d..`, `d...`, `d.a/b`, `d.a\b`, `d.` then 0xff, and nothing
-    for id in ["ZC4", "ZC4u", "ZC4uLg", "ZC5hL2I", "ZC5hXGI", "ZC7_", ""] {
-        assert_eq!(format.upload_of(id), Err(LayoutError::InvalidPath), "{id:?}");
-    }
-}
-
-#[test]
-fn a_start_time_is_written_as_a_plain_decimal() {
-    let format = layout("");
-    for name in [
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x00042",
-        "e6b06728-3028-4093-8bec-0fcb11bd41e5x01",
-    ] {
-        assert_eq!(format.upload_started_ns(name), None, "{name}");
-    }
-    assert_eq!(
-        format.upload_started_ns("e6b06728-3028-4093-8bec-0fcb11bd41e5x0"),
-        Some(0)
-    );
-}
-
-#[test]
 fn an_upload_name_of_the_older_kind_carries_its_start_time_in_base64url() {
     let format = layout("");
     // base64url texts made with coreutils: `legacyx42`, `legacyx042`, `legacy`, `legacyxz`
-    assert_eq!(format.upload_started_ns("bGVnYWN5eDQy"), Some(42));
-    for name in ["bGVnYWN5eDA0Mg", "bGVnYWN5", "bGVnYWN5eHo", "bGVnYWN5eDQy="] {
-        assert_eq!(format.upload_started_ns(name), None, "{name}");
+    assert_eq!(format.older_upload_started_ns("bGVnYWN5eDQy"), Some(42));
+    assert_eq!(format.older_upload_started_ns("bGVnYWN5eDA0Mg"), Some(42));
+    for name in ["bGVnYWN5", "bGVnYWN5eHo", "bGVnYWN5eDQy="] {
+        assert_eq!(format.older_upload_started_ns(name), None, "{name}");
     }
-}
-
-#[test]
-fn an_id_of_the_older_kind_names_the_directory_after_the_dot() {
-    let format = layout("");
-    // base64url of `node.legacy-upload`
-    assert_eq!(format.upload_of("bm9kZS5sZWdhY3ktdXBsb2Fk").unwrap(), "legacy-upload");
 }

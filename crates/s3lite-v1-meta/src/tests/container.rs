@@ -57,7 +57,7 @@ fn damage_is_detected() {
     let record = codec().encode(&journal(vec![marker(1, TIME)])).unwrap();
     for length in 8..record.len() {
         let refused = error_of(&record[..length]);
-        assert!(matches!(refused, MetadataError::Corrupt(_)), "length {length}");
+        assert!(matches!(refused, MetadataError::Corrupt(_) | MetadataError::Refused(_)), "length {length}");
     }
     let mut flipped = record.clone();
     flipped[20] ^= 1;
@@ -68,8 +68,8 @@ fn damage_is_detected() {
 }
 
 #[test]
-fn impossible_counts_and_leftovers_are_corrupt() {
-    for block in [&[3, 3, 5][..], &[3, 3, 0xff], &[3, 3, 0, 0], &[3, 3], &[0xa1, b'x']] {
+fn impossible_counts_are_corrupt() {
+    for block in [&[3, 3, 5][..], &[3, 3, 0xff], &[3, 3], &[0xa1, b'x']] {
         let refused = error_of(&container(block, &[]));
         assert!(matches!(refused, MetadataError::Corrupt(_)), "{block:?}");
     }
@@ -78,9 +78,16 @@ fn impossible_counts_and_leftovers_are_corrupt() {
 }
 
 #[test]
-fn a_checksum_that_is_not_an_integer_is_corrupt() {
+fn bytes_after_the_declared_versions_are_not_read() {
+    let decoded = codec().decode(&container(&[3, 3, 0, 0], &[])).unwrap();
+    assert!(decoded.versions.is_empty());
+    assert_eq!(codec().encode(&decoded).unwrap(), container(&[3, 3, 0], &[]));
+}
+
+#[test]
+fn a_checksum_that_is_not_an_integer_is_refused_with_the_words_of_the_reader() {
     let mut record = container(&[3, 3, 0], &[]);
     let at = record.len() - 5;
     record[at] = 0xc0;
-    assert_eq!(error_of(&record), MetadataError::Corrupt("checksum"));
+    assert!(matches!(error_of(&record), MetadataError::Refused(_)));
 }

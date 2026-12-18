@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use http::StatusCode;
 use s3lite_ctx::Ctx;
 use s3lite_services::admin_types::logger::audit::Entry;
-use s3lite_services::internal::logger::target::loggertypes::{TargetStats, TargetType, TARGET_HTTP};
+use s3lite_services::internal::logger::target::loggertypes::{TargetStats, TargetType, TARGET_CONSOLE};
 use s3lite_services::internal::logger::{LogSink, AUDIT_TARGETS};
 use std::sync::{Arc, Mutex};
 
@@ -47,7 +47,7 @@ impl LogSink for Capture {
     }
 
     fn type_(&self) -> TargetType {
-        TARGET_HTTP
+        TARGET_CONSOLE
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

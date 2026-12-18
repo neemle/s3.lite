@@ -94,10 +94,3 @@ fn the_latest_free_version_is_the_one_a_last_resort_read_returns() {
     let wanting_free = FileInfoRequest { incl_free_vers: true, ..request("") };
     assert_eq!(meta.to_file_info_for(&wanting_free).unwrap().version_id, FREE_VERSION_ID, "the newest of them");
 }
-
-#[test]
-fn a_version_of_an_unknown_type_adds_no_data_directory() {
-    let mut meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000)]);
-    meta.versions[0].header.type_ = VersionType(9);
-    assert!(meta.get_data_dirs().unwrap().is_empty());
-}

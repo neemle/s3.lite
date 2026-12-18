@@ -36,7 +36,7 @@ pub(crate) mod storage_datatypes_gen;
 pub use storage_datatypes_gen::*;
 pub mod storage_errors;
 pub use storage_errors::*;
-pub(crate) mod xl_storage_delete_marker;
+pub mod xl_storage_delete_marker;
 pub(crate) mod xl_storage_errors;
 pub use xl_storage_errors::*;
 pub(crate) mod xl_storage_format_utils;

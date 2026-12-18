@@ -31,6 +31,8 @@ impl ObjectLayerDepsFromState for ObjectLayerDeps {
             listing_operation_timeout: app.infra.listing_operation_timeout.clone(),
             byte_pool,
             engine: Arc::new(RootEngineHost::of(app)),
+            shard_format: Arc::new(s3lite_v1_shards::V1Shards),
+            layout: Arc::new(s3lite_v1_layout::V1Layout::default()),
             rpc: Arc::new(RootRpcClientHost::new(app)),
             heal: &app.heal,
             scanner: &app.scanner,

@@ -130,6 +130,34 @@ fn a_spare_worker_hands_over_its_batch_and_leaves_the_queue_for_the_main_worker(
         LOG_CH_BUFFERS.lock().remove(&replacement.name()).unwrap()
     };
     assert!(found_migration_work);
-    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [existing, interrupted]);
+    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [existing], "the batch the worker holds in memory is not handed over");
     assert_eq!(local_queue.try_iter().collect::<Vec<_>>(), [queued]);
+}
+
+#[test]
+fn a_spare_worker_of_a_directory_queue_hands_over_the_batch_it_has_not_stored() {
+    let config = Config {
+        enabled: true,
+        name: "spare-webhook-with-directory-queue".into(),
+        endpoint: Some(parse_httpurl("https://logs.example/archive").unwrap()),
+        queue_size: 2,
+        queue_dir: "never-opened".into(),
+        ..Default::default()
+    };
+    let old = new(config.clone()).unwrap();
+    let replacement = new(config).unwrap();
+    old.assign_migrate_target(replacement.clone());
+    create_or_adjust_global_buffer(&old, &replacement);
+    let (_, local_queue) = old.log_ch.read().clone().unwrap();
+    let mut spare = QueueWorker::new(&old, CancellationToken::new(), false, local_queue);
+    let held = json!({"event": "DeleteObject"});
+    spare.accept(held.clone());
+
+    spare.hand_over_pending();
+
+    let (_, migrated) = {
+        let _guard = LOG_CH_LOCK.lock();
+        LOG_CH_BUFFERS.lock().remove(&replacement.name()).unwrap()
+    };
+    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [held]);
 }

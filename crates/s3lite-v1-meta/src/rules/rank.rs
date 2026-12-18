@@ -28,7 +28,7 @@ pub(crate) fn flag_bits(flags: VersionFlags) -> u8 {
     let free = if flags.free_version { FREE_VERSION } else { 0 };
     let data = if flags.data_on_drive { DATA_ON_DRIVE } else { 0 };
     let inline = if flags.inline_data { INLINE_DATA } else { 0 };
-    free | data | inline
+    free | data | inline | flags.unknown
 }
 
 impl Header {

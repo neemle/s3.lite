@@ -44,7 +44,14 @@ pub use sys_meta::{
     check_xl2_v1, decode_xl_headers, is_indexed_meta_v2, is_xl2_v1_format, meta_data_pool_get,
     meta_data_pool_put, read_xl_meta_no_data,
 };
+pub use bytes_version::{
+    delete_state_entries, delete_target_bytes, needs_version_update, purge_not_complete,
+    requested_version_bytes,
+};
 pub use merge_versions::merge_xlv2_versions;
+mod version_revision;
+pub use version_revision::{RevisionKey, version_revision};
+pub use xl_meta_v2_add_shared::body_data_dir;
 pub(crate) use merge_versions::count_xlv2_versions;
 #[cfg(test)]
 pub(crate) use merge_versions::single_null_version_streams;

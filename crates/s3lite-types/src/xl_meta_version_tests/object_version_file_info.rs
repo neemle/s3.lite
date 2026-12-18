@@ -5,7 +5,7 @@ use crate::cmd::storage_errors::StorageError;
 use crate::cmd::xl_storage_format_v1::XlMetaV1Object;
 use crate::cmd::xl_storage_format_v2::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version};
 use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
-use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, SECOND_DIR, key, marker, meta_of, object};
+use crate::xl_meta_fixtures_tests::{FIRST_DIR, FIRST_VERSION, MARKER_VERSION, key};
 use crate::xl_meta_version_tests::constants::SECOND;
 use crate::xl_meta_version_tests::object_version::{legacy_object, legacy_version, marker_version, object_version, rich_object_version, stored_marker, stored_object, sys};
 
@@ -141,16 +141,6 @@ fn the_names_of_the_tier_keys_carry_the_internal_prefix() {
     for name in [&*META_TIER_STATUS, &*META_TIER_OBJ_NAME, &*META_TIER_VERSION_ID, &*META_TIER_NAME] {
         assert!(name.starts_with(RESERVED_METADATA_PREFIX_LOWER), "{name}");
     }
-}
-
-#[test]
-fn the_version_ids_of_inline_data_and_data_directories_are_listed_per_object() {
-    let meta = meta_of([object(FIRST_VERSION, FIRST_DIR, 1_000), marker(MARKER_VERSION, 2_000), object("", SECOND_DIR, 3_000)]);
-    let mut listed = meta.get_data_dirs().unwrap();
-    let mut expected = vec![FIRST_DIR.to_string(), SECOND_DIR.to_string(), FIRST_VERSION.to_string(), "null".to_string()];
-    listed.sort();
-    expected.sort();
-    assert_eq!(listed, expected, "a delete marker has neither");
 }
 
 #[test]

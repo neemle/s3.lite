@@ -5,7 +5,7 @@ use crate::version::DataDirId;
 use std::fmt;
 
 /// A drive identity: the text a format record holds, compared byte for byte.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct DriveId(pub String);
 
 impl DriveId {
@@ -13,21 +13,14 @@ impl DriveId {
     pub const OFFLINE: &'static str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 }
 
-/// The identity of a deployment: its text, by which pools are compared, and the 16 bytes that key the set hash.
+/// The identity of a new deployment: its text, by which pools are compared, and the 16 bytes that key the set hash.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeploymentId {
     pub text: String,
     pub bytes: [u8; 16],
 }
 
-/// What a format record says its pool is; it is not checked against the sets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PoolKind {
-    Erasure,
-    SingleDrive,
-}
-
-/// How the drive format record says objects are spread over sets.
+/// A way a drive format record names for spreading objects over sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Distribution {
     SipHashParity,
@@ -36,6 +29,24 @@ pub enum Distribution {
 }
 
 impl Distribution {
+    /// The distribution of a name as records spell it; `None` for any other text.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "SIPMOD+PARITY" => Some(Self::SipHashParity),
+            "SIPMOD" => Some(Self::SipHash),
+            "CRCMOD" => Some(Self::Crc32),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SipHashParity => "SIPMOD+PARITY",
+            Self::SipHash => "SIPMOD",
+            Self::Crc32 => "CRCMOD",
+        }
+    }
+
     pub fn set_hash(self) -> SetHash {
         match self {
             Self::SipHashParity | Self::SipHash => SetHash::SipHash,
@@ -44,16 +55,20 @@ impl Distribution {
     }
 }
 
-/// The identity record of one drive: the drives of its pool, set by set, and which of them it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The identity record of one drive: the drives of its pool, set by set, and which of them it is. Every text is kept as
+/// the record holds it, a missing one as empty: whether a record is one a server may use is for its caller to judge.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DriveFormat {
-    pub kind: PoolKind,
-    /// Absent when the record holds none, on which no server can start.
-    pub deployment: Option<DeploymentId>,
+    /// The version of the record itself.
+    pub version: String,
+    /// What the record says its pool is; it is not checked against the sets.
+    pub backend: String,
+    pub deployment: String,
+    /// The version of the layout below.
+    pub layout_version: String,
     pub this: DriveId,
     pub sets: Vec<Vec<DriveId>>,
-    /// Absent when the record names none; where keys then go is undefined.
-    pub distribution: Option<Distribution>,
+    pub distribution: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,7 +152,7 @@ pub enum StoredEntry {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutError {
     InvalidVolume,
     InvalidPath,
@@ -150,11 +165,14 @@ pub enum LayoutError {
     InvalidInternalPrefix,
     ForeignSystemDirectory,
     TwoSystemDirectories,
-    CorruptedFormat(&'static str),
-    /// A layout version that is converted before use; this format does not convert it.
-    OlderFormat,
-    UnknownFormat,
-    InconsistentDrive,
+    /// Bytes that are no drive format record, with what their reader said.
+    UnreadableRecord(String),
+    /// A format record that does not say which drive it belongs to.
+    NoDriveIdentity,
+    /// A format record of a drive slot that is marked offline.
+    OfflineDrive,
+    /// A format record whose drive is in none of its sets.
+    UnlistedDrive,
 }
 
 impl fmt::Display for LayoutError {
@@ -170,10 +188,10 @@ impl fmt::Display for LayoutError {
             Self::InvalidInternalPrefix => "invalid internal metadata prefix",
             Self::ForeignSystemDirectory => "a drive holds the system directory of another product",
             Self::TwoSystemDirectories => "drives hold two system directories",
-            Self::CorruptedFormat(what) => return write!(out, "corrupted format: {what}"),
-            Self::OlderFormat => "drive format record of an older form",
-            Self::UnknownFormat => "drive format record of an unknown form",
-            Self::InconsistentDrive => "inconsistent drive found",
+            Self::UnreadableRecord(why) => why,
+            Self::NoDriveIdentity => "no drive identity",
+            Self::OfflineDrive => "drive is offline",
+            Self::UnlistedDrive => "drive is in no set",
         };
         out.write_str(text)
     }

@@ -3,6 +3,9 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::{FileInfoRequest, XlMetaSettings};
+use s3lite_v1_meta::drive_format;
 
 /// A version of an object: the address the restore code works on.
 #[derive(Clone, Copy)]
@@ -114,8 +117,9 @@ impl GenerationReader<'_> {
         let VersionRef { bucket, object, version_id } = self.version;
         // A drive that holds the revision has an entry that parsed when the drives were scanned.
         let holders = held.iter().enumerate().filter(|(_, drive_key)| drive_key.as_ref() == Some(best_key)).filter_map(|(index, _)| {
-            let options = FileInfoOpts { data: true, ..Default::default() };
-            get_file_info(self.raws[index].buf.as_deref().unwrap_or(&[]), bucket, object, version_id, options).ok().map(|file_info| (index, file_info))
+            let request = FileInfoRequest { volume: bucket, path: object, version_id, incl_free_vers: false, all_parts: true };
+            let found = drive_format(XlMetaSettings::default()).file_info(self.raws[index].buf.as_deref().unwrap_or(&[]), &request, true);
+            found.ok().map(|file_info| (index, file_info))
         });
         for (index, file_info) in holders {
             generation.drives[index] = file_info.clone();

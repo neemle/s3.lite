@@ -13,6 +13,8 @@ fn every_refusal_says_what_it_refuses() {
         (MetadataError::Corrupt("checksum"), "corrupt version metadata: checksum"),
         (MetadataError::Invalid("part size"), "invalid version: part size"),
         (MetadataError::TooManyVersions, "too many versions of one object"),
+        (MetadataError::Refused("msgp: words".into()), "msgp: words"),
+        (MetadataError::Damaged, "damaged version metadata"),
     ];
     for (error, text) in said {
         assert_eq!(error.to_string(), text);

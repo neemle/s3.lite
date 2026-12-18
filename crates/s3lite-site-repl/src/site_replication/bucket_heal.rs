@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use base64::Engine;
 use crate::{
-    DeleteBucketOptions, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, MakeBucketOptions, ObjectLayer,
+    ENABLED_BUCKET_OBJECT_LOCK_CONFIG, MakeBucketOptions, ObjectLayer,
     SiteClient, SrState, admin_types,
 };
 use anyhow::anyhow;
@@ -21,7 +21,6 @@ pub(super) struct BucketHeal<'heal> {
     pub(super) bucket: &'heal str,
     pub(super) presence: BucketPresence,
     pub(super) latest_meta: SrBucketMetaInfo,
-    pub(super) latest_peer_name: String,
 }
 
 impl BucketHeal<'_> {
@@ -33,11 +32,6 @@ pub(super) fn site_client(&self, deployment_id: &str) -> Result<SiteClient> {
         self.state
             .get_site_client(self.site.deps(), deployment_id)
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(anyhow!("unable to use site client for {deployment_id}: {error}"))).unwrap_err())
-    }
-
-pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> anyhow::Error {
-        let failure = anyhow!("error healing bucket for site replication {error} from {} -> {}", self.latest_peer_name, self.peer_name(&self.site.deployment_id()));
-        self.state.annotate_err(annotation, Err(failure)).unwrap_err()
     }
 
 /// The options to create the bucket with, and the same as the peers get them.
@@ -74,11 +68,6 @@ pub fn failure_of_local_heal(&self, annotation: &str, error: anyhow::Error) -> a
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(error)).unwrap_err())
     }
 
-pub async fn delete_locally(&self) -> Result<()> {
-        let deleted = self.site.peer_bucket_delete_handler(self.bucket, DeleteBucketOptions { force: true, ..Default::default() }).await;
-        deleted.map_err(|error| self.failure_of_local_heal(DELETE_BUCKET, error))
-    }
-
 fn annotated_peer_failure(&self, peer_name: &str, annotation: &str, error: anyhow::Error) -> anyhow::Error {
         self.state.annotate_peer_err(peer_name, annotation, Err(error)).unwrap_err()
     }
@@ -94,22 +83,6 @@ fn annotated_peer_failure(&self, peer_name: &str, annotation: &str, error: anyho
             let site_client = self.site_client(deployment_id)?;
             site_client
                 .bucket_ops(self.bucket, admin_types::PURGE_DELETED_BUCKET_OP, None)
-                .await
-                .map_err(|error| self.annotated_peer_failure(&self.peer_name(deployment_id), DELETE_BUCKET, error))?;
-        }
-        Ok(())
-    }
-
-/// Marks buckets deleted on remaining peers.
-    pub(super) async fn mark_deleted(&self) -> Result<()> {
-        for deployment_id in self.presence.with_bucket.iter() {
-            if *deployment_id == self.site.deployment_id() {
-                self.delete_locally().await?;
-                continue;
-            }
-            let site_client = self.site_client(deployment_id)?;
-            site_client
-                .bucket_ops(self.bucket, admin_types::FORCE_DELETE_BUCKET_BKT_OP, None)
                 .await
                 .map_err(|error| self.annotated_peer_failure(&self.peer_name(deployment_id), DELETE_BUCKET, error))?;
         }

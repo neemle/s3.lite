@@ -4,6 +4,7 @@ use s3lite_stored_model::{
 
 use super::inline;
 use super::rank::Header;
+use super::validity;
 
 fn refers(journal: &Journal, data_dir: &DataDirectory) -> bool {
     journal
@@ -30,39 +31,91 @@ fn insert(journal: &mut Journal, entry: VersionEntry) {
     journal.versions.insert(at.unwrap_or(journal.versions.len()), entry);
 }
 
-fn replace(journal: &mut Journal, at: usize, entry: VersionEntry) {
+/// Puts the entry where its predecessor of the same id stood; a changed time sorts the whole list again. The entry that
+/// was replaced is returned.
+fn retime(journal: &mut Journal, at: usize, entry: VersionEntry) -> VersionEntry {
     let old = std::mem::replace(&mut journal.versions[at], entry);
-    let new = &journal.versions[at];
-    let retimed = new.listed.modified_ns != old.listed.modified_ns;
-    let rewritten = new.version.data_dir() != old.version.data_dir();
-    if retimed {
+    if journal.versions[at].listed.modified_ns != old.listed.modified_ns {
         journal
             .versions
             .sort_by(|first, second| Header::of(first).full_order(&Header::of(second)));
     }
+    old
+}
+
+fn replace(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    let rewritten = entry.version.data_dir() != journal.versions[at].version.data_dir();
+    let old = retime(journal, at, entry);
     if rewritten {
         drop_inline(journal, &old);
     }
 }
 
-pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+fn replace_kept(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    retime(journal, at, entry);
+}
+
+type Replacing = fn(&mut Journal, usize, VersionEntry);
+
+fn place(
+    journal: &mut Journal,
+    entry: VersionEntry,
+    max_versions: usize,
+    replacing: Replacing,
+) -> Result<(), MetadataError> {
     let id = entry.listed.id;
     match journal.versions.iter().position(|old| old.listed.id == id) {
-        Some(at) => replace(journal, at, entry),
+        Some(at) => replacing(journal, at, entry),
         None if journal.versions.len() >= max_versions => return Err(MetadataError::TooManyVersions),
         None => insert(journal, entry),
     }
     Ok(())
 }
 
+/// The server adds a version only when it holds one: an object or a marker of the time of a real instant, which a record
+/// read from a drive that an update gave the epoch does not.
+fn addable(entry: &VersionEntry) -> Result<(), MetadataError> {
+    match entry.version {
+        Version::Object(_) | Version::DeleteMarker(_) => validity::modified(entry.listed.modified_ns),
+        _ => Ok(()),
+    }
+}
+
+/// Adds the entry; the inline data of a version it replaces goes with the data directory the replacement leaves.
+pub(crate) fn add(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    addable(&entry)?;
+    place(journal, entry, max_versions, replace)
+}
+
+/// Puts the entry in the place of the version at `at`, whatever its id: a changed time sorts the list again.
+pub(crate) fn put_at(journal: &mut Journal, at: usize, entry: VersionEntry) {
+    retime(journal, at, entry);
+}
+
+/// Adds the entry as a write of metadata does: the version of the same id is replaced where it stands and everything of
+/// the journal that is not the entry stays, inline data included.
+pub(crate) fn put(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    place(journal, entry, max_versions, replace_kept)
+}
+
 fn owned_directory(entry: &VersionEntry) -> Result<Option<DataDirectory>, MetadataError> {
     if let Version::Unreadable(unreadable) = &entry.version {
-        return Err(unreadable.reason);
+        return Err(unreadable.reason.clone());
     }
     if entry.listed.kind != VersionKind::DeleteMarker && entry.version.kind() != entry.listed.kind {
         return Err(MetadataError::Corrupt("header"));
     }
     Ok(entry.version.data_dir().filter(|_| !entry.flags.inline_data))
+}
+
+/// Adds the entry as a new version beside any of the same id, as the server inserts a version: it goes before the first
+/// version that is not newer, and the limit of versions holds.
+pub(crate) fn insert_new(journal: &mut Journal, entry: VersionEntry, max_versions: usize) -> Result<(), MetadataError> {
+    if journal.versions.len() >= max_versions {
+        return Err(MetadataError::TooManyVersions);
+    }
+    insert(journal, entry);
+    Ok(())
 }
 
 pub(crate) fn remove(journal: &mut Journal, id: VersionId) -> Result<Option<Removal>, MetadataError> {

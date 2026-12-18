@@ -15,7 +15,7 @@ use crate::cmd::subsys_log::storage_log_if;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::reloc::xl_consts::NULL_VERSION_ID;
 use crate::cmd::xl_storage_format_v2::constants::{HIGHWAY_HASH, META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, REED_SOLOMON};
-use crate::cmd::xl_storage_format_v2::sys_meta::{has_reserved_prefix_longer_equal_fold, rfc3339_nano, uuid_string};
+use crate::cmd::xl_storage_format_v2::sys_meta::{has_reserved_prefix_longer_equal_fold, rfc3339_nano};
 use crate::cmd::xl_storage_format_v2::XlMetaV2DeleteMarker;
 use crate::cmd::xl_storage_format_v2::XlMetaV2Object;
 
@@ -58,15 +58,10 @@ pub(super) fn bytes_contains(haystack: &[u8], n: &[u8]) -> bool {
     haystack.windows(n.len()).any(|window| window == n)
 }
 
-/// The key of the inline data of an object version.
-pub(super) fn inline_data_key(version_id: [u8; 16]) -> String {
-    if version_id == [0u8; 16] { NULL_VERSION_ID.to_string() } else { uuid_string(version_id) }
-}
-
 /// The id of the version that a delete of fi targets. A versionId that is explicitly specified as "null" is
 /// considered empty, as we do not save the "null" string. But empty also means the version which matches will be
 /// purged.
-pub(super) fn delete_target_bytes(file_info: &mut FileInfo) -> Result<[u8; 16]> {
+pub fn delete_target_bytes(file_info: &mut FileInfo) -> Result<[u8; 16]> {
     if file_info.version_id == NULL_VERSION_ID {
         file_info.version_id = String::new();
     }
@@ -80,7 +75,7 @@ pub(super) fn delete_target_bytes(file_info: &mut FileInfo) -> Result<[u8; 16]> 
 }
 
 /// Whether the delete only changes the replication or purge state of the matching version.
-pub(super) fn needs_version_update(file_info: &FileInfo) -> bool {
+pub fn needs_version_update(file_info: &FileInfo) -> bool {
     let replica_or_none = file_info.delete_marker_replication_status() == *replication::REPLICA
         || file_info.delete_marker_replication_status().empty();
     if file_info.version_purge_status().empty() && replica_or_none {
@@ -96,30 +91,44 @@ pub(super) fn needs_version_update(file_info: &FileInfo) -> bool {
     deleted_awaiting_purge || purge_incomplete
 }
 
-/// Records the replication and version purge state of fi on a delete marker.
-pub(super) fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, file_info: &FileInfo) {
+/// Whether the version purge of fi is not complete: it has no purge status, or one that is not the completed one.
+pub fn purge_not_complete(file_info: &FileInfo) -> bool {
+    file_info.version_purge_status().empty() || file_info.version_purge_status() != *replication::VERSION_PURGE_COMPLETE
+}
+
+/// The replication and version purge state of fi as the entries a delete marker records, in the order it records them.
+pub fn delete_state_entries(file_info: &FileInfo) -> Vec<(String, Vec<u8>)> {
     let rs = &file_info.replication_state;
     let reserved = |name: &str| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, name);
+    let mut entries = Vec::new();
     if !file_info.delete_marker_replication_status().empty() {
         if file_info.delete_marker_replication_status() == *replication::REPLICA {
-            dm.meta_sys.insert(reserved(&REPLICA_STATUS), rs.replica_status.to_string().into_bytes());
-            dm.meta_sys.insert(reserved(&REPLICA_TIMESTAMP), rfc3339_nano(&rs.replica_time_stamp).into_bytes());
+            entries.push((reserved(&REPLICA_STATUS), rs.replica_status.to_string().into_bytes()));
+            entries.push((reserved(&REPLICA_TIMESTAMP), rfc3339_nano(&rs.replica_time_stamp).into_bytes()));
         } else {
-            dm.meta_sys.insert(reserved(&REPLICATION_STATUS), rs.replication_status_internal.clone().into_bytes());
-            dm.meta_sys.insert(reserved(&REPLICATION_TIMESTAMP), rfc3339_nano(&rs.replication_time_stamp).into_bytes());
+            entries.push((reserved(&REPLICATION_STATUS), rs.replication_status_internal.clone().into_bytes()));
+            entries.push((reserved(&REPLICATION_TIMESTAMP), rfc3339_nano(&rs.replication_time_stamp).into_bytes()));
         }
     }
     if !file_info.version_purge_status().empty() {
-        dm.meta_sys.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
+        entries.push((VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes()));
     }
     for (k, value) in rs.reset_statuses_map.iter() {
-        dm.meta_sys.insert(k.clone(), msgp::wire_string_to_bytes(value).into_owned());
+        entries.push((k.clone(), msgp::wire_string_to_bytes(value).into_owned()));
+    }
+    entries
+}
+
+/// Records the replication and version purge state of fi on a delete marker.
+pub(super) fn set_delete_marker_replication_meta(dm: &mut XlMetaV2DeleteMarker, file_info: &FileInfo) {
+    for (key, value) in delete_state_entries(file_info) {
+        dm.meta_sys.insert(key, value);
     }
 }
 
 /// The 16 bytes of the version id a ToFileInfo asks for; zero for the empty and the "null" id. An id that is
 /// not a UUID is logged and means that no such version exists.
-pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
+pub fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
     if version_id == "" || version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }

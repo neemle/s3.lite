@@ -42,6 +42,7 @@ impl MQTTArgs {
         if !self.enable {
             return Ok(());
         }
+        xnet::parse_url(&self.broker.string())?;
         match self.broker.scheme.as_str() {
             "ws" | "wss" | "tcp" | "ssl" | "tls" | "tcps" => {}
             _ => {

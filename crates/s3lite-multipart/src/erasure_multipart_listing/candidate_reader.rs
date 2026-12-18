@@ -71,7 +71,7 @@ pub(super) async fn read(&self, source: Option<&dyn StorageAPI>) -> Result<Candi
     /// gate listing; unreadable copies still prevent a complete diagnosis.
     fn legacy_diagnosis(&self, metadata: &[FileInfo], errs: &mut [Option<Error>]) -> Result<Option<MultipartInfo>> {
         let mut oldest: Option<MultipartInfo> = None;
-        let native_id = multipart_upload_time(self.upload_uuid).is_some();
+        let native_id = self.set.deps.layout.upload_started_ns(self.upload_uuid).is_some();
         for (file_info, err_slot) in metadata.iter().zip(errs.iter_mut()) {
             let Some(info) = self.legacy_copy(file_info, err_slot, native_id)? else {
                 continue;
@@ -97,7 +97,7 @@ pub(super) async fn read(&self, source: Option<&dyn StorageAPI>) -> Result<Candi
         if !is_legacy && (!valid || !native_id) {
             return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
         }
-        Ok(is_legacy.then(|| multipart_upload_info(&self.set.deps.node.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time)))
+        Ok(is_legacy.then(|| multipart_upload_info(&self.set.deps, &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time)))
     }
 
 /// Picks the upload the quorum of the drives agrees on.
@@ -123,11 +123,11 @@ pub(super) async fn read(&self, source: Option<&dyn StorageAPI>) -> Result<Candi
                 return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, self.candidate));
             }
         }
-        let info = multipart_upload_info(&self.set.deps.node.deployment_id(), &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time);
+        let info = multipart_upload_info(&self.set.deps, &stored_bucket, &stored_object, self.upload_uuid, file_info.mod_time);
         if legacy {
             return Ok((info, false, true));
         }
-        if !valid || multipart_upload_time(self.upload_uuid).is_none() {
+        if !valid || self.set.deps.layout.upload_started_ns(self.upload_uuid).is_none() {
             return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, self.candidate));
         }
         if !self.bucket.is_empty() & (self.bucket != stored_bucket) {

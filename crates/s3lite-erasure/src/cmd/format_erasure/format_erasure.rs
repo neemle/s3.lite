@@ -19,7 +19,7 @@ use crate::domain::kernel::units;
 use crate::cmd::format_erasure::constants::{FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE, FORMAT_ERASURE_VERSION_V1, FORMAT_ERASURE_VERSION_V2, FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1, FORMAT_ERASURE_VERSION_V3, FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3};
 use crate::cmd::format_erasure::FormatErasureVersionDetect;
 use crate::cmd::format_erasure::FormatErasureV1;
-use crate::cmd::format_erasure::FormatErasureV2;
+use crate::cmd::format_erasure::{decode_format_erasure, encode_format_erasure};
 use crate::cmd::format_erasure::FormatErasureV3;
 
 // Returns formatErasure.Erasure.Version
@@ -80,7 +80,7 @@ pub fn format_erasure_migrate_v1_to_v2(data: &[u8], version: &str) -> Result<Vec
 
     let format_v1: FormatErasureV1 = wire_json::from_slice(data)?;
 
-    let mut format_v2 = FormatErasureV2::default();
+    let mut format_v2 = FormatErasureV3::default();
     format_v2.format_meta_v1.version = FORMAT_META_VERSION_V1.to_string();
     format_v2.format_meta_v1.format = FORMAT_BACKEND_ERASURE.to_string();
     format_v2.erasure.version = FORMAT_ERASURE_VERSION_V2.to_string();
@@ -88,12 +88,12 @@ pub fn format_erasure_migrate_v1_to_v2(data: &[u8], version: &str) -> Result<Vec
     format_v2.erasure.this = format_v1.erasure.disk;
     format_v2.erasure.sets = vec![format_v1.erasure.jbod];
 
-    wire_json::to_vec(&format_v2).map_err(Error::from)
+    Ok(encode_format_erasure(&format_v2))
 }
 
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
 fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
-    let format_v2: FormatErasureV2 = wire_json::from_slice(data)?;
+    let mut format_v3 = decode_format_erasure(data)?;
 
     let sys = host.sys_dirs();
     let tmp_old = path_join(&[export, sys.trash(), &must_get_uuid()]);
@@ -106,15 +106,12 @@ fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, host: &dyn EngineH
                 os_err_to_file_err(error).map(|error| error.to_string()).unwrap_or_default()), &[]);
         }
 
-    // format-V2 struct is exactly same as format-V1 except that version is "3"
-    // which indicates the simplified multipart backend.
-    let mut format_v3 = FormatErasureV3::default();
-    format_v3.format_meta_v1.version = format_v2.format_meta_v1.version;
-    format_v3.format_meta_v1.format = format_v2.format_meta_v1.format;
-    format_v3.erasure = format_v2.erasure;
+    // format-V2 is exactly the same as format-V3 except that version is "3", which indicates the simplified multipart
+    // backend. Format V2 has no deployment id.
+    format_v3.format_meta_v1.id.clear();
     format_v3.erasure.version = FORMAT_ERASURE_VERSION_V3.to_string();
 
-    wire_json::to_vec(&format_v3).map_err(Error::from)
+    Ok(encode_format_erasure(&format_v3))
 }
 
 // countErrs - count a specific error.
@@ -172,8 +169,7 @@ pub async fn save_format_erasure(disk: &Arc<dyn StorageAPI>, format: &FormatEras
 
 // writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
 pub(crate) async fn write_format_erasure(disk: &Arc<dyn StorageAPI>, format: &FormatErasureV3, sys_dirs: &SysDirs) -> Result<()> {
-    // Marshal and write to disk (plain strings and vectors always serialize).
-    let format_data = wire_json::to_vec(format).unwrap_or_default();
+    let format_data = encode_format_erasure(format);
 
     let tmp_format = must_get_uuid();
 
@@ -218,8 +214,7 @@ pub async fn load_format_erasure(disk: &Arc<dyn StorageAPI>, heal: bool, sys_dir
         }
     };
 
-    // Try to decode format json into formatConfigV1 struct.
-    let format: FormatErasureV3 = wire_json::from_slice(&data)?;
+    let format = decode_format_erasure(&data)?;
 
     if heal {
         return disk.disk_info(&Ctx::background(), DiskInfoOptions { no_op: heal, ..Default::default() }).await.map(|info| FormatErasureV3 { info, ..format });

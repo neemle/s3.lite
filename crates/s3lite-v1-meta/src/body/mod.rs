@@ -1,17 +1,23 @@
+mod accepted;
 mod columns;
 pub(crate) mod legacy;
 mod marker;
 pub(crate) mod object;
+mod tree;
 mod values;
 
 use s3lite_msgp as msgp;
-use s3lite_stored_model::{MetadataError, Version};
+use s3lite_stored_model::{MetadataError, ObjectVersion, Version};
 
 use crate::rules::rank::kind_code;
 use crate::wire::cursor::Cursor;
 use crate::wire::fields::Fields;
 
+pub(crate) use accepted::{
+    ERASURE, FIRST_FORM, Field, MARKER, NO_TIME, OBJECT as OBJECT_FIELDS, SECTION, STAT, Shape, VERSION,
+};
 pub(crate) use marker::append as append_marker;
+pub(crate) use tree::{Value, append, check, clear, get, get_mut, read};
 
 const OBJECT: u8 = 1;
 const DELETE_MARKER: u8 = 2;
@@ -20,10 +26,32 @@ const KEYS: [&str; 5] = ["Type", "V1Obj", "V2Obj", "DelObj", "v"];
 const EMPTY_MAP: &[u8] = &[0x80];
 
 pub(crate) fn decode(record: &[u8]) -> Result<(Version, u64), MetadataError> {
+    decoded_with(record, object::decode)
+}
+
+/// The version a body holds, without the guards that a version is held to when it is written: a record that was written
+/// before a guard was there is still a record, and what only reads the version out of it (a delete) must not need them.
+pub(crate) fn decode_unchecked(record: &[u8]) -> Result<(Version, u64), MetadataError> {
+    decoded_with(record, object::decode_unchecked)
+}
+
+/// The map of the object a body of that type holds. A body that has none is no object with every field zero: its type says
+/// what it was meant to be, and nothing is there to be read.
+fn carried<'record>(fields: &Fields<'record, 5>) -> Result<&'record [u8], MetadataError> {
+    fields
+        .optional(2)
+        .map(|cursor| cursor.rest())
+        .ok_or(MetadataError::Invalid("coding algorithm"))
+}
+
+fn decoded_with(
+    record: &[u8],
+    object_of: fn(&[u8]) -> Result<ObjectVersion, MetadataError>,
+) -> Result<(Version, u64), MetadataError> {
     let fields = Fields::read(record, &KEYS)?;
     let section = |slot: usize| fields.optional(slot).map_or(EMPTY_MAP, |cursor| cursor.rest());
     let version = match fields.read_or_zero(0, Cursor::byte)? {
-        OBJECT => Version::Object(Box::new(object::decode(section(2))?)),
+        OBJECT => Version::Object(Box::new(object_of(carried(&fields)?)?)),
         DELETE_MARKER => Version::DeleteMarker(marker::decode(section(3))?),
         LEGACY => Version::Legacy(Box::new(legacy::decode(section(1), record)?)),
         _ => return Err(MetadataError::Corrupt("type")),

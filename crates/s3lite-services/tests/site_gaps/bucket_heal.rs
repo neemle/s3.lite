@@ -1,9 +1,9 @@
 //! The healing of a bucket across two sites: a lock the peer must get, the purge of a deleted bucket, and a peer that refuses.
-use crate::fixture::{Linked, linked, make_bucket};
+use crate::fixture::{Linked, delete_bucket, linked, make_bucket};
 use crate::heal_support::{has_bucket, heal_until};
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions, ObjectLayer};
-use s3lite_services::cmd::{SrDeps, get_sr_bucket_delete_op, update_local_bucket_cors_metadata};
+use s3lite_ports::cmd::{BucketOptions, MakeBucketOptions, ObjectLayer};
+use s3lite_services::cmd::{SrDeps, update_local_bucket_cors_metadata};
 use s3lite_testkit::site_pair::SiteNode;
 use tonic::Status;
 
@@ -29,8 +29,7 @@ async fn a_bucket_with_object_lock_is_made_on_the_peer_with_the_lock() {
 async fn the_deleted_bucket_is_purged_on_both_sites_once_both_have_deleted_it() {
     let Linked { first, second, .. } = linked("gaps-purge").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    let options = DeleteBucketOptions { sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
-    first.server.objects().delete_bucket(&Ctx::background(), "photos", options).await.unwrap();
+    delete_bucket(&first, "photos").await;
     heal_until(&first, "the bucket gone from the peer", || async { !has_bucket(&second, "photos").await }).await;
     heal_until(&first, "the deleted markers purged", || async { !remembers_deletion(&first, "photos").await && !remembers_deletion(&second, "photos").await }).await;
 }
@@ -39,8 +38,7 @@ async fn the_deleted_bucket_is_purged_on_both_sites_once_both_have_deleted_it() 
 async fn a_peer_that_refuses_the_removal_of_a_bucket_keeps_it_until_it_answers() {
     let Linked { first, second, .. } = linked("gaps-refuse-delete").await;
     make_bucket(&first, "photos", MakeBucketOptions::default()).await.unwrap();
-    let options = DeleteBucketOptions { sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
-    first.server.objects().delete_bucket(&Ctx::background(), "photos", options).await.unwrap();
+    delete_bucket(&first, "photos").await;
     second.faults.fail("bucket_op", Status::unavailable("busy"));
     heal_until(&first, "the peer was asked to delete", || async { second.faults.count("bucket_op") > 0 }).await;
     assert!(has_bucket(&second, "photos").await, "the peer refused");

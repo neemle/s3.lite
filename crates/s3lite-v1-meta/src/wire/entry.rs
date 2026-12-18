@@ -3,7 +3,7 @@ use s3lite_stored_model::{Listed, MetadataError, UnreadableVersion, Version, Ver
 use crate::body;
 use crate::naming::V1Naming;
 use crate::rules::rank::{Header, kind_code};
-use crate::rules::rename;
+use crate::rules::{rename, validity};
 use crate::rules::seal::Sealer;
 use crate::rules::upgrade::{self, Loaded};
 
@@ -52,7 +52,7 @@ fn unreadable(header: &Header, listed: Listed, record: &[u8], reason: MetadataEr
 }
 
 fn converted(sealer: &Sealer<'_>, version: Version, stamp: u64) -> Result<VersionEntry, MetadataError> {
-    sealer.seal(version, stamp).map(|entry| {
+    sealer.rewrite(version, stamp).map(|entry| {
         let written = body::encode(&entry.version, stamp);
         presented(sealer.naming, entry, &written)
     })
@@ -90,6 +90,13 @@ fn readable(
     Ok(presented(sealer.naming, entry, loaded.record))
 }
 
+/// The version a body holds. What the server refuses is refused with its error.
+fn decoded(naming: &V1Naming, record: &[u8]) -> Result<(Version, u64), MetadataError> {
+    let read = body::decode(record);
+    body::check(record, naming.legacy_section()).map_err(|error| MetadataError::Refused(error.to_string()))?;
+    read
+}
+
 pub(super) fn read(
     sealer: &Sealer<'_>,
     header: Header,
@@ -97,7 +104,7 @@ pub(super) fn read(
     metadata_version: u64,
 ) -> Result<VersionEntry, MetadataError> {
     let listed = listed(&header)?;
-    match body::decode(record) {
+    match decoded(sealer.naming, record) {
         Ok((version, stamp)) => {
             let loaded = Loaded {
                 kind: listed.kind,
@@ -112,7 +119,7 @@ pub(super) fn read(
 }
 
 fn unchanged(naming: &V1Naming, entry: &VersionEntry, record: &[u8]) -> bool {
-    body::decode(record).is_ok_and(|(mut version, stamp)| {
+    body::decode_unchecked(record).is_ok_and(|(mut version, stamp)| {
         let mut timed = version.clone();
         upgrade::times(naming, &mut timed);
         rename::decoded(naming, &mut version);
@@ -121,9 +128,34 @@ fn unchanged(naming: &V1Naming, entry: &VersionEntry, record: &[u8]) -> bool {
     })
 }
 
-pub(super) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
+pub(crate) fn body_of(naming: &V1Naming, entry: &VersionEntry) -> Vec<u8> {
     match entry.carried.as_ref().filter(|record| unchanged(naming, entry, record)) {
         Some(record) => record.clone(),
         None => body::encode(&entry.version, entry.writer_stamp),
     }
+}
+
+/// Reads again the versions that were refused only for what a version is held to when it is written (a negative size of a
+/// part, or the counts of its shards): the server reads them, and a delete has nothing to do with either. The bytes of the
+/// version stay as they were.
+pub(crate) fn admitted(naming: &V1Naming, entries: &mut [VersionEntry]) {
+    for entry in entries {
+        let body = match &entry.version {
+            Version::Unreadable(unreadable) if validity::is_guard(&unreadable.reason) => {
+                unreadable.body.clone()
+            }
+            _ => continue,
+        };
+        // the body was refused for the guard alone, so it reads; were it not, the entry stays as it is
+        let read = body::decode_unchecked(&body).ok().map(|(version, stamp)| {
+            presented(naming, VersionEntry { version, writer_stamp: stamp, ..entry.clone() }, &body)
+        });
+        *entry = read.unwrap_or(entry.clone());
+    }
+}
+
+/// The entry of a body of an older container that is read as it stands but for the guard on the sizes of its parts: the
+/// same entry that a body of the current container with that fault makes, which a delete reads again with `admitted`.
+pub(super) fn guarded(entry: &VersionEntry, record: &[u8], reason: MetadataError) -> VersionEntry {
+    unreadable(&Header::of(entry), entry.listed, record, reason)
 }

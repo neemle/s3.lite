@@ -124,7 +124,7 @@ pub fn reason(record: &[u8]) -> MetadataError {
 
 pub fn unreadable(version: &Version) -> Option<MetadataError> {
     match version {
-        Version::Unreadable(found) => Some(found.reason),
+        Version::Unreadable(found) => Some(found.reason.clone()),
         _ => None,
     }
 }

@@ -1,6 +1,5 @@
 //! Which set of a pool holds an object, and which shard each drive of that set holds.
 
-use crate::geometry::MAXIMUM_DRIVES;
 use s3lite_stored_model::{SetHash, SetPlacement, ShardError};
 use siphasher::sip::SipHasher24;
 
@@ -19,7 +18,8 @@ pub fn set_of(name: &[u8], placement: &SetPlacement) -> Result<usize, ShardError
         .ok_or(ShardError::Invalid("a pool without sets"))
 }
 
-/// Bucket and name as one path, cleaned: no empty or `.` elements, and `..` takes back the element before it.
+/// Bucket and name as one path, cleaned: no empty or `.` elements, and `..` takes back the element before it. The
+/// final `/` of a name stays.
 fn joined(bucket: &[u8], name: &[u8]) -> Vec<u8> {
     let mut elements: Vec<&[u8]> = Vec::new();
     for element in bucket
@@ -34,13 +34,20 @@ fn joined(bucket: &[u8], name: &[u8]) -> Vec<u8> {
             _ => elements.push(element),
         }
     }
-    elements.join(&b'/')
+    let mut path = elements.join(&b'/');
+    if name.ends_with(b"/") {
+        path.push(b'/');
+    }
+    path
 }
 
 pub fn distribution(bucket: &str, name: &[u8], drives: usize) -> Result<Vec<u8>, ShardError> {
-    if !(1..=MAXIMUM_DRIVES).contains(&drives) {
-        return Err(ShardError::Invalid("a set holds 1 to 16 drives"));
-    }
-    let start = crc32fast::hash(&joined(bucket.as_bytes(), name)) as usize % drives;
-    Ok((1..=drives).map(|i| 1 + ((start + i) % drives) as u8).collect())
+    let unnamed = |_| ShardError::Invalid("more drives than a shard number can name");
+    let numbers = u8::try_from(drives).map_err(unnamed)?;
+    let hash = crc32fast::hash(&joined(bucket.as_bytes(), name)) as usize;
+    // a set without drives has no shard to start at
+    let start = hash.checked_rem(drives).unwrap_or_default();
+    Ok((1..=numbers)
+        .map(|i| 1 + ((start + usize::from(i)) % drives) as u8)
+        .collect())
 }

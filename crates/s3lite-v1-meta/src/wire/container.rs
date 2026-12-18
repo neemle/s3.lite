@@ -32,12 +32,8 @@ fn minor_form(record: &[u8]) -> Result<(u16, &[u8]), MetadataError> {
 
 fn block<'record>(cursor: &mut Cursor<'record>, checked: bool) -> Result<&'record [u8], MetadataError> {
     let block = cursor.binary().map_err(|_| MetadataError::Corrupt("length"))?;
-    let expected = if checked {
-        cursor.uint().map_err(|_| MetadataError::Corrupt("checksum"))?
-    } else {
-        0
-    };
-    if checked && u64::from(xxh64(block, 0) as u32) != expected {
+    let expected = if checked { cursor.checksum()? } else { 0 };
+    if checked && xxh64(block, 0) as u32 != expected {
         return Err(MetadataError::Corrupt("checksum"));
     }
     Ok(block)
@@ -65,9 +61,8 @@ fn versions(sealer: &Sealer<'_>, block: &[u8]) -> Result<Vec<VersionEntry>, Meta
         let header = header::decode(cursor.binary()?, of_headers)?;
         entry::read(sealer, header, cursor.binary()?, of_bodies)
     };
-    let entries = (0..count).map(next).collect::<Result<_, _>>()?;
-    cursor.finish()?;
-    Ok(entries)
+    // what follows the declared versions is not read, as the server does not read it
+    (0..count).map(next).collect()
 }
 
 fn journal(versions: Vec<VersionEntry>, section: &[u8]) -> Journal {

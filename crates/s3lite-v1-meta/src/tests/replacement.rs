@@ -45,10 +45,10 @@ fn with_damaged_newest() -> Vec<u8> {
 fn a_damaged_body_leaves_the_other_versions_readable_and_is_carried() {
     let record = with_damaged_newest();
     let read = codec().decode(&record).unwrap();
-    assert_eq!(
+    assert!(matches!(
         unreadable(&read.versions[0].version),
-        Some(MetadataError::Corrupt("value"))
-    );
+        Some(MetadataError::Refused(_))
+    ));
     assert_eq!(unreadable(&read.versions[1].version), None);
     assert_eq!(read.versions[0].version.id(), VersionId([2; 16]));
     assert_eq!(codec().encode(&read).unwrap(), record);
@@ -69,7 +69,7 @@ fn removing_the_damaged_version_fails_and_changes_nothing() {
     let mut read = codec().decode(&with_damaged_newest()).unwrap();
     let before = read.clone();
     let refused = codec().remove(&mut read, VersionId([2; 16]));
-    assert_eq!(refused, Err(MetadataError::Corrupt("value")));
+    assert!(matches!(refused, Err(MetadataError::Refused(_))));
     assert_eq!(read, before);
 }
 

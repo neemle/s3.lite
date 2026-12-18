@@ -467,9 +467,9 @@ async fn format_boot_distinguishes_missing_ids_waiting_for_drives_and_unreadable
         let volume = deps.sys.meta().to_string();
         let path = "format.json".to_string();
         let bytes = drive.read_all(&ctx, volume.clone(), path.clone()).await.unwrap();
-        let mut format: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&bytes).unwrap();
+        let mut format = s3lite_erasure::cmd::decode_format_erasure(&bytes).unwrap();
         format.format_meta_v1.id.clear();
-        drive.write_all(&ctx, volume, path, serde_json::to_vec(&format).unwrap()).await.unwrap();
+        drive.write_all(&ctx, volume, path, s3lite_erasure::cmd::encode_format_erasure(&format)).await.unwrap();
     }
     let no_id = connect_load_init_formats(&deps, false, &drives, &pool).await.unwrap_err();
     assert!(no_id.to_string().contains("deployment ID missing"));
@@ -811,7 +811,7 @@ async fn format_heal_declines_a_layout_different_from_the_running_pool() {
     assert!(s3lite_errkit::has(&error.unwrap(), &crate::ErasureError::ReadQuorum));
 
     foreign_format.format_meta_v1.version = "5".into();
-    factory.drives[2].write_all(&ctx, deps.sys.meta().to_string(), "format.json".into(), serde_json::to_vec(&foreign_format).unwrap()).await.unwrap();
+    factory.drives[2].write_all(&ctx, deps.sys.meta().to_string(), "format.json".into(), s3lite_erasure::cmd::encode_format_erasure(&foreign_format)).await.unwrap();
     let (_, error) = sets.heal_format(&ctx, false).await;
     assert!(error.unwrap().to_string().contains("Unsupported version of backend format [5]"));
     let startup = wait_for_format_erasure(&deps, &format_pool(&sets.endpoints.endpoints, false)).await.err().unwrap();

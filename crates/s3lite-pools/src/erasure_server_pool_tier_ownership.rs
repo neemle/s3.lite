@@ -2,6 +2,9 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 // tierFreeRecord retains the exact drive and free record that owns a remote
 // tuple. Cleanup must not delete the same version ID on another drive where
@@ -74,9 +77,8 @@ impl TierHistoryScan<'_> {
     }
 
     fn list_drive_versions(&self, buf: &[u8]) -> Result<Vec<FileInfo>> {
-        let mut xl_meta = XlMetaV2::default();
-        xl_meta.load_or_convert(buf).map_err(|err| self.unavailable(err))?;
-        xl_meta.list_versions(self.bucket, self.object, false).map_err(|err| self.unavailable(err))
+        let format = drive_format(XlMetaSettings::default());
+        format.list_versions(buf, self.bucket, self.object, false).map_err(|failure| self.unavailable(failure.into_error()))
     }
 
     fn record_versions(&mut self, disk: &Arc<dyn StorageAPI>, versions: Vec<FileInfo>) {

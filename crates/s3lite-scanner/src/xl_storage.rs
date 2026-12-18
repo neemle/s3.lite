@@ -8,10 +8,11 @@ use crate::cmd::{
 };
 use std::sync::Arc;
 use s3lite_types::reloc::usage_cache::{DataUsageCache, ReplicationConfig, SizeSummary, TierStats};
+use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{
-    FileInfoVersions, ObjectInfo, StorageError, XL_STORAGE_FORMAT_FILE_V1,
-    get_file_info_versions, meta_data_pool_put,
+    FileInfoVersions, ObjectInfo, StorageError, XL_STORAGE_FORMAT_FILE_V1, XlMetaSettings, meta_data_pool_put,
 };
+use s3lite_v1_meta::drive_format;
 use std::collections::HashMap;
 use s3lite_types::domain::types::PeerError;
 use anyhow::Result;
@@ -152,7 +153,8 @@ impl ObjectScan {
         // Remove filename which is the meta file.
         item.transform_meta_dir();
 
-        let versions = get_file_info_versions(&buffer, &item.bucket, &item.object_path(), false);
+        let format = drive_format(XlMetaSettings::default());
+        let versions = format.file_info_versions(&buffer, &item.bucket, &item.object_path(), false);
         meta_data_pool_put(buffer);
         versions.map_err(|error| {
             trace.borrow_mut().insert("err".to_string(), error.to_string());

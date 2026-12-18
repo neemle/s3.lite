@@ -27,6 +27,9 @@ s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
 s3lite-grid = { path = "../s3lite-grid" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-metacache = { path = "../s3lite-metacache" }
@@ -43,14 +46,12 @@ thiserror = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 http = { workspace = true }
 url = { workspace = true }
-crc32fast = { workspace = true }
 rand = { workspace = true }
 uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 zip = { workspace = true }
 glob = { workspace = true }
 scopeguard = { workspace = true }
-siphasher = { workspace = true }
 dirs = { workspace = true }
 which = { workspace = true }
 

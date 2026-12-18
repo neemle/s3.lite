@@ -12,7 +12,7 @@ fn outer_map(bodies: &[Vec<u8>]) -> Vec<u8> {
     bodies.iter().fold(head, |out, body| [out, body.clone()].concat())
 }
 
-fn older(minor: u8, bodies: &[Vec<u8>], inline: &[u8]) -> Vec<u8> {
+pub(super) fn older(minor: u8, bodies: &[Vec<u8>], inline: &[u8]) -> Vec<u8> {
     let head = [&b"XL2 \x01\x00"[..], &[minor, 0]].concat();
     let map = outer_map(bodies);
     if minor == 0 {
@@ -124,7 +124,13 @@ fn an_older_container_that_cannot_be_converted_is_refused() {
     assert_eq!(refused, MetadataError::Corrupt("type"));
     let empty = codec().decode(b"XL2 1   \x80").unwrap();
     assert!(empty.versions.is_empty());
-    assert!(codec().decode(b"XL2 1   \x80\x00").is_err());
+    // what follows the map is not read
+    assert!(codec().decode(b"XL2 1   \x80\x00").unwrap().versions.is_empty());
+    assert!(codec().decode(b"XL2 1   \xc3").is_err());
+    // a key that is no text, a value that is cut short and a list of versions that is no array
+    for payload in [&b"\x81\x00\x00"[..], b"\x81\xa1k", b"\x81\xa8Versions\x00"] {
+        assert!(codec().decode(&[&b"XL2 1   "[..], payload].concat()).is_err());
+    }
     assert!(codec().decode(b"XL2 \x01\x00\x01\x00\xc0").is_err());
 }
 
@@ -171,4 +177,30 @@ fn a_damaged_body_or_list_refuses_an_older_container() {
         assert_eq!(refused, MetadataError::Corrupt("type"), "minor {minor}");
     }
     assert!(codec().decode(b"XL2 1   \x81\xa8Versions\xc3").is_err());
+}
+
+#[test]
+fn a_negative_size_of_a_part_in_a_container_of_an_older_form_does_not_block_a_delete() {
+    use super::deleting_support::{record_of, removal};
+    use super::deleting::apart;
+    use super::writing_support::{FIRST, SECOND, info, settings};
+    use crate::drive_format;
+    use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
+    let setup = settings(MetaPrefix::S3lite, i64::MAX);
+    let format = drive_format(setup);
+    let record = record_of(setup, &[info(FIRST, 100), apart(SECOND, 200)]);
+    let mut journal = format.decode(&record).unwrap();
+    for entry in &mut journal.versions {
+        if let Version::Object(object) = &mut entry.version {
+            object.parts.stored_sizes.iter_mut().for_each(|size| *size = -1);
+        }
+    }
+    let bodies: Vec<Vec<u8>> = pieces(&format.encode(&journal).unwrap()).into_iter().map(|(_, body)| body).collect();
+    for minor in 0..=2 {
+        let stored = older(minor, &bodies, &[]);
+        let loaded = format.decode(&stored).unwrap();
+        assert!(loaded.versions.iter().all(|entry| matches!(entry.version, Version::Unreadable(_))), "minor {minor}");
+        let deleted = format.without_versions(&stored, &[removal(FIRST)], false).unwrap();
+        assert_eq!(format.decode(&deleted.record.unwrap()).unwrap().versions.len(), 1, "minor {minor}");
+    }
 }

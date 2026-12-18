@@ -230,6 +230,6 @@ async fn a_source_read_failure_finishes_without_committing_shards() {
         .unwrap_err();
     assert!(matches!(
         error.downcast_ref(),
-        Some(crate::cmd::ShardError::InvShardNum)
+        Some(crate::cmd::ShardError::Invalid("no data shards"))
     ));
 }

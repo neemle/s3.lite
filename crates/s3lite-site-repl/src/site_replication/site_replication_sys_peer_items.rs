@@ -1,7 +1,7 @@
 use crate::prelude::Result;
 use crate::{
-    DeleteBucketOptions, MakeBucketOptions, ObjectLayer, TIME_SENTINEL, admin_types,
-    get_sr_bucket_delete_op, invalid_request, parse_bucket_policy_strict_bytes,
+    MakeBucketOptions, ObjectLayer, TIME_SENTINEL, admin_types,
+    invalid_request, parse_bucket_policy_strict_bytes,
     parse_bucket_quota, parse_named_policy, time_from_pb,
 };
 use std::sync::Arc;
@@ -81,9 +81,8 @@ pub(super) async fn peer_bucket_quota_item(&self, item: &admin_types::SRBucketMe
             self.peer_bucket_make_with_versioning_handler(bucket, options).await
         } else if op == admin_types::CONFIGURE_REPL_BKT_OP {
             self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await
-        } else if op == admin_types::DELETE_BUCKET_BKT_OP || op == admin_types::FORCE_DELETE_BUCKET_BKT_OP {
-            let options = DeleteBucketOptions { force: op == admin_types::FORCE_DELETE_BUCKET_BKT_OP, sr_delete_op: get_sr_bucket_delete_op(true), ..Default::default() };
-            self.peer_bucket_delete_handler(bucket, options).await
+        } else if op == admin_types::SITE_DELETE_BUCKET_BKT_OP {
+            self.peer_conditional_bucket_delete(object_api, request).await
         } else if op == admin_types::PURGE_DELETED_BUCKET_OP {
             self.purge_deleted_bucket(object_api, bucket).await;
             Ok(())

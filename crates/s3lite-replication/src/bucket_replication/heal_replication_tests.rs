@@ -16,6 +16,7 @@ use s3lite_time::Timestamp;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+#[path = "heal_replication_tests/heal_replication_resync_status.rs"]
 mod heal_replication_resync_status;
 #[path = "heal_replication_tests/heal_replication_decisions.rs"]
 mod heal_replication_decisions;

@@ -4,21 +4,24 @@ use crate::version::{DataDirId, Entries, VersionId};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodingAlgorithm {
     ReedSolomon,
+    /// The field is zero: the body of a version that has no shards names no algorithm, and the server reads it so.
+    Unset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChecksumAlgorithm {
     HighwayStreaming,
+    Unset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Erasure {
     pub coding: CodingAlgorithm,
     pub checksum: ChecksumAlgorithm,
-    pub data_shards: u8,
-    pub parity_shards: u8,
+    pub data_shards: usize,
+    pub parity_shards: usize,
     pub block_size: i64,
-    pub shard_index: u8,
+    pub shard_index: usize,
     pub distribution: Vec<u8>,
 }
 

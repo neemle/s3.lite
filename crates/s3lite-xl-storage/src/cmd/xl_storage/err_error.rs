@@ -7,8 +7,8 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use s3lite_types::cmd::{
     DiskInfo,
-    FileInfo, RenameDataResp,
-    VolInfo, XlMetaV2,
+    FileInfo,
+    VolInfo,
     is_sys_err_cross_device, is_sys_err_invalid_arg, is_sys_err_io, is_sys_err_is_dir, is_sys_err_not_dir, is_sys_err_not_empty, is_sys_err_path_not_found,
     is_sys_err_too_long, os_is_not_exist,
 };
@@ -18,7 +18,9 @@ use std::sync::Arc;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::{cachevalue, disk};
-use crate::format_identity::DiskFormat;
+use s3lite_ports::ports::layout::LayoutFormat;
+use s3lite_stored_model::{Distribution, DriveFormat, LayoutError};
+use s3lite_v1_layout::V1Layout;
 use crate::support::bug_log_if;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
@@ -87,12 +89,27 @@ pub(crate) fn list_vols_err(err: Error) -> Error {
     err
 }
 
-// Parses the content of format.json of a drive.
-pub(super) fn parse_format_file(bytes: &[u8]) -> Result<DiskFormat> {
-    serde_json::from_slice(bytes).map_err(|err| {
+// Reads what format.json of a drive says about the place of the drive.
+pub(super) fn parse_format_file(bytes: &[u8]) -> Result<DriveFormat> {
+    V1Layout::default().decode_identity(bytes).map_err(|err| {
         bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
         StorageError::CorruptedFormat.into()
     })
+}
+
+// findDiskIndex - the set of the drive and its index in the set, by the identity its format.json names.
+pub(crate) fn drive_place(format: &DriveFormat) -> Result<(i32, i32)> {
+    let place = V1Layout::default().position(format).map_err(|refused| -> anyhow::Error { match refused {
+        LayoutError::NoDriveIdentity => StorageError::DiskNotFound.into(),
+        LayoutError::OfflineDrive => anyhow!("DriveID: {} is offline", format.this.0),
+        _ => anyhow!("DriveID: {} not found", format.this.0),
+    }})?;
+    Ok((place.set as i32, place.drive as i32))
+}
+
+/// Whether the layout of the drive uses the legacy CRCMOD distribution.
+pub(crate) fn legacy_layout(format: &DriveFormat) -> bool {
+    Distribution::named(&format.distribution) == Some(Distribution::Crc32)
 }
 
 // List all the volumes from drivePath.
@@ -250,23 +267,3 @@ pub(super) fn ctx_canceled_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
 }
 
-/// replaceVersionData drops the data of the version that `reqVID` replaces, when no other version shares it, and
-/// reports its data dir in `res.OldDataDir` unless healing.
-pub(super) fn replace_version_data(xl_meta: &mut XlMetaV2, req_vid: &str, healing: bool, res: &mut RenameDataResp) {
-    // Replace the data of null version or any other existing version-id
-    let Ok((_, ver)) = xl_meta.find_version_str(req_vid) else {
-        return;
-    };
-    let data_dir = ver.get_data_dir();
-    if data_dir == "" || xl_meta.shared_data_dir_count_str(req_vid, &data_dir) != 0 {
-        return;
-    }
-    // Purge the destination path as we are not preserving anything
-    // versioned object was not requested.
-    // If healing, the old destination path is same as new destination path
-    // there is nothing to purge, avoid setting OldDataDir at that point.
-    if !healing {
-        res.old_data_dir = data_dir.clone();
-        xl_meta.data.remove(&[req_vid, &data_dir]);
-    }
-}

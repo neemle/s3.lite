@@ -13,10 +13,14 @@ pub trait LayoutFormat: Send + Sync {
     /// The rest of a user metadata key of a name reserved for the server; `None` for any other key.
     fn user_name<'key>(&self, metadata_key: &'key str) -> Option<&'key str>;
 
-    /// Accepts a record without saying that its drive may be served: that is for `position` and the caller's layout.
+    /// Reads a whole record without judging its versions, backend or distribution: that is the caller's to do.
     fn decode_format(&self, record: &[u8]) -> Result<DriveFormat, LayoutError>;
 
-    fn encode_format(&self, format: &DriveFormat) -> Result<Vec<u8>, LayoutError>;
+    /// Reads only what places a drive (`this`, `sets`, `distribution`) and passes over everything else; the other
+    /// members of the result are empty.
+    fn decode_identity(&self, record: &[u8]) -> Result<DriveFormat, LayoutError>;
+
+    fn encode_format(&self, format: &DriveFormat) -> Vec<u8>;
 
     /// Where the drive a format record belongs to stands in its pool: the first place its identity is found.
     fn position(&self, format: &DriveFormat) -> Result<DrivePosition, LayoutError>;
@@ -49,16 +53,25 @@ pub trait LayoutFormat: Send + Sync {
     fn part_number(&self, name: &str) -> Option<u32>;
 
     /// The name of a new upload, from its identifier and its start time.
-    fn upload_name(&self, upload: [u8; 16], started_ns: u64) -> String;
+    fn upload_name(&self, upload: [u8; 16], started_ns: i64) -> String;
 
     /// The start time an upload name carries, if it carries one.
-    fn upload_started_ns(&self, upload_name: &str) -> Option<u64>;
+    fn upload_started_ns(&self, upload_name: &str) -> Option<i64>;
 
-    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> Result<String, LayoutError>;
+    /// The start time of an upload name of the older kind, base64url text holding one `x` with the time behind it.
+    fn older_upload_started_ns(&self, upload_name: &str) -> Option<i64>;
+
+    /// The directory of an object's uploads below the one all uploads are kept in. It does not judge the key.
+    fn upload_set(&self, bucket: &str, key: &str) -> String;
+
+    /// The directory of one upload below the one all uploads are kept in. It does not judge its arguments: the caller
+    /// refuses a name that is not one plain path segment.
+    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> String;
 
     /// The upload id a client is given.
-    fn upload_id(&self, deployment: &DeploymentId, upload_name: &str) -> Result<String, LayoutError>;
+    fn upload_id(&self, deployment: &str, upload_name: &str) -> String;
 
-    /// The upload name behind a client's upload id, always one plain path segment.
-    fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError>;
+    /// The upload name inside a client's upload id: `None` when the id holds no `.`, an error when it is no base64url.
+    /// The name is as the client made it and may be anything.
+    fn upload_of(&self, upload_id: &str) -> Result<Option<String>, LayoutError>;
 }

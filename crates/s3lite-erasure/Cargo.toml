@@ -23,6 +23,9 @@ s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
 
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -31,7 +34,6 @@ bytes = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-reed-solomon-erasure = { workspace = true }
 scopeguard = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true }

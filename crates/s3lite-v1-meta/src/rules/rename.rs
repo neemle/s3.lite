@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use s3lite_stored_model::{Entries, Version};
+use s3lite_stored_model::Version;
 
 use crate::naming::V1Naming;
 
-pub(super) fn keys(entries: &mut Entries, spelling: impl Fn(&[u8]) -> Option<Vec<u8>>) {
+pub(crate) fn keys<V>(entries: &mut [(Vec<u8>, V)], spelling: impl Fn(&[u8]) -> Option<Vec<u8>>) {
     let mut taken: HashSet<Vec<u8>> = entries.iter().map(|(key, _)| key.clone()).collect();
     let spelled = entries.iter().enumerate();
     let mut renamed: Vec<(usize, Vec<u8>)> = spelled

@@ -131,6 +131,18 @@ pub(crate) async fn world_with_two_peers() -> (World, Arc<peer::PeerState>, Arc<
 }
 
 impl World {
+    /// A bucket this site deleted and has not yet told its peers of: deleted in the layer, its record kept.
+    pub(crate) async fn owe_bucket_delete(&self, bucket: &str) {
+        let created = s3lite_time::Timestamp::from_secs_nanos(1_700_000_100, 0);
+        let deleted = s3lite_time::Timestamp::from_secs_nanos(1_700_000_200, 0);
+        self.objects.add_deleted_bucket(bucket, created, deleted);
+        let scope = self.site.bucket_delete_scope().await.unwrap();
+        let record = crate::SrBucketDelete { scope, target_created_at: created, deleted_at: deleted, retry: true };
+        crate::save_config(&crate::GLOBAL_CONTEXT, &self.layer, &crate::SrBucketDelete::path(bucket), &serde_json::to_vec(&record).unwrap()).await.unwrap();
+    }
+}
+
+impl World {
     /// The metadata file of a bucket on the drives, as the bucket metadata system keeps it.
     pub(crate) fn store_bucket_file(&self, metadata: &crate::BucketMetadata) {
         self.objects.put_bucket_file(metadata);

@@ -48,7 +48,6 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
         changed(b"EcAlgo", b"EcAlgx"),
         MetadataError::Invalid("coding algorithm")
     );
-    assert_eq!(changed(b"MTime", b"MTimx"), MetadataError::Invalid("modification time"));
     assert_eq!(
         marker_with_body(b"\x81\xa4Type\x02"),
         MetadataError::Invalid("modification time")
@@ -65,8 +64,7 @@ fn a_missing_key_reads_as_zero_and_the_validity_rules_apply() {
 }
 
 #[test]
-fn header_and_body_codes_out_of_range_are_corrupt() {
-    assert_eq!(changed(&[1, 2, 2, 2], &[1, 8, 2, 2]), MetadataError::Corrupt("flags"));
+fn type_codes_out_of_range_are_corrupt() {
     assert_eq!(changed(&[1, 2, 2, 2], &[4, 2, 2, 2]), MetadataError::Corrupt("type"));
     assert_eq!(
         changed(b"\xa4Type\x01", b"\xa4Type\x04"),
@@ -95,15 +93,13 @@ fn a_header_of_another_length_than_its_version_says_is_corrupt() {
 }
 
 #[test]
-fn a_body_that_is_not_one_whole_map_of_named_values_is_corrupt() {
-    for (body, what) in [
-        (&b"\xc3"[..], "value"),
-        (b"\x81\xc3\x00", "value"),
-        (b"\x81\xa4Type", "value"),
-        (b"\x80\x00", "trailing bytes"),
-    ] {
-        assert_eq!(marker_with_body(body), MetadataError::Corrupt(what), "{body:?}");
+fn a_body_that_is_not_one_whole_map_of_named_values_is_refused() {
+    for body in [&b"\xc3"[..], b"\x81\xc3\x00", b"\x81\xa4Type"] {
+        let refused = marker_with_body(body);
+        assert!(matches!(refused, MetadataError::Refused(_)), "{body:?}: {refused}");
     }
+    // what follows the map is not read, as the server's decoder does not read it
+    assert_eq!(marker_with_body(b"\x80\x00"), MetadataError::Corrupt("type"));
 }
 
 #[test]

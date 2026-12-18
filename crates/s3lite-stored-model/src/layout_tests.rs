@@ -40,12 +40,21 @@ fn the_errors_of_drive_operations_read_as_the_drive_contract_writes_them() {
             "a drive holds the system directory of another product",
         ),
         (LayoutError::TwoSystemDirectories, "drives hold two system directories"),
-        (LayoutError::CorruptedFormat("sets"), "corrupted format: sets"),
-        (LayoutError::OlderFormat, "drive format record of an older form"),
-        (LayoutError::UnknownFormat, "drive format record of an unknown form"),
-        (LayoutError::InconsistentDrive, "inconsistent drive found"),
+        (LayoutError::UnreadableRecord("why".to_string()), "why"),
+        (LayoutError::NoDriveIdentity, "no drive identity"),
+        (LayoutError::OfflineDrive, "drive is offline"),
+        (LayoutError::UnlistedDrive, "drive is in no set"),
     ];
     for (error, text) in cases {
         assert_eq!(error.to_string(), text);
     }
+}
+
+#[test]
+fn a_distribution_is_found_by_the_name_it_is_written_with() {
+    for distribution in [Distribution::SipHashParity, Distribution::SipHash, Distribution::Crc32] {
+        assert_eq!(Distribution::named(distribution.name()), Some(distribution));
+    }
+    assert_eq!(Distribution::named("sipmod"), None);
+    assert_eq!(Distribution::named(""), None);
 }

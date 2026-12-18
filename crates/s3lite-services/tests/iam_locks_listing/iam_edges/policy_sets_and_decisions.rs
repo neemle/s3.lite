@@ -33,7 +33,9 @@ async fn a_user_whose_mapping_cannot_be_read_has_no_policy_sets_and_no_decision(
     assert!(iam.policy_sets_for_explicit_deny(&dora).await.is_empty());
     assert_eq!(iam.unread_tag_policy_sets(&dora).await.len(), 1, "an unread mapping is no mapping");
 
-    // the mapping of a group of the user cannot be read either
+    // the mapping of a group of the user cannot be read either; only a group the server knows and has enabled is read
+    iam.create_user(&ctx, "erin", user_request("erin-secret-key")).await.unwrap();
+    iam.add_users_to_group(&ctx, "devs", vec!["erin".to_string()]).await.unwrap();
     store_record(&server, "config/iam/policydb/groups/devs.json", b"{not json").await;
     let member = auth::Credentials { access_key: "erin".into(), groups: vec!["devs".to_string()], ..Default::default() };
     assert!(iam.policy_sets_for_explicit_deny(&member).await.is_empty());

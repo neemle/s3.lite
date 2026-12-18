@@ -50,6 +50,7 @@ async fn an_already_running_heal_is_refused_without_replacing_it() {
     let running = sequence(app, "photos", "archive");
     assert!(state.register(&running).is_none());
     let new = sequence(app, "photos", "archive");
+    let refused_token = new.client_token.clone();
     let backend = Arc::new(HealObjectLayer::default());
 
     let (body, error, reason) = state
@@ -58,7 +59,7 @@ async fn an_already_running_heal_is_refused_without_replacing_it() {
 
     assert!(body.is_empty());
     assert_eq!(error.code, ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING).code);
-    assert!(reason.contains(&running.client_token));
+    assert!(reason.contains(&refused_token), "the refusal names the refused request: {reason}");
     assert!(backend.calls.lock().unwrap().is_empty());
 }
 

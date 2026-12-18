@@ -1,7 +1,6 @@
 use crate::prelude::*;
 use crate::*;
 use s3lite_kernel::domain::kernel::objnames::is_single_path_segment;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 
 /// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]
@@ -10,7 +9,7 @@ pub trait ErasureObjectsErasureMultipart8 {
     // It does not fence creation writes still executing after a storage timeout.
     async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<bool>;
     /// An upload ID decodes to a text with an internal ID that is a plain name.
-    fn check_upload_id_format(bucket: &str, object: &str, upload_id: &str) -> Result<()>;
+    fn check_upload_id_format(&self, bucket: &str, object: &str, upload_id: &str) -> Result<()>;
     // AbortMultipartUpload cancels an upload using read-quorum validation.
     // Offline part data may still need stale-upload cleanup after its drives return.
     async fn abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, options: ObjectOptions) -> Result<()>;
@@ -24,7 +23,7 @@ impl ErasureObjectsErasureMultipart8 for ErasureObjects {
         if !options.no_audit_log {
             audit_object_erasure_set(&GLOBAL_CONTEXT, "AbortMultipartUpload", object, self);
         }
-        Self::check_upload_id_format(bucket, object, upload_id)?;
+        self.check_upload_id_format(bucket, object, upload_id)?;
         // defer er.deleteAll(...) is emulated at the end
         let found = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
             Ok(_) => Ok(true),
@@ -38,13 +37,12 @@ impl ErasureObjectsErasureMultipart8 for ErasureObjects {
     }
 
     /// An upload ID decodes to a text with an internal ID that is a plain name.
-    fn check_upload_id_format(bucket: &str, object: &str, upload_id: &str) -> Result<()> {
-        let Ok(decoded) = RawURLEncoding.decode(upload_id) else {
+    fn check_upload_id_format(&self, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+        let Ok(name) = self.deps.layout.upload_of(upload_id) else {
             return Err(MalformedUploadID { upload_id: upload_id.to_string() }.into());
         };
-        let decoded = String::from_utf8_lossy(&decoded);
-        let internal_id = decoded.split_once('.').map_or("", |(_, id)| id);
-        if !is_single_path_segment(internal_id) {
+        let internal_id = name.unwrap_or_default();
+        if !is_single_path_segment(&internal_id) {
             return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }
         Ok(())

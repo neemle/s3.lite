@@ -18,7 +18,6 @@ impl<'record, const COUNT: usize> Fields<'record, COUNT> {
                 values[slot] = Some(value);
             }
         }
-        cursor.finish()?;
         Ok(Self { values })
     }
 

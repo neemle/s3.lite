@@ -234,3 +234,15 @@ async fn multipart_preconditions_are_checked_under_the_object_lock_before_metada
     let allow_missing = ObjectOptions { has_if_match: false, ..usual };
     assert!(!set.new_multipart_upload(BUCKET, missing_key, allow_missing).await.unwrap().upload_id.is_empty());
 }
+
+#[tokio::test]
+async fn an_upload_does_not_start_on_a_set_with_more_drives_than_shard_numbers() {
+    let (set, drives) = erasure_set();
+    let slot = Some(drives[0].clone() as Arc<dyn StorageAPI>);
+    let disks = vec![slot; 300];
+    let set = ErasureObjects { set_drive_count: 300, get_disks: Arc::new(move || disks.clone()), ..set };
+
+    let error = set.new_multipart_upload(BUCKET, OBJECT, Default::default()).await.unwrap_err();
+
+    assert!(format!("{error:#}").contains("more drives than a shard number can name"), "{error:#}");
+}

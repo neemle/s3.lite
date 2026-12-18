@@ -1,15 +1,17 @@
-use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Version, VersionEntry, VersionId};
+use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
+use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
 use crate::rules::seal::Sealer;
-use crate::{rules, wire};
+use crate::{delete, rules, stored, wire, write};
 
 #[derive(Debug, Clone)]
 pub struct V1MetadataFormat {
-    naming: V1Naming,
-    max_versions: usize,
+    pub(crate) naming: V1Naming,
+    pub(crate) max_versions: usize,
     clock: fn() -> i64,
+    pub(crate) writer_stamp: u64,
 }
 
 impl V1MetadataFormat {
@@ -18,10 +20,16 @@ impl V1MetadataFormat {
             naming,
             max_versions,
             clock,
+            writer_stamp: 0,
         }
     }
 
-    fn sealer(&self) -> Sealer<'_> {
+    /// The release stamp the versions this codec writes carry.
+    pub fn written_by(self, writer_stamp: u64) -> Self {
+        Self { writer_stamp, ..self }
+    }
+
+    pub(crate) fn sealer(&self) -> Sealer<'_> {
         Sealer {
             naming: &self.naming,
             now_ns: (self.clock)(),
@@ -50,6 +58,10 @@ impl MetadataFormat for V1MetadataFormat {
         rules::order::remove(journal, id)
     }
 
+    fn revision(&self, entry: &VersionEntry) -> Revision {
+        wire::revision::of(&self.naming, entry)
+    }
+
     fn merge(&self, lists: &[&[VersionEntry]], rule: MergeRule) -> Vec<VersionEntry> {
         rules::merge::merge(lists, rule)
     }
@@ -71,5 +83,79 @@ impl MetadataFormat for V1MetadataFormat {
         rules::free::remember(&self.naming, replaced, free_id)
             .map(|marker| self.sealer().seal(marker, writer_stamp))
             .transpose()
+    }
+
+    fn read_stored(&self, record: &[u8]) -> Result<StoredRecord, MetadataError> {
+        stored::read(&self.naming, record)
+    }
+
+    fn stored_names(&self, record: &StoredRecord) -> Result<Vec<String>, MetadataError> {
+        stored::names(record, self.naming.legacy_section())
+    }
+
+    fn drop_unreferenced(&self, record: &StoredRecord, names: &[String]) -> Option<Vec<u8>> {
+        stored::without_unreferenced(record, names)
+    }
+
+    fn file_info(&self, record: &[u8], request: &FileInfoRequest<'_>, data: bool) -> anyhow::Result<FileInfo> {
+        stored::file_info(&self.naming, record, request, data)
+    }
+
+    fn all_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        all_parts: bool,
+    ) -> anyhow::Result<FileInfoVersions> {
+        stored::all_versions(&self.naming, record, volume, path, all_parts)
+    }
+
+    fn file_info_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        incl_free_versions: bool,
+    ) -> anyhow::Result<FileInfoVersions> {
+        stored::file_info_versions(&self.naming, record, volume, path, incl_free_versions)
+    }
+
+    fn list_versions(
+        &self,
+        record: &[u8],
+        volume: &str,
+        path: &str,
+        all_parts: bool,
+    ) -> Result<Vec<FileInfo>, VersionsFailure> {
+        stored::listed(&self.naming, record, volume, path, all_parts)
+    }
+
+    fn latest_is_delete_marker(&self, record: &[u8]) -> bool {
+        stored::latest_is_delete_marker(&self.naming, record)
+    }
+
+    fn all_free_versions(&self, record: &[u8]) -> bool {
+        stored::all_free_versions(&self.naming, record)
+    }
+
+    fn shows_in_listing(&self, record: &[u8]) -> bool {
+        stored::shows_in_listing(record)
+    }
+
+    fn with_version(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        write::with_version(self, record, file_info)
+    }
+
+    fn with_updated_metadata(&self, record: &[u8], file_info: &FileInfo) -> anyhow::Result<Vec<u8>> {
+        write::with_updated_metadata(self, record, file_info)
+    }
+
+    fn without_versions(&self, record: &[u8], file_infos: &[FileInfo], skip_missing: bool) -> anyhow::Result<Deleted> {
+        delete::without_versions(self, record, file_infos, skip_missing)
+    }
+
+    fn with_renamed_version(&self, record: &[u8], file_info: &FileInfo, healing: bool) -> anyhow::Result<Renamed> {
+        delete::with_renamed_version(self, record, file_info, healing)
     }
 }

@@ -5,7 +5,7 @@ use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_HEAL_ALREADY_RUNNING};
 use std::sync::Arc;
 
 #[test]
-fn a_duplicate_heal_reports_the_registered_request_identity() {
+fn a_duplicate_heal_reports_the_identity_of_the_refused_request() {
     let app: &'static AppState = Box::leak(Box::new(AppState::new()));
     let state = new_heal_state(Ctx::background(), false);
     let request_at = |client_addr, seconds| {
@@ -31,8 +31,8 @@ fn a_duplicate_heal_reports_the_registered_request_identity() {
 
     assert!(body.is_empty());
     assert_eq!(error.code, ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING).code);
-    assert!(detail.contains(&running.client_address), "{detail}");
-    assert!(detail.contains(&running.start_time.to_http_date()), "{detail}");
-    assert!(detail.ends_with(&running.client_token), "{detail}");
+    assert!(detail.contains(&duplicate.client_address), "{detail}");
+    assert!(detail.contains(&duplicate.start_time.to_http_date()), "{detail}");
+    assert!(detail.ends_with(&duplicate.client_token), "{detail}");
     assert!(Arc::ptr_eq(&state.get_heal_sequence("photos/archive").0.unwrap(), &running));
 }

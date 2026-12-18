@@ -44,6 +44,8 @@ mod peer_service_tests;
 #[cfg(test)]
 mod peer_bucket_tests;
 #[cfg(test)]
+mod bucket_delete_tests;
+#[cfg(test)]
 mod edit_peer_tests;
 #[cfg(test)]
 mod join_tests;
@@ -67,6 +69,8 @@ mod peer_edges_tests;
 mod peer_make_edges_tests;
 #[cfg(test)]
 mod peer_service_edges_tests;
+#[cfg(test)]
+mod replicated_name_tests;
 #[cfg(test)]
 mod adapter_edges_tests;
 #[cfg(test)]
@@ -111,6 +115,8 @@ mod site_replication_sys_heal_buckets;
 mod site_replication_sys_heal_iam;
 mod site_replication_sys_get_heal;
 mod site_replication_sys_peer_items;
+mod bucket_delete;
+mod bucket_delete_scope;
 mod sr_state_data;
 #[cfg(test)]
 mod sr_state_data_tests;

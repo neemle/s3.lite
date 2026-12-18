@@ -3,7 +3,6 @@ use crate::*;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::bucketname;
-use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use crate::erasure_server_pool::erasure_server_pools::ErasureServerPools;
 use crate::erasure_server_pool::delete_marker::{invalid_upload_id, is_unknown_upload};
 
@@ -109,8 +108,8 @@ impl ErasureServerPools {
         if !options.force {
             self.verify_bucket_empty(ctx.clone(), bucket.to_string()).await?;
 
-            // Always pass force to the lower level
-            options.force = true;
+            // Force is passed to the lower level, except for a replicated delete, which removes empty directories only.
+            options.force = options.sr_delete_op != MARK_DELETE;
         }
 
         // Take the metadata writer lock before deleting anything. Failure or
@@ -120,23 +119,8 @@ impl ErasureServerPools {
             Ok(locked) => locked,
             Err(err) => return Err(to_object_err(err, &[bucket])),
         };
-        // defer unlock()
-
-        let deleted = self.s3_peer.delete_bucket(&ctx, bucket, options.clone()).await;
-        // The peers answer a bucket that is not there as a bucket that is deleted (s3_peer_sys.rs), so an error here is
-        // never BucketNotFound, which is the object layer's name for the volume that is not there.
-        if deleted.is_ok() {
-            // If site replication is configured, hold on to deleted bucket state until sites sync
-            if options.sr_delete_op == MARK_DELETE {
-                let _ = self.s3_peer.make_bucket(&Ctx::background(), &path_join(&[self.sys().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]), MakeBucketOptions::default()).await;
-            }
-
-            // Finish cleanup after a committed delete even if the client disconnects.
-            // Both the bucket-name and metadata locks remain held until return.
-            // TODO(port): context.WithoutCancel(ctx) keeps values but drops cancellation
-            self.delete_all(&Ctx::background(), self.sys().meta(), &path_join(&[BUCKET_META_PREFIX, bucket])).await;
-        }
-
+        // Both the bucket-name and metadata locks remain held until return.
+        let deleted = self.delete_volumes(&ctx, bucket, &options).await;
         unlock();
         deleted.map_err(|err| to_object_err(err, &[bucket]))
     }

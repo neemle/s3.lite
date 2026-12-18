@@ -25,7 +25,7 @@ async fn formatted_topology(ctx: &Ctx, invalid_backend: bool) -> (EndpointServer
         disk.endpoint.disk_idx = index as i64;
         format.erasure.this = format.erasure.sets[0][index].clone();
         disk.set_disk_id(&format.erasure.this);
-        let bytes = wire_json::to_vec(&format).unwrap();
+        let bytes = s3lite_erasure::cmd::encode_format_erasure(&format);
         disk.write_all(ctx, deps.sys.meta().into(), FORMAT_CONFIG_FILE.into(), bytes)
             .await
             .unwrap();
@@ -135,7 +135,7 @@ async fn the_replacement_monitor_rewrites_a_missing_drive_format_before_healing(
         .read_all(&ctx, system_volume.into(), FORMAT_CONFIG_FILE.into())
         .await
         .unwrap();
-    let format: crate::FormatErasureV3 = wire_json::from_slice(&bytes).unwrap();
+    let format = s3lite_erasure::cmd::decode_format_erasure(&bytes).unwrap();
     assert_eq!(format.erasure.this, disk.get_disk_id().unwrap());
     assert_eq!(format.erasure.this, format.erasure.sets[0][0]);
     ctx.cancel();

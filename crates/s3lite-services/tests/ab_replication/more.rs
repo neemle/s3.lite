@@ -133,8 +133,9 @@ async fn a_push_from_a_bucket_that_does_not_exist_cannot_run() {
     let env = Env::start("more-no-local-bucket").await;
     env.remote.make_bucket("remote", false);
     let ended = run(&env, "no-local-bucket", &Plan::push(batch_job_replicate_resource_remote(), "elsewhere", "remote")).await.unwrap_err();
-    // the walk of a missing bucket reports a cancellation, which the job takes for an outage and pauses on
-    assert!(is_batch_job_unavailable(&ended), "{ended}");
+    // the walk of a missing bucket says that it is missing: that is no outage to pause on
+    assert!(!is_batch_job_unavailable(&ended), "{ended}");
+    assert!(ended.to_string().contains("volume not found"), "{ended}");
     assert!(env.remote.keys("remote").is_empty());
 }
 

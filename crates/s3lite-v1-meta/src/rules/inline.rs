@@ -1,4 +1,4 @@
-use s3lite_stored_model::{DataDirectory, InlineData, Journal, VersionId};
+use s3lite_stored_model::{DataDirectory, InlineData, Journal, VersionEntry, VersionId};
 
 fn uuid_text(bytes: &[u8; 16]) -> Vec<u8> {
     let mut text = Vec::with_capacity(36);
@@ -11,7 +11,7 @@ fn uuid_text(bytes: &[u8; 16]) -> Vec<u8> {
     text
 }
 
-pub(super) fn id_key(id: VersionId) -> Vec<u8> {
+pub(crate) fn id_key(id: VersionId) -> Vec<u8> {
     if id == VersionId::default() {
         b"null".to_vec()
     } else {
@@ -19,7 +19,7 @@ pub(super) fn id_key(id: VersionId) -> Vec<u8> {
     }
 }
 
-pub(super) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
+pub(crate) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
     match data_dir {
         DataDirectory::Id(data_dir) => uuid_text(&data_dir.0),
         DataDirectory::Named(name) => name.clone(),
@@ -50,9 +50,21 @@ pub(crate) fn shard(journal: &Journal, id: VersionId) -> Option<&[u8]> {
 }
 
 pub(crate) fn set_shard(journal: &mut Journal, id: VersionId, shard: Vec<u8>) {
-    let key = id_key(id);
+    set_keyed(journal, id_key(id), shard);
+}
+
+/// Sets the data kept under the key, a new key coming last.
+pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
     match journal.inline.iter_mut().find(|item| item.key == key) {
         Some(item) => item.shard = shard,
         None => journal.inline.push(InlineData { key, shard }),
     }
+}
+
+/// Whether the entry reads the shard under the key: it has none of its own under its id, and names the key as its data
+/// directory, which is where `shard` looks next.
+pub(crate) fn reads_through(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bool {
+    let own = find(journal, &id_key(entry.listed.id));
+    let names = entry.version.data_dir().is_some_and(|held| data_dir_key(&held) == key);
+    names && own.is_none_or(<[u8]>::is_empty)
 }

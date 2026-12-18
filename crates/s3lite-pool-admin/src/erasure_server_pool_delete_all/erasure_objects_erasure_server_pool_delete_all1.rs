@@ -4,6 +4,9 @@ use crate::erasure_server_pool_delete_all::copies_delete::check_revision;
 use crate::erasure_server_pool_delete_all::pool_drives::PoolDrives;
 use crate::erasure_server_pool_delete_all::delete_all_writes::DeleteAllWrites;
 use crate::erasure_server_pool_delete_all::delete_all_check::DeleteAllCheck;
+use s3lite_ports::ports::metadata::{MetadataFormat, VersionsFailure};
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 /// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]
@@ -67,15 +70,16 @@ impl ErasureObjectsErasureServerPoolDeleteAll1 for ErasureObjects {
             Err(err) if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::VolumeNotFound) => return Ok(()),
             Err(_) => return Err(err_delete_all_history_unavailable()),
         };
-        let mut xl_meta = XlMetaV2::default();
-        if let Err(err) = xl_meta.load_or_convert(raw.buf.as_deref().unwrap_or_default()) {
-            if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
-                self.heal_approved_versions(check);
+        let format = drive_format(XlMetaSettings::default());
+        let versions = match format.list_versions(raw.buf.as_deref().unwrap_or_default(), bucket, object, false) {
+            Ok(versions) => versions,
+            Err(VersionsFailure::Load(err)) => {
+                if s3lite_errkit::has(&err, &StorageError::FileCorrupt) {
+                    self.heal_approved_versions(check);
+                }
+                return Err(err_delete_all_history_unavailable());
             }
-            return Err(err_delete_all_history_unavailable());
-        }
-        let Ok(versions) = xl_meta.list_versions(bucket, object, false) else {
-            return Err(err_delete_all_history_unavailable());
+            Err(VersionsFailure::List(_)) => return Err(err_delete_all_history_unavailable()),
         };
         for file_info in &versions {
             check_revision(check, file_info, writes)?;

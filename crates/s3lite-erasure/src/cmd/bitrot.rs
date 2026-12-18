@@ -1,7 +1,8 @@
 #![warn(unused_must_use)]
-use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bitrot_reader};
+use crate::cmd::bitrot_streaming::{ShardReadSpec, ShardWriter, new_streaming_bitrot_reader, shard_framing};
 use crate::cmd::bitrot_whole::new_whole_bitrot_reader;
 use crate::cmd::erasure_coding::default_byte_pool;
+use s3lite_ports::ports::shards::ShardCoder;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
@@ -67,8 +68,13 @@ pub async fn close_bitrot_writers(writers: &mut [Option<ShardWriter>]) -> Vec<Op
 // bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.
 pub use s3lite_types::reloc::erasure::bitrot_shard_file_size;
 
-// The chained hash of the self test: each round hashes everything the previous rounds produced.
+// The chained hash of the self test: each round hashes everything the previous rounds produced. The streaming algorithm
+// is tested through the hash the shard writers put in their files.
 fn bitrot_self_test_sum(algorithm: BitrotAlgorithm) -> Vec<u8> {
+    if algorithm == HIGHWAY_HASH256_S {
+        // a refused framing leaves no sum, which the table reports as a mismatch
+        return shard_framing(1).iter().flat_map(|framing| framing_self_test_sum(framing.as_ref())).collect();
+    }
     let mut hash = algorithm.new();
     let mut message: Vec<u8> = Vec::with_capacity(hash.size() * hash.block_size());
     let mut sum: Vec<u8> = Vec::with_capacity(hash.size());
@@ -81,6 +87,17 @@ fn bitrot_self_test_sum(algorithm: BitrotAlgorithm) -> Vec<u8> {
         hashed += hash.size();
     }
     sum
+}
+
+// The same chain over the hash of the shard framing: 32 rounds of 32 bytes.
+fn framing_self_test_sum(framing: &dyn ShardCoder) -> Vec<u8> {
+    let mut message = Vec::with_capacity(1024);
+    let mut sum = [0; 32];
+    for _ in 0..32 {
+        sum = framing.chunk_hash(&message);
+        message.extend_from_slice(&sum);
+    }
+    sum.to_vec()
 }
 
 // The checksum every algorithm must produce in the self test.

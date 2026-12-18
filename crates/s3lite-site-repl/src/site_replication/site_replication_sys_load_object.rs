@@ -127,6 +127,8 @@ pub async fn save_to_disk(&self, state: SrState) -> Result<()> {
 
         let obj_api = self.object_layer()?;
 
+        // The scope goes first: a state saved without it is refused deletes until the sites join again.
+        self.save_delete_scope(&obj_api, &state, &buffer).await?;
         save_config(&GLOBAL_CONTEXT, &obj_api, &get_sr_state_file_path(), &buffer).await?;
 
         for error in self.deps().notification_sys().reload_site_replication_config(&GLOBAL_CONTEXT).await {

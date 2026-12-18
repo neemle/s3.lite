@@ -239,3 +239,10 @@ impl XlMetaV2 {
         Some(free_fi)
     }
 }
+
+/// The data directory the body of a version names, read as the server reads it to count the versions that share a
+/// directory: nothing else of the body has to be readable, and a body that names none gives none.
+pub fn body_data_dir(meta: &[u8]) -> Option<[u8; 16]> {
+    let mut decoded = XlMetaDataDirDecoder::default();
+    decoded.unmarshal_msg(meta).ok().and(decoded.object_v2).map(|object| object.data_dir)
+}

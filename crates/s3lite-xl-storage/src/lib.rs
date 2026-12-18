@@ -100,7 +100,6 @@ pub mod prelude;
 pub mod host;
 pub mod cmd;
 pub(crate) mod support;
-pub(crate) mod format_identity;
 #[cfg(test)]
 pub(crate) mod host_faults_tests;
 

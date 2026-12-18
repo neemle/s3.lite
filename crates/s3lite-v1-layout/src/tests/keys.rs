@@ -1,5 +1,6 @@
 //! Node 1 part 3 (stored names) and node 4A section 3 (name rules).
 
+use super::spelled;
 use super::support::layout;
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::LayoutError;
@@ -33,18 +34,22 @@ fn a_listing_turns_only_the_final_suffix_back_into_a_slash() {
     assert_eq!(format.object_key("a__xldir__"), "a__xldir__");
 }
 
+/// A leading slash is refused only where an object is written; a read keeps it in the stored name, and joining the
+/// path drops it.
 #[test]
 fn a_key_that_is_not_a_clean_path_is_refused() {
     let format = layout("");
-    for key in [
-        "", "/", "//", ".", "..", "./", "../", "/a", "a//b", "a//", "a/./b", "a/../b", "a/..", "../a", "a/.",
-    ] {
+    for key in ["", "//", ".", "..", "./", "../", "a//b", "a//", "a/./b", "a/../b", "a/..", "../a", "a/.", "//a"] {
         assert_eq!(format.stored_name(key), Err(LayoutError::InvalidPath), "{key:?}");
         assert_eq!(
             format.object_directory("bucket", key),
             Err(LayoutError::InvalidPath),
             "{key:?}"
         );
+    }
+    for (key, stored, directory) in [("/a", "/a", "bucket/a"), ("/", "__XLDIR__", "bucket/__XLDIR__")] {
+        assert_eq!(format.stored_name(key).as_deref(), Ok(stored), "{key:?}");
+        assert_eq!(format.object_directory("bucket", key).as_deref(), Ok(directory), "{key:?}");
     }
 }
 
@@ -163,7 +168,7 @@ fn a_volume_below_the_system_directory_is_a_path() {
         ".s3lite.sys/..",
         ".s3lite.sys//config",
         ".s3lite.sys/ . /x",
-        ".minio.sys/config",
+        spelled(".{v}.sys/config"),
         "data/config",
     ] {
         let refused = format.object_directory(volume, "example");

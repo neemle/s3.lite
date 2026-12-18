@@ -16,6 +16,12 @@ impl V1Layout {
     pub fn select(settings: &NamingSettings<'_>, drives: &[Vec<RootEntry>]) -> Result<Self, LayoutError> {
         settings.names(drives).map(|names| Self { names })
     }
+
+    /// Which drive holds the system directory of another product, and which directory: what a refusal of
+    /// [`V1Layout::select`] has to name.
+    pub fn foreign_directory(vendor: &str, drives: &[Vec<RootEntry>]) -> Option<(usize, String)> {
+        naming::foreign_directory(vendor, drives)
+    }
 }
 
 /// The default naming.
@@ -44,7 +50,11 @@ impl LayoutFormat for V1Layout {
         record::decode(bytes)
     }
 
-    fn encode_format(&self, format: &DriveFormat) -> Result<Vec<u8>, LayoutError> {
+    fn decode_identity(&self, bytes: &[u8]) -> Result<DriveFormat, LayoutError> {
+        record::decode_identity(bytes)
+    }
+
+    fn encode_format(&self, format: &DriveFormat) -> Vec<u8> {
         record::encode(format)
     }
 
@@ -95,25 +105,31 @@ impl LayoutFormat for V1Layout {
         places::part_number(name)
     }
 
-    fn upload_name(&self, upload: [u8; 16], started_ns: u64) -> String {
+    fn upload_name(&self, upload: [u8; 16], started_ns: i64) -> String {
         uploads::name(upload, started_ns)
     }
 
-    fn upload_started_ns(&self, upload_name: &str) -> Option<u64> {
+    fn upload_started_ns(&self, upload_name: &str) -> Option<i64> {
         uploads::started_ns(upload_name)
     }
 
-    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> Result<String, LayoutError> {
-        let system_directory = &self.names.system_directory;
-        let below = uploads::below_multipart(system_directory, bucket, key, upload_name)?;
-        Ok(format!("{}/{below}", self.system_path(SystemPlace::Multipart)))
+    fn older_upload_started_ns(&self, upload_name: &str) -> Option<i64> {
+        uploads::older_started_ns(upload_name)
     }
 
-    fn upload_id(&self, deployment: &DeploymentId, upload_name: &str) -> Result<String, LayoutError> {
-        uploads::client_id(&deployment.text, upload_name)
+    fn upload_set(&self, bucket: &str, key: &str) -> String {
+        uploads::set_directory(bucket, key)
     }
 
-    fn upload_of(&self, upload_id: &str) -> Result<String, LayoutError> {
+    fn upload_directory(&self, bucket: &str, key: &str, upload_name: &str) -> String {
+        uploads::directory(bucket, key, upload_name)
+    }
+
+    fn upload_id(&self, deployment: &str, upload_name: &str) -> String {
+        uploads::client_id(deployment, upload_name)
+    }
+
+    fn upload_of(&self, upload_id: &str) -> Result<Option<String>, LayoutError> {
         uploads::name_of(upload_id)
     }
 }

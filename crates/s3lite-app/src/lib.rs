@@ -6,6 +6,9 @@ mod bootstrap;
 mod cmd;
 #[cfg(test)]
 mod testkit;
+#[cfg(test)]
+#[path = "v1_differential_tests/mod.rs"]
+mod v1_differential;
 
 pub use cmd::RestartFn;
 pub use s3lite_services::cmd::restart_process;

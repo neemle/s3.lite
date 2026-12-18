@@ -7,20 +7,25 @@ use super::*;
 
 #[test]
 fn a_replaced_delete_marker_names_no_data_directory_and_leaves_the_object_alone() {
-    let mut xl = XlMetaV2::default();
+    let settings = unopened_drive().host.xl_meta_settings();
+    let mut xl = XlMetaV2::with_settings(settings);
     let mut marker = inline_upload("photos", "obj", VERSION_A, b"");
     marker.data = None;
     marker.deleted = true;
     xl.add_version(marker).unwrap();
     xl.add_version(inline_upload("photos", "obj", VERSION_B, b"second")).unwrap();
+    let record = crate::cmd::xl_storage::error_glob::marshal_xl_meta(&xl);
 
     // The version being replaced is a delete marker: it carries no data directory at all, so the drive
     // neither purges anything nor reports an old directory for the caller to trash.
     let mut response = RenameDataResp::default();
-    replace_version_data(&mut xl, VERSION_A, false, &mut response);
+    let replacing = inline_upload("photos", "obj", VERSION_A, b"third");
+    let (renamed, versions) = add_renamed_version(settings, &record, &replacing, false, &mut response).unwrap();
     assert!(response.old_data_dir.is_empty(), "a delete marker owns no data directory to hand back");
-    assert!(xl.find_version_str(VERSION_A).is_ok(), "the marker itself is left in the object");
-    assert_eq!(xl.data.find(VERSION_B), Some(b"second".as_slice()), "the payload of the version that stays is untouched");
+    assert_eq!(versions, 2, "the version that arrives takes the place of the marker");
+    let journal = metadata_format(settings).decode(&renamed).unwrap();
+    let kept = journal.inline.iter().find(|item| item.key == VERSION_B.as_bytes());
+    assert_eq!(kept.map(|item| item.shard.as_slice()), Some(b"second".as_slice()), "the payload of the version that stays is untouched");
 }
 
 #[test]

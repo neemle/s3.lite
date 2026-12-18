@@ -67,7 +67,8 @@ fn matches_kms_key(&self, info: &FileInfo) -> bool {
         if self.kms_key_id.is_empty() {
             return true;
         }
-        info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID).is_some_and(|key_id| key_id.strip_prefix(crypto::ARN_PREFIX).unwrap_or(key_id) == self.kms_key_id)
+        // As in the original server, only a version written with another key is left out.
+        info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID).is_none_or(|key_id| key_id.strip_prefix(crypto::ARN_PREFIX).unwrap_or(key_id) == self.kms_key_id)
     }
 }
 #[cfg(test)]

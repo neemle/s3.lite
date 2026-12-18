@@ -187,7 +187,7 @@ async fn a_metacache_block_of_a_class_whose_parity_leaves_no_data_drive_is_refus
     else {
         panic!("a layout with no data drive cannot be coded and must not be written");
     };
-    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::InvShardNum), "the split of the storage class leaves nothing to code: {error:#}");
+    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::Invalid("no data shards")), "the split of the storage class leaves nothing to code: {error:#}");
 
     let error = drives[0]
         .read_xl(&Ctx::background(), set.sys().meta().to_string(), "blocks/0".to_string(), false)
@@ -212,7 +212,7 @@ async fn an_object_of_a_capacity_optimized_class_whose_parity_leaves_no_data_dri
     else {
         panic!("a layout with no data drive cannot be coded and must not be written");
     };
-    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::InvShardNum), "the split of the storage class leaves nothing to code: {error:#}");
+    assert!(s3lite_errkit::has(&error, &s3lite_erasure::cmd::ShardError::Invalid("no data shards")), "the split of the storage class leaves nothing to code: {error:#}");
     assert_eq!(drives[0].staged_file_count(), 0, "the coder is needed before the first staged byte");
 }
 

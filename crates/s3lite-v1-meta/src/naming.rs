@@ -8,6 +8,7 @@ pub struct V1Naming {
     any_vendor: bool,
     meta_prefix: String,
     decoded_prefix: String,
+    legacy_section: String,
 }
 
 fn capitalised(prefix: &str) -> String {
@@ -54,6 +55,7 @@ impl V1Naming {
             any_vendor: false,
             meta_prefix,
             decoded_prefix,
+            legacy_section: String::new(),
         }
     }
 
@@ -77,6 +79,18 @@ impl V1Naming {
         self
     }
 
+    /// The key under which a version of the first form keeps the record of the vendor that wrote it.
+    pub fn legacy_section_named(self, name: impl Into<String>) -> Self {
+        Self {
+            legacy_section: name.into(),
+            ..self
+        }
+    }
+
+    pub(crate) fn legacy_section(&self) -> &str {
+        &self.legacy_section
+    }
+
     pub(crate) fn key(&self, name: &str) -> Vec<u8> {
         [self.write_prefix.as_bytes(), name.as_bytes()].concat()
     }
@@ -93,9 +107,34 @@ impl V1Naming {
     fn meta_length(&self, key: &[u8]) -> Option<usize> {
         let prefixes = self.read_prefixes.iter().map(|prefix| prefix.replace(INTERNAL, META));
         prefixes
+            // `x-amz-meta-*` is the namespace of every S3 client, never the metadata of a vendor
+            .filter(|prefix| !starts_like(prefix.as_bytes(), "x-amz-"))
             .filter(|prefix| starts_like(key, prefix))
             .map(|prefix| prefix.len())
             .next()
+    }
+
+    /// Where the server finds the internal entry `name`: the key spelled exactly that way, else the first alias of it.
+    pub(crate) fn position<V>(&self, entries: &[(Vec<u8>, V)], name: &str) -> Option<usize> {
+        let exact = [self.decoded_prefix.as_bytes(), name.as_bytes()].concat();
+        let found = entries.iter().position(|(key, _)| *key == exact);
+        found.or_else(|| entries.iter().position(|(key, _)| self.means(key, name)))
+    }
+
+    /// The internal entry `name` as the server reads it: the key spelled exactly that way, and no alias of it.
+    pub(crate) fn exact<'entries>(
+        &self,
+        entries: &'entries [(Vec<u8>, Vec<u8>)],
+        name: &str,
+    ) -> Option<&'entries (Vec<u8>, Vec<u8>)> {
+        let wanted = [self.decoded_prefix.as_bytes(), name.as_bytes()].concat();
+        entries.iter().find(|(key, _)| *key == wanted)
+    }
+
+    /// Whether the key names the internal entry `name` in the spelling it is read in, by any vendor the drive knows.
+    pub(crate) fn means(&self, key: &[u8], name: &str) -> bool {
+        let spelled = self.read_spelling(key).unwrap_or_else(|| key.to_vec());
+        spelled == [self.decoded_prefix.as_bytes(), name.as_bytes()].concat()
     }
 
     pub(crate) fn is_internal(&self, key: &[u8]) -> bool {
@@ -105,14 +144,6 @@ impl V1Naming {
     pub(crate) fn is(&self, key: &[u8], name: &str) -> bool {
         self.internal_length(key)
             .is_some_and(|length| key[length..] == *name.as_bytes())
-    }
-
-    pub(crate) fn find<'entries>(
-        &self,
-        entries: &'entries [(Vec<u8>, Vec<u8>)],
-        name: &str,
-    ) -> Option<&'entries (Vec<u8>, Vec<u8>)> {
-        entries.iter().find(|(key, _)| self.is(key, name))
     }
 
     fn spelled(&self, key: &[u8], internal: &str, meta: &str) -> Option<Vec<u8>> {

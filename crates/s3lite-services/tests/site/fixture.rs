@@ -1,7 +1,7 @@
 //! What the site replication tests share: linked sites and the way the handlers drive them.
 use s3lite_services::cmd::site_replication_system;
 use s3lite_ctx::Ctx;
-use s3lite_ports::cmd::{MakeBucketOptions, ObjectLayer};
+use s3lite_ports::cmd::{DeleteBucketOptions, MARK_DELETE, MakeBucketOptions, ObjectLayer, SrBucketDelete};
 use s3lite_services::admin_types::{ReplicateAddStatus, SRAddOptions};
 use s3lite_services::cmd::SiteReplicationSys;
 use s3lite_testkit::site_pair::{SiteNode, two_sites};
@@ -41,6 +41,13 @@ pub async fn try_add_sites(site: &SiteNode, sites: &[&SiteNode], options: SRAddO
 pub async fn make_bucket(site: &SiteNode, bucket: &str, options: MakeBucketOptions) -> anyhow::Result<()> {
     site.server.objects().make_bucket(&Ctx::background(), bucket, options.clone()).await.expect("bucket");
     system(site).make_bucket_hook(bucket, options).await
+}
+
+/// What the S3 handler of a bucket delete does locally: the bucket goes and the delete is recorded for the peers.
+pub async fn delete_bucket(site: &SiteNode, bucket: &str) {
+    let scope = system(site).bucket_delete_scope().await.expect("the site group of the delete");
+    let options = DeleteBucketOptions { sr_delete_op: MARK_DELETE, sr_delete: Some(SrBucketDelete::local(scope)), ..Default::default() };
+    site.server.objects().delete_bucket(&Ctx::background(), bucket, options).await.expect("the empty bucket is deleted");
 }
 
 /// The RPC client of a site as one of its peers has it (the root account of the site).

@@ -97,7 +97,7 @@ fn shutting_down_a_webhook_accounts_for_a_worker_waiting_in_the_blocking_pool() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn replacing_a_memory_webhook_hands_the_interrupted_batch_to_its_replacement() {
+async fn replacing_a_memory_webhook_hands_only_the_waiting_entries_to_its_replacement() {
     let stalled = Arc::new(StalledDelivery::default());
     let config = Config {
         enabled: true,
@@ -128,7 +128,7 @@ async fn replacing_a_memory_webhook_hands_the_interrupted_batch_to_its_replaceme
         let _lock = LOG_CH_LOCK.lock();
         LOG_CH_BUFFERS.lock().remove(&replacement.name()).unwrap()
     };
-    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [interrupted, queued]);
+    assert_eq!(migrated.try_iter().collect::<Vec<_>>(), [queued], "the batch in flight is not handed over");
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn batch_waits_for_more_entries_or_the_flush_tick() {
     let entry = json!({"message": "first event in a batch"});
     target.deliver_entry(context.clone(), entry.clone()).unwrap();
     assert!(matches!(worker.collect(), Step::Wait));
-    assert_eq!(worker.entries, [entry]);
+    assert_eq!((worker.buf.clone(), worker.entries.len()), (format!("{entry}\n").into_bytes(), 0), "a memory queue keeps no copy of the entries");
 
     worker.last_batch_process -= Duration::from_secs(1);
     flush_tick.send(Instant::now()).unwrap();
