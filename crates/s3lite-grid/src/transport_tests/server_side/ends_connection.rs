@@ -37,7 +37,7 @@ async fn garbage_after_the_connect_ends_the_connection_and_the_peer_may_come_bac
     register_echo(&sut.manager);
     let mut peer = RawPeer::connect(&sut).await;
     assert!(peer.response.accepted);
-    assert_eq!(sut.connection().state(), STATE_CONNECTED);
+    eventually("the server side marks the connection connected", || sut.connection().state() == STATE_CONNECTED).await;
     peer.send_bytes(vec![0xc1, 0xff, 0x00]).await;
     assert!(peer.closed_by_server().await);
     eventually("connection leaves the connected state", || sut.connection().state() != STATE_CONNECTED).await;
