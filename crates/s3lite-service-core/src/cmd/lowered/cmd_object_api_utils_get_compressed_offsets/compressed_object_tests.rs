@@ -119,3 +119,21 @@ async fn a_large_compressed_get_reads_ahead_and_returns_the_entire_plaintext_str
     }
     assert_eq!(read, parts * part_size);
 }
+
+#[tokio::test]
+async fn a_ranged_read_of_a_part_of_a_damaged_size_is_refused() {
+    let app = AppState::new();
+    let object = ObjectInfo {
+        size: 10,
+        actual_size: Some(10),
+        parts: vec![ObjectPartInfo { number: 1, size: -1, actual_size: 10, ..Default::default() }],
+        user_defined: HashMap::from([(format!("{RESERVED_METADATA_PREFIX}compression"), COMPRESSION_ALGORITHM_V2.into())]),
+        ..Default::default()
+    };
+    let range = HTTPRangeSpec { start: 1, end: 4, ..Default::default() };
+    let error = new_get_object_reader(app.host_ports(), Some(range), object, &ObjectOptions::default(), &::http::HeaderMap::new())
+        .await
+        .err()
+        .unwrap();
+    assert!(format!("{error:#}").contains("negative size (-1)"), "{error:#}");
+}

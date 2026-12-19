@@ -10,6 +10,10 @@ mod decrypt_start;
 mod compressed_read;
 mod encrypted_read;
 #[cfg(test)]
+mod legacy_start;
+#[cfg(test)]
+mod start_differential_tests;
+#[cfg(test)]
 mod read_gap_tests;
 #[cfg(test)]
 mod compressed_object_tests;

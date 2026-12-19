@@ -64,7 +64,7 @@ impl CompressedRead {
         let (range_offset, range_length) = request.range.get_offset_length(actual_size)?;
         // In case of range based queries on multiparts, the offset and length are reduced.
         let decrypt_headers = request.is_encrypted.then_some(request.headers);
-        let start = CompressedStart::locate(request.config, request.object_info, range_offset, decrypt_headers).await;
+        let start = CompressedStart::locate(request.config, request.object_info, range_offset, decrypt_headers).await?;
         self.stored_offset = start.compressed_offset;
         self.decompressed_offset = start.part_skip;
         self.decrypt_start = DecryptStart { sequence_number: start.sequence_number, first_part: start.first_part_index };
