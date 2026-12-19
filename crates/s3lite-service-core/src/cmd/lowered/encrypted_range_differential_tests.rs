@@ -1,0 +1,105 @@
+//! The range of the encrypted stream and the ETag forms of encrypted objects, worked out by the transformation,
+//! against the translated code on the same inputs; and the inputs the two answer differently.
+
+use super::encrypted_object_range::{EncryptedRange, encrypted_range, try_decrypt_e_tag};
+use super::{legacy_range, legacy_range_etag};
+use s3lite_crypto::internal::crypto;
+use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, ObjectPartInfo};
+use std::collections::HashMap;
+
+fn fields(range: &EncryptedRange) -> (i64, i64, i64, u32, usize) {
+    (range.enc_off, range.enc_length, range.skip_len, range.seq_number, range.part_start)
+}
+
+/// An object sealed with a customer key of parts of these plain sizes; one size is a single part object.
+fn sealed(plain_sizes: &[u64]) -> ObjectInfo {
+    let mut user_defined = HashMap::new();
+    user_defined.insert(crypto::META_SEALED_KEY_SSEC.to_string(), "sealed".to_string());
+    let stored: Vec<i64> = plain_sizes.iter().map(|size| s3lite_sio::encrypted_size(*size).unwrap() as i64).collect();
+    let mut object = ObjectInfo { size: stored.iter().sum(), user_defined, ..Default::default() };
+    if plain_sizes.len() > 1 {
+        object.user_defined.insert(crypto::META_MULTIPART.to_string(), String::new());
+        object.e_tag = format!("{}-{}", "0123456789abcdef".repeat(2), plain_sizes.len());
+        object.parts = stored
+            .iter()
+            .zip(plain_sizes)
+            .enumerate()
+            .map(|(at, (size, plain))| ObjectPartInfo { number: at + 1, size: *size, actual_size: *plain as i64, ..Default::default() })
+            .collect();
+    }
+    object
+}
+
+#[test]
+fn the_range_of_the_encrypted_stream_is_the_one_the_translated_code_finds() {
+    const PACKAGE: u64 = 65_536;
+    for plain_sizes in [vec![200_000], vec![70_000, 10, 130_000], vec![PACKAGE, PACKAGE], vec![1, 1, 1], vec![PACKAGE + 1, 2 * PACKAGE - 1, 5]] {
+        let object = sealed(&plain_sizes);
+        let total: u64 = plain_sizes.iter().sum();
+        let mut points: Vec<u64> = vec![0, 1, total - 1];
+        let mut edge = 0;
+        for size in &plain_sizes {
+            edge += size;
+            points.extend([edge.saturating_sub(1), edge, edge + 1]);
+            points.extend([edge.saturating_sub(PACKAGE), edge.saturating_sub(PACKAGE + 1), edge.saturating_sub(PACKAGE - 1)]);
+        }
+        points.extend((0..total).step_by(PACKAGE as usize));
+        points.retain(|point| *point < total);
+        for start in &points {
+            for end in points.iter().filter(|end| *end >= start) {
+                let range = HTTPRangeSpec { is_suffix_length: false, start: *start as i64, end: *end as i64 };
+                let new = encrypted_range(&object, Some(&range)).unwrap();
+                let sizes: Vec<i64> = plain_sizes.iter().map(|size| *size as i64).collect();
+                let old = legacy_range::locate_encrypted_range(&sizes, *start as i64, (*end - *start) as i64 + 1);
+                assert_eq!(fields(&new), fields(&old), "{plain_sizes:?} {start}..={end}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_range_of_nothing_or_outside_the_object_is_refused() {
+    let object = sealed(&[200_000]);
+    let outside = HTTPRangeSpec { is_suffix_length: false, start: 200_000, end: 200_010 };
+    assert!(encrypted_range(&object, Some(&outside)).is_err());
+    let empty = ObjectInfo { user_defined: object.user_defined.clone(), ..Default::default() };
+    let first = HTTPRangeSpec { is_suffix_length: false, start: 0, end: 0 };
+    assert!(encrypted_range(&empty, Some(&first)).is_err());
+}
+
+fn corpus(key: &crypto::ObjectKey) -> Vec<String> {
+    let sealed_by_other = hex::encode(crypto::ObjectKey([9; 32]).seal_e_tag(&[0xcd; 16]));
+    vec![
+        hex::encode(key.seal_e_tag(&[0xab; 16])),
+        hex::encode(key.seal_e_tag(&[])),
+        sealed_by_other,
+        "not hex".to_string(),
+        "ab".repeat(40),
+        format!("{}{}", "11".repeat(4), "cd".repeat(16)),
+        "0123456789abcdef0123456789abcdef".to_string(),
+        "ab".repeat(16),
+        "ab".repeat(17),
+        String::new(),
+    ]
+}
+
+#[test]
+fn the_etag_shown_for_a_sealed_one_is_the_one_the_translated_code_shows() {
+    let key = crypto::ObjectKey([7; 32]);
+    for stored in corpus(&key) {
+        for (keys, is_sses3) in [(&key.0[..], true), (&key.0[..], false), (&key.0[..16], true), (&[][..], false)] {
+            let old = legacy_range_etag::try_decrypt_e_tag(keys, &stored, is_sses3);
+            assert_eq!(try_decrypt_e_tag(keys, &stored, is_sses3), old, "{stored} {} {is_sses3}", keys.len());
+        }
+    }
+}
+
+#[test]
+fn a_text_that_is_no_sealed_etag_is_shown_as_stored_where_the_translated_code_cut_its_end() {
+    let multipart = "0123456789abcdef0123456789abcdef-3";
+    assert_eq!(try_decrypt_e_tag(&[], multipart, false), multipart);
+    assert_eq!(legacy_range_etag::try_decrypt_e_tag(&[], multipart, false), &multipart[2..]);
+    let no_hex = "z".repeat(40);
+    assert_eq!(try_decrypt_e_tag(&[], &no_hex, false), no_hex);
+    assert_eq!(legacy_range_etag::try_decrypt_e_tag(&[], &no_hex, false), "z".repeat(32));
+}
