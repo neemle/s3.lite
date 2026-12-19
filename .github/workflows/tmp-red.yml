@@ -20,4 +20,4 @@ jobs:
           target-cache: "false"
       - name: The new tests
         run: |
-          scripts/dk.sh sh -c 'exec cargo test --locked -p s3lite-xl-storage --lib -- stream_verify failing_reads 2>&1'
+          scripts/dk.sh sh -c 'exec timeout 1200 cargo test --locked -p s3lite-xl-storage --lib -- stream_verify failing_reads 2>&1'
