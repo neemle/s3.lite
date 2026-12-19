@@ -43,8 +43,8 @@ fn a_write_under_the_id_of_all_zeros_is_checked_under_the_key_it_is_written_to()
     assert!(format.with_renamed_version(&record, &inline("null", 300, 7), false).is_ok());
 }
 
-/// A record whose null version is of the first form and names itself by `version_id`, with the versions after it.
-fn legacy_record(setup: XlMetaSettings, version_id: &str, later: &[FileInfo]) -> Vec<u8> {
+/// A record whose null version is of the first form, with the versions after it.
+fn legacy_record(setup: XlMetaSettings, later: &[FileInfo]) -> Vec<u8> {
     let mut legacy = XlMetaV1Object::default();
     legacy.version = "1.0.1".into();
     legacy.format = "xl".into();
@@ -53,7 +53,6 @@ fn legacy_record(setup: XlMetaSettings, version_id: &str, later: &[FileInfo]) ->
     legacy.erasure.algorithm = "ReedSolomon".into();
     legacy.parts = vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, ..Default::default() }];
     legacy.data_dir = "legacy".into();
-    legacy.version_id = version_id.into();
     let mut server = XlMetaV2::with_settings(setup);
     server.add_legacy(legacy).unwrap();
     for file_info in later {
@@ -62,23 +61,38 @@ fn legacy_record(setup: XlMetaSettings, version_id: &str, later: &[FileInfo]) ->
     server.append_to(Vec::new()).unwrap()
 }
 
+/// The body of a version of the first form that names itself by `text`: the server writes the id of the null version there.
+fn named(body: &[u8], text: &str) -> Vec<u8> {
+    let key = b"\xa9VersionID\xa4null";
+    let at = body.windows(key.len()).position(|window| window == key).unwrap();
+    let mut value = if text.len() < 32 { vec![0xa0 | text.len() as u8] } else { vec![0xd9, text.len() as u8] };
+    value.extend_from_slice(text.as_bytes());
+    [&body[..at + 10], &value, &body[at + key.len()..]].concat()
+}
+
 #[test]
 fn the_shard_under_the_id_of_a_body_stays_where_a_version_of_the_first_form_names_itself_by_that_id() {
     let setup = settings(MetaPrefix::S3lite, i64::MAX);
     let format = drive_format(setup);
     let upper = MIXED.to_uppercase();
-    for (named, stays) in [(MIXED, true), (upper.as_str(), true), ("another text", false), ("", false)] {
-        let record = legacy_record(setup, named, &[apart(THIRD, 200)]);
+    for (named_by, stays) in [(MIXED, true), (upper.as_str(), true), ("another text", false), ("", false)] {
+        let record = legacy_record(setup, &[apart(THIRD, 200)]);
         let mut journal = format.decode(&record).unwrap();
         // the version listed under THIRD holds the body of MIXED, and keeps a shard under that id
         let listed = journal.versions.iter_mut().find(|entry| entry.listed.id == id_of(THIRD)).unwrap();
         if let Version::Object(body) = &mut listed.version {
             body.id = id_of(MIXED);
         }
+        let first_form = journal.versions.iter_mut().find_map(|entry| match &mut entry.version {
+            Version::Legacy(legacy) => Some(legacy),
+            _ => None,
+        });
+        let legacy = first_form.unwrap();
+        legacy.body = named(&legacy.body, named_by);
         format.set_inline_shard(&mut journal, id_of(MIXED), vec![9; 3]);
         let deleted = format.without_versions(&format.encode(&journal).unwrap(), &[removal(THIRD)], false).unwrap();
         let after = format.decode(&deleted.record.unwrap()).unwrap();
-        assert_eq!(after.inline.iter().any(|item| item.key == MIXED.as_bytes()), stays, "named {named:?}");
+        assert_eq!(after.inline.iter().any(|item| item.key == MIXED.as_bytes()), stays, "named {named_by:?}");
     }
 }
 
