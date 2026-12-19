@@ -1,0 +1,34 @@
+# TEMPORARY: the unit tests of one crate. Lives only on this branch, never merged.
+name: tmp-test
+on:
+  push:
+    branches: ['tmp/DOS-320-storage-test']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  test:
+    name: tmp / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: "false"
+      - name: Tests of the crate
+        run: |
+          mkdir -p .check
+          scripts/dk.sh sh -c 'exec cargo test -p s3lite-v1-storage --lib --locked --no-fail-fast 2>&1' | tee .check/t.log
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
