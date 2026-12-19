@@ -21,17 +21,20 @@ pub struct CompressedStart {
 /// The stored and the client size of the parts a read from `offset` needs: those up to and including the one that holds
 /// it. The parts behind it are not looked at: the writer of a multipart upload leaves the client size of a part it does
 /// not know as -1. An object without part records is one stream of its stored size and of its recorded client size.
-fn part_sizes(oi: &ObjectInfo, offset: u64) -> Result<Vec<(u64, u64)>> {
+///
+/// The sizes added up all fit in an i64, which is what the offsets the plan answers with are bounded by.
+fn part_sizes(oi: &ObjectInfo, offset: i64) -> Result<Vec<(u64, u64)>> {
     let unsigned = |size: i64| u64::try_from(size).with_context(|| format!("a negative size ({size}) of a compressed object"));
+    let added = |total: i64, size: i64| total.checked_add(size).context("the sizes of a compressed object do not fit");
     if oi.parts.is_empty() {
         return Ok(vec![(unsigned(oi.size)?, unsigned(oi.get_actual_size()?)?)]);
     }
     let mut sizes = Vec::new();
-    let mut reached = 0u64;
+    let (mut stored_total, mut reached) = (0i64, 0i64);
     for part in &oi.parts {
-        let sizes_of_part = (unsigned(part.size)?, unsigned(part.actual_size)?);
-        sizes.push(sizes_of_part);
-        reached = reached.saturating_add(sizes_of_part.1);
+        sizes.push((unsigned(part.size)?, unsigned(part.actual_size)?));
+        stored_total = added(stored_total, part.size)?;
+        reached = added(reached, part.actual_size)?;
         if reached > offset {
             break;
         }
@@ -61,8 +64,8 @@ impl CompressedStart {
     // The arithmetic is the transformation's; an index that cannot be opened or read leaves the start at the part.
     pub async fn locate(config: HostPorts<'static>, oi: &ObjectInfo, offset: i64, decrypt_headers: Option<&::http::HeaderMap>) -> Result<CompressedStart> {
         let encrypted = crypto::is_encrypted(&oi.user_defined).1;
-        let offset = u64::try_from(offset).with_context(|| format!("a negative offset ({offset}) into a compressed object"))?;
         let sizes = part_sizes(oi, offset)?;
+        let offset = u64::try_from(offset).with_context(|| format!("a negative offset ({offset}) into a compressed object"))?;
         let transform = stored_transform();
         let mut plan = transform.plan_compressed_read(&parts_of(&sizes, None), encrypted, offset)?;
 
@@ -75,14 +78,17 @@ impl CompressedStart {
             };
             if let Some(index) = opened {
                 let indexed = parts_of(&sizes, Some((plan.first_part, &index[..])));
-                plan = transform.plan_compressed_read(&indexed, encrypted, offset)?;
+                // (the same parts and offset that the first plan was made of, now with an index: nothing new can be refused)
+                plan = transform.plan_compressed_read(&indexed, encrypted, offset).expect("a plan that was made once is made again");
             }
         }
+        // (the plan is bounded by the sizes of the parts, which fit in an i64, and by the package size)
+        let signed = |size: u64| i64::try_from(size).expect("a size of the plan fits in an i64");
         Ok(CompressedStart {
-            compressed_offset: i64::try_from(plan.stored_offset)?,
-            part_skip: i64::try_from(plan.skip_content)?,
+            compressed_offset: signed(plan.stored_offset),
+            part_skip: signed(plan.skip_content),
             first_part_index: plan.first_part,
-            decrypt_skip: i64::try_from(plan.skip_stream)?,
+            decrypt_skip: signed(plan.skip_stream),
             sequence_number: plan.sequence,
         })
     }
