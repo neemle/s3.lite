@@ -30,21 +30,7 @@ jobs:
       - name: Instrumented unit run of s3lite-pools
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=100 sh /work/scripts/tmp_branch_loop.sh
-      - name: Counters that are zero in some runs only
-        if: always()
-        run: |
-          scripts/ci/reclaim.sh
-          for label in parallel serial; do
-            d=.check/cov/loop/$label
-            n=$(ls $d/run*.zero | wc -l); echo "== $label: $n runs"
-            sed 's/ counters:.*//' $d/run*.zero | sort | uniq -c | sort -n > $d/summary.txt
-            echo "-- zero counters seen in fewer runs than the run count (functions of the delete path):"
-            awk -v n="$n" '$1 < n' $d/summary.txt | grep -E "pools_delete|delete_marker|erasure_server_pools_delete" | cut -c1-400
-            echo "-- all partial ones: $(awk -v n="$n" '$1 < n' $d/summary.txt | wc -l)"
-            echo "-- sample counters of delete_in_each_pool:"
-            grep -h "delete_in_each_pool" $d/run*.zero | sed 's/.*zero:/zero:/' | sort | uniq -c | sort -rn | head -5
-          done
+          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=30 sh /work/scripts/tmp_branch_loop.sh
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
