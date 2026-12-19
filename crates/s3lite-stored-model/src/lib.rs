@@ -1,3 +1,5 @@
+mod drive;
+mod drive_error;
 mod error;
 mod journal;
 mod layout;
@@ -11,6 +13,11 @@ mod stored;
 mod transform;
 mod version;
 
+pub use drive::{
+    Deletion, DriveCounters, FileStat, Location, NewVersion, ObjectDeletions, PartState, ReadVersion, Removing,
+    UploadCommit, VolumeInfo, WalkEntry, WalkKind, WalkRequest,
+};
+pub use drive_error::DriveError;
 pub use error::MetadataError;
 pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
 pub use layout::{
@@ -36,6 +43,8 @@ pub use version::{
     VersionKind,
 };
 
+#[cfg(test)]
+mod drive_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

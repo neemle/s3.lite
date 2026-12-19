@@ -1,4 +1,4 @@
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_stored_model::{InlineData, Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 /// Why the versions of a record cannot be listed: the record cannot be loaded, or a version of it cannot be read.
@@ -60,6 +60,16 @@ pub trait MetadataFormat: Send + Sync {
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]>;
 
     fn set_inline_shard(&self, journal: &mut Journal, id: VersionId, shard: Vec<u8>);
+
+    /// Puts back the entries of `held` that the journal has lost and a version of it still reads by any lookup it makes
+    /// (under its id, or through its data directory). Call it after a version was removed or replaced, with the inline
+    /// entries the journal had before: whether a shard goes with a version is told by the codec and nothing else. The
+    /// version `ignoring` does not count as a reader: it is the one that was replaced, or that lost its data.
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>);
+
+    /// Refuses a write of the version `id` that replaces the shard under its id while another version reads that shard
+    /// and the write does not keep its bytes (`incoming` are the bytes the write carries).
+    fn protect_readers(&self, journal: &Journal, id: VersionId, incoming: Option<&[u8]>) -> Result<(), MetadataError>;
 
     fn remember_remote(
         &self,
