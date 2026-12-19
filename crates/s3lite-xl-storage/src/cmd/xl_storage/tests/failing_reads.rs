@@ -39,6 +39,18 @@ impl std::io::Read for ScriptedReader {
     }
 }
 
+/// Is interrupted by a signal once, in front of its first read, and serves like `ScriptedReader` after.
+struct InterruptedOnce(ScriptedReader, bool);
+
+impl std::io::Read for InterruptedOnce {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if !std::mem::replace(&mut self.1, true) {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        self.0.read(buffer)
+    }
+}
+
 const WHOLE: &[u8] = b"abcdefghij";
 
 fn verifier_of(content: &[u8]) -> BitrotVerifier {
@@ -68,6 +80,11 @@ fn a_verified_read_serves_its_bytes_only_when_the_whole_file_hashes_to_the_sum()
     let mut buffer = [0u8; 3];
     assert_eq!(read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut verifier).unwrap(), 3);
     assert_eq!(&buffer, b"cde", "the bytes at the offset are served once the whole file is hashed");
+
+    // a read that a signal interrupts is read again, as the copy of a file reads it
+    let mut buffer = [0u8; 3];
+    assert_eq!(read_verified(InterruptedOnce(ScriptedReader::new(WHOLE), false), &mut buffer, 2, &mut verifier).unwrap(), 3);
+    assert_eq!(&buffer, b"cde");
 
     let mut wrong = verifier_of(b"abcdefghix");
     let error = read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut wrong).unwrap_err();
