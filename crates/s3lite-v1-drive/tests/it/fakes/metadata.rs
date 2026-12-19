@@ -152,6 +152,11 @@ impl MetadataFormat for FakeMetadata {
         Ok(Some(entry_of(Version::DeleteMarker(marker), writer_stamp)))
     }
 
+    fn revisions(&self, record: &[u8]) -> Result<Vec<Revision>, MetadataError> {
+        let journal = self.decode(record)?;
+        Ok(journal.versions.iter().map(|entry| self.revision(entry)).collect())
+    }
+
     fn revision(&self, entry: &VersionEntry) -> Revision {
         Revision {
             id: entry.listed.id,
