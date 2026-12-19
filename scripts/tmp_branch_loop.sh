@@ -1,24 +1,18 @@
 #!/bin/sh
-# TEMPORARY (tmp branch only): which group of the delete tests flips a counter of delete_in_each_pool.
+# TEMPORARY (tmp branch only): which reconciled-delete test reaches the end of the pools loop, run after run.
 cd /work
-N="${LOOPS:-30}"
-PATH="$(echo /usr/local/rustup/toolchains/*/lib/rustlib/x86_64-unknown-linux-gnu/bin):$PATH"
-export PATH
-BASE=/work/.check/cov/loop
-for filter in delete_versions_across_pools movement_and_replicated_deletes delete_paths_tests reconciled_delete_tests bulk_delete_tests; do
-  OUT="$BASE/$filter"
-  mkdir -p "$OUT"
-  i=1
-  while [ "$i" -le "$N" ]; do
-    cargo llvm-cov clean --profraw-only
-    cargo llvm-cov --branch -p s3lite-pools --lib --no-report -- "$filter" --test-threads=1 >"$OUT/test$i.txt" 2>&1 || { tail -20 "$OUT/test$i.txt"; exit 1; }
-    llvm-profdata merge -sparse -o "$OUT/run.profdata" "$CARGO_TARGET_DIR"/llvm-cov-target/*.profraw
-    llvm-profdata show --all-functions --counts "$OUT/run.profdata" | awk '
-      /^  [^ ].*:$/ { name=$0; next }
-      /Block counts:/ { if (name ~ /pools_delete.*delete_in_each_pool/) print $0 }' > "$OUT/run$i.counters"
-    rm -f "$OUT/test$i.txt"
-    i=$((i+1))
-  done
-  echo "== $filter"
-  cat "$OUT"/run*.counters | sort | uniq -c
+N="${LOOPS:-25}"
+OUT=/work/.check/cov/loop
+mkdir -p "$OUT"
+cargo test -p s3lite-pools --lib --no-run >/dev/null 2>&1
+i=1
+while [ "$i" -le "$N" ]; do
+  cargo test -p s3lite-pools --lib -- delete --test-threads=1 --nocapture 2>&1 | grep -E "^PROBE|^test .* \.\.\. " | sed 's/^test \(.*\) \.\.\. .*/TEST \1/' > "$OUT/run$i.txt"
+  i=$((i+1))
 done
+# per run: the PROBE lines with the test that precedes them (the test line is printed after its output, so attach to the next TEST line)
+for f in "$OUT"/run*.txt; do
+  awk '/^PROBE/{buf=buf "|" $0; next} /^TEST/{ if (buf!="") print $2 buf; buf=""}' "$f" | sort > "$f.tests"
+done
+cat "$OUT"/run*.txt.tests | sort | uniq -c | sort -n | awk -v n="$N" '$1 < n' | cut -c1-500
+echo "== done"

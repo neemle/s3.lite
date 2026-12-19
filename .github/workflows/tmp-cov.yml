@@ -30,7 +30,7 @@ jobs:
       - name: Instrumented unit run of s3lite-pools
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=30 sh /work/scripts/tmp_branch_loop.sh
+          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/probe-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=25 sh /work/scripts/tmp_branch_loop.sh
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
