@@ -25,7 +25,6 @@ pub struct CompressedStart {
 /// The sizes added up all fit in an i64, which is what the offsets the plan answers with are bounded by.
 fn part_sizes(oi: &ObjectInfo, offset: i64) -> Result<Vec<(u64, u64)>> {
     let unsigned = |size: i64| u64::try_from(size).with_context(|| format!("a negative size ({size}) of a compressed object"));
-    let added = |total: i64, size: i64| total.checked_add(size).context("the sizes of a compressed object do not fit");
     if oi.parts.is_empty() {
         return Ok(vec![(unsigned(oi.size)?, unsigned(oi.get_actual_size()?)?)]);
     }
@@ -33,8 +32,10 @@ fn part_sizes(oi: &ObjectInfo, offset: i64) -> Result<Vec<(u64, u64)>> {
     let (mut stored_total, mut reached) = (0i64, 0i64);
     for part in &oi.parts {
         sizes.push((unsigned(part.size)?, unsigned(part.actual_size)?));
-        stored_total = added(stored_total, part.size)?;
-        reached = added(reached, part.actual_size)?;
+        (stored_total, reached) = stored_total
+            .checked_add(part.size)
+            .zip(reached.checked_add(part.actual_size))
+            .context("the sizes of a compressed object do not fit")?;
         if reached > offset {
             break;
         }
