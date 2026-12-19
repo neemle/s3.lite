@@ -2,7 +2,8 @@
 //! length for it.
 
 use super::*;
-use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND};
+use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, ChecksumInfo};
+use s3lite_types::reloc::erasure::SHA256;
 
 /// An object of one part of ten bytes in a data directory, with the layout `erasure` (blocks of `block_size` bytes).
 fn object_of_layout(data_blocks: usize, block_size: i64) -> FileInfo {
@@ -15,15 +16,18 @@ fn object_of_layout(data_blocks: usize, block_size: i64) -> FileInfo {
 }
 
 #[tokio::test]
-async fn a_part_check_of_metadata_without_a_usable_layout_is_corrupt_metadata() {
+async fn a_part_check_of_metadata_without_a_usable_layout_checks_the_presence_of_the_part_only() {
     let (storage, _dir) = open_drive("check-parts-layout", FORMAT);
     let ctx = Ctx::background();
     storage.make_vol(&ctx, "photos").await.unwrap();
 
     for (data_blocks, block_size) in [(0, 1_048_576), (4, 0), (4, -1)] {
-        let error = storage.check_parts(&ctx, "photos", "obj", object_of_layout(data_blocks, block_size)).await.unwrap_err();
-        assert!(is(&error, StorageError::FileCorrupt), "{data_blocks} {block_size}: {error:#}");
+        let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(data_blocks, block_size)).await.unwrap();
+        assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND], "{data_blocks} {block_size}");
     }
+    storage.write_all(&ctx, "photos", &format!("obj/{DATA_A}/part.1"), vec![1u8; 3]).await.unwrap();
+    let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(0, 0)).await.unwrap();
+    assert_eq!(checked.results, vec![CHECK_PART_SUCCESS], "no length to hold the file to");
 
     let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(4, 1_048_576)).await.unwrap();
     assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND], "a usable layout checks the part file");
@@ -46,19 +50,44 @@ async fn the_part_read_along_with_the_metadata_is_found_only_by_a_usable_layout(
     let (storage, _dir) = open_drive("small-part-layout", FORMAT);
     let path = |info: &FileInfo| storage.small_part_path(info, "/volume", "obj");
 
-    let found = path(&object_of_layout(4, 1_048_576)).unwrap();
+    let found = path(&object_of_layout(4, 1_048_576));
     assert_eq!(found, Some(format!("/volume/obj/{DATA_A}/part.1")));
 
     let mut large = object_of_layout(4, 1_048_576);
     large.parts[0].actual_size = 100 * 1_048_576;
-    assert_eq!(path(&large).unwrap(), None, "a part too large to be read along");
+    assert_eq!(path(&large), None, "a part too large to be read along");
 
     let mut unknown = object_of_layout(4, 1_048_576);
     unknown.parts[0].actual_size = -1;
-    assert!(path(&unknown).unwrap().is_some(), "a part of unknown size is read along as before");
+    assert!(path(&unknown).is_some(), "a part of unknown size is read along as before");
 
+    // The read along is optional: what the shard format refuses is read as any other part, never failed.
     for (data_blocks, block_size) in [(0, 1_048_576), (4, 0)] {
-        let error = path(&object_of_layout(data_blocks, block_size)).unwrap_err();
-        assert!(is(&error, StorageError::FileCorrupt), "{data_blocks} {block_size}: {error:#}");
+        assert_eq!(path(&object_of_layout(data_blocks, block_size)), None, "{data_blocks} {block_size}");
     }
+    let mut odd_size = object_of_layout(4, 1_048_576);
+    odd_size.parts[0].actual_size = -2;
+    assert_eq!(path(&odd_size), None);
+}
+
+#[tokio::test]
+async fn a_whole_file_digest_is_verified_whatever_layout_the_metadata_has() {
+    let (storage, _dir) = open_drive("verify-legacy-layout", FORMAT);
+    let ctx = Ctx::background();
+    storage.make_vol(&ctx, "photos").await.unwrap();
+    storage.write_all(&ctx, "photos", &format!("obj/{DATA_A}/part.1"), b"abc".to_vec()).await.unwrap();
+    let digest = |bytes: &[u8]| {
+        let mut hasher = SHA256.new();
+        hasher.write_from(bytes).unwrap();
+        hasher.sum(&[])
+    };
+    let mut info = object_of_layout(0, 0);
+    info.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 3, ..Default::default() }];
+    info.erasure.checksums = vec![ChecksumInfo { part_number: 1, algorithm: SHA256, hash: digest(b"abc") }];
+    let verified = storage.verify_file(&ctx, "photos", "obj", info.clone()).await.unwrap();
+    assert_eq!(verified.results, vec![CHECK_PART_SUCCESS], "an older object without a block size in its metadata");
+
+    info.erasure.checksums[0].hash = digest(b"abd");
+    let verified = storage.verify_file(&ctx, "photos", "obj", info).await.unwrap();
+    assert_eq!(verified.results, vec![CHECK_PART_FILE_CORRUPT], "the digest still decides");
 }
