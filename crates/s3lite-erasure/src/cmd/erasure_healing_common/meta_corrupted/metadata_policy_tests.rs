@@ -234,4 +234,9 @@ async fn inline_data_with_a_legacy_digest_is_checked_without_a_layout() {
         hash: hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").unwrap(),
     }];
     assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_SUCCESS);
+    assert_eq!(verify_inline_data(&meta, b"abd").await, CHECK_PART_FILE_CORRUPT);
+
+    // a number that is no algorithm vouches for nothing
+    meta.erasure.checksums[0].algorithm = s3lite_types::reloc::erasure::BitrotAlgorithm(99);
+    assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_FILE_CORRUPT);
 }
