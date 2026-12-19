@@ -57,3 +57,10 @@ impl ShardDigest for Digest {
         self.running = Self::started(self.which);
     }
 }
+
+/// The sum of `bytes` under the whole-file digest `which`.
+pub fn whole_file_sum(which: WholeFileDigest, bytes: &[u8]) -> Vec<u8> {
+    let mut digest = Digest::new(which);
+    digest.update(bytes);
+    digest.sum()
+}

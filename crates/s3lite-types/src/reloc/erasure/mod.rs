@@ -11,11 +11,8 @@ mod health_result;
 mod heal_object_fn;
 mod copy_object_plan;
 mod walk_dir_options;
-mod highway_bitrot;
-mod bitrot_hash;
 mod bitrot_algorithm;
 mod bitrot_verifier;
-mod bitrot_stream_spec;
 mod data_movement_error;
 
 pub(crate) use constants::{ERASURE_ALGORITHM, TIER_SKIP_FVID};
@@ -27,8 +24,7 @@ pub use constants::{
 };
 pub use bitrot_verify::parse_internal_replication_state;
 pub use bitrot_verify::{
-    bitrot_algorithm_from_string, bitrot_shard_file_size, bitrot_verify, conv_part_err_to_int,
-    new_bitrot_verifier,
+    bitrot_algorithm_from_string, conv_part_err_to_int, new_bitrot_verifier,
 };
 pub use object_lock_request::ObjectLockRequest;
 pub use health_options::HealthOptions;
@@ -37,10 +33,7 @@ pub use health_result::HealthResult;
 pub use heal_object_fn::HealObjectFn;
 pub use copy_object_plan::CopyObjectPlan;
 pub use walk_dir_options::WalkDirOptions;
-pub(crate) use highway_bitrot::HighwayBitrot;
-pub use bitrot_hash::BitrotHash;
 pub use bitrot_algorithm::BitrotAlgorithm;
 pub use bitrot_verifier::BitrotVerifier;
-pub use bitrot_stream_spec::BitrotStreamSpec;
 pub use data_movement_error::DataMovementError;
 

@@ -102,6 +102,8 @@ pub mod cmd;
 pub(crate) mod support;
 #[cfg(test)]
 pub(crate) mod host_faults_tests;
+#[cfg(test)]
+pub(crate) mod sums_tests;
 
 // IO adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
 
