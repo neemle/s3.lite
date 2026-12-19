@@ -1,0 +1,40 @@
+# TEMPORARY: per-branch hits of the pools crate. Lives only on this branch, never merged.
+name: tmp-cov
+on:
+  push:
+    branches: ['tmp/DOS-320-pools-lcov']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  coverage:
+    name: tmp / coverage pools
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      COV_BRANCH: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: cov-workspace
+          target-cache: "false"
+      - name: Instrumented unit run of s3lite-pools
+        run: |
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_run.sh pkg s3lite-pools --unit --lcov --no-ratchet
+      - name: Branch hits of pools_delete.rs
+        if: always()
+        run: |
+          awk '/^SF:/{on=($0 ~ /erasure_server_pool\/pools_delete\.rs$/)} on' .check/cov/s3lite-pools.lcov | grep -E "^(BRDA|BRF|BRH)" || true
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
