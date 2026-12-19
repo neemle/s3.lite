@@ -158,7 +158,7 @@ async fn a_negative_offset_or_size_is_refused() {
     assert!(format!("{error:#}").contains("negative offset (-1)"), "{error:#}");
     let mut damaged = parts.clone();
     damaged.parts[1].size = -50;
-    let error = CompressedStart::locate(app.host_ports(), &damaged, 10, None).await.err().unwrap();
+    let error = CompressedStart::locate(app.host_ports(), &damaged, 450, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("negative size (-50)"), "{error:#}");
 }
 
