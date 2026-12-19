@@ -68,23 +68,27 @@ impl CompressedStart {
         let sizes = part_sizes(oi, offset)?;
         let offset = u64::try_from(offset).with_context(|| format!("a negative offset ({offset}) into a compressed object"))?;
         let transform = stored_transform();
-        let mut plan = transform.plan_compressed_read(&parts_of(&sizes, None), encrypted, offset)?;
-
-        // Load the index of the part the read starts in, and start inside the part if it tells where.
-        let stored_index = oi.parts.get(plan.first_part).map_or(&[][..], |part| part.index.as_slice());
-        if plan.skip_content > 0 && !stored_index.is_empty() {
-            let opened = match decrypt_headers.filter(|_| encrypted) {
+        // The first plan finds the part the read starts in; load its index, and plan again if the index tells where to start
+        // inside the part. An index that cannot be opened leaves the start at the part.
+        let mut opened: Option<(usize, Cow<'_, [u8]>)> = None;
+        let mut asked = false;
+        let plan = loop {
+            let indexed = opened.as_ref().map(|(at, index)| (*at, &index[..]));
+            let plan = transform.plan_compressed_read(&parts_of(&sizes, indexed), encrypted, offset)?;
+            let stored_index = oi.parts.get(plan.first_part).map_or(&[][..], |part| part.index.as_slice());
+            if asked || plan.skip_content == 0 || stored_index.is_empty() {
+                break plan;
+            }
+            asked = true;
+            opened = match decrypt_headers.filter(|_| encrypted) {
                 Some(headers) => oi.compression_index_decrypt(config, stored_index, headers).await.ok().map(Cow::Owned),
                 None => Some(Cow::Borrowed(stored_index)),
-            };
-            if let Some(index) = opened {
-                let indexed = parts_of(&sizes, Some((plan.first_part, &index[..])));
-                // (the same parts and offset that the first plan was made of, now with an index: nothing new can be refused)
-                plan = transform.plan_compressed_read(&indexed, encrypted, offset).expect("a plan that was made once is made again");
             }
-        }
-        // (the plan is bounded by the sizes of the parts, which fit in an i64, and by the package size)
-        let signed = |size: u64| i64::try_from(size).expect("a size of the plan fits in an i64");
+            .map(|index| (plan.first_part, index));
+            if opened.is_none() {
+                break plan;
+            }
+        };
         Ok(CompressedStart {
             compressed_offset: signed(plan.stored_offset),
             part_skip: signed(plan.skip_content),
