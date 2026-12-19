@@ -4,6 +4,7 @@
 
 mod bitrot;
 mod coder;
+mod digest;
 mod format;
 mod geometry;
 mod matrix;

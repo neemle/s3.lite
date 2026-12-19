@@ -2,6 +2,7 @@ mod archives;
 mod boundaries;
 mod coding;
 mod damage;
+mod digests;
 mod holding;
 mod matrix;
 mod parity;

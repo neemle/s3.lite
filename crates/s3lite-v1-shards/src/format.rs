@@ -1,7 +1,8 @@
 use crate::coder::Coder;
 use crate::placement;
-use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
-use s3lite_stored_model::{SetPlacement, ShardError, ShardGeometry};
+use crate::digest::Digest;
+use s3lite_ports::ports::shards::{ShardCoder, ShardDigest, ShardFormat};
+use s3lite_stored_model::{SetPlacement, ShardError, ShardGeometry, WholeFileDigest};
 
 /// The shard format of the current on-disk form.
 #[derive(Debug, Clone, Copy, Default)]
@@ -18,5 +19,9 @@ impl ShardFormat for V1Shards {
 
     fn coder(&self, geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError> {
         Coder::new(geometry).map(|coder| Box::new(coder) as Box<dyn ShardCoder>)
+    }
+
+    fn digest(&self, which: WholeFileDigest) -> Box<dyn ShardDigest> {
+        Box::new(Digest::new(which))
     }
 }
