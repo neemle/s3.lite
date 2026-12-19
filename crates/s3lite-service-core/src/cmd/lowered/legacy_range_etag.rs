@@ -10,7 +10,7 @@ pub(super) fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: boo
     if !is_sses3 {
         return suffix(encrypted_e_tag).to_owned();
     }
-    let mut object_key = crypto::ObjectKey([0u8; 32]);
+    let mut object_key = crypto::ObjectKey(<[u8; 32]>::default());
     let n = std::cmp::min(32, key.len());
     object_key.0[..n].copy_from_slice(&key[..n]);
     let Ok(enc_bytes) = hex::decode(encrypted_e_tag) else {

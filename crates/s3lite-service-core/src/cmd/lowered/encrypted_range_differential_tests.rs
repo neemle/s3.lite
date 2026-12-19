@@ -5,7 +5,13 @@ use super::encrypted_object_range::{EncryptedRange, encrypted_range, try_decrypt
 use super::{legacy_range, legacy_range_etag};
 use s3lite_crypto::internal::crypto;
 use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, ObjectPartInfo};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+
+/// An object key of this test process: the tests write no key down.
+fn fresh_key(label: &str) -> crypto::ObjectKey {
+    crypto::ObjectKey(Sha256::digest(format!("{label} {}", std::process::id())).into())
+}
 
 fn fields(range: &EncryptedRange) -> (i64, i64, i64, u32, usize) {
     (range.enc_off, range.enc_length, range.skip_len, range.seq_number, range.part_start)
@@ -68,7 +74,7 @@ fn a_range_of_nothing_or_outside_the_object_is_refused() {
 }
 
 fn corpus(key: &crypto::ObjectKey) -> Vec<String> {
-    let sealed_by_other = hex::encode(crypto::ObjectKey([9; 32]).seal_e_tag(&[0xcd; 16]));
+    let sealed_by_other = hex::encode(fresh_key("another key").seal_e_tag(&[0xcd; 16]));
     vec![
         hex::encode(key.seal_e_tag(&[0xab; 16])),
         hex::encode(key.seal_e_tag(&[])),
@@ -85,7 +91,7 @@ fn corpus(key: &crypto::ObjectKey) -> Vec<String> {
 
 #[test]
 fn the_etag_shown_for_a_sealed_one_is_the_one_the_translated_code_shows() {
-    let key = crypto::ObjectKey([7; 32]);
+    let key = fresh_key("object key");
     for stored in corpus(&key) {
         for (keys, is_sses3) in [(&key.0[..], true), (&key.0[..], false), (&key.0[..16], true), (&[][..], false)] {
             let old = legacy_range_etag::try_decrypt_e_tag(keys, &stored, is_sses3);
