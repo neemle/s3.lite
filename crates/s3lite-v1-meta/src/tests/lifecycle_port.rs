@@ -70,7 +70,9 @@ fn an_entry_is_listed_under_the_header_of_the_revision_and_keeps_its_body() {
     assert_eq!(odd.listed.kind, entry.listed.kind);
     // the revision of the entry itself lists it as it is
     let same = revised(&entry, &format.revision(&entry));
-    assert_eq!((same.listed, same.fingerprint, same.flags, same.shards), (entry.listed, entry.fingerprint, entry.flags, entry.shards));
+    assert_eq!((same.listed, same.fingerprint, same.shards), (entry.listed, entry.fingerprint, entry.shards));
+    // the time-derived flag of a data directory is left out of a revision
+    assert_eq!((same.flags.free_version, same.flags.inline_data, same.flags.unknown), (entry.flags.free_version, entry.flags.inline_data, entry.flags.unknown));
 }
 
 #[test]
