@@ -30,6 +30,7 @@ jobs:
           target-cache: "false"
       - name: Region diagnostic of the meta crate
         run: |
+          mkdir -p .check/cov
           scripts/dk.sh sh -c 'cd /work && RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-diag CARGO_BUILD_JOBS=4 cargo llvm-cov --branch -p s3lite-v1-meta --lib --json --output-path /work/.check/cov/meta.json --ignore-filename-regex "(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/"; rm -rf /cargo-target/llvm-cov-diag'
           python3 - <<'PY'
           import json
