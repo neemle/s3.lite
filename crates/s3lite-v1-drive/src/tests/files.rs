@@ -198,13 +198,23 @@ fn several_paths_are_deleted_without_their_parents() {
 
 #[test]
 fn a_full_drive_removes_in_place() {
-    let rig = Rig::new();
-    *rig.files.kind.lock().unwrap() = std::io::ErrorKind::StorageFull;
-    rig.put("bucket/a/f", b"x");
-    rig.fuse.arm(1);
-    rig.drive.delete_path(at("a"), TREE).unwrap();
-    assert!(!rig.exists("bucket/a"));
-    assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 0);
+    let mut met = false;
+    for calls in 0..20 {
+        let rig = Rig::new();
+        *rig.files.kind.lock().unwrap() = std::io::ErrorKind::StorageFull;
+        rig.put("bucket/a/f", b"x");
+        rig.forget_log();
+        rig.fuse.arm(calls);
+        let answer = rig.drive.delete_path(at("a"), TREE);
+        // the call that is refused for want of room is the move to the trash: the tree is removed in place instead
+        if rig.fuse.blew() && rig.logged().last().is_some_and(|call| call.starts_with("rename ")) {
+            answer.unwrap();
+            assert!(!rig.exists("bucket/a"));
+            assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 0);
+            met = true;
+        }
+    }
+    assert!(met);
 }
 
 fn names(rig: &Rig, pattern: &str) -> Vec<String> {

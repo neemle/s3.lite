@@ -70,7 +70,7 @@ fn a_part_that_cannot_be_reached_or_placed_is_named() {
     assert_eq!(onto, Err(DriveError::FileAccessDenied));
     *rig.files.kind.lock().unwrap() = ErrorKind::PermissionDenied;
     let mut unknown = 0;
-    for calls in 0..8 {
+    for calls in 0..30 {
         rig.forget_log();
         rig.fuse.arm(calls);
         let answer = rig.drive.rename_part(at("s/p"), at("v/part.1"), b"m");
