@@ -20,8 +20,7 @@ use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, storage_log_once_if, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::erasure::{
-    BitrotStreamSpec, HIGHWAY_HASH256_S, bitrot_verify,
-    conv_part_err_to_int,
+    HIGHWAY_HASH256_S, conv_part_err_to_int,
 };
 use crate::cmd::xl_storage_disk_id_check::{disk_health_check_ok, disk_health_reader};
 use s3lite_ports::ports::storage::RenameMove;
@@ -30,6 +29,7 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::error_glob::{convert_access_error, glob_star, map_os_error, rename_part_error};
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::BitrotSpec;
+use crate::cmd::xl_storage::stream_verify::verify_stream;
 use crate::cmd::xl_storage::shard_lengths::{data_length, shard_size};
 
 impl XlStorage {
@@ -147,8 +147,7 @@ pub(crate) async fn bitrot_verify(&self, ctx: &Ctx, part_path: &str, spec: Bitro
         let size = file_metadata(&*self.host, &file, part_path)?.len() as i64;
         // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
         let mut reader = s3lite_rt::io::BlockingRead(disk_health_reader(ctx, Box::new(file)));
-        let stream = BitrotStreamSpec { want_size: size, part_size: spec.part_size, shard_size: spec.shard_size, algo: spec.algo };
-        bitrot_verify(&mut reader, stream, spec.sum).await
+        verify_stream(&mut reader, size, &spec).await
     }
 
 pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
