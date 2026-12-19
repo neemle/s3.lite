@@ -28,6 +28,8 @@ s3lite-grid = { path = "../s3lite-grid" }
 s3lite-rpc-client = { path = "../s3lite-rpc-client" }
 s3lite-metacache = { path = "../s3lite-metacache" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-meta = { path = "../s3lite-v1-meta" }
 s3lite-erasure = { path = "../s3lite-erasure" }
 
 tokio = { workspace = true, features = ["full"] }
