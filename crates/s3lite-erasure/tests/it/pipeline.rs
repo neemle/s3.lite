@@ -38,7 +38,7 @@ fn writers(ds: &[Drive], erasure: &Erasure, total: i64, skip: &[usize]) -> Write
             if skip.contains(&i) {
                 return None;
             }
-            Some(new_bitrot_writer(item.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: erasure.shard_file_size(total), shard_size: erasure.shard_size() }, shard_io()))
+            Some(new_bitrot_writer(item.api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: erasure.shard_file_size(total).unwrap(), shard_size: erasure.shard_size().unwrap() }, shard_io()))
         })
         .collect()
 }
@@ -62,14 +62,14 @@ struct Window {
 }
 
 fn readers(ds: &[Drive], erasure: &Erasure, window: Window, skip: &[usize]) -> Vec<Option<ReaderAtShared>> {
-    let till = erasure.shard_file_offset(window.off, window.len, window.total);
+    let till = erasure.shard_file_offset(window.off, window.len, window.total).unwrap();
     ds.iter()
         .enumerate()
         .map(|(i, item)| {
             if skip.contains(&i) {
                 return None;
             }
-            let bitrot_reader = new_bitrot_reader(item.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: till, algo: HIGHWAY_HASH256_S, shard_size: erasure.shard_size() }, Vec::new());
+            let bitrot_reader = new_bitrot_reader(item.api(), Vec::new(), &ShardReadSpec { volume: BUCKET, file_path: FILE, till_offset: till, algo: HIGHWAY_HASH256_S, shard_size: erasure.shard_size().unwrap() }, Vec::new());
             Some(Arc::new(tokio::sync::Mutex::new(bitrot_reader)))
         })
         .collect()
@@ -93,7 +93,7 @@ async fn encode_writes_equal_shard_files_and_decode_returns_the_payload() {
     let test_erasure = erasure();
     let data = payload(1000);
     assert_eq!(encode(&ds, &test_erasure, &data, &[], 5).await.unwrap(), 1000);
-    let want = (test_erasure.shard_file_size(1000) + 32 * ((test_erasure.shard_file_size(1000) + test_erasure.shard_size() - 1) / test_erasure.shard_size())) as u64;
+    let want = (test_erasure.shard_file_size(1000).unwrap() + 32 * ((test_erasure.shard_file_size(1000).unwrap() + test_erasure.shard_size().unwrap() - 1) / test_erasure.shard_size().unwrap())) as u64;
     for test_data in &ds {
         assert_eq!(
             std::fs::metadata(test_data.path("bucket/obj/part.1")).unwrap().len(),
@@ -143,7 +143,7 @@ async fn decode_survives_parity_many_lost_or_corrupted_shards() {
     // served from the other shards and the error asks the caller to heal (as the decoder does)
     let path = ds[1].path("bucket/obj/part.1");
     let mut raw = std::fs::read(&path).unwrap();
-    raw[32 + test_erasure.shard_size() as usize + 32 + 2] ^= 0x10;
+    raw[32 + test_erasure.shard_size().unwrap() as usize + 32 + 2] ^= 0x10;
     std::fs::write(&path, raw).unwrap();
     let (out, error) = decode(&ds, &test_erasure, Window { off: 0, len: 777, total: 777 }, &[5]).await;
     assert_eq!(out, data);
@@ -192,7 +192,7 @@ async fn heal_rewrites_a_lost_shard_identically() {
 
     let rs = readers(&ds, &test_erasure, Window { off: 0, len: 900, total: 900 }, &[2]);
     let mut ws: Writers = (0..ds.len()).map(|_| None).collect();
-    ws[2] = Some(new_bitrot_writer(ds[2].api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: test_erasure.shard_file_size(900), shard_size: test_erasure.shard_size() }, shard_io()));
+    ws[2] = Some(new_bitrot_writer(ds[2].api(), &ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: FILE, length: test_erasure.shard_file_size(900).unwrap(), shard_size: test_erasure.shard_size().unwrap() }, shard_io()));
     let prefer = vec![false; ds.len()];
     test_erasure.heal(&ctx(), &mut ws, rs, &ReadPlan { total_length: 900, prefer: &prefer }).await.unwrap();
     close_bitrot_writers(&mut ws).await;
@@ -216,7 +216,7 @@ async fn an_empty_object_encodes_to_nothing() {
 async fn encode_to_memory(erasure: &Erasure, data: &[u8], n: usize) -> (Vec<Arc<std::sync::Mutex<Vec<u8>>>>, anyhow::Result<i64>) {
     let bufs: Vec<_> = (0..n).map(|_| Arc::new(std::sync::Mutex::new(Vec::new()))).collect();
     let mut ws: Writers =
-        bufs.iter().map(|buf| Some(new_streaming_bitrot_writer_buffer(buf.clone(), erasure.shard_size()))).collect();
+        bufs.iter().map(|buf| Some(new_streaming_bitrot_writer_buffer(buf.clone(), erasure.shard_size().unwrap()))).collect();
     let mut source = std::io::Cursor::new(data.to_vec());
     let mut buffer = vec![0u8; BLOCK as usize];
     let res = erasure.encode_value(&ctx(), &mut source, EncodeSink { writers: &mut ws, quorum: 5 }, &mut buffer).await;

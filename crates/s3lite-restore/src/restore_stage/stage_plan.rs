@@ -44,7 +44,7 @@ pub(super) async fn prepare(erasure_objects: &'a ErasureObjects, ctx: &'a Ctx, b
         let (bucket, object) = (self.bucket, self.object);
         for part in self.file_info.parts.iter() {
             let part_path = path_join(&[&self.state.tmp_id, &self.state.data_dir, &format!("part.{}", part.number)]);
-            let mut writers = self.part_writers(slots, part.size, &part_path);
+            let mut writers = self.part_writers(slots, part.size, &part_path)?;
             let mut part_reader = tokio::io::AsyncReadExt::take(&mut *tier_reader, part.size.max(0) as u64);
             let encoded = self.erasure.encode_value(self.ctx, &mut part_reader, EncodeSink { writers: &mut writers, quorum: self.write_quorum as i64 }, buffer).await;
             // A file that a drive failed to complete shows in the check of the staged parts; the quorum of the writers
@@ -60,16 +60,17 @@ pub(super) async fn prepare(erasure_objects: &'a ErasureObjects, ctx: &'a Ctx, b
     }
 
 /// The writers that put one part, shard by shard, on the drives of `slots`.
-    fn part_writers(&self, slots: &[Option<Arc<dyn StorageAPI>>], part_size: i64, part_path: &str) -> Vec<Option<ShardWriter>> {
+    fn part_writers(&self, slots: &[Option<Arc<dyn StorageAPI>>], part_size: i64, part_path: &str) -> Result<Vec<Option<ShardWriter>>> {
         let deps = &self.erasure_objects.deps;
-        slots
+        let (length, shard_size) = (self.erasure.shard_file_size(part_size)?, self.erasure.shard_size()?);
+        Ok(slots
             .iter()
             .map(|disk| {
                 disk.as_ref().map(|disk| {
-                    new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: part_path, length: self.erasure.shard_file_size(part_size), shard_size: self.erasure.shard_size() }, self.erasure.shard_io(deps.engine.drive_max_timeout()))
+                    new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: part_path, length, shard_size }, self.erasure.shard_io(deps.engine.drive_max_timeout()))
                 })
             })
-            .collect()
+            .collect())
     }
 
 /// The tier copy must end with the last part.

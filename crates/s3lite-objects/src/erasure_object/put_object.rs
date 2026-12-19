@@ -226,23 +226,23 @@ pub(super) fn erasure_coder(&self, file_info: &FileInfo) -> Result<Erasure> {
         buffer
     }
 
-pub(super) fn open_writers(&self, erasure: Erasure, staged: &StagedObject, size: i64, inline: bool) -> ShardWriters {
+pub(super) fn open_writers(&self, erasure: Erasure, staged: &StagedObject, size: i64, inline: bool) -> Result<ShardWriters> {
         let temp_path = path_join(&[&staged.temp_object, &staged.file_info.data_dir, "part.1"]);
-        let shard_file_size = erasure.shard_file_size(size);
+        let (shard_file_size, shard_size) = (erasure.shard_file_size(size)?, erasure.shard_size()?);
         let mut shard_writers = ShardWriters::new(erasure, staged.online_disks.len(), inline);
         for (index, disk) in staged.online_disks.iter().enumerate() {
             let Some(disk) = disk.as_ref().filter(|disk| disk.is_online()) else {
                 continue;
             };
             if inline {
-                shard_writers.open_inline(index, shard_file_size);
+                shard_writers.open_inline(index, shard_file_size)?;
                 continue;
             }
             let erasure = &shard_writers.erasure;
             let shard_io = erasure.shard_io(self.erasure_objects.deps.engine.drive_max_timeout());
-            shard_writers.writers[index] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: &temp_path, length: shard_file_size, shard_size: erasure.shard_size() }, shard_io));
+            shard_writers.writers[index] = Some(new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: self.bucket, volume: self.erasure_objects.sys().tmp(), file_path: &temp_path, length: shard_file_size, shard_size }, shard_io));
         }
-        shard_writers
+        Ok(shard_writers)
     }
 
 pub(super) async fn write_shards(&mut self, reader: &PutObjReader, staged: &mut StagedObject) -> Result<()> {
@@ -252,8 +252,8 @@ pub(super) async fn write_shards(&mut self, reader: &PutObjReader, staged: &mut 
         let size = reader.size();
         let block_size = staged.file_info.erasure.block_size;
         let mut buffer = self.encoding_buffer(size, block_size);
-        let inline = self.erasure_objects.deps.storage_class.snapshot().should_inline(erasure.shard_file_size(reader.reader.actual_size()), self.options.versioned);
-        let mut shard_writers = self.open_writers(erasure, staged, size, inline);
+        let inline = self.erasure_objects.deps.storage_class.snapshot().should_inline(erasure.shard_file_size(reader.reader.actual_size())?, self.options.versioned);
+        let mut shard_writers = self.open_writers(erasure, staged, size, inline)?;
         let mut source = Self::encoding_source(reader, size, block_size);
         let written = shard_writers.encode(&mut *source, &mut buffer, staged.write_quorum as i64).await.map_err(|error| self.object_error(error))?;
         // Should return IncompleteBody{} error when reader has fewer bytes
