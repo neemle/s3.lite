@@ -1,8 +1,10 @@
 //! What a review of the drive found: data that could be lost, and objects of the oldest form.
 
-use super::fakes::{SYSTEM, data_dir_name, version};
+use super::failures::sweep;
+use super::fakes::{SYSTEM, data_dir_name, object, version};
 use super::records::{id, remove};
-use super::support::{Rig, abandoned, at, live};
+use super::support::{Rig, abandoned, at, formats, live, settings};
+use crate::{DriveSettings, V1Drive};
 use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{
     DataDirectory, Deletion, DriveError, Location, NewVersion, ObjectDeletions, Removing, UploadCommit, Version,
@@ -282,4 +284,83 @@ fn a_directory_without_parts_gets_no_converted_directory() {
     commit(&rig, "k", version(1, 20), false, &live()).unwrap();
     assert!(!rig.exists("bucket/k/legacy"));
     assert!(rig.exists("bucket/k/other"));
+}
+
+fn parts_of_the_first_servers(rig: &Rig) {
+    rig.put("bucket/k/xl.json", LEGACY);
+    rig.put("bucket/k/part.1", b"one");
+    rig.put("bucket/k/part.2", b"two");
+}
+
+fn commit_over_them(rig: &Rig) {
+    let _ = commit(rig, "k", version(1, 20), false, &live());
+}
+
+/// Whatever fails, a part is where it was or in the converted directory, and the record of the object is kept.
+fn parts_are_somewhere(rig: &Rig) {
+    for part in ["part.1", "part.2"] {
+        let here = rig.exists(&format!("bucket/k/{part}"));
+        let moved = rig.exists(&format!("bucket/k/legacy/{part}"));
+        assert!(here != moved, "{part}");
+    }
+    assert!(rig.exists("bucket/k/xl.json") || rig.exists("bucket/k/xl.meta"));
+}
+
+#[test]
+fn no_failure_of_a_commit_over_the_oldest_form_loses_a_part() {
+    sweep(
+        |rig| {
+            let first = Rig::first();
+            std::fs::copy(first.path(&format!("{SYSTEM}/format.json")), rig.path(&format!("{SYSTEM}/format.json"))).unwrap();
+            parts_of_the_first_servers(rig);
+        },
+        commit_over_them,
+        parts_are_somewhere,
+    );
+}
+
+#[test]
+fn a_global_sync_follows_the_rename_of_the_file_of_the_oldest_form() {
+    let rig = Rig::first();
+    let synced = DriveSettings {
+        global_sync: true,
+        ..settings(rig.path(""))
+    };
+    let drive = V1Drive::open_on(rig.files.clone(), synced, formats(&rig.fuse)).unwrap();
+    rig.put("bucket/k/xl.json", LEGACY);
+    rig.forget_log();
+    let volume = staging();
+    rig.put(&format!("{volume}/u/{}/part.1", data_dir_name(101)), b"shard");
+    let request = UploadCommit {
+        staged: Location::new(&volume, "u"),
+        object: at("k"),
+        version: version(1, 20),
+        inline: None,
+        healing: false,
+        free_version: None,
+    };
+    drive.commit_upload(request, &live()).unwrap();
+    let calls = rig.logged();
+    let adopted = calls.iter().position(|call| call.starts_with("rename ") && call.ends_with("k/xl.meta")).unwrap();
+    assert_eq!(calls[adopted + 1], "sync_file_systems");
+}
+
+#[test]
+fn a_drive_without_a_format_record_holds_no_object_of_the_oldest_form() {
+    let rig = Rig::first();
+    rig.put("bucket/k/xl.json", LEGACY);
+    std::fs::remove_file(rig.path(&format!("{SYSTEM}/format.json"))).unwrap();
+    let read = rig.drive.read_record(at("k"), false);
+    assert!(read.is_err());
+}
+
+#[test]
+fn a_count_of_shards_that_no_set_can_have_is_a_damaged_record() {
+    let rig = Rig::new();
+    let mut huge = object(1, 10, 10);
+    huge.erasure.data_shards = 300;
+    assert_eq!(rig.drive.check_parts(at("k"), &huge, None), Err(DriveError::FileCorrupt));
+    huge.erasure.data_shards = 2;
+    huge.erasure.parity_shards = 300;
+    assert_eq!(rig.drive.check_parts(at("k"), &huge, None), Err(DriveError::FileCorrupt));
 }

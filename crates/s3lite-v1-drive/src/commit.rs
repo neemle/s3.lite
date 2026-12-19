@@ -102,13 +102,12 @@ impl V1Drive {
 
     /// Puts files that were moved into the converted directory back; what cannot be moved back stays where it is.
     fn move_back(&self, object: &Object<'_>, names: &[String]) {
-        let Ok(converted) = self.converted_directory(object) else {
-            return;
-        };
-        for name in names {
-            let _ = self.files.rename(&converted.join(name), &object.directory().join(name));
+        if let Ok(converted) = self.converted_directory(object) {
+            for name in names {
+                let _ = self.files.rename(&converted.join(name), &object.directory().join(name));
+            }
+            let _ = self.files.remove_dir(&converted);
         }
-        let _ = self.files.remove_dir(&converted);
     }
 
     /// What the object holds, whichever form it lies in. A record that cannot be read is the only account of its
