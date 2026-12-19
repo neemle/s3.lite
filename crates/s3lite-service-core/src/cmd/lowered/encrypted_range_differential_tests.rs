@@ -66,11 +66,22 @@ fn the_range_of_the_encrypted_stream_is_the_one_the_translated_code_finds() {
 #[test]
 fn a_range_of_nothing_or_outside_the_object_is_refused() {
     let object = sealed(&[200_000]);
+    let refused = |range: HTTPRangeSpec| encrypted_range(&object, Some(&range)).err().map(|error| format!("{error:#}")).unwrap();
     let outside = HTTPRangeSpec { is_suffix_length: false, start: 200_000, end: 200_010 };
     assert!(encrypted_range(&object, Some(&outside)).is_err());
-    let empty = ObjectInfo { user_defined: object.user_defined.clone(), ..Default::default() };
-    let first = HTTPRangeSpec { is_suffix_length: false, start: 0, end: 0 };
-    assert!(encrypted_range(&empty, Some(&first)).is_err());
+    // the last 0 bytes, and a range that ends before it starts: nothing to read
+    assert!(refused(HTTPRangeSpec { is_suffix_length: true, start: 0, end: -1 }).contains("range outside the object"));
+    assert!(refused(HTTPRangeSpec { is_suffix_length: false, start: 10, end: 5 }).contains("range outside the object"));
+    assert!(refused(HTTPRangeSpec { is_suffix_length: false, start: -5, end: 3 }).contains("before the object"));
+}
+
+#[test]
+fn the_size_of_a_part_that_cannot_be_stored_is_tampering() {
+    let mut object = sealed(&[200_000]);
+    object.size = -1;
+    let range = HTTPRangeSpec { is_suffix_length: false, start: 0, end: 10 };
+    let error = encrypted_range(&object, Some(&range)).err().unwrap();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::reloc::api_errors::TamperError::ObjectTampered), "{error:#}");
 }
 
 fn corpus(key: &crypto::ObjectKey) -> Vec<String> {

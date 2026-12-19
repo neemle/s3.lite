@@ -75,7 +75,7 @@ async fn agree(object: &ObjectInfo, step: usize, what: &str) {
     let total = object.get_actual_size().unwrap();
     let offsets = (0..total).step_by(step).chain([total - 1]);
     for offset in offsets {
-        let old = legacy_start::locate(app.host_ports(), object, offset, None).await;
+        let old = legacy_start::locate(object, offset);
         let new = CompressedStart::locate(app.host_ports(), object, offset, None).await.unwrap();
         assert_eq!(fields(&old), fields(&new), "{what} at {offset}");
     }
@@ -144,7 +144,7 @@ async fn an_object_without_part_records_and_without_a_client_size_is_damaged() {
 async fn an_offset_outside_the_object_is_refused_where_the_translated_code_gave_a_start_past_the_parts() {
     let app = AppState::new();
     let parts = object(&[(100, 400, NONE), (50, 200, NONE)], false);
-    let old = legacy_start::locate(app.host_ports(), &parts, 600, None).await;
+    let old = legacy_start::locate(&parts, 600);
     assert_eq!(fields(&old), (0, 150, 600, 0, 0));
     let error = CompressedStart::locate(app.host_ports(), &parts, 600, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("range outside the object"), "{error:#}");
@@ -174,7 +174,7 @@ async fn a_range_in_an_earlier_part_does_not_need_the_size_of_a_later_one() {
     let object = upload_with_an_unknown_last_part();
     // bytes=0-0, the end of the first part, the start and the end of the middle one
     for offset in [0, 399, 400, 599] {
-        let old = legacy_start::locate(app.host_ports(), &object, offset, None).await;
+        let old = legacy_start::locate(&object, offset);
         let new = CompressedStart::locate(app.host_ports(), &object, offset, None).await.unwrap();
         assert_eq!(fields(&old), fields(&new), "at {offset}");
     }
@@ -187,4 +187,16 @@ async fn a_range_in_the_part_of_an_unknown_size_is_refused() {
     let app = AppState::new();
     let error = CompressedStart::locate(app.host_ports(), &upload_with_an_unknown_last_part(), 600, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("negative size (-1)"), "{error:#}");
+}
+
+#[tokio::test]
+async fn sizes_that_do_not_fit_or_are_negative_without_part_records_are_refused() {
+    let app = AppState::new();
+    let part = |size: i64, actual_size: i64| ObjectPartInfo { size, actual_size, ..Default::default() };
+    let huge = ObjectInfo { parts: vec![part(i64::MAX, 1), part(1, 1)], ..Default::default() };
+    let error = CompressedStart::locate(app.host_ports(), &huge, 5, None).await.err().unwrap();
+    assert!(format!("{error:#}").contains("do not fit"), "{error:#}");
+    let negative = ObjectInfo { size: -5, ..Default::default() };
+    let error = CompressedStart::locate(app.host_ports(), &negative, 0, None).await.err().unwrap();
+    assert!(format!("{error:#}").contains("negative size (-5)"), "{error:#}");
 }
