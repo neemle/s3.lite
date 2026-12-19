@@ -52,6 +52,11 @@ pub trait MetadataFormat: Send + Sync {
     /// The revision of the version the entry holds, as the quorum of a read tells the versions of one object apart.
     fn revision(&self, entry: &VersionEntry) -> Revision;
 
+    /// The revisions of the versions of a record, in the order of the record, as the quorum of a read tells them apart. The
+    /// server hashes the bytes of a version as the form of the bodies of its record says (the times of a delete marker of
+    /// the first forms are read as UTC again), which only the record knows: use this where the record is at hand.
+    fn revisions(&self, record: &[u8]) -> Result<Vec<Revision>, MetadataError>;
+
     fn inline_shard<'journal>(&self, journal: &'journal Journal, id: VersionId) -> Option<&'journal [u8]>;
 
     fn set_inline_shard(&self, journal: &mut Journal, id: VersionId, shard: Vec<u8>);
