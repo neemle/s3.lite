@@ -37,6 +37,9 @@ jobs:
       - name: Numbers of the crates this branch touches
         if: always()
         run: grep -A8 -E "^crate s3lite-(erasure|xl-storage|types|v1-shards|ports|stored-model) " .check/cov/gate.txt || true
+      - name: Files with an uncovered branch, region, line or function
+        if: always()
+        run: jq -r '.data[0].files[] | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
