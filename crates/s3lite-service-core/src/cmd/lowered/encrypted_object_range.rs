@@ -100,7 +100,8 @@ pub fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
         .map(|size| {
             let stored = u64::try_from(size).map_err(|_| tampered())?;
             let plain = stored_transform().decrypted_size(stored).map_err(|_| tampered())?;
-            i64::try_from(plain).map_err(|_| tampered())
+            // (a plain size is smaller than the stored size it came from, which was an i64)
+            Ok(i64::try_from(plain).expect("a plain size fits where the stored size did"))
         })
         .collect()
 }
@@ -119,12 +120,16 @@ pub fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<
     let (off, length) = Some(rs.clone()).get_offset_length(sizes.iter().sum())?;
     // The stored sizes are the ones the plain sizes were made of; the plan is the transformation's.
     let stored: Vec<u64> = stored_part_sizes(info).into_iter().map(|size| size as u64).collect();
-    let wanted = u64::try_from(off)?..u64::try_from(off + length)?;
-    let plan = stored_transform().plan_encrypted_read(&stored, wanted)?;
+    // A range that starts before the object is refused; one that is empty or turned round is refused by the plan.
+    let start = u64::try_from(off).map_err(|_| anyhow!("the range starts at {off}, before the object"))?;
+    // (a range that starts at 0 or later ends at 0 or later: the end is the end of the object or the end the client named)
+    let end = u64::try_from(off + length).expect("a range that does not start before the object does not end before it");
+    let signed = |size: u64| i64::try_from(size).expect("a size of the plan fits in an i64");
+    let plan = stored_transform().plan_encrypted_read(&stored, start..end)?;
     Ok(EncryptedRange {
-        enc_off: i64::try_from(plan.stored_offset)?,
-        enc_length: i64::try_from(plan.stored_length)?,
-        skip_len: i64::try_from(plan.skip_stream)?,
+        enc_off: signed(plan.stored_offset),
+        enc_length: signed(plan.stored_length),
+        skip_len: signed(plan.skip_stream),
         seq_number: plan.sequence,
         part_start: plan.first_part,
     })
