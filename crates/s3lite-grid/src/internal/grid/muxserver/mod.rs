@@ -13,3 +13,5 @@ pub(crate) use stream_spawn::new_mux_stream;
 mod closed_mux_tests;
 #[cfg(test)]
 mod alive_check_tests;
+#[cfg(test)]
+mod send_responses_tests;
