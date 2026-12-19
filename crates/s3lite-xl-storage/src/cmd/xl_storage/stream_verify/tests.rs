@@ -10,18 +10,34 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::ReadBuf;
 
-/// A file that fails with `kind` after `after` bytes.
+/// A file that fails after `after` bytes.
 struct Failing {
     data: Cursor<Vec<u8>>,
     after: usize,
-    kind: std::io::ErrorKind,
+}
+
+/// A file that is interrupted once, as soon as `at` bytes were read, and serves all of its bytes otherwise.
+struct InterruptedOnce {
+    data: Cursor<Vec<u8>>,
+    at: usize,
+    fired: bool,
+}
+
+impl AsyncRead for InterruptedOnce {
+    fn poll_read(mut self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        if !self.fired && self.data.position() as usize >= self.at {
+            self.fired = true;
+            return Poll::Ready(Err(std::io::ErrorKind::Interrupted.into()));
+        }
+        Pin::new(&mut self.data).poll_read(context, buffer)
+    }
 }
 
 impl AsyncRead for Failing {
     fn poll_read(mut self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let served = self.data.position() as usize;
         if served >= self.after {
-            return Poll::Ready(Err(std::io::Error::new(self.kind, "the drive failed")));
+            return Poll::Ready(Err(std::io::Error::other("the drive failed")));
         }
         let room = (self.after - served).min(buffer.remaining());
         let mut chunk = vec![0u8; room];
@@ -132,8 +148,8 @@ async fn a_streaming_file_of_a_layout_the_shard_format_refuses_is_corrupt() {
 }
 
 // What the verification makes of a file that fails after `after` bytes.
-async fn code_of_a_failing_stream(file: &[u8], after: usize, kind: std::io::ErrorKind) -> i32 {
-    let mut failing = Failing { data: Cursor::new(file.to_vec()), after, kind };
+async fn code_of_a_failing_stream(file: &[u8], after: usize) -> i32 {
+    let mut failing = Failing { data: Cursor::new(file.to_vec()), after };
     let spec = BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
     let verified = verify_stream(&mut failing, file.len() as i64, &spec).await;
     conv_part_err_to_int(verified.as_ref().err())
@@ -142,16 +158,26 @@ async fn code_of_a_failing_stream(file: &[u8], after: usize, kind: std::io::Erro
 #[tokio::test]
 async fn a_streaming_file_that_cannot_be_read_is_reported_by_what_could_not_be_read() {
     let file = framed(&data_of(10), 4);
-    // a read that is interrupted is no different from one that fails: it is not read again
-    for kind in [std::io::ErrorKind::Other, std::io::ErrorKind::Interrupted] {
-        let mut seen = Vec::new();
-        // within a hash, within a shard, between a shard and the next hash, within the next shard
-        for after in [5usize, 34, 36, 70] {
-            seen.push((after, code_of_a_failing_stream(&file, after, kind).await));
-        }
-        // a hash that cannot be read is no bitrot of the part, a shard that cannot be read is
-        let (unknown, corrupt) = (CHECK_PART_UNKNOWN, CHECK_PART_FILE_CORRUPT);
-        assert_eq!(seen, [(5, unknown), (34, corrupt), (36, unknown), (70, corrupt)], "{kind}");
+    let mut seen = Vec::new();
+    // within a hash, within a shard, between a shard and the next hash, within the next shard
+    for after in [5usize, 34, 36, 70] {
+        seen.push((after, code_of_a_failing_stream(&file, after).await));
+    }
+    // a hash that cannot be read is no bitrot of the part, a shard that cannot be read is
+    let (unknown, corrupt) = (CHECK_PART_UNKNOWN, CHECK_PART_FILE_CORRUPT);
+    assert_eq!(seen, [(5, unknown), (34, corrupt), (36, unknown), (70, corrupt)]);
+}
+
+// A read of a shard that a signal interrupts is not read again: the shard is bitrot, as it was for the old verifier.
+#[tokio::test]
+async fn a_shard_read_that_is_interrupted_is_bitrot_of_the_shard() {
+    let file = framed(&data_of(10), 4);
+    let spec = BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
+    // in front of the bytes of the first shard, in front of those of the last
+    for at in [32usize, 68] {
+        let mut interrupted = InterruptedOnce { data: Cursor::new(file.clone()), at, fired: false };
+        let verified = verify_stream(&mut interrupted, file.len() as i64, &spec).await;
+        assert_eq!(conv_part_err_to_int(verified.as_ref().err()), CHECK_PART_FILE_CORRUPT, "interrupted at {at}");
     }
 }
 
@@ -202,7 +228,7 @@ async fn code_of_a_wrong_size(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) ->
 
 // What the verification makes of a file that fails half way.
 async fn code_of_a_failing_whole_file(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) -> i32 {
-    let mut failing = Failing { data: Cursor::new(data.to_vec()), after: data.len() / 2, kind: std::io::ErrorKind::Other };
+    let mut failing = Failing { data: Cursor::new(data.to_vec()), after: data.len() / 2 };
     let spec = BitrotSpec { part_size: 0, algo, sum, shard_size: 0 };
     let verified = verify_stream(&mut failing, data.len() as i64, &spec).await;
     conv_part_err_to_int(verified.as_ref().err())
