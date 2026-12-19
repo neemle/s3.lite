@@ -59,6 +59,15 @@ fn decoded_with(
     Ok((version, fields.read_or_zero(4, Cursor::uint)?))
 }
 
+/// The body of a version of the first form that holds `section`, the object of the vendor that wrote it, as it is.
+pub(crate) fn legacy_body(section: &[u8]) -> Vec<u8> {
+    let out = msgp::append_map_header(Vec::new(), 2);
+    let out = msgp::append_uint8(msgp::append_string(out, "Type"), LEGACY);
+    let mut out = msgp::append_string(out, "V1Obj");
+    out.extend_from_slice(section);
+    out
+}
+
 pub(crate) fn encode(version: &Version, writer_stamp: u64) -> Vec<u8> {
     let out = msgp::append_map_header(Vec::new(), 3);
     let out = msgp::append_uint8(msgp::append_string(out, "Type"), kind_code(version.kind()));

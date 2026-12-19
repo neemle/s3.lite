@@ -60,8 +60,7 @@ fn protect_readers(journal: &Journal, info: &FileInfo) -> anyhow::Result<()> {
     let incoming = if info.deleted || !write::carries_data(info) { None } else { info.data.as_deref() };
     let incoming = incoming.filter(|bytes| !bytes.is_empty());
     for key in [canonical, spelled] {
-        let held = inline::kept(journal, &key);
-        if (held.is_some() || incoming.is_some()) && incoming != held && inline::reached(journal, &key, own) {
+        if inline::guarded(journal, &key, own, incoming) {
             return Err(anyhow::anyhow!(
                 "the shard of version {requested} is read by another version, and the write does not keep its bytes"
             ));
