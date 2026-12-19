@@ -1,0 +1,32 @@
+[package]
+name = "s3lite-v1-storage"
+description = "The StorageAPI of a local drive over the rewritten drive crate: the calls it ports answer from the drive, the rest are forwarded; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-types = { path = "../s3lite-types" }
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-v1-drive = { path = "../s3lite-v1-drive" }
+s3lite-v1-layout = { path = "../s3lite-v1-layout" }
+s3lite-v1-meta = { path = "../s3lite-v1-meta" }
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
+s3lite-xl-storage = { path = "../s3lite-xl-storage" }
+tempfile = "3"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

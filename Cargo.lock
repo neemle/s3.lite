@@ -7295,6 +7295,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-storage"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "s3lite-ctx",
+ "s3lite-errkit",
+ "s3lite-kernel",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "s3lite-time",
+ "s3lite-types",
+ "s3lite-v1-drive",
+ "s3lite-v1-layout",
+ "s3lite-v1-meta",
+ "s3lite-v1-shards",
+ "s3lite-xl-storage",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "s3lite-v1-transform"
 version = "0.0.1"
 dependencies = [
