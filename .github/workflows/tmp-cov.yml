@@ -28,30 +28,21 @@ jobs:
         with:
           target: cov-workspace
           target-cache: "false"
-      - name: Region diagnostic of the meta crate
+      - name: Region diagnostic of the drive crate
         run: |
           mkdir -p .check/cov
-          scripts/dk.sh sh -c 'cd /work && RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-diag CARGO_BUILD_JOBS=4 cargo llvm-cov --branch -p s3lite-v1-meta --lib --json --output-path /work/.check/cov/meta.json --ignore-filename-regex "(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/"; rm -rf /cargo-target/llvm-cov-diag'
+          scripts/dk.sh sh -c 'cd /work && RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-diag CARGO_BUILD_JOBS=4 cargo llvm-cov --branch -p s3lite-v1-drive --lib --json --output-path /work/.check/cov/drive.json --ignore-filename-regex "(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/"; rm -rf /cargo-target/llvm-cov-diag'
           python3 - <<'PY'
           import json
-          d=json.load(open('.check/cov/meta.json'))['data'][0]
+          d=json.load(open('.check/cov/drive.json'))['data'][0]
+          seen=set()
           for f in d['functions']:
-              for fn in f['filenames']:
-                  pass
-              if any('v1-meta/src/oldest.rs' in n for n in f['filenames']):
-                  for r in f['regions']:
-                      if r[4]==0 and r[7]==0 and r[5]==0:
-                          print(f['name'], r)
+              for r in f['regions']:
+                  if r[4]==0 and r[7]==0:
+                      key=(f['filenames'][r[5]].split('crates/')[-1], r[0], r[1], r[2], r[3])
+                      if key not in seen:
+                          seen.add(key); print(*key)
           PY
-      - name: Instrumented unit run of the whole workspace
-        run: |
-          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace
-      - name: Ratchet check of every crate against its baseline
-        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
-      - name: Numbers of the crates this branch touches
-        if: always()
-        run: grep -A9 -E "^crate s3lite-(v1-drive|v1-meta|ports|stored-model|xl-storage|v1-layout|v1-shards) " .check/cov/gate.txt || true
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
