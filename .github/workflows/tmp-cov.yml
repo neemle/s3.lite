@@ -28,7 +28,17 @@ jobs:
         with:
           target: cov-workspace
           target-cache: "false"
+      - name: Instrumented unit run of the whole workspace
+        run: |
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_run.sh workspace workspace
+      - name: Ratchet check of every crate against its baseline
+        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
+      - name: Numbers of the crates this branch touches
+        if: always()
+        run: grep -A12 -E "^crate s3lite-(v1-drive|v1-meta) " .check/cov/gate.txt || true
       - name: Region diagnostic of the drive crate
+        if: always()
         run: |
           mkdir -p .check/cov
           scripts/dk.sh sh -c 'cd /work && RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-diag CARGO_BUILD_JOBS=4 cargo llvm-cov --branch -p s3lite-v1-drive --lib --json --output-path /work/.check/cov/drive.json --ignore-filename-regex "(^|/)(tests|benches|examples|testkit)/|(^|/)tests?\.rs$|_tests?\.rs$|_tests?/"; rm -rf /cargo-target/llvm-cov-diag'
