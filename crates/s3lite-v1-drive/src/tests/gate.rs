@@ -276,3 +276,14 @@ fn the_layout_of_a_drive_is_read_again_when_its_format_record_changes() {
     rig.put(&format!("{SYSTEM}/format.json"), &record);
     assert_eq!(rig.drive.first_layout(), Ok(true));
 }
+
+#[test]
+fn only_the_parts_come_back_from_the_converted_directory_when_a_commit_is_taken_back() {
+    let rig = Rig::first();
+    file_of_the_oldest_form(&rig);
+    let replaced = commit(&rig, "k", version(0, 20), false, &live()).unwrap();
+    rig.put("bucket/k/legacy/junk", b"x");
+    take_back(&rig, replaced.unwrap());
+    assert!(rig.exists("bucket/k/part.1") && rig.exists("bucket/k/part.2"));
+    assert!(!rig.exists("bucket/k/junk"));
+}
