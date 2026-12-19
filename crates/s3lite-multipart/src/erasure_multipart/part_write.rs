@@ -75,13 +75,10 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
         let UploadRef { bucket, object, .. } = self.part.upload;
         let data = reader.reader.clone();
         let (length, shard_size) = (erasure.shard_file_size(data.size())?, erasure.shard_size()?);
-        let mut writers: Vec<Option<ShardWriter>> = Vec::with_capacity(self.online_disks.len());
-        for disk in &self.online_disks {
-            writers.push(disk.as_ref().map(|disk| {
-                let io = erasure.shard_io(self.set.deps.engine.drive_max_timeout());
-                new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.set.sys().tmp(), file_path: &self.tmp_part_path, length, shard_size }, io)
-            }));
-        }
+        let mut writers: Vec<Option<ShardWriter>> = self.online_disks.iter().map(|disk| disk.as_ref().map(|disk| {
+            let io = erasure.shard_io(self.set.deps.engine.drive_max_timeout());
+            new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.set.sys().tmp(), file_path: &self.tmp_part_path, length, shard_size }, io)
+        })).collect();
 
         let mut to_encode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(HashReaderSrc(data.clone().unwrap())));
         if data.size() > BIG_FILE_THRESHOLD {
