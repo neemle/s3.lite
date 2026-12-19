@@ -1,0 +1,119 @@
+//! The failures of the steps that take a commit back and that add a marker to the oldest forms: each call fails in turn.
+
+use super::failures::sweep;
+use super::fakes::{SYSTEM, version};
+use super::records::{id, mark};
+use super::review::{commit, next_null};
+use super::support::{Rig, at, live};
+use s3lite_ports::ports::drive::Drive;
+use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, ObjectDeletions, Version};
+
+const LEGACY: &[u8] = b"{\"legacy\"}";
+
+/// The drive of a sweep is of the first layout: the format record of one is copied over.
+fn first_layout(rig: &Rig) {
+    let first = Rig::first();
+    std::fs::copy(first.path(&format!("{SYSTEM}/format.json")), rig.path(&format!("{SYSTEM}/format.json"))).unwrap();
+}
+
+fn file_of_the_oldest_form(rig: &Rig) {
+    first_layout(rig);
+    rig.put("bucket/k/xl.json", LEGACY);
+    rig.put("bucket/k/part.1", b"one");
+    rig.put("bucket/k/part.2", b"two");
+}
+
+fn batch(deletion: Deletion) -> Vec<ObjectDeletions> {
+    vec![ObjectDeletions {
+        path: "k".to_string(),
+        deletions: vec![deletion],
+    }]
+}
+
+#[test]
+fn a_marker_in_a_request_over_a_file_of_the_oldest_form_keeps_the_object() {
+    let rig = Rig::first();
+    rig.put("bucket/k/xl.json", LEGACY);
+    rig.put("bucket/k/part.1", b"old");
+    let answer = rig.drive.delete_versions("bucket", batch(mark(1, false)), &live());
+    assert_eq!(answer, [Ok(())]);
+    assert!(!rig.exists("bucket/k/xl.json"));
+    let old = rig.drive.read_version(at("k"), Some(id(0)), false).unwrap();
+    assert!(matches!(old.version, Version::Legacy(_)));
+    assert_eq!(rig.drive.read_version(at("k"), None, false).unwrap().versions, 2);
+    assert!(rig.exists("bucket/k/part.1"));
+}
+
+#[test]
+fn no_failure_of_a_marker_in_a_request_loses_the_object() {
+    let act: fn(&Rig) = |rig| {
+        let _ = rig.drive.delete_versions("bucket", batch(mark(1, false)), &live());
+    };
+    sweep(file_of_the_oldest_form, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+}
+
+#[test]
+fn a_failed_removal_of_a_file_of_the_oldest_form_is_answered() {
+    let act: fn(&Rig) = |rig| {
+        let _ = rig.drive.delete_versions("bucket", batch(super::records::remove(0)), &live());
+    };
+    sweep(file_of_the_oldest_form, act, |rig| {
+        let _ = rig.drive.read_version(at("k"), None, false);
+    });
+}
+
+#[test]
+fn no_failure_of_a_marker_over_the_oldest_forms_loses_the_object() {
+    let act: fn(&Rig) = |rig| {
+        let _ = rig.drive.delete_version(at("k"), mark(1, false), &live());
+    };
+    sweep(file_of_the_oldest_form, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+    let text: fn(&Rig) = |rig| {
+        rig.put("bucket/k/xl.meta", LEGACY);
+        rig.put("bucket/k/part.1", b"one");
+    };
+    sweep(text, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+}
+
+fn two_commits(rig: &Rig) {
+    commit(rig, "k", version(0, 10), false, &live()).unwrap();
+    let replaced = commit(rig, "k", next_null(), false, &live()).unwrap();
+    assert_eq!(replaced, Some(DataDirectory::Id(DataDirId([100; 16]))));
+}
+
+fn take_back(rig: &Rig, restore: DataDirectory) {
+    let undo = Deletion::Remove {
+        id: id(0),
+        restore: Some(restore),
+        free_version: None,
+    };
+    let _ = rig.drive.delete_version(at("k"), undo, &live());
+}
+
+#[test]
+fn no_failure_of_taking_a_commit_back_loses_the_object() {
+    let act: fn(&Rig) = |rig| take_back(rig, DataDirectory::Id(DataDirId([100; 16])));
+    sweep(two_commits, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+}
+
+fn over_the_oldest_form(rig: &Rig) {
+    file_of_the_oldest_form(rig);
+    let replaced = commit(rig, "k", version(0, 20), false, &live()).unwrap();
+    assert_eq!(replaced, Some(DataDirectory::Named(b"legacy".to_vec())));
+}
+
+#[test]
+fn no_failure_of_taking_a_commit_over_the_oldest_form_back_loses_the_object() {
+    let act: fn(&Rig) = |rig| take_back(rig, DataDirectory::Named(b"legacy".to_vec()));
+    sweep(over_the_oldest_form, act, |rig| {
+        let _ = rig.drive.read_version(at("k"), None, false);
+    });
+}

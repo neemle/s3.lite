@@ -17,13 +17,14 @@ const RECORD_AND_DIRECTORY: Flush = Flush {
 impl V1Drive {
     /// Gives the parts a converted directory holds their first names again, where the record of the first form names
     /// them; both names are valid until the converted directory goes.
-    pub(crate) fn return_parts(&self, object: &Object<'_>, directory: &Path, backup: &Path) -> Result<(), DriveError> {
+    pub(crate) fn return_parts(&self, object: &Object<'_>, backup: &Path) -> Result<(), DriveError> {
+        let directory = backup.parent().unwrap_or(backup);
         let entries = found(self.files.entries(directory))?.unwrap_or_default();
         let layout = &self.formats.layout;
         for entry in entries.iter().filter(|entry| !entry.directory) {
-            let kept = layout.entry(&entry.name) == StoredEntry::DataFile;
-            if kept && Some(entry.name.as_str()) != backup.file_name().and_then(|name| name.to_str()) {
-                self.link_file(&directory.join(&entry.name), &object.directory().join(&entry.name))?;
+            let from = directory.join(&entry.name);
+            if layout.entry(&entry.name) == StoredEntry::DataFile && from != backup {
+                self.link_file(&from, &object.directory().join(&entry.name))?;
             }
         }
         Ok(())
@@ -44,8 +45,8 @@ impl V1Drive {
         let bytes = self.load(&backup)?.ok_or(DriveError::FileNotFound)?;
         let text = oldest_form(&bytes);
         let kept = self.read_form(&bytes, if text { Form::Text } else { Form::Current }, false)?;
-        if text && let Some(directory) = self.data_directory(&object.volume, object.at.path, data)? {
-            self.return_parts(object, &directory, &backup)?;
+        if text {
+            self.return_parts(object, &backup)?;
         }
         alive(cancel)?;
         self.files
