@@ -7208,6 +7208,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",
+ "s3lite-stored-model",
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-urlkit",

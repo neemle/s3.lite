@@ -18,6 +18,7 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-sio = { path = "../s3lite-sio" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
 s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-auth = { path = "../s3lite-auth" }
