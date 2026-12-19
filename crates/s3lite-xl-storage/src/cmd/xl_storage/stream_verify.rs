@@ -2,8 +2,8 @@
 
 use crate::cmd::xl_storage::BitrotSpec;
 use crate::prelude::{Error, Result};
-use s3lite_ports::ports::shards::{ShardCoder, ShardDigest, ShardFormat};
-use s3lite_stored_model::ShardGeometry;
+use s3lite_ports::ports::shards::{ShardDigest, ShardFormat};
+use s3lite_stored_model::{ShardGeometry, WholeFileDigest};
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotAlgorithm, HIGHWAY_HASH256_S};
 use s3lite_v1_shards::V1Shards;
@@ -11,6 +11,9 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// The bytes of the hash in front of every shard.
 const HASH_LENGTH: usize = 32;
+
+/// The bytes a stream is read by: what is held of a file does not grow with the size its metadata names.
+const BUFFER_LENGTH: usize = 32 * 1024;
 
 fn corrupt() -> Error {
     StorageError::FileCorrupt.into()
@@ -25,12 +28,11 @@ pub(crate) async fn verify_stream(reader: &mut (dyn AsyncRead + Unpin + Send), s
     verify_whole_file(reader, size, spec.algo, spec.sum).await
 }
 
-// Takes everything `reader` yields into `digest`: the number of bytes read.
-async fn hash_stream(reader: &mut (dyn AsyncRead + Unpin + Send), digest: &mut dyn ShardDigest) -> std::io::Result<i64> {
-    let mut buffer = vec![0u8; 32 * 1024];
+// Takes everything `reader` yields into `digest`, `buffer` bytes at a time: the number of bytes read.
+async fn hash_stream(reader: &mut (dyn AsyncRead + Unpin + Send), digest: &mut dyn ShardDigest, buffer: &mut [u8]) -> std::io::Result<i64> {
     let mut total: i64 = 0;
     loop {
-        match reader.read(&mut buffer).await? {
+        match reader.read(buffer).await? {
             0 => return Ok(total),
             read => {
                 digest.update(&buffer[..read]);
@@ -46,7 +48,7 @@ async fn verify_whole_file(reader: &mut (dyn AsyncRead + Unpin + Send), size: i6
         return Err(StorageError::BitrotHashAlgoInvalid.into());
     };
     let mut digest = V1Shards.digest(which);
-    let read = hash_stream(reader, &mut *digest).await;
+    let read = hash_stream(reader, &mut *digest, &mut vec![0u8; BUFFER_LENGTH]).await;
     if read.ok() != Some(size) || digest.sum() != want {
         return Err(corrupt());
     }
@@ -57,32 +59,35 @@ async fn verify_whole_file(reader: &mut (dyn AsyncRead + Unpin + Send), size: i6
 async fn verify_framed(reader: &mut (dyn AsyncRead + Unpin + Send), size: i64, part_size: i64, shard_size: i64) -> Result<()> {
     // The framing depends on nothing but the shard size: a block of a one-shard code is its shard.
     let framing = V1Shards.coder(ShardGeometry { data_shards: 1, parity_shards: 0, block_size: shard_size }).ok();
-    let expected = framing.as_ref().and_then(|coder| coder.file_length(u64::try_from(part_size).ok()).ok().flatten());
+    let expected = framing.and_then(|coder| coder.file_length(u64::try_from(part_size).ok()).ok().flatten());
     // A file of another size than the part takes is corrupt, and so is a part the shard format has no file for.
-    let (Some(framing), Some(expected)) = (framing, expected) else {
+    let Some(expected) = expected else {
         return Err(corrupt());
     };
     if i64::try_from(expected).ok() != Some(size) {
         return Err(corrupt());
     }
-    verify_shards(reader, size, shard_size, framing.as_ref()).await
+    verify_shards(reader, size, shard_size).await
 }
 
-async fn verify_shards(reader: &mut (dyn AsyncRead + Unpin + Send), size: i64, shard_size: i64, framing: &dyn ShardCoder) -> Result<()> {
+// The hash of a shard is the whole-file hash of the shard format over its bytes, so the shard is hashed as it is read.
+async fn verify_shards(reader: &mut (dyn AsyncRead + Unpin + Send), size: i64, shard_size: i64) -> Result<()> {
     let mut left = size;
     let mut hash = [0u8; HASH_LENGTH];
-    let mut shard = Vec::new();
+    let mut digest = V1Shards.digest(WholeFileDigest::HighwayHash256);
+    let mut buffer = vec![0u8; BUFFER_LENGTH];
     while left > 0 {
         // A failing read of a file of the right size is no bitrot of the shard but a failure of the drive.
         reader.read_exact(&mut hash).await?;
         left -= HASH_LENGTH as i64;
         let wanted = left.min(shard_size).max(0) as u64;
-        shard.clear();
-        if (&mut *reader).take(wanted).read_to_end(&mut shard).await.is_err() {
+        digest.reset();
+        // A shard that cannot be read, whatever interrupts the read, is bitrot of the shard.
+        let Ok(read) = hash_stream(&mut (&mut *reader).take(wanted), &mut *digest, &mut buffer).await else {
             return Err(corrupt());
-        }
-        left -= shard.len() as i64;
-        if framing.chunk_hash(&shard) != hash {
+        };
+        left -= read;
+        if digest.sum() != hash {
             return Err(corrupt());
         }
     }

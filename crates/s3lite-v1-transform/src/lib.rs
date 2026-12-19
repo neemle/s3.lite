@@ -32,6 +32,13 @@ impl V1Transform {
         Self { keys }
     }
 
+    /// The ETag a client of a managed-key object is shown, for the object key that opens it. Unlike `client_etag` it has
+    /// no case without a key, so it has no error.
+    #[must_use]
+    pub fn managed_etag(&self, object_key: &SecretKey, stored: &str) -> String {
+        etags::managed(object_key, stored)
+    }
+
     /// The entries of encryption and compression, which carry the capitalised prefix.
     fn capitalised<'call>(&'call self, system: &'call [(Vec<u8>, Vec<u8>)]) -> Internal<'call> {
         Internal {

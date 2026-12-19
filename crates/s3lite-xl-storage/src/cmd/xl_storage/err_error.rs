@@ -205,12 +205,15 @@ pub(crate) fn read_file_open_error(err: Error) -> Error {
 }
 
 // Takes everything `reader` yields into `digest`.
-fn hash_all(digest: &mut dyn ShardDigest, reader: &mut impl std::io::Read) -> std::io::Result<()> {
+fn hash_all(digest: &mut dyn ShardDigest, reader: &mut dyn std::io::Read) -> std::io::Result<()> {
     let mut buffer = [0u8; 32 * 1024];
     loop {
-        match reader.read(&mut buffer)? {
-            0 => return Ok(()),
-            read => digest.update(&buffer[..read]),
+        match reader.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => digest.update(&buffer[..read]),
+            // a read that was interrupted by a signal is read again, as `io::copy` reads it
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
         }
     }
 }
