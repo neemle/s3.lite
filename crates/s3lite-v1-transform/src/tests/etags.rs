@@ -1,7 +1,7 @@
 use super::support::{hmac, object_key, open_package, transform};
 use md5::{Digest, Md5};
 use s3lite_ports::ports::transform::EncryptionFormat;
-use s3lite_stored_model::{SseKind, TransformError};
+use s3lite_stored_model::{SecretKey, SseKind, TransformError};
 
 const SOURCE: [u8; 16] = [0x6B; 16];
 
@@ -85,4 +85,17 @@ fn quotes_around_a_part_etag_are_not_digested() {
     let quoted = [format!("\"{}\"", bare[0]), format!("\"{}\"", bare[1])];
     let wanted = transform().multipart_etag(&[&bare[0], &bare[1]]);
     assert_eq!(transform().multipart_etag(&[&quoted[0], &quoted[1]]), wanted);
+}
+
+#[test]
+fn the_etag_of_a_managed_object_is_opened_or_shown_as_stored_without_an_error() {
+    let text = stored();
+    assert_eq!(transform().managed_etag(&object_key(), &text), hex::encode(SOURCE));
+    assert_eq!(transform().managed_etag(&object_key(), &text), transform().client_etag(SseKind::Managed, Some(&object_key()), &text).unwrap());
+    let plain = hex::encode(SOURCE);
+    for text in ["0123456789abcdef0123456789abcdef-3", plain.as_str(), "not hex", ""] {
+        assert_eq!(transform().managed_etag(&object_key(), text), text);
+    }
+    let other = SecretKey(hmac(&object_key().0, &[b"another object"]));
+    assert_eq!(transform().managed_etag(&other, &text), text);
 }

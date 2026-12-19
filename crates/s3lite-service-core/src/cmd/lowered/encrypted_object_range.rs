@@ -8,8 +8,9 @@ use anyhow::Error;
 use s3lite_types::cmd::HTTPRangeSpec;
 use s3lite_types::cmd::ObjectInfo;
 use anyhow::Result;
-use crate::cmd::SSEDARE_PACKAGE_BLOCK_SIZE;
-use crate::cmd::SSEDARE_PACKAGE_META_SIZE;
+use crate::cmd::lowered::stored_transform::stored_transform;
+use s3lite_ports::ports::transform::EncryptionFormat;
+use s3lite_stored_model::SecretKey;
 use s3lite_types::reloc::api_errors::TamperError;
 use anyhow::anyhow;
 use crate::cmd::decrypt_object_meta_with;
@@ -44,7 +45,7 @@ pub async fn get_decrypted_e_tag(config: HostPorts<'_>, headers: &::http::Header
     // encrypted content MD5Sum as ETag for both SSE-C and SSE-KMS, we standardize the ETag
     // encryption across SSE-C and SSE-KMS, and only return last 32 bytes for SSE-C
     if (crypto::SSEC.is_encrypted(&obj_info.user_defined) || crypto::S3KMS.is_encrypted(&obj_info.user_defined)) && !copy_source {
-        return encrypted_e_tag_suffix(&obj_info.e_tag).to_owned();
+        return try_decrypt_e_tag(&[], &obj_info.e_tag, false);
     }
 
     let Ok(object_encryption_key) =
@@ -56,23 +57,18 @@ pub async fn get_decrypted_e_tag(config: HostPorts<'_>, headers: &::http::Header
 }
 
 // helper to decrypt Etag given object encryption key and encrypted ETag
+// An SSE-S3 value that cannot be opened (no hex text, not sealed with this key, a key that is no object key) is shown as
+// stored; its forms are the transformation's. The ETag of an SSE-C or SSE-KMS object is the last 32 characters of the
+// stored text whatever the text is: a replica may keep a source ETag such as `<md5>-3` there, and a client holds the
+// ETag it was shown before, so that cut is the one the original server makes and the transformation does not model.
 pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> String {
-    // ETag for SSE-C or SSE-KMS encrypted objects need not be content MD5Sum.While encrypted
-    // md5sum is stored internally, return just the last 32 bytes of hex-encoded and
-    // encrypted md5sum string for SSE-C
     if !is_sses3 {
         return encrypted_e_tag_suffix(encrypted_e_tag).to_owned();
     }
-    let mut object_key = crypto::ObjectKey([0u8; 32]);
-    let n = std::cmp::min(32, key.len());
-    object_key.0[..n].copy_from_slice(&key[..n]);
-    let Ok(enc_bytes) = hex::decode(encrypted_e_tag) else {
+    let Ok(object_key) = <[u8; 32]>::try_from(key).map(SecretKey) else {
         return encrypted_e_tag.to_string();
     };
-    let Ok(etag_bytes) = object_key.unseal_e_tag(&enc_bytes) else {
-        return encrypted_e_tag.to_string();
-    };
-    hex::encode(etag_bytes)
+    stored_transform().managed_etag(&object_key, encrypted_e_tag)
 }
 
 fn encrypted_e_tag_suffix(etag: &str) -> &str {
@@ -89,67 +85,23 @@ pub struct EncryptedRange {
     pub part_start: usize,
 }
 
-/// The sum of the sizes of the parts before the current one, as plain and as encrypted.
-#[derive(Default)]
-pub struct PartCursor {
-    pub plain: i64,
-    pub encrypted: i64,
-}
-
-impl PartCursor {
-    pub fn skip(&mut self, plain_size: i64) {
-        self.plain += plain_size;
-        self.encrypted += sio::encrypted_size(plain_size as u64).unwrap_or_default() as i64;
-    }
-
-    /// The index of the part, from `first` on, that holds the offset; the cursor ends at the start of it.
-    /// (The offset is validated, so it lies in the last part when no earlier one holds it.)
-    pub fn find_part(&mut self, sizes: &[i64], first: usize, offset: i64) -> usize {
-        let last = sizes.len().saturating_sub(1);
-        for (index, size) in sizes.iter().copied().enumerate().take(last).skip(first) {
-            if offset < self.plain + size {
-                return index;
-            }
-            self.skip(size);
-        }
-        last
-    }
-}
-
-/// The range (decrypted offset, length) of an object of the part sizes in the encrypted stream.
-pub fn locate_encrypted_range(sizes: &[i64], off: i64, length: i64) -> EncryptedRange {
-    // Locate the part containing the start of the required range
-    let mut cursor = PartCursor::default();
-    let part_start = cursor.find_part(sizes, 0, off);
-
-    let sse_dare_enc_package_block_size: i64 = SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE;
-    let start_pkg_num = (off - cursor.plain) / SSEDARE_PACKAGE_BLOCK_SIZE;
-    // Now we can calculate the number of bytes to skip
-    let skip_len = (off - cursor.plain) % SSEDARE_PACKAGE_BLOCK_SIZE;
-    let enc_off = cursor.encrypted + start_pkg_num * sse_dare_enc_package_block_size;
-
-    // Locate the part containing the end of the required range
-    let end_offset = off + length - 1;
-    let part_end = cursor.find_part(sizes, part_start, end_offset);
-    let end_pkg_num = (end_offset - cursor.plain) / SSEDARE_PACKAGE_BLOCK_SIZE;
-    // Compute endEncOffset with one additional DARE package (so
-    // we read the package containing the last desired byte).
-    // Check if the DARE package containing the end offset is a
-    // full sized package (as the last package in the part may be
-    // smaller)
-    let last_part_size = sio::encrypted_size(sizes[part_end] as u64).unwrap_or_default() as i64;
-    let end_enc_offset = std::cmp::min(cursor.encrypted + (end_pkg_num + 1) * sse_dare_enc_package_block_size, cursor.encrypted + last_part_size);
-    // Set the sequence number as the starting package number of the requested block
-    EncryptedRange { enc_off, enc_length: end_enc_offset - enc_off, skip_len, seq_number: start_pkg_num as u32, part_start }
+/// The stored size of each part (of the object for a single part object).
+fn stored_part_sizes(info: &ObjectInfo) -> Vec<i64> {
+    if info.is_multipart() { info.parts.iter().map(|part| part.size).collect() } else { vec![info.size] }
 }
 
 /// The decrypted size of each part (of the object for a single part object).
 pub fn decrypted_part_sizes(info: &ObjectInfo) -> Result<Vec<i64>> {
-    let tampered = |_| anyhow::Error::new(TamperError::ObjectTampered);
-    if !info.is_multipart() {
-        return Ok(vec![sio::decrypted_size(info.size as u64).map_err(tampered)? as i64]);
-    }
-    info.parts.iter().map(|part| sio::decrypted_size(part.size as u64).map(|size| size as i64).map_err(tampered)).collect()
+    let tampered = || anyhow::Error::new(TamperError::ObjectTampered);
+    stored_part_sizes(info)
+        .into_iter()
+        .map(|size| {
+            let stored = u64::try_from(size).map_err(|_| tampered())?;
+            let plain = stored_transform().decrypted_size(stored).map_err(|_| tampered())?;
+            // (a plain size is smaller than the stored size it came from, which was an i64)
+            Ok(plain as i64)
+        })
+        .collect()
 }
 
 pub fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<EncryptedRange> {
@@ -161,10 +113,26 @@ pub fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<
         // No range, so offsets refer to the whole object.
         return Ok(EncryptedRange { enc_length: info.size, ..Default::default() });
     };
-    // The decrypted part sizes (single element for single part object) and the total decrypted object size.
+    // The decrypted part sizes (single element for single part object) and the total decrypted object size. The stored
+    // sizes are the ones the plain sizes were made of: none is negative (the plain sizes were made of them) and their
+    // total, which is not smaller than the plain total, is checked to fit in an i64; so do the plain total and every
+    // offset, length and size of the plan below, which none is larger than the stored total.
     let sizes = decrypted_part_sizes(info)?;
+    let stored: Vec<u64> = stored_part_sizes(info).into_iter().map(|size| size as u64).collect();
+    stored.iter().try_fold(0i64, |total, size| total.checked_add(*size as i64)).ok_or(TamperError::ObjectTampered)?;
     let (off, length) = Some(rs.clone()).get_offset_length(sizes.iter().sum())?;
-    Ok(locate_encrypted_range(&sizes, off, length))
+    // A range that starts before the object is refused; one that is empty or turned round is refused by the plan.
+    let start = u64::try_from(off).map_err(|_| anyhow!("the range starts at {off}, before the object"))?;
+    let end = (off + length) as u64;
+    let signed = |size: u64| size as i64;
+    let plan = stored_transform().plan_encrypted_read(&stored, start..end)?;
+    Ok(EncryptedRange {
+        enc_off: signed(plan.stored_offset),
+        enc_length: signed(plan.stored_length),
+        skip_len: signed(plan.skip_stream),
+        seq_number: plan.sequence,
+        part_start: plan.first_part,
+    })
 }
 
 pub trait ObjectInfoEncRange {
