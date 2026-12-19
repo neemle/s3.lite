@@ -4,7 +4,7 @@ use crate::cmd::lowered::stored_transform::stored_transform;
 use anyhow::{Context, Result};
 use s3lite_crypto::internal::crypto;
 use s3lite_ports::ports::transform::CompressionFormat;
-use s3lite_stored_model::CompressedPart;
+use s3lite_stored_model::{CompressedPart, ReadPlan};
 use s3lite_types::cmd::ObjectInfo;
 use std::borrow::Cow;
 
@@ -56,6 +56,43 @@ fn parts_of<'index>(sizes: &[(u64, u64)], indexed: Option<(usize, &'index [u8])>
         .collect()
 }
 
+/// The index of the part the read starts in, opened: decrypted when the object is encrypted and the request headers are at
+/// hand, as stored otherwise; None when it cannot be opened.
+async fn opened_index<'stored>(
+    config: HostPorts<'static>,
+    oi: &ObjectInfo,
+    stored_index: &'stored [u8],
+    decrypt_headers: Option<&::http::HeaderMap>,
+) -> Option<Cow<'stored, [u8]>> {
+    match decrypt_headers.filter(|_| crypto::is_encrypted(&oi.user_defined).1) {
+        Some(headers) => oi.compression_index_decrypt(config, stored_index, headers).await.ok().map(Cow::Owned),
+        None => Some(Cow::Borrowed(stored_index)),
+    }
+}
+
+/// The first plan finds the part the read starts in; its index is loaded, and the read is planned again if the index tells
+/// where to start inside the part. An index that cannot be opened leaves the start at the part.
+async fn plan_read(
+    config: HostPorts<'static>,
+    oi: &ObjectInfo,
+    sizes: &[(u64, u64)],
+    offset: u64,
+    decrypt_headers: Option<&::http::HeaderMap>,
+) -> Result<ReadPlan> {
+    let encrypted = crypto::is_encrypted(&oi.user_defined).1;
+    let transform = stored_transform();
+    let plan = transform.plan_compressed_read(&parts_of(sizes, None), encrypted, offset)?;
+    let stored_index = oi.parts.get(plan.first_part).map_or(&[][..], |part| part.index.as_slice());
+    if plan.skip_content == 0 || stored_index.is_empty() {
+        return Ok(plan);
+    }
+    match opened_index(config, oi, stored_index, decrypt_headers).await {
+        // (the same parts and offset the first plan was made of, now with an index: what is refused was refused before)
+        Some(index) => transform.plan_compressed_read(&parts_of(sizes, Some((plan.first_part, &index[..]))), encrypted, offset).map_err(anyhow::Error::from),
+        None => Ok(plan),
+    }
+}
+
 impl CompressedStart {
     // Returns the compressed offset which should be skipped.
     // If encrypted offsets are adjusted for encrypted block headers/trailers.
@@ -64,31 +101,9 @@ impl CompressedStart {
     // (awaited) before use, None when the index is stored in the clear.
     // The arithmetic is the transformation's; an index that cannot be opened or read leaves the start at the part.
     pub async fn locate(config: HostPorts<'static>, oi: &ObjectInfo, offset: i64, decrypt_headers: Option<&::http::HeaderMap>) -> Result<CompressedStart> {
-        let encrypted = crypto::is_encrypted(&oi.user_defined).1;
         let sizes = part_sizes(oi, offset)?;
         let offset = u64::try_from(offset).with_context(|| format!("a negative offset ({offset}) into a compressed object"))?;
-        let transform = stored_transform();
-        // The first plan finds the part the read starts in; load its index, and plan again if the index tells where to start
-        // inside the part. An index that cannot be opened leaves the start at the part.
-        let mut opened: Option<(usize, Cow<'_, [u8]>)> = None;
-        let mut asked = false;
-        let plan = loop {
-            let indexed = opened.as_ref().map(|(at, index)| (*at, &index[..]));
-            let plan = transform.plan_compressed_read(&parts_of(&sizes, indexed), encrypted, offset)?;
-            let stored_index = oi.parts.get(plan.first_part).map_or(&[][..], |part| part.index.as_slice());
-            if asked || plan.skip_content == 0 || stored_index.is_empty() {
-                break plan;
-            }
-            asked = true;
-            opened = match decrypt_headers.filter(|_| encrypted) {
-                Some(headers) => oi.compression_index_decrypt(config, stored_index, headers).await.ok().map(Cow::Owned),
-                None => Some(Cow::Borrowed(stored_index)),
-            }
-            .map(|index| (plan.first_part, index));
-            if opened.is_none() {
-                break plan;
-            }
-        };
+        let plan = plan_read(config, oi, &sizes, offset, decrypt_headers).await?;
         // (the plan is bounded by the sizes of the parts, whose totals are checked to fit in an i64 by part_sizes)
         let signed = |size: u64| size as i64;
         Ok(CompressedStart {
