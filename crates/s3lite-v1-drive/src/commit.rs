@@ -99,15 +99,17 @@ impl V1Drive {
         &self,
         (staged, object): (&Object<'_>, &Object<'_>),
         data: &DataDirectory,
-        healing: Option<&Journal>,
+        healing: bool,
         pending: &mut Pending,
     ) -> Result<(), DriveError> {
         let from = self.data_directory(&staged.volume, staged.at.path, data)?;
         let to = self.data_directory(&object.volume, object.at.path, data)?;
         let (from, to): (PathBuf, PathBuf) = from.zip(to).ok_or(DriveError::InvalidArgument)?;
         found(self.files.info(&from))?.ok_or(DriveError::FileNotFound)?;
-        if let Some(journal) = healing {
-            self.make_way(object, &to, journal, pending)?;
+        // data that is there is replaced file by file: the path the record names never lacks its parts, and what a
+        // heal has replaced is of the version the record names, as what it replaces was
+        if healing && found(self.files.info(&to))?.is_some() {
+            return self.replace_files(&from, &to);
         }
         self.make_parent(&to)?;
         self.files.rename(&from, &to).map_err(|error| from_io(&error))?;
@@ -176,13 +178,16 @@ impl V1Drive {
         alive(cancel)?;
         self.link_parts(&object, &parts, pending)?;
         if let Some(data) = data {
-            self.move_data((&staged, &object), &data, healing.then_some(&journal), pending)?;
+            self.move_data((&staged, &object), &data, healing, pending)?;
         }
         let unused = dropped(held, &journal).into_iter().filter(|_| !healing).collect();
         let replaced = self.keep_previous(&object, unused, previous)?;
         self.make_parent(&record)?;
         self.publish(&staged_record, &record, cancel)?;
         self.finish(&staged, &object, &parts);
+        if healing {
+            self.drop_converted(&object, &journal);
+        }
         self.count_writes(volume, 1);
         Ok(replaced)
     }

@@ -47,7 +47,7 @@ fn a_heal_takes_the_place_of_damaged_data() {
     rig.put(&format!("{volume}/u/{}/part.1", data_dir_name(101)), b"healed");
     commit(&rig, &volume, "u", version(1, 10));
     assert_eq!(std::fs::read(rig.path(&format!("{kept}/part.1"))).unwrap(), b"healed");
-    assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 1);
+    assert_eq!(rig.entries(&format!("{SYSTEM}/tmp/.trash")), 0);
 }
 
 #[test]

@@ -136,10 +136,11 @@ impl MetadataFormat for FakeMetadata {
         journal.inline.push(InlineData { key, shard });
     }
 
-    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData]) {
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>) {
         for item in held {
             let lost = !journal.inline.iter().any(|kept| kept.key == item.key);
-            if lost && journal.versions.iter().any(|entry| reads(journal, entry, &item.key)) {
+            let readers = journal.versions.iter().filter(|entry| Some(entry.listed.id) != ignoring);
+            if lost && readers.into_iter().any(|entry| reads(journal, entry, &item.key)) {
                 journal.inline.push(item.clone());
             }
         }

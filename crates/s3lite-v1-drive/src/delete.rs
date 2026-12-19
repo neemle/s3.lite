@@ -62,7 +62,7 @@ impl V1Drive {
         };
         let held = journal.inline.clone();
         self.formats.metadata.remove(journal, id).map_err(from_metadata)?;
-        self.formats.metadata.keep_readable_inline(journal, &held);
+        self.formats.metadata.keep_readable_inline(journal, &held, None);
         if let Some(free) = free {
             self.remember(journal, &old, free)?;
         }
@@ -121,7 +121,6 @@ impl V1Drive {
         // A record that cannot be read is not replaced by a deletion.
         match self.held(&object)? {
             None if !create => return Err(absent(marker.id)),
-            Some(held) if held.form == Form::File && !create => return self.remove_oldest(&object),
             Some(held) if held.form != Form::Current => {
                 return self.mark_converted(&object, held, (marker, free), cancel);
             }
@@ -243,8 +242,13 @@ impl V1Drive {
     ) -> Result<Option<Journal>, DriveError> {
         let marks = deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. }));
         if stored.as_ref().is_some_and(|held| held.form == Form::File) {
+            // only the removal of a version takes the whole file; a request that moves to a tier or ends a restore
+            // leaves the object as it is
+            let removes = deletions.iter().any(|deletion| matches!(deletion, Deletion::Remove { .. }));
             if !marks {
-                self.remove_oldest(object)?;
+                if removes {
+                    self.remove_oldest(object)?;
+                }
                 return Ok(None);
             }
             self.adopt_oldest(object)?;

@@ -93,7 +93,7 @@ fn a_file_of_the_oldest_form_goes_with_its_directory() {
     rig.put("bucket/n/xl.json", LEGACY);
     let marker = super::records::mark(1, false);
     assert_eq!(rig.drive.delete_version(at("n"), marker, &live()), Ok(()));
-    assert!(!rig.exists("bucket/n"));
+    assert!(rig.exists("bucket/n"));
 }
 
 #[test]
