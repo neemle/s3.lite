@@ -4,14 +4,14 @@ use std::borrow::Cow;
 
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{Revision, ShardCounts, Version, VersionId, VersionKind};
+use s3lite_stored_model::{MetadataError, Revision, ShardCounts, Version, VersionId, VersionKind};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{ObjectPartInfo, StatInfo, XL_META_VERSION, XlMetaV1Object, XlMetaV2};
+use s3lite_types::cmd::{ObjectPartInfo, StatInfo, StorageError, XL_META_VERSION, XlMetaV1Object, XlMetaV2};
 
 use super::deleting_support::record_of;
 use super::revision_alike::expected;
 use super::writing_support::{FIRST, info, settings};
-use crate::{container_of, drive_format, revised};
+use crate::{container_of, drive_format, load_failure, revised};
 
 fn document() -> Vec<u8> {
     let mut legacy = XlMetaV1Object::default();
@@ -71,4 +71,10 @@ fn an_entry_is_listed_under_the_header_of_the_revision_and_keeps_its_body() {
     // the revision of the entry itself lists it as it is
     let same = revised(&entry, &format.revision(&entry));
     assert_eq!((same.listed, same.fingerprint, same.flags, same.shards), (entry.listed, entry.fingerprint, entry.flags, entry.shards));
+}
+
+#[test]
+fn a_record_that_cannot_be_loaded_fails_with_the_words_of_the_server() {
+    assert!(load_failure(MetadataError::Damaged).downcast_ref::<StorageError>().is_some_and(|error| *error == StorageError::FileCorrupt));
+    assert_eq!(load_failure(MetadataError::Unrecognized).to_string(), MetadataError::Unrecognized.to_string());
 }

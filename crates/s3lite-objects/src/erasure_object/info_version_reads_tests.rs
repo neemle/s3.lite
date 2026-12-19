@@ -5,6 +5,8 @@ use crate::object_version_revision_tests::object_info;
 use crate::prelude::*;
 use crate::restore_generation_tests::drive::MetadataDrive;
 use crate::*;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_v1_meta::drive_format;
 use std::sync::Arc;
 
 fn staged_rename() -> RenameMove {
@@ -77,11 +79,12 @@ fn a_drive_whose_only_version_is_the_free_version_of_a_transition_holds_nothing_
     let mut metadata = XlMetaV2::default();
     metadata.add_version(tiered.clone()).unwrap();
     metadata.add_free_version(tiered).unwrap();
-    let retired: Vec<_> = metadata.versions.iter().filter(|version| version.header.free_version()).cloned().collect();
+    let record = metadata.append_to(Vec::new()).unwrap();
+    let retired: Vec<_> = drive_format(XlMetaSettings::default()).decode(&record).unwrap().versions.into_iter().filter(|version| version.flags.free_version).collect();
     assert_eq!(retired.len(), 1, "the completed transition recorded exactly one free-version");
-    let retired_only = XlMetaV2 { versions: retired, ..Default::default() };
+    let retired_only = retired.as_slice();
 
-    assert!(!has_version(Some(&retired_only), false), "a free-version left by a transition is not a version a read can return, so the drive counts as unanswered");
-    assert!(has_version(Some(&retired_only), true), "a caller that asks for free versions sees it, which is what schedules its cleanup");
+    assert!(!has_version(Some(retired_only), false), "a free-version left by a transition is not a version a read can return, so the drive counts as unanswered");
+    assert!(has_version(Some(retired_only), true), "a caller that asks for free versions sees it, which is what schedules its cleanup");
     assert!(!has_version(None, true), "a drive with no metadata at all holds no version either way");
 }
