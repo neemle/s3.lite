@@ -10,8 +10,8 @@ async fn old_sound(file: &[u8], length: i64) -> bool {
     let old = old_coder(2, 2);
     let spec = BitrotStreamSpec {
         want_size: file.len() as i64,
-        part_size: old.shard_file_size(length),
-        shard_size: old.shard_size(),
+        part_size: old.shard_file_size(length).unwrap(),
+        shard_size: old.shard_size().unwrap(),
         algo: HIGHWAY_HASH256_S,
     };
     let mut reader = file;

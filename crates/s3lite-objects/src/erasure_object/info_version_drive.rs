@@ -1,11 +1,11 @@
 //! The file info of one version of a drive, read from the versions the drive was loaded as: with the repairs of the load, the
 //! errors of the version it names and the position it has among the versions as the server counts them.
-use crate::prelude::*;
-use crate::*;
+use anyhow::Result;
 use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_ports::ports::object::ObjectRef;
 use s3lite_stored_model::{Journal, VersionEntry};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{XlMetaSettings, requested_version_bytes};
+use s3lite_types::cmd::{FileInfo, StorageError, XlMetaSettings, requested_version_bytes};
 use s3lite_v1_meta::{drive_format, load_failure};
 
 /// The file info of one version entry alone, as it lists: an entry that cannot be read is the error of its reading.

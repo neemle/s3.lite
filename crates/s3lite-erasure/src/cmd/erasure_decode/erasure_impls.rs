@@ -28,7 +28,10 @@ impl Erasure {
             return (0, None);
         }
 
-        let mut reader = new_parallel_reader(readers, self, offset, total_length, prefer);
+        let mut reader = match new_parallel_reader(readers, self, offset, total_length, prefer) {
+            Ok(reader) => reader,
+            Err(error) => return (-1, Some(error)),
+        };
         match self.decode_inner(writer, &mut reader, DecodeRange { offset, length }).await {
             Err(error) => (-1, Some(error)),
             Ok(healable) => (length, healable),
@@ -60,8 +63,8 @@ impl Erasure {
     // is written.
     pub async fn heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, plan: &ReadPlan<'_>) -> Result<()> {
         let ReadPlan { total_length, prefer } = *plan;
+        let mut reader = new_parallel_reader(readers, self, 0, total_length, prefer)?;
         let mut sink = self.multi_writer(writers, 1)?;
-        let mut reader = new_parallel_reader(readers, self, 0, total_length, prefer);
         let result = self.heal_blocks(ctx, &mut sink, &mut reader, total_length).await;
         *writers = std::mem::take(&mut sink.writers); // writers slice is shared with the caller in the reference
         result
