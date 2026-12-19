@@ -25,6 +25,7 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{common_open_error, direct_open_error, read_file_open_error, read_verified};
 use crate::cmd::xl_storage::convert_access_error;
 use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::shard_lengths::data_length;
 use crate::cmd::xl_storage::VolumeFile;
 
 impl XlStorage {
@@ -61,7 +62,7 @@ impl XlStorage {
         // Delete markers have no payload. In particular, do not manufacture an
         // inline-data metadata key when healing their zero-size FileInfo.
         if read_data && !file_info.deleted && !self.inline_data_settled(&mut file_info, &volume_dir, path)
-            && let Some(data_path) = self.small_part_path(&file_info, &volume_dir, path) {
+            && let Some(data_path) = self.small_part_path(&file_info, &volume_dir, path)? {
                 file_info.data = Some(self.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
             }
 
@@ -117,21 +118,21 @@ impl XlStorage {
     }
 
 /// smallPartPath is the path of the only part of a small, not yet transitioned object whose data is read along.
-    pub(super) fn small_part_path(&self, file_info: &FileInfo, volume_dir: &str, path: &str) -> Option<String> {
+    pub(super) fn small_part_path(&self, file_info: &FileInfo, volume_dir: &str, path: &str) -> Result<Option<String>> {
         // Reading data for small objects when
         // - object has not yet transitioned
         // - object has maximum of 1 parts
         if !((file_info.transition_status == "") & (file_info.data_dir != "") & (file_info.parts.len() == 1)) {
-            return None;
+            return Ok(None);
         }
         let mut inline_block = self.host.inline_block();
         if inline_block <= 0 {
             inline_block = 128 * units::KIB;
         }
-        if file_info.erasure.shard_file_size(file_info.parts[0].actual_size) > inline_block {
-            return None;
+        if data_length(&file_info.erasure, file_info.parts[0].actual_size)? > inline_block {
+            return Ok(None);
         }
-        Some(path_join(&[volume_dir, path, &file_info.data_dir, &format!("part.{}", file_info.parts[0].number)]))
+        Ok(Some(path_join(&[volume_dir, path, &file_info.data_dir, &format!("part.{}", file_info.parts[0].number)])))
     }
 
 pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<(Vec<u8>, Timestamp)> {

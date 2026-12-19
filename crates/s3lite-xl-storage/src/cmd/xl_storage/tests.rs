@@ -72,6 +72,7 @@ mod replace_durability;
 mod replace_refusals;
 mod refused_access;
 mod ranges;
+mod shard_layout_refusals;
 
 // ---------------------------------------------------------------------------------------------
 // The names a rename, a check and a stat refuse before they touch the drive, the volumes they

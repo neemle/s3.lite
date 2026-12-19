@@ -16,6 +16,7 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::delete_file_error;
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::PartCheck;
+use crate::cmd::xl_storage::shard_lengths::data_length;
 
 impl XlStorage {
 /// checkPartLstatError classifies why the part file could not be stat'ed.
@@ -55,7 +56,7 @@ impl XlStorage {
                 path,
                 data_dir: &file_info.data_dir,
                 part_num: part.number as isize,
-                expected_size: file_info.erasure.shard_file_size(part.size),
+                expected_size: data_length(&file_info.erasure, part.size)?,
                 skip_access_check: self.skip_access_checks(volume),
             });
         }

@@ -2,7 +2,7 @@ use chrono::{DateTime, Timelike, Utc};
 use s3lite_stored_model::{DeleteMarker, Parts, Version, VersionEntry, VersionKind};
 
 use crate::naming::V1Naming;
-use super::{fingerprint, rename};
+use super::rename;
 
 pub(crate) const AFFECTED_AFTER: u64 = 1_701_471_618;
 pub(crate) const AFFECTED_BEFORE: u64 = 1_730_156_418;
@@ -77,10 +77,6 @@ pub(crate) fn reloaded(naming: &V1Naming, entry: &mut VersionEntry) -> bool {
         stored.for_each(|entries| rename::keys(entries, |key| naming.write_spelling(key)));
     }
     let found = times(naming, &mut entry.version);
-    if found {
-        // the header the server writes with the marker is made from the marker as it is stored
-        entry.fingerprint = fingerprint::of(&entry.version);
-    }
     rename::decoded(naming, &mut entry.version);
     found
 }
