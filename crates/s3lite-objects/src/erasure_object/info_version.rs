@@ -143,10 +143,9 @@ fn latest_version_id(metadata_array: &[Option<Vec<VersionEntry>>], errs: &mut Ve
     let format = drive_format(XlMetaSettings::default());
     let merged = format.merge(&versions, MergeRule { quorum: read_quorum, strict: false, wanted: 1 });
     let request = FileInfoRequest { volume: object.bucket, path: object.object, version_id: "", incl_free_vers: incl_free_versions, all_parts: true };
-    let latest = format
-        .encode(&Journal { versions: merged, ..Default::default() })
-        .map_err(load_failure)
-        .and_then(|record| format.file_info(&record, &request, false));
+    // A record without versions answers a read with an empty entry; the server's list of versions says nothing was found.
+    let record = format.encode(&Journal { versions: merged.clone(), ..Default::default() }).map_err(load_failure);
+    let latest: Result<FileInfo> = if merged.is_empty() { Err(StorageError::FileNotFound.into()) } else { record.and_then(|record| format.file_info(&record, &request, false)) };
     match latest {
         Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
         Ok(_) => {
@@ -179,11 +178,12 @@ pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &m
         return file_infos;
     };
     for (index, loaded) in metadata_array.iter().enumerate() {
-        if loaded.is_none() {
+        let Some(versions) = loaded else {
             continue;
-        }
-        match version_file_info(&raw_file_infos[index], object, &version_id, read_data, incl_free_versions) {
-            Ok(file_info) => {
+        };
+        // A drive whose record holds no version does not hold the one asked for.
+        let found = if versions.is_empty() { Err(StorageError::FileVersionNotFound.into()) } else { version_file_info(&raw_file_infos[index], object, &version_id, read_data, incl_free_versions) };
+        match found {
                 file_infos[index] = file_info;
                 errs[index] = None;
             }
