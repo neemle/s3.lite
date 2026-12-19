@@ -62,7 +62,7 @@ pub(super) async fn prepare(erasure_objects: &'a ErasureObjects, ctx: &'a Ctx, b
 /// The writers that put one part, shard by shard, on the drives of `slots`.
     fn part_writers(&self, slots: &[Option<Arc<dyn StorageAPI>>], part_size: i64, part_path: &str) -> Result<Vec<Option<ShardWriter>>> {
         let deps = &self.erasure_objects.deps;
-        let (length, shard_size) = (self.erasure.shard_file_size(part_size)?, self.erasure.shard_size()?);
+        let (shard_size, [length]) = self.erasure.shard_sizes([part_size])?;
         Ok(slots
             .iter()
             .map(|disk| {
