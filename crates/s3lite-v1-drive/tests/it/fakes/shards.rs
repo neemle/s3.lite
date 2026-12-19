@@ -54,6 +54,14 @@ fn unused<T>() -> Result<T, ShardError> {
 }
 
 impl ShardCoder for FakeCoder {
+    fn shard_size(&self) -> u64 {
+        0
+    }
+
+    fn read_data_length(&self, _: u64, _: std::ops::Range<u64>) -> Result<u64, ShardError> {
+        unused()
+    }
+
     fn data_length(&self, stored_length: Option<u64>) -> Result<Option<u64>, ShardError> {
         self.check()?;
         Ok(stored_length.map(|length| length.div_ceil(self.data)))

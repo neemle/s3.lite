@@ -5,6 +5,7 @@
 //! Calls block. Deadlines, the expected drive identity and health belong to a guard around the drive.
 
 mod commit;
+mod convert;
 mod counters;
 mod delete;
 mod drive;
@@ -22,6 +23,7 @@ mod rename;
 mod stat;
 mod tier;
 mod trash;
+mod undo;
 mod unreferenced;
 mod versions;
 mod volumes;
