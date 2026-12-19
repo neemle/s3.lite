@@ -31,9 +31,13 @@ jobs:
       - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace
+          scripts/cov_run.sh workspace workspace --lcov
       - name: Ratchet check of every crate against its baseline
         run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
+      - name: Uncovered spots of the touched files
+        if: always()
+        run: |
+          awk '/^SF:/{f=$0; show=(f ~ /s3lite-v1-drive\/src\/(commit|undo|rename)\.rs|s3lite-v1-meta\/src\/oldest\.rs/)} show&&(/^DA:[0-9]+,0$/||/^FNDA:0,/||/^BRDA:[0-9]+,[0-9]+,[0-9]+,(0|-)$/){print f, $0}' .check/cov/workspace.lcov || true
       - name: Numbers of the crates this branch touches
         if: always()
         run: grep -A8 -E "^crate s3lite-(v1-drive|v1-meta|ports|stored-model|xl-storage|v1-layout|v1-shards) " .check/cov/gate.txt || true
