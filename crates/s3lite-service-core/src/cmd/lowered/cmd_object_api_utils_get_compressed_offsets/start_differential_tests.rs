@@ -161,3 +161,30 @@ async fn a_negative_offset_or_size_is_refused() {
     let error = CompressedStart::locate(app.host_ports(), &damaged, 10, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("negative size (-50)"), "{error:#}");
 }
+
+/// What the multipart writer leaves behind: the client size of the last part is not known and stays -1.
+fn upload_with_an_unknown_last_part() -> ObjectInfo {
+    let part = |number: usize, size: i64, actual_size: i64| ObjectPartInfo { number, size, actual_size, ..Default::default() };
+    ObjectInfo { size: 220, parts: vec![part(1, 100, 400), part(2, 50, 200), part(3, 70, -1)], ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_range_in_an_earlier_part_does_not_need_the_size_of_a_later_one() {
+    let app = AppState::new();
+    let object = upload_with_an_unknown_last_part();
+    // bytes=0-0, the end of the first part, the start and the end of the middle one
+    for offset in [0, 399, 400, 599] {
+        let old = legacy_start::locate(app.host_ports(), &object, offset, None).await;
+        let new = CompressedStart::locate(app.host_ports(), &object, offset, None).await.unwrap();
+        assert_eq!(fields(&old), fields(&new), "at {offset}");
+    }
+    let start = CompressedStart::locate(app.host_ports(), &object, 450, None).await.unwrap();
+    assert_eq!((start.first_part_index, start.compressed_offset, start.part_skip), (1, 100, 50));
+}
+
+#[tokio::test]
+async fn a_range_in_the_part_of_an_unknown_size_is_refused() {
+    let app = AppState::new();
+    let error = CompressedStart::locate(app.host_ports(), &upload_with_an_unknown_last_part(), 600, None).await.err().unwrap();
+    assert!(format!("{error:#}").contains("negative size (-1)"), "{error:#}");
+}
