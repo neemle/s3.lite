@@ -6,7 +6,7 @@ use crate::drive_tests::{MemoryDrive, sum_of};
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::{DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256_S, SHA256};
+use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, SHA256};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ async fn a_closed_shard_writer_persists_a_full_block_and_its_short_tail() {
         .read_all(&ctx, "bucket".into(), "object/part.1".into())
         .await
         .unwrap();
-    assert_eq!(stored.len(), 5 + 2 * DEFAULT_BITROT_ALGORITHM.new().size());
+    assert_eq!(stored.len(), 5 + 2 * 32);
     let spec = ShardReadSpec {
         volume: "bucket",
         file_path: "object/part.1",
