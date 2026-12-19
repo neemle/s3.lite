@@ -89,6 +89,8 @@ impl CompressedStart {
                 break plan;
             }
         };
+        // (the plan is bounded by the sizes of the parts, whose totals are checked to fit in an i64 by part_sizes)
+        let signed = |size: u64| size as i64;
         Ok(CompressedStart {
             compressed_offset: signed(plan.stored_offset),
             part_skip: signed(plan.skip_content),
