@@ -173,12 +173,9 @@ async fn healing_rebuilds_only_the_requested_shard_and_reports_the_missing_part(
     assert!(writers[0].is_some());
     assert!(writers[1..].iter().all(Option::is_none));
 
-    let mut checksum = DEFAULT_BITROT_ALGORITHM.new();
     let mut expected = Vec::new();
     for block in shards[0].chunks(2) {
-        checksum.reset();
-        checksum.write_from(block).unwrap();
-        expected.extend(checksum.sum(&[]));
+        expected.extend(crate::drive_tests::sum_of(DEFAULT_BITROT_ALGORITHM, block));
         expected.extend_from_slice(block);
     }
     assert_eq!(*output.lock().unwrap(), expected);

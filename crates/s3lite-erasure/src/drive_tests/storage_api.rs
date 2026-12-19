@@ -135,9 +135,7 @@ impl StorageAPI for Drive {
     ) -> Result<i64> {
         let data = self.read_all(ctx, path.volume, path.path).await?;
         let verifier = verifier.expect("whole-shard read supplies the recorded hash");
-        let mut hash = verifier.algorithm.new();
-        hash.write_from(&data)?;
-        if hash.sum(&[]) != verifier.sum {
+        if sum_of(verifier.algorithm, &data) != verifier.sum {
             return Err(StorageError::FileCorrupt.into());
         }
         let start = destination.offset as usize;
