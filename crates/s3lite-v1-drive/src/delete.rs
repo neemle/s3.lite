@@ -2,7 +2,7 @@
 
 use crate::drive::V1Drive;
 use crate::errors::from_metadata;
-use crate::records::{Form, Object, absent, alive, directories, dropped};
+use crate::records::{Form, Held, Object, absent, alive, directories, dropped};
 use crate::tier::Tiered;
 use crate::write::Flush;
 use s3lite_stored_model::{
@@ -234,6 +234,24 @@ impl V1Drive {
         Ok(())
     }
 
+    /// The journal a request starts from; `None` when the request removed a file of the oldest form, which is all it did.
+    fn start_from(
+        &self,
+        object: &Object<'_>,
+        stored: Option<Held>,
+        deletions: &[Deletion],
+    ) -> Result<Option<Journal>, DriveError> {
+        let marks = deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. }));
+        if stored.as_ref().is_some_and(|held| held.form == Form::File) {
+            if !marks {
+                self.remove_oldest(object)?;
+                return Ok(None);
+            }
+            self.adopt_oldest(object)?;
+        }
+        Ok(Some(stored.map(|held| held.journal).unwrap_or_default()))
+    }
+
     fn delete_object(&self, volume: &str, request: ObjectDeletions, cancel: &AtomicBool) -> Result<(), DriveError> {
         let at = Location::new(volume, &request.path);
         let object = self.object(at)?;
@@ -242,17 +260,9 @@ impl V1Drive {
         if stored.is_none() && !request.deletions.iter().any(creates) {
             return Err(DriveError::FileNotFound);
         }
-        let marks = request
-            .deletions
-            .iter()
-            .any(|deletion| matches!(deletion, Deletion::Mark { .. }));
-        if stored.as_ref().is_some_and(|held| held.form == Form::File) {
-            if !marks {
-                return self.remove_oldest(&object);
-            }
-            self.adopt_oldest(&object)?;
-        }
-        let mut journal = stored.map(|held| held.journal).unwrap_or_default();
+        let Some(mut journal) = self.start_from(&object, stored, &request.deletions)? else {
+            return Ok(());
+        };
         let before = directories(&journal);
         let mut done = Done::default();
         for deletion in request.deletions {

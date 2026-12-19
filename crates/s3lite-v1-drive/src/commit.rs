@@ -53,6 +53,17 @@ struct Before {
     parts: Vec<String>,
 }
 
+impl Before {
+    /// An object without a record to start from.
+    fn bare(parts: Vec<String>) -> Self {
+        Self {
+            record: None,
+            journal: Journal::default(),
+            parts,
+        }
+    }
+}
+
 impl V1Drive {
     /// What the object holds, whichever form it lies in. A record that cannot be read is the only account of its
     /// versions: it is refused, and only a heal, which writes the object again from the other drives, drops it.
@@ -71,11 +82,7 @@ impl V1Drive {
             self.legacy_files(object, raw.is_some())?
         };
         let Some((bytes, form)) = raw else {
-            return Ok(Before {
-                record: None,
-                journal: Journal::default(),
-                parts,
-            });
+            return Ok(Before::bare(parts));
         };
         match self.read_form(&bytes, form, true) {
             Ok(journal) => Ok(Before {
@@ -83,19 +90,14 @@ impl V1Drive {
                 journal,
                 parts,
             }),
-            Err(_) if healing => Ok(Before {
-                record: None,
-                journal: Journal::default(),
-                parts: Vec::new(),
-            }),
+            Err(_) if healing => Ok(Before::bare(Vec::new())),
             Err(_) => Err(DriveError::FileCorrupt),
         }
     }
 
     fn move_data(
         &self,
-        staged: &Object<'_>,
-        object: &Object<'_>,
+        (staged, object): (&Object<'_>, &Object<'_>),
         data: &DataDirectory,
         healing: Option<&Journal>,
         pending: &mut Pending,
@@ -166,28 +168,39 @@ impl V1Drive {
             parts,
         } = before;
         let held = directories(&journal);
-        let (id, healing, inline) = (commit.version.id(), commit.healing, commit.inline.is_some());
-        self.keep_remote(&mut journal, id, overwritten(&commit))?;
-        self.apply(&mut journal, commit.version, commit.inline)?;
-        let data = arriving(&journal, id).filter(|_| !inline);
+        let (healing, volume) = (commit.healing, commit.object.volume);
+        let data = self.merge(&mut journal, commit)?;
         let staged_record = self.record_of(&staged)?;
         self.stage(&staged_record, &self.encode(&journal)?, true)?;
         // nothing is changed for a call that is abandoned
         alive(cancel)?;
         self.link_parts(&object, &parts, pending)?;
         if let Some(data) = data {
-            self.move_data(&staged, &object, &data, healing.then_some(&journal), pending)?;
+            self.move_data((&staged, &object), &data, healing.then_some(&journal), pending)?;
         }
         let unused = dropped(held, &journal).into_iter().filter(|_| !healing).collect();
         let replaced = self.keep_previous(&object, unused, previous)?;
         self.make_parent(&record)?;
         self.publish(&staged_record, &record, cancel)?;
-        for name in &parts {
+        self.finish(&staged, &object, &parts);
+        self.count_writes(volume, 1);
+        Ok(replaced)
+    }
+
+    /// After the record is published: the first names of the parts go, and so does the staging directory.
+    fn finish(&self, staged: &Object<'_>, object: &Object<'_>, parts: &[String]) {
+        for name in parts {
             let _ = self.files.remove_file(&object.directory().join(name));
         }
-        self.drop_staging(&staged);
-        self.count_writes(commit.object.volume, 1);
-        Ok(replaced)
+        self.drop_staging(staged);
+    }
+
+    /// Merges the version of a commit into the journal; the data directory it brings, when it has data of its own.
+    fn merge(&self, journal: &mut Journal, commit: UploadCommit<'_>) -> Result<Option<DataDirectory>, DriveError> {
+        let (id, inline) = (commit.version.id(), commit.inline.is_some());
+        self.keep_remote(journal, id, overwritten(&commit))?;
+        self.apply(journal, commit.version, commit.inline)?;
+        Ok(arriving(journal, id).filter(|_| !inline))
     }
 
     fn commit_into(&self, commit: UploadCommit<'_>, cancel: &AtomicBool) -> Result<Option<DataDirectory>, DriveError> {
