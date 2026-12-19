@@ -85,6 +85,8 @@ fn corpus(key: &crypto::ObjectKey) -> Vec<String> {
         "0123456789abcdef0123456789abcdef".to_string(),
         "ab".repeat(16),
         "ab".repeat(17),
+        "0123456789abcdef0123456789abcdef-3".to_string(),
+        "z".repeat(40),
         String::new(),
     ]
 }
@@ -101,11 +103,13 @@ fn the_etag_shown_for_a_sealed_one_is_the_one_the_translated_code_shows() {
 }
 
 #[test]
-fn a_text_that_is_no_sealed_etag_is_shown_as_stored_where_the_translated_code_cut_its_end() {
-    let multipart = "0123456789abcdef0123456789abcdef-3";
-    assert_eq!(try_decrypt_e_tag(&[], multipart, false), multipart);
-    assert_eq!(legacy_range_etag::try_decrypt_e_tag(&[], multipart, false), &multipart[2..]);
-    let no_hex = "z".repeat(40);
-    assert_eq!(try_decrypt_e_tag(&[], &no_hex, false), no_hex);
-    assert_eq!(legacy_range_etag::try_decrypt_e_tag(&[], &no_hex, false), "z".repeat(32));
+fn the_etag_of_a_customer_or_kms_object_is_cut_to_its_last_32_characters_whatever_the_text() {
+    // a trusted replica may keep the ETag of its source, `<md5>-3`, on an object that is not marked multipart
+    let texts = ["0123456789abcdef0123456789abcdef-3".to_string(), "z".repeat(40), "not hex".to_string(), "ab".repeat(40), String::new()];
+    for text in &texts {
+        let old = legacy_range_etag::try_decrypt_e_tag(&[], text, false);
+        assert_eq!(try_decrypt_e_tag(&[], text, false), old, "{text}");
+        assert_eq!(old, text.get(text.len().saturating_sub(32)..).unwrap(), "{text}");
+    }
+    assert_eq!(try_decrypt_e_tag(&[], "0123456789abcdef0123456789abcdef-3", false), "123456789abcdef0123456789abcdef-3");
 }
