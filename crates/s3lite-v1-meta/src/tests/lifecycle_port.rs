@@ -80,3 +80,11 @@ fn a_record_that_cannot_be_loaded_fails_with_the_words_of_the_server() {
     assert!(load_failure(MetadataError::Damaged).downcast_ref::<StorageError>().is_some_and(|error| *error == StorageError::FileCorrupt));
     assert_eq!(load_failure(MetadataError::Unrecognized).to_string(), MetadataError::Unrecognized.to_string());
 }
+
+#[test]
+fn a_record_whose_checksum_does_not_match_is_a_corrupt_file_for_the_drive() {
+    let error = load_failure(MetadataError::Corrupt("checksum"));
+    assert!(error.downcast_ref::<StorageError>().is_some_and(|error| *error == StorageError::FileCorrupt));
+    let other = load_failure(MetadataError::Corrupt("length"));
+    assert_eq!(other.to_string(), MetadataError::Corrupt("length").to_string());
+}

@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use s3lite_stored_model::MetadataError;
-use s3lite_types::cmd::{XlMetaV2, is_xl2_v1_format};
+use s3lite_types::cmd::{StorageError, XlMetaV2, is_xl2_v1_format};
 
 /// The container the record is, or the one the server converts it to when it is a document of the first form; refused as the
 /// server refuses a record it cannot load.
@@ -18,5 +18,9 @@ pub fn container_of(record: &[u8]) -> anyhow::Result<Cow<'_, [u8]>> {
 
 /// The error of the server for a record it cannot load.
 pub fn load_failure(error: MetadataError) -> anyhow::Error {
-    crate::stored::read::failed(error)
+    // A record whose checksum does not match is a corrupt file for the drive, as the server's loader says it.
+    match error {
+        MetadataError::Corrupt("checksum") => StorageError::FileCorrupt.into(),
+        other => crate::stored::read::failed(other),
+    }
 }

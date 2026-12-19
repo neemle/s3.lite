@@ -39,12 +39,13 @@ pub struct DriveMetas {
     pub undecodable: bool,
 }
 
-// The versions of the record of a drive, and their revisions: a document of the first form is the container it converts to.
+// The versions of the record of a drive, and their revisions: a document of the first form is the container it converts to. The
+// revision of a version is the one of the entry as the merge of the history verifies it, so that both hash the same bytes.
 fn loaded(buffer: &[u8]) -> Option<(Vec<VersionEntry>, Vec<StoredRevision>)> {
     let format = drive_format(XlMetaSettings::default());
     let record = container_of(buffer).ok()?;
     let journal = format.decode(&record).ok()?;
-    let revisions = format.revisions(&record).ok()?;
+    let revisions = journal.versions.iter().map(|version| format.revision(version)).collect();
     Some((journal.versions, revisions))
 }
 

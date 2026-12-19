@@ -13,6 +13,7 @@ use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_stored_model::{Journal, MergeRule, VersionEntry};
 use s3lite_types::cmd::XlMetaSettings;
 use s3lite_v1_meta::{container_of, drive_format, load_failure};
+use crate::erasure_object::info_version_drive::{drive_file_info, entry_info};
 
 // The object info reader of an erasure set as a func value.
 pub fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
@@ -104,7 +105,7 @@ pub async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bu
 }
 
 // Parses the `xl.meta` of every disk; a disk whose `xl.meta` cannot be loaded gets its error recorded.
-fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> Vec<Option<Vec<VersionEntry>>> {
+fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> Vec<Option<Journal>> {
     let format = drive_format(XlMetaSettings::default());
     raw_file_infos
         .iter()
@@ -113,7 +114,7 @@ fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> 
             let buffer = raw_file_info.buf.as_ref().filter(|buffer| !buffer.is_empty())?;
             let loaded = container_of(buffer).and_then(|record| format.decode(&record).map_err(load_failure));
             match loaded {
-                Ok(journal) => Some(journal.versions),
+                Ok(journal) => Some(journal),
                 Err(error) => {
                     *slot = Some(error);
                     None
@@ -125,27 +126,26 @@ fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> 
 
 // Records the error of a lookup on every disk that has no error yet. A drive that holds a version
 // keeps a missing latest version retryable, unless every drive answered.
-fn fail_unanswered(errs: &mut Vec<Option<Error>>, metadata_array: &[Option<Vec<VersionEntry>>], error: Error, incl_free_versions: bool) {
+fn fail_unanswered(errs: &mut Vec<Option<Error>>, metadata_array: &[Option<Journal>], error: Error, incl_free_versions: bool) {
     // No version in quorum proves absence only when every drive answered.
     let partial = s3lite_errkit::has(&error, &StorageError::FileNotFound) && !all_drives_answered(errs);
     let shared = s3lite_errkit::Shared::new(error);
     for (index, slot) in errs.iter_mut().enumerate().filter(|(_, slot)| slot.is_none()) {
         let failure = shared.error();
-        let retryable = partial && has_version(metadata_array[index].as_deref(), incl_free_versions);
+        let retryable = partial && has_version(metadata_array[index].as_ref().map(|journal| journal.versions.as_slice()), incl_free_versions);
         *slot = Some(if retryable { anyhow::Error::new(ErasureError::ReadQuorum) } else { failure });
     }
 }
 
 // The id of the latest version that is in quorum; on failure the errors of the disks are recorded and None is returned.
-fn latest_version_id(metadata_array: &[Option<Vec<VersionEntry>>], errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, incl_free_versions: bool) -> Option<String> {
-    let versions: Vec<&[VersionEntry]> = metadata_array.iter().map(|held| held.as_deref().unwrap_or_default()).collect();
+fn latest_version_id(metadata_array: &[Option<Journal>], errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, incl_free_versions: bool) -> Option<String> {
+    let versions: Vec<&[VersionEntry]> = metadata_array.iter().map(|held| held.as_ref().map_or(&[][..], |journal| journal.versions.as_slice())).collect();
     let read_quorum = metadata_array.len().div_ceil(2);
     let format = drive_format(XlMetaSettings::default());
     let merged = format.merge(&versions, MergeRule { quorum: read_quorum, strict: false, wanted: 1 });
-    let request = FileInfoRequest { volume: object.bucket, path: object.object, version_id: "", incl_free_vers: incl_free_versions, all_parts: true };
-    // A record without versions answers a read with an empty entry; the server's list of versions says nothing was found.
-    let record = format.encode(&Journal { versions: merged.clone(), ..Default::default() }).map_err(load_failure);
-    let latest: Result<FileInfo> = if merged.is_empty() { Err(StorageError::FileNotFound.into()) } else { record.and_then(|record| format.file_info(&record, &request, false)) };
+    // The latest version that counts; the free version of tiered data only when the read asks for one. A name without any is missing.
+    let chosen = merged.iter().find(|entry| !entry.flags.free_version).or_else(|| merged.iter().find(|_| incl_free_versions));
+    let latest: Result<FileInfo> = chosen.map_or_else(|| Err(StorageError::FileNotFound.into()), |entry| entry_info(entry, object));
     match latest {
         Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
         Ok(_) => {
@@ -162,13 +162,6 @@ fn latest_version_id(metadata_array: &[Option<Vec<VersionEntry>>], errs: &mut Ve
 }
 
 // The file info of one disk for the given version.
-fn version_file_info(raw_file_info: &RawFileInfo, object: ObjectRef<'_>, version_id: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
-    // make sure to preserve this for diskmtime based healing bugfix.
-    let request = FileInfoRequest { volume: object.bucket, path: object.object, version_id, incl_free_vers: incl_free_versions, all_parts: true };
-    let record = container_of(raw_file_info.buf.as_deref().unwrap_or_default())?;
-    drive_format(XlMetaSettings::default()).file_info(&record, &request, read_data)
-}
-
 // NOTE(port): the reference mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice
 // is returned.
 pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, read_data: bool, incl_free_versions: bool) -> Vec<FileInfo> {
@@ -178,11 +171,10 @@ pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &m
         return file_infos;
     };
     for (index, loaded) in metadata_array.iter().enumerate() {
-        let Some(versions) = loaded else {
+        let Some(journal) = loaded else {
             continue;
         };
-        // A drive whose record holds no version does not hold the one asked for.
-        let found = if versions.is_empty() { Err(anyhow::Error::from(StorageError::FileVersionNotFound)) } else { version_file_info(&raw_file_infos[index], object, &version_id, read_data, incl_free_versions) };
+        let found = drive_file_info(journal, object, &version_id, read_data);
         match found {
             Ok(file_info) => {
                 file_infos[index] = file_info;
