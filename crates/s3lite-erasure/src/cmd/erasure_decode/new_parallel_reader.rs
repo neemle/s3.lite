@@ -1,15 +1,17 @@
 use crate::cmd::erasure_coding::Erasure;
 use crate::cmd::erasure_decode::ReaderAtShared;
 use crate::cmd::erasure_decode::ParallelReader;
+use crate::prelude::Result;
 
 // newParallelReader returns parallelReader. `prefer` is empty or has one flag per reader: the flagged readers are
 // tried first (a slice of another length is ignored).
-pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure: &Erasure, offset: i64, total_length: i64, prefer: &[bool]) -> ParallelReader {
+pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure: &Erasure, offset: i64, total_length: i64, prefer: &[bool]) -> Result<ParallelReader> {
+    let shard_size = erasure.shard_size()?;
     let mut reader = ParallelReader {
         data_blocks: erasure.data_blocks,
-        offset: (offset / erasure.block_size) * erasure.shard_size(),
-        shard_size: erasure.shard_size(),
-        shard_file_size: erasure.shard_file_size(total_length),
+        offset: (offset / erasure.block_size) * shard_size,
+        shard_size,
+        shard_file_size: erasure.shard_file_size(total_length)?,
         buf: vec![Vec::new(); readers.len()],
         reader_to_buf: (0..readers.len()).collect(),
         readers,
@@ -17,5 +19,5 @@ pub(crate) fn new_parallel_reader(readers: Vec<Option<ReaderAtShared>>, erasure:
     if prefer.len() == reader.readers.len() {
         reader.prefer_readers(prefer);
     }
-    reader
+    Ok(reader)
 }

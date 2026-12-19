@@ -18,8 +18,8 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let file_info = corpus_file_info(&root);
     assert_corpus_file_info(&file_info);
     let erasure = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
-    let shard_size = erasure.shard_size() as usize;
-    let expected_file_size = bitrot_shard_file_size(erasure.shard_file_size(file_info.size), shard_size as i64, HIGHWAY_HASH256_S);
+    let shard_size = erasure.shard_size().unwrap() as usize;
+    let expected_file_size = bitrot_shard_file_size(erasure.shard_file_size(file_info.size).unwrap(), shard_size as i64, HIGHWAY_HASH256_S);
     // disk i (1-based) holds shard Distribution[i-1] (1-based).
     let all = read_corpus_shards(&root, &file_info, shard_size, expected_file_size);
     // Lose the two shards RS can lose and reconstruct the data from the remaining three.
