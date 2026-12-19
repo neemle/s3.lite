@@ -56,8 +56,7 @@ impl XlStorage {
                 path,
                 data_dir: &file_info.data_dir,
                 part_num: part.number as isize,
-                // Metadata of an older object may carry no usable layout: the part is then checked for its presence only.
-                expected_size: data_length(&file_info.erasure, part.size).unwrap_or(0),
+                expected_size: data_length(&file_info.erasure, part.size)?,
                 skip_access_check: self.skip_access_checks(volume),
             });
         }
