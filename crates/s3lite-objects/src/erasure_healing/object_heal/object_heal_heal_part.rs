@@ -53,9 +53,9 @@ pub(super) async fn heal_parts(&self, ctx: &Ctx, plan: &mut HealPlan) -> HealSte
 
 pub(super) async fn heal_part(&self, ctx: &Ctx, plan: &mut HealPlan, part_index: usize) -> HealStep<()> {
         let part = plan.latest_meta.parts[part_index].clone();
-        let till_offset = plan.erasure.shard_file_offset(0, part.size, part.size);
-        let (readers, prefer) = self.part_readers(plan, part_index, till_offset);
-        let mut writers = self.part_writers(plan, part.number, till_offset);
+        let till_offset = plan.erasure.shard_file_offset(0, part.size, part.size).map_err(HealExit::Failed)?;
+        let (readers, prefer) = self.part_readers(plan, part_index, till_offset).map_err(HealExit::Failed)?;
+        let mut writers = self.part_writers(plan, part.number, till_offset).map_err(HealExit::Failed)?;
 
         // Heal each part. erasure.Heal() will write the healed part to .<vendor>.sys/tmp/uuid/
         // which needs to be renamed later to the final location.
@@ -75,7 +75,8 @@ pub(super) async fn heal_part(&self, ctx: &Ctx, plan: &mut HealPlan, part_index:
         Ok(())
     }
 
-pub(super) fn part_readers(&self, plan: &HealPlan, part_index: usize, till_offset: i64) -> (Vec<Option<ReaderAtShared>>, Vec<bool>) {
+pub(super) fn part_readers(&self, plan: &HealPlan, part_index: usize, till_offset: i64) -> Result<(Vec<Option<ReaderAtShared>>, Vec<bool>)> {
+        let shard_size = plan.erasure.shard_size()?;
         let part_number = plan.latest_meta.parts[part_index].number;
         let checksum_algo = plan.latest_meta.erasure.get_checksum_info(part_number as i64).algorithm;
         let part_errs = shuffle_check_parts(&plan.data_errs_by_part[&part_index], &plan.latest_meta.erasure.distribution);
@@ -89,32 +90,33 @@ pub(super) fn part_readers(&self, plan: &HealPlan, part_index: usize, till_offse
             let checksum_info = plan.copy_parts_metadata[index].erasure.get_checksum_info(part_number as i64);
             let part_path = path_join(&[self.subject.object.object, &plan.src_data_dir, &format!("part.{part_number}")]);
             let data = plan.copy_parts_metadata[index].data.clone().unwrap_or_default();
-            let spec = ShardReadSpec { volume: self.subject.object.bucket, file_path: &part_path, till_offset, algo: checksum_algo, shard_size: plan.erasure.shard_size() };
+            let spec = ShardReadSpec { volume: self.subject.object.bucket, file_path: &part_path, till_offset, algo: checksum_algo, shard_size };
             let reader = new_bitrot_reader(disk.clone(), data, &spec, checksum_info.hash);
             readers[index] = Some(Arc::new(tokio::sync::Mutex::new(reader)));
             prefer[index] = disk.hostname() == "";
         }
-        (readers, prefer)
+        Ok((readers, prefer))
     }
 
 /// The writers of the outdated disks for one part: temporary files, or in-memory buffers for inline data.
-    pub(super) fn part_writers(&self, plan: &mut HealPlan, part_number: usize, till_offset: i64) -> Vec<Option<ShardWriter>> {
+    pub(super) fn part_writers(&self, plan: &mut HealPlan, part_number: usize, till_offset: i64) -> Result<Vec<Option<ShardWriter>>> {
+        let shard_size = plan.erasure.shard_size()?;
         let mut writers: Vec<Option<ShardWriter>> = (0..plan.outdated_disks.len()).map(|_| None).collect();
         for index in 0..plan.outdated_disks.len() {
             let Some(disk) = plan.outdated_disks[index].clone() else { continue };
             let part_path = path_join(&[&plan.tmp_id, &plan.dst_data_dir, &format!("part.{part_number}")]);
             writers[index] = Some(if plan.inline_buffers.is_empty() {
                 let io = plan.erasure.shard_io(self.set.deps.engine.drive_max_timeout());
-                new_bitrot_writer(disk, &ShardFileSpec { origvolume: self.subject.object.bucket, volume: self.set.sys().tmp(), file_path: &part_path, length: till_offset, shard_size: plan.erasure.shard_size() }, io)
+                new_bitrot_writer(disk, &ShardFileSpec { origvolume: self.subject.object.bucket, volume: self.set.sys().tmp(), file_path: &part_path, length: till_offset, shard_size }, io)
             } else {
-                let mut buffer = grid::get_byte_buffer_cap(plan.erasure.shard_file_size(plan.latest_meta.size) as usize + 64);
+                let mut buffer = grid::get_byte_buffer_cap(plan.erasure.shard_file_size(plan.latest_meta.size)? as usize + 64);
                 buffer.clear();
                 let shared = Arc::new(std::sync::Mutex::new(buffer));
                 plan.inline_buffers[index] = Some(shared.clone());
-                new_streaming_bitrot_writer_buffer(shared, plan.erasure.shard_size())
+                new_streaming_bitrot_writer_buffer(shared, shard_size)
             });
         }
-        writers
+        Ok(writers)
     }
 
 /// Updates the metadata of the outdated disks that took the healed part; a disk that failed to write or to close is dropped.

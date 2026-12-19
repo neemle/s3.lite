@@ -16,8 +16,8 @@ async fn encoding_two_full_blocks_writes_each_block_and_leaves_offline_slots_emp
     let first = Arc::new(Mutex::new(Vec::new()));
     let second = Arc::new(Mutex::new(Vec::new()));
     let mut writers = vec![
-        Some(new_streaming_bitrot_writer_buffer(first.clone(), erasure.shard_size())),
-        Some(new_streaming_bitrot_writer_buffer(second.clone(), erasure.shard_size())),
+        Some(new_streaming_bitrot_writer_buffer(first.clone(), erasure.shard_size().unwrap())),
+        Some(new_streaming_bitrot_writer_buffer(second.clone(), erasure.shard_size().unwrap())),
         None,
     ];
     let n = erasure
@@ -62,7 +62,7 @@ async fn empty_and_short_values_finish_without_an_extra_shard_block() {
         let output = Arc::new(Mutex::new(Vec::new()));
         let mut writers = vec![Some(new_streaming_bitrot_writer_buffer(
             output.clone(),
-            erasure.shard_size(),
+            erasure.shard_size().unwrap(),
         ))];
         let n = erasure
             .encode_value(
