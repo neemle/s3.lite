@@ -80,6 +80,11 @@ fn a_verified_read_serves_its_bytes_only_when_the_whole_file_hashes_to_the_sum()
         assert_eq!(carried_errno(&error), Some(libc::EIO), "a read that fails after {fail_after} bytes is the failure of the file: {error:#}");
     }
 
+    // a number that is no algorithm hashes nothing: it is refused, whatever the file holds
+    let mut unknown = BitrotVerifier { algorithm: s3lite_types::reloc::erasure::BitrotAlgorithm(99), sum: Vec::new() };
+    let error = read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut unknown).unwrap_err();
+    assert!(is(&error, StorageError::BitrotHashAlgoInvalid), "{error:#}");
+
     let error = read_verified(ScriptedReader::new(b"abcd"), &mut buffer, 2, &mut verifier).unwrap_err();
     let kind = s3lite_errkit::find::<_, std::io::Error>(&error).map(std::io::Error::kind);
     assert_eq!(kind, Some(std::io::ErrorKind::UnexpectedEof), "a file that ends before the bytes asked for is the end of the file: {error:#}");

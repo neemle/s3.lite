@@ -3,7 +3,7 @@ use s3lite_types::cmd::FileInfo;
 use crate::prelude::Error;
 use std::sync::Arc;
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::{BitrotStreamSpec, HIGHWAY_HASH256_S, bitrot_verify, conv_part_err_to_int};
+use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_SUCCESS};
 use s3lite_ports::ports::shards::ShardFormat;
 use s3lite_stored_model::{ScanDepth, ShardError, ShardGeometry, ShardSource, ShardState};
@@ -84,10 +84,12 @@ pub(super) async fn verify_inline_data(metadata: &FileInfo, meta_data: &[u8]) ->
         return if holds { CHECK_PART_SUCCESS } else { CHECK_PART_FILE_CORRUPT };
     }
     // a legacy whole-file digest, which is over the bytes as they are and takes no shard lengths
-    let mut reader = std::io::Cursor::new(meta_data);
-    let spec = BitrotStreamSpec { want_size: meta_data.len() as i64, part_size: 0, shard_size: 0, algo: checksum_info.algorithm };
-    let verify_err = bitrot_verify(&mut reader, spec, &checksum_info.hash).await;
-    conv_part_err_to_int(verify_err.as_ref().err())
+    let Some(which) = checksum_info.algorithm.whole_file_digest() else {
+        return CHECK_PART_FILE_CORRUPT;
+    };
+    let mut digest = V1Shards.digest(which);
+    digest.update(meta_data);
+    if digest.sum() == checksum_info.hash { CHECK_PART_SUCCESS } else { CHECK_PART_FILE_CORRUPT }
 }
 
 #[cfg(test)]

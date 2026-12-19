@@ -39,7 +39,7 @@ fn marker(format: &V1MetadataFormat, journal: &mut Journal, at: usize, target: &
         for (key, value) in delete_state_entries(info) {
             put_text(&mut changed.system, &key, value);
         }
-        target::replace_marker(format, journal, at, changed);
+        target::replace_marker(format, journal, at, changed)?;
         return Ok(String::new());
     }
     // a marker that cannot be read is removed all the same

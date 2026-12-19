@@ -7210,6 +7210,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-s3select",
  "s3lite-sio",
+ "s3lite-stored-model",
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-urlkit",
@@ -7232,6 +7233,20 @@ dependencies = [
  "anyhow",
  "percent-encoding",
  "url",
+]
+
+[[package]]
+name = "s3lite-v1-drive"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "libc",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "s3lite-types",
+ "tempfile",
+ "uuid",
+ "xattr",
 ]
 
 [[package]]
@@ -7271,13 +7286,16 @@ dependencies = [
 name = "s3lite-v1-shards"
 version = "0.0.1"
 dependencies = [
+ "blake2",
  "crc32fast",
+ "digest 0.11.3",
  "flate2",
  "highway",
  "md-5",
  "reed-solomon-erasure",
  "s3lite-ports",
  "s3lite-stored-model",
+ "sha2 0.11.1",
  "siphasher",
  "xxhash-rust",
 ]
@@ -7341,8 +7359,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
- "xxhash-rust",
  "xattr",
+ "xxhash-rust",
 ]
 
 [[package]]

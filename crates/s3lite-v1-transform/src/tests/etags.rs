@@ -99,3 +99,15 @@ fn the_etag_of_a_managed_object_is_opened_or_shown_as_stored_without_an_error() 
     let other = SecretKey(hmac(&object_key().0, &[b"another object"]));
     assert_eq!(transform().managed_etag(&other, &text), text);
 }
+
+#[test]
+fn an_unsealed_hex_etag_of_a_managed_object_is_shown_in_lower_case() {
+    // the ETag of an object that was never sealed is an MD5 digest: the way it was written is not the way it is shown
+    for (stored, shown) in [("0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef0123456789abcdef"), ("ABCDEF", "abcdef")] {
+        assert_eq!(transform().managed_etag(&object_key(), stored), shown);
+    }
+    // a value that is no hex text, or too long to be a digest and not sealed, is shown as written
+    for text in ["ABCDEG", "0123456789ABCDEF0123456789ABCDEF-3"] {
+        assert_eq!(transform().managed_etag(&object_key(), text), text);
+    }
+}

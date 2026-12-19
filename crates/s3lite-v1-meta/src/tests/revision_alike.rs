@@ -11,7 +11,7 @@ use super::deleting::{apart, inline};
 use super::deleting_state::with_legacy;
 use super::deleting_support::{record_of, tiered};
 use super::merge_alike::{codec_list, server_list};
-use super::support::{TIME, file, internal, pair, pieces};
+use super::support::{TIME, file, internal, object, pair, pieces, wrap};
 use super::writing_support::{FIRST, SECOND, THIRD, info, marker_info, prefixes, settings};
 use crate::drive_format;
 use crate::rules::rank::Header;
@@ -214,5 +214,32 @@ fn the_revision_of_a_marker_of_an_older_container_is_found_from_the_bytes_as_the
             "{first} then {second}: the server hashes [{}]",
             server_times(&version, 1)
         );
+    }
+}
+
+#[test]
+fn the_revisions_of_a_record_are_found_from_the_keys_it_is_stored_under_whatever_prefix_the_drive_writes() {
+    for prefix in prefixes() {
+        let setup = settings(prefix, i64::MAX);
+        let record = many(setup);
+        let server = server_list(setup, &Some(record.clone()));
+        let revisions = drive_format(setup).revisions(&record).unwrap();
+        assert_eq!(revisions.len(), server.len());
+        for (at, (version, revision)) in server.iter().zip(&revisions).enumerate() {
+            assert_eq!(*revision, expected(version, XL_META_VERSION), "the revision at {at}");
+        }
+    }
+}
+
+#[test]
+fn the_revision_of_an_object_is_the_one_the_server_finds_from_every_form_of_the_record() {
+    for prefix in prefixes() {
+        let setup = settings(prefix, i64::MAX);
+        let format = drive_format(setup);
+        for metadata_version in [1, 2, 3] {
+            let record = stored(wrap(object(1, TIME)), 7, metadata_version);
+            let version = server_list(setup, &Some(record.clone())).remove(0);
+            assert_eq!(format.revisions(&record).unwrap(), vec![expected(&version, metadata_version)], "form {metadata_version}");
+        }
     }
 }

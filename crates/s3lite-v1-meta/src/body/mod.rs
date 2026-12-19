@@ -59,6 +59,15 @@ fn decoded_with(
     Ok((version, fields.read_or_zero(4, Cursor::uint)?))
 }
 
+/// The body of a version of the first form that holds `section`, the object of the vendor that wrote it, as it is.
+pub(crate) fn legacy_body(section: &[u8]) -> Vec<u8> {
+    let out = msgp::append_map_header(Vec::new(), 2);
+    let out = msgp::append_uint8(msgp::append_string(out, "Type"), LEGACY);
+    let mut out = msgp::append_string(out, "V1Obj");
+    out.extend_from_slice(section);
+    out
+}
+
 pub(crate) fn encode(version: &Version, writer_stamp: u64) -> Vec<u8> {
     let out = msgp::append_map_header(Vec::new(), 3);
     let out = msgp::append_uint8(msgp::append_string(out, "Type"), kind_code(version.kind()));
@@ -69,4 +78,13 @@ pub(crate) fn encode(version: &Version, writer_stamp: u64) -> Vec<u8> {
         Version::Unreadable(value) => return value.body.clone(),
     };
     msgp::append_uint64(msgp::append_string(out, "v"), writer_stamp)
+}
+
+/// The id the body of a version of the first form names itself by (its `VersionID`), as the text it was written in; empty
+/// where it names none. A reader of the shard of such a version asks for it by that text.
+pub(crate) fn legacy_version_id(record: &[u8]) -> Vec<u8> {
+    Fields::read(record, &KEYS)
+        .ok()
+        .and_then(|fields| legacy::version_id(fields.optional(1).map_or(EMPTY_MAP, |cursor| cursor.rest())))
+        .unwrap_or_default()
 }

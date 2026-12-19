@@ -57,17 +57,19 @@ pub async fn get_decrypted_e_tag(config: HostPorts<'_>, headers: &::http::Header
 }
 
 // helper to decrypt Etag given object encryption key and encrypted ETag
-// An SSE-S3 value that cannot be opened (no hex text, not sealed with this key, a key that is no object key) is shown as
-// stored; its forms are the transformation's. The ETag of an SSE-C or SSE-KMS object is the last 32 characters of the
+// An SSE-S3 value that cannot be opened (no hex text, not sealed with this key) is shown as stored, a short hex text in
+// lower case; its forms are the transformation's. The ETag of an SSE-C or SSE-KMS object is the last 32 characters of the
 // stored text whatever the text is: a replica may keep a source ETag such as `<md5>-3` there, and a client holds the
 // ETag it was shown before, so that cut is the one the original server makes and the transformation does not model.
 pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> String {
     if !is_sses3 {
         return encrypted_e_tag_suffix(encrypted_e_tag).to_owned();
     }
-    let Ok(object_key) = <[u8; 32]>::try_from(key).map(SecretKey) else {
-        return encrypted_e_tag.to_string();
-    };
+    // A key that is not 32 bytes long is cut or padded with zeros, as it always was: such a value is then shown by the
+    // same rules, an unsealed hex text in lower case.
+    let mut object_key = SecretKey(<[u8; 32]>::default());
+    let used = key.len().min(32);
+    object_key.0[..used].copy_from_slice(&key[..used]);
     stored_transform().managed_etag(&object_key, encrypted_e_tag)
 }
 
