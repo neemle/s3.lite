@@ -89,6 +89,26 @@ async fn a_read_of_no_bytes_is_answered_without_reading_a_single_shard() {
     assert!(written.is_empty(), "nothing is written for a read that asked for nothing");
 }
 
+// What the shard files hold of a part is laid out before any shard is read: a part length no shard file can have stops
+// the read there.
+#[tokio::test]
+async fn a_part_of_a_length_no_shard_file_can_have_is_not_read() {
+    let mut version = object_info();
+    version.parts = vec![ObjectPartInfo { number: 1, size: -2, actual_size: -2, ..Default::default() }];
+    let meta_arr = (1..=4).map(|slot| copy_at(&version, slot)).collect();
+    let set = erasure_set((0..4).map(|_| silent_drive()).collect());
+    let decoder = ObjectDecoder::new(
+        &set,
+        ObjectRef::new("reports", "report.csv"),
+        ObjectSnapshot { file_info: &version, meta_arr, online_disks: (0..4).map(|_| silent_drive()).collect() },
+    )
+    .unwrap();
+    let mut written = Vec::new();
+
+    assert!(decoder.decode((0, 0), 0, 1, &mut written).await.is_err());
+    assert!(written.is_empty());
+}
+
 // A version that has never been written has no ModTime, so the shuffle keeps the empty slot of a drive that holds
 // nothing of it next to its live disk: the reader of that slot is refused by the validity of its metadata, not by
 // the layout it names.
