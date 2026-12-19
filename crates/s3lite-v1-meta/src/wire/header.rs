@@ -47,7 +47,7 @@ pub(super) fn decode(record: &[u8], form: u64) -> Result<Header, MetadataError> 
     })
 }
 
-pub(super) fn encode(header: &Header) -> Vec<u8> {
+pub(crate) fn encode(header: &Header) -> Vec<u8> {
     let out = msgp::append_array_header(Vec::new(), FIELDS[2]);
     let out = msgp::append_bytes(out, &header.id);
     let out = msgp::append_int64(out, header.modified_ns);
