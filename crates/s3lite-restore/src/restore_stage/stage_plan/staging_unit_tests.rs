@@ -128,6 +128,23 @@ async fn an_offline_part_stops_at_its_declared_length() {
     assert!(plan.state.staged.is_empty());
 }
 
+// The shard files of a part are laid out before anything is written: a part no shard file can hold, and a coding that
+// has no layout, stop the staging there.
+#[tokio::test]
+async fn a_part_without_a_shard_layout_stops_the_staging_before_any_write() {
+    let set = offline_set();
+    let ctx = Ctx::background();
+    let mut plans = [stage_plan(&set, &ctx, -2), stage_plan(&set, &ctx, 3)];
+    plans[1].erasure = Erasure::default();
+    for plan in plans.iter_mut() {
+        let mut source = Cursor::new(&b"abcdef"[..]);
+        let error = plan.stage_tier_copy(&mut source).await.unwrap_err();
+        assert!(error.downcast_ref::<InsufficientWriteQuorum>().is_none(), "{error:#}");
+        assert_eq!(source.position(), 0);
+        assert!(plan.state.staged.is_empty());
+    }
+}
+
 struct FaultingReader;
 
 impl AsyncRead for FaultingReader {
