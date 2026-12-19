@@ -91,9 +91,7 @@ fn fill_shards(shards: &mut [Vec<u8>], found: &[DriveEntry], rel: &str) -> Optio
 
 /// Checks the bitrot hash in front of a shard and returns the shard payload.
 fn verified_shard_payload(rel: &str, raw: &[u8]) -> Vec<u8> {
-    let mut highway_hash256_s = HIGHWAY_HASH256_S.new();
-    highway_hash256_s.write_from(&raw[32..]).unwrap();
-    assert_eq!(highway_hash256_s.sum(&[]), &raw[..32], "bitrot hash of {rel} on a drive");
+    assert_eq!(s3lite_v1_shards::whole_file_sum(s3lite_stored_model::WholeFileDigest::HighwayHash256, &raw[32..]), &raw[..32], "bitrot hash of {rel} on a drive");
     raw[32..].to_vec()
 }
 

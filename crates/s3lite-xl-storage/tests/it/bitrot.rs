@@ -7,12 +7,10 @@ use s3lite_types::cmd::{
     CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, new_file_info, ChecksumInfo, FileInfo, ObjectPartInfo,
     StorageError as SE,
 };
-use s3lite_types::reloc::erasure::{
-    bitrot_shard_file_size, bitrot_verify, BitrotStreamSpec, HIGHWAY_HASH256_S, new_bitrot_verifier, SHA256,
-};
+use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, new_bitrot_verifier, SHA256};
 use s3lite_ports::ports::shards::ShardFormat;
-use s3lite_stored_model::ShardGeometry;
-use s3lite_v1_shards::V1Shards;
+use s3lite_stored_model::{ShardGeometry, WholeFileDigest};
+use s3lite_v1_shards::{V1Shards, whole_file_sum};
 use uuid::Uuid;
 
 const BUCKET: &str = "bucket-a";
@@ -26,9 +24,7 @@ async fn drive(tag: &str) -> Drive {
 
 /// The file a streaming-bitrot writer produces for one shard that fits into a single bitrot block: hash, then data.
 fn streaming_file(payload: &[u8]) -> Vec<u8> {
-    let mut highway_hash256_s = HIGHWAY_HASH256_S.new();
-    highway_hash256_s.write_from(payload).unwrap();
-    let mut out = highway_hash256_s.sum(&[]);
+    let mut out = whole_file_sum(WholeFileDigest::HighwayHash256, payload);
     out.extend_from_slice(payload);
     out
 }
@@ -243,35 +239,8 @@ async fn read_file_verifies_a_whole_file_checksum() {
         .write_all(&ctx(), BUCKET.into(), "whole".into(), data.clone())
         .await
         .unwrap();
-    let mut sha256 = SHA256.new();
-    sha256.write_from(&data).unwrap();
-    let sum = sha256.sum(&[]);
+    let sum = whole_file_sum(WholeFileDigest::Sha256, &data);
 
     assert_whole_file_read_verifies(&test_drive, &data, sum.clone()).await;
     assert_whole_file_checksum_mismatch(&test_drive, data.len(), sum).await;
-}
-
-/// The streaming-bitrot stream spec the shared verify tests use: 500-byte parts, 512 KiB shards.
-fn spec(want_size: i64) -> BitrotStreamSpec {
-    BitrotStreamSpec { want_size, part_size: 500, shard_size: 524_288, algo: HIGHWAY_HASH256_S }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_shared_verify_function_agrees_with_the_drive() {
-    // bitrotVerify / bitrotShardFileSize live in s3lite-types (the erasure layer uses them too): same answers here.
-    assert_eq!(bitrot_shard_file_size(500, 524_288, HIGHWAY_HASH256_S), 500 + 32);
-    assert_eq!(
-        bitrot_shard_file_size(500, 524_288, SHA256),
-        500,
-        "whole-file algorithms add nothing"
-    );
-    let payload: Vec<u8> = vec![9u8; 500];
-    let file = streaming_file(&payload);
-    let mut reader = std::io::Cursor::new(file.clone());
-    bitrot_verify(&mut reader, spec(file.len() as i64), &[]).await.unwrap();
-    let mut bad = file.clone();
-    bad[100] ^= 1;
-    let mut reader = std::io::Cursor::new(bad);
-    let error = bitrot_verify(&mut reader, spec(file.len() as i64), &[]).await.unwrap_err();
-    assert!(is_storage_err(&error, &SE::FileCorrupt), "{error:#}");
 }

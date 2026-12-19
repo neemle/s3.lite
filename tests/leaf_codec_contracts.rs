@@ -5,6 +5,8 @@
 use std::io::{Read, Write};
 
 use s3lite_kernel::domain::kernel::hostaddr::is_domain_name;
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_v1_shards::V1Shards;
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_kernel::domain::kernel::pathjoin::*;
@@ -19,16 +21,21 @@ fn from_hex(text: &str) -> Vec<u8> {
 
 /// The loop of bitrotSelfTest: hash a growing message, feed every sum back in, return the final sum.
 fn self_test_sum(algo: BitrotAlgorithm) -> Vec<u8> {
-    let mut hash = algo.new();
+    let (size, block_size) = match algo {
+        SHA256 => (32, 64),
+        BLAKE2B512 => (64, 128),
+        _ => (32, 32),
+    };
+    let mut hash = V1Shards.digest(algo.whole_file_digest().unwrap());
     let mut message: Vec<u8> = Vec::new();
     let mut sum: Vec<u8> = Vec::new();
     let mut i = 0;
-    while i < hash.size() * hash.block_size() {
-        let _ = hash.write_from(&message);
-        sum = hash.sum(&sum[..0]);
+    while i < size * block_size {
+        hash.update(&message);
+        sum = hash.sum();
         message.extend_from_slice(&sum);
         hash.reset();
-        i += hash.size();
+        i += size;
     }
     sum
 }
@@ -52,31 +59,25 @@ fn bitrot_algorithms_reproduce_the_reference_self_test_checksums() {
 #[test]
 fn blake2b512_matches_the_rfc7693_vector_and_streams() {
     let want = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923";
-    let mut blake2_b512 = BLAKE2B512.new();
-    assert_eq!((blake2_b512.size(), blake2_b512.block_size()), (64, 128));
-    blake2_b512.write_from(b"a").unwrap();
-    blake2_b512.write_from(b"bc").unwrap();
-    assert_eq!(hex_of(&blake2_b512.sum(&[])), want);
-    // Sum does not disturb the state and appends to the given prefix.
-    assert_eq!(hex_of(&blake2_b512.sum(b"x")[1..]), want);
+    let mut blake2_b512 = V1Shards.digest(BLAKE2B512.whole_file_digest().unwrap());
+    blake2_b512.update(b"a");
+    blake2_b512.update(b"bc");
+    assert_eq!(hex_of(&blake2_b512.sum()), want);
+    // Sum does not disturb the state.
+    assert_eq!(hex_of(&blake2_b512.sum()), want);
     blake2_b512.reset();
-    blake2_b512.write_from(b"abc").unwrap();
-    assert_eq!(hex_of(&blake2_b512.sum(&[])), want);
+    blake2_b512.update(b"abc");
+    assert_eq!(hex_of(&blake2_b512.sum()), want);
 }
 
 #[test]
 fn highwayhash256_is_keyed_streaming_and_little_endian() {
-    let one_shot = {
-        let mut hasher = HIGHWAY_HASH256.new();
-        hasher.write_from(b"the quick brown fox jumps over the lazy dog").unwrap();
-        hasher.sum(&[])
-    };
-    let mut hasher = HIGHWAY_HASH256_S.new();
-    assert_eq!((hasher.size(), hasher.block_size()), (32, 32));
+    let one_shot = s3lite_v1_shards::whole_file_sum(HIGHWAY_HASH256.whole_file_digest().unwrap(), b"the quick brown fox jumps over the lazy dog");
+    let mut hasher = V1Shards.digest(HIGHWAY_HASH256_S.whole_file_digest().unwrap());
     for chunk in b"the quick brown fox jumps over the lazy dog".chunks(5) {
-        hasher.write_from(chunk).unwrap();
+        hasher.update(chunk);
     }
-    assert_eq!(hasher.sum(&[]), one_shot);
+    assert_eq!(hasher.sum(), one_shot);
     assert_eq!(one_shot.len(), 32);
     // The same data under the raw crate with the bitrot key gives the same four little endian words.
     let mut key = [0u64; 4];

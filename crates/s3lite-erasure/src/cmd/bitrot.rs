@@ -67,9 +67,6 @@ pub async fn close_bitrot_writers(writers: &mut [Option<ShardWriter>]) -> Vec<Op
     errs
 }
 
-// bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.
-pub use s3lite_types::reloc::erasure::bitrot_shard_file_size;
-
 // The chained hash of the self test: each round hashes everything the previous rounds produced. The streaming algorithm
 // is tested through the hash the shard writers put in their files.
 fn bitrot_self_test_sum(algorithm: BitrotAlgorithm) -> Vec<u8> {

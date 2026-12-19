@@ -54,9 +54,7 @@ impl std::io::Read for InterruptedOnce {
 const WHOLE: &[u8] = b"abcdefghij";
 
 fn verifier_of(content: &[u8]) -> BitrotVerifier {
-    let mut hasher = SHA256.new();
-    hasher.write_from(content).unwrap();
-    BitrotVerifier { algorithm: SHA256, sum: hasher.sum(&[]) }
+    BitrotVerifier { algorithm: SHA256, sum: crate::sums_tests::sha256_of(content) }
 }
 
 #[test]
