@@ -7,7 +7,7 @@ use s3lite_kernel::domain::kernel::objnames::{
 };
 use s3lite_sysio::fsmode::FileMode;
 use s3lite_types::cmd::{
-    CHECK_PART_UNKNOWN, CheckPartsResp,
+    CHECK_PART_FILE_CORRUPT, CHECK_PART_UNKNOWN, CheckPartsResp,
     FileInfo,
     ObjectPartInfo, StatInfo, is_sys_err_not_dir, is_sys_err_not_empty, os_is_not_exist,
 };
@@ -30,6 +30,7 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::error_glob::{convert_access_error, glob_star, map_os_error, rename_part_error};
 use crate::cmd::xl_storage::XlStorage;
 use crate::cmd::xl_storage::BitrotSpec;
+use crate::cmd::xl_storage::shard_lengths::{data_length, shard_size};
 
 impl XlStorage {
 // RenamePart - rename part path to destination path atomically, this is meant to be used
@@ -179,12 +180,10 @@ pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file
     pub(super) async fn verify_part(&self, ctx: &Ctx, part_path: &str, file_info: &FileInfo, part: &ObjectPartInfo) -> i32 {
         let erasure = &file_info.erasure;
         let checksum_info = erasure.get_checksum_info(part.number as i64);
-        let spec = BitrotSpec {
-            part_size: erasure.shard_file_size(part.size),
-            algo: checksum_info.algorithm,
-            sum: &checksum_info.hash,
-            shard_size: erasure.shard_size(),
+        let (Ok(part_size), Ok(shard_size)) = (data_length(erasure, part.size), shard_size(erasure)) else {
+            return CHECK_PART_FILE_CORRUPT;
         };
+        let spec = BitrotSpec { part_size, algo: checksum_info.algorithm, sum: &checksum_info.hash, shard_size };
         let error = self.bitrot_verify(ctx, part_path, spec).await.err();
 
         let result = conv_part_err_to_int(error.as_ref());

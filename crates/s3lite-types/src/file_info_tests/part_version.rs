@@ -104,20 +104,6 @@ fn the_quorums_follow_the_data_blocks_and_a_delete_marker_uses_the_default() {
 }
 
 #[test]
-fn the_shard_sizes_follow_the_block_size_and_the_data_blocks() {
-    let layout = erasure(4, 2);
-    assert_eq!(layout.shard_size(), 25);
-    assert_eq!(layout.shard_file_size(0), 0);
-    assert_eq!(layout.shard_file_size(-1), -1);
-    assert_eq!(layout.shard_file_size(100), 25);
-    assert_eq!(layout.shard_file_size(250), 2 * 25 + 13, "the last block of 50 bytes needs 13 bytes on each of 4 drives");
-    let zero_block = ErasureInfo { block_size: 0, ..erasure(4, 2) };
-    assert_eq!(zero_block.shard_file_size(10), 0, "metadata from the wire may be zero valued");
-    let no_data = ErasureInfo { data_blocks: 0, ..erasure(4, 2) };
-    assert_eq!(no_data.shard_file_size(10), 0);
-}
-
-#[test]
 fn the_checksum_of_a_part_is_found_by_its_number_or_defaults_to_the_bitrot_algorithm() {
     let mut layout = erasure(4, 2);
     layout.checksums = vec![ChecksumInfo { part_number: 2, algorithm: BLAKE2B512, hash: vec![9, 9] }];

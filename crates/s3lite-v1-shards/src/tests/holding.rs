@@ -42,6 +42,20 @@ fn a_range_needs_the_blocks_it_covers_and_one_more_when_it_ends_on_a_boundary() 
 }
 
 #[test]
+fn a_range_needs_the_same_blocks_of_shard_data_without_the_hashes() {
+    let coder = coder(3, 2, 24);
+    let expected = [(0, 1, 8), (0, 23, 8), (0, 24, 16), (24, 25, 16), (0, 47, 16), (0, 48, 18), (0, 53, 18)];
+    for (from, to, length) in expected {
+        assert_eq!(coder.read_data_length(PART, from..to), Ok(length), "{from}..{to}");
+    }
+    assert_eq!(coder.read_data_length(0, 0..0), Ok(0));
+    let refused = Err(ShardError::Invalid("range outside the part"));
+    for (from, to) in [(0, 54), (54, 54), (5, 4)] {
+        assert_eq!(coder.read_data_length(PART, from..to), refused, "{from}..{to}");
+    }
+}
+
+#[test]
 fn a_range_reads_its_bytes() {
     let (coder, part, files) = encoded();
     for (from, to) in [
