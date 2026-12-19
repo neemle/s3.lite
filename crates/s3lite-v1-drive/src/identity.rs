@@ -143,12 +143,11 @@ impl V1Drive {
     }
 
     /// Whether the format record names the distribution of the first servers, the only drives that can still hold an
-    /// object of the oldest form. An unformatted drive does not.
+    /// object of the oldest form. A drive without a format record is no drive to answer for it: that is an error, not
+    /// a "no".
     pub(crate) fn first_layout(&self) -> Result<bool, DriveError> {
         let path = self.system(SystemPlace::FormatRecord);
-        let Some(info) = found(self.files.info(&path))? else {
-            return Ok(false);
-        };
+        let info = self.files.info(&path).map_err(|error| self.format_error(&error).err().unwrap_or(DriveError::Unformatted))?;
         let seen = (info.modified, info.length);
         let mut known = locked(&self.known_layout);
         if let Some((before, first)) = known.as_ref()
@@ -156,8 +155,8 @@ impl V1Drive {
         {
             return Ok(*first);
         }
-        let format = self.load_format()?;
-        let first = format.is_some_and(|format| Distribution::named(&format.distribution) == Some(Distribution::Crc32));
+        let format = self.load_format()?.ok_or(DriveError::Unformatted)?;
+        let first = Distribution::named(&format.distribution) == Some(Distribution::Crc32);
         *known = Some((seen, first));
         Ok(first)
     }

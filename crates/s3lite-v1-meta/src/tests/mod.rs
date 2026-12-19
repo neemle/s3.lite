@@ -6,6 +6,7 @@ mod damage;
 mod decoding;
 mod flags;
 mod inline;
+mod inline_guard;
 mod journal;
 mod legacy;
 mod listing;

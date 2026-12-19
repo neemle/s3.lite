@@ -1,14 +1,15 @@
 //! Removing versions: the record changes first, the data goes after.
 
 use crate::drive::V1Drive;
-use crate::errors::{from_io, from_metadata};
-use crate::records::{Form, Object, absent, alive, directories, dropped};
+use crate::errors::{found, from_io, from_metadata};
+use crate::records::{Form, Held, Object, absent, alive, directories, dropped, oldest_form};
 use crate::tier::Tiered;
 use crate::write::Flush;
 use s3lite_stored_model::{
-    DataDirectory, DeleteMarker, Deletion, DriveError, Journal, Location, NewVersion, ObjectDeletions, Version,
+    DataDirectory, DeleteMarker, Deletion, StoredEntry, DriveError, Journal, Location, NewVersion, ObjectDeletions, Version,
     VersionId,
 };
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 const RECORD: Flush = Flush {
@@ -40,7 +41,6 @@ struct Change {
     journal: Journal,
     /// The data directories its versions referred to before.
     before: Vec<DataDirectory>,
-    restore: Option<DataDirectory>,
     /// Data a version still names, that is to go all the same.
     expired: Vec<DataDirectory>,
     flush: Flush,
@@ -61,32 +61,67 @@ impl V1Drive {
         let Some(old) = journal.find(id).map(|entry| entry.version.clone()) else {
             return Ok(false);
         };
+        let held = journal.inline.clone();
         self.formats.metadata.remove(journal, id).map_err(from_metadata)?;
+        self.formats.metadata.keep_readable_inline(journal, &held);
         if let Some(free) = free {
             self.remember(journal, &old, free)?;
         }
         Ok(true)
     }
 
-    /// Brings back the record kept in a replaced data directory.
-    fn restore(&self, object: &Object<'_>, data: &DataDirectory, cancel: &AtomicBool) -> Result<(), DriveError> {
-        let backup = self.backup_of(object, data)?.ok_or(DriveError::InvalidArgument)?;
-        let record = self.record_of(object)?;
+    /// Gives the parts a converted directory holds their first names again, where the record of the first form names
+    /// them; both names are valid until the converted directory goes.
+    fn return_parts(&self, object: &Object<'_>, directory: &Path, backup: &Path) -> Result<(), DriveError> {
+        let entries = found(self.files.entries(directory))?.unwrap_or_default();
+        let layout = &self.formats.layout;
+        for entry in entries.iter().filter(|entry| !entry.directory) {
+            let kept = layout.entry(&entry.name) == StoredEntry::DataFile;
+            if kept && Some(entry.name.as_str()) != backup.file_name().and_then(|name| name.to_str()) {
+                self.link_file(&directory.join(&entry.name), &object.directory().join(&entry.name))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes a commit back: the record it kept in the data directory it replaced comes back exactly as it was, with the
+    /// parts of the first form it names, and the data the commit brought goes. Nothing is changed when the kept record
+    /// cannot be read.
+    fn restore(
+        &self,
+        object: &Object<'_>,
+        data: &DataDirectory,
+        current: Vec<DataDirectory>,
+        cancel: &AtomicBool,
+    ) -> Result<(), DriveError> {
         alive(cancel)?;
-        self.files.rename(&backup, &record).map_err(|error| from_io(&error))
+        let backup = self.backup_of(object, data)?.ok_or(DriveError::InvalidArgument)?;
+        let bytes = self.load(&backup)?.ok_or(DriveError::FileNotFound)?;
+        let text = oldest_form(&bytes);
+        let kept = self.read_form(&bytes, if text { Form::Text } else { Form::Current }, false)?;
+        if text && let Some(directory) = self.data_directory(&object.volume, object.at.path, data)? {
+            self.return_parts(object, &directory, &backup)?;
+        }
+        alive(cancel)?;
+        self.files.rename(&backup, &self.record_of(object)?).map_err(|error| from_io(&error))?;
+        let kept_dirs = directories(&kept);
+        self.discard_data(object, &dropped(current, &kept));
+        // the directory the record was kept in goes too, when what it has come back to names none of it
+        if !kept_dirs.contains(data) {
+            self.discard_data(object, std::slice::from_ref(data));
+        }
+        Ok(())
     }
 
     /// Stores what is left of a record, then moves the data no version needs.
     fn settle(&self, object: &Object<'_>, change: Change, cancel: &AtomicBool) -> Result<(), DriveError> {
         let emptied = change.journal.versions.is_empty();
-        match (emptied, change.restore) {
-            (false, _) => self.replace_record(object, &change.journal, change.flush, cancel)?,
-            (true, Some(data)) => self.restore(object, &data, cancel)?,
-            (true, None) => {
-                let record = self.record_of(object)?;
-                alive(cancel)?;
-                self.discard(&record, false)?;
-            }
+        if emptied {
+            let record = self.record_of(object)?;
+            alive(cancel)?;
+            self.discard(&record, false)?;
+        } else {
+            self.replace_record(object, &change.journal, change.flush, cancel)?;
         }
         self.discard_data(object, &dropped(change.before, &change.journal));
         self.discard_data(object, &change.expired);
@@ -108,20 +143,19 @@ impl V1Drive {
         if !self.take(&mut journal, id, free)? {
             return Err(DriveError::VersionNotFound);
         }
-        let restored = journal.versions.is_empty() && restore.is_some();
+        if let Some(data) = restore {
+            self.restore(&object, &data, before, cancel)?;
+            self.take_back_write(at.volume);
+            return Ok(());
+        }
         let change = Change {
             journal,
             before,
-            restore,
             expired: Vec::new(),
             flush: RECORD,
         };
         self.settle(&object, change, cancel)?;
-        if restored {
-            self.take_back_write(at.volume);
-        } else {
-            self.count_deletes(1);
-        }
+        self.count_deletes(1);
         Ok(())
     }
 
@@ -132,6 +166,7 @@ impl V1Drive {
         match self.held(&object)? {
             None if !create => return Err(absent(marker.id)),
             Some(held) if held.form == Form::File && !create => return self.remove_oldest(&object),
+            Some(held) if held.form != Form::Current => return self.mark_converted(&object, held, (marker, free), cancel),
             _ => {}
         }
         let write = NewVersion {
@@ -141,6 +176,26 @@ impl V1Drive {
         };
         let unused = self.add_version(at, write, free, cancel)?;
         self.discard_data(&object, &unused);
+        Ok(())
+    }
+
+    /// Adds a delete marker to an object whose record is of the oldest form: the record is read as it is and keeps its
+    /// version, which the marker joins.
+    fn mark_converted(
+        &self,
+        object: &Object<'_>,
+        held: Held,
+        (marker, free): (DeleteMarker, Option<VersionId>),
+        cancel: &AtomicBool,
+    ) -> Result<(), DriveError> {
+        if held.form == Form::File {
+            self.adopt_oldest(object)?;
+        }
+        let mut journal = held.journal;
+        self.keep_remote(&mut journal, marker.id, free)?;
+        self.apply(&mut journal, Version::DeleteMarker(marker), None)?;
+        self.replace_record(object, &journal, RECORD_AND_DIRECTORY, cancel)?;
+        self.count_writes(&object.at.volume, 1);
         Ok(())
     }
 
@@ -164,7 +219,6 @@ impl V1Drive {
         let change = Change {
             journal,
             before,
-            restore: None,
             expired,
             flush: RECORD,
         };
@@ -247,8 +301,12 @@ impl V1Drive {
         if stored.is_none() && !request.deletions.iter().any(creates) {
             return Err(DriveError::FileNotFound);
         }
+        let marks = request.deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. }));
         if stored.as_ref().is_some_and(|held| held.form == Form::File) {
-            return self.remove_oldest(&object);
+            if !marks {
+                return self.remove_oldest(&object);
+            }
+            self.adopt_oldest(&object)?;
         }
         let mut journal = stored.map(|held| held.journal).unwrap_or_default();
         let before = directories(&journal);
@@ -262,7 +320,6 @@ impl V1Drive {
         let change = Change {
             journal,
             before,
-            restore: None,
             expired: done.expired,
             flush: RECORD_AND_DIRECTORY,
         };

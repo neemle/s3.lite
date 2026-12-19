@@ -72,6 +72,14 @@ impl Files for FaultyFiles {
         self.call("rename", to).and_then(|()| LocalFiles.rename(from, to))
     }
 
+    fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.call("hard_link", to).and_then(|()| LocalFiles.hard_link(from, to))
+    }
+
+    fn is_link(&self, path: &Path) -> io::Result<bool> {
+        self.call("is_link", path).and_then(|()| LocalFiles.is_link(path))
+    }
+
     fn remove_file(&self, path: &Path) -> io::Result<()> {
         self.call("remove_file", path).and_then(|()| LocalFiles.remove_file(path))
     }

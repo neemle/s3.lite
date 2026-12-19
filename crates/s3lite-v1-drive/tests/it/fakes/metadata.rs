@@ -136,6 +136,24 @@ impl MetadataFormat for FakeMetadata {
         journal.inline.push(InlineData { key, shard });
     }
 
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData]) {
+        for item in held {
+            let lost = !journal.inline.iter().any(|kept| kept.key == item.key);
+            if lost && journal.versions.iter().any(|entry| reads(journal, entry, &item.key)) {
+                journal.inline.push(item.clone());
+            }
+        }
+    }
+
+    fn protect_readers(&self, journal: &Journal, id: VersionId, incoming: Option<&[u8]>) -> Result<(), MetadataError> {
+        let held = journal.inline.iter().find(|item| item.key == id.0).filter(|item| !item.shard.is_empty());
+        let read = journal.versions.iter().filter(|entry| entry.listed.id != id).any(|entry| reads(journal, entry, &id.0));
+        match held {
+            Some(held) if read && incoming != Some(held.shard.as_slice()) => Err(MetadataError::Invalid("readers")),
+            _ => Ok(()),
+        }
+    }
+
     fn remember_remote(
         &self,
         replaced: &Version,
@@ -224,4 +242,11 @@ impl MetadataFormat for FakeMetadata {
     fn with_renamed_version(&self, _: &[u8], _: &FileInfo, _: bool) -> anyhow::Result<Renamed> {
         Err(anyhow::anyhow!("unused"))
     }
+}
+
+/// Whether the version reads the entry under the key: by its id, or through its data directory when it has no entry.
+fn reads(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bool {
+    let own = journal.inline.iter().any(|item| item.key == entry.listed.id.0);
+    let through = matches!(entry.version.data_dir(), Some(DataDirectory::Id(data)) if data.0 == key);
+    entry.listed.id.0 == key || (through && !own)
 }

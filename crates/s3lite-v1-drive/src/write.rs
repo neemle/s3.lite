@@ -162,9 +162,8 @@ impl V1Drive {
             Err(error) => return Err(from_metadata(error)),
         };
         let version = self.merged(&updatable(journal.find(version.id()))?.version, version)?;
-        let format = &self.formats.metadata;
-        let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
-        format.add(&mut journal, entry).map_err(from_metadata)?;
+        let entry = self.formats.metadata.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
+        self.put_entry(&mut journal, entry)?;
         let flush = Flush {
             contents: persist,
             directory: false,

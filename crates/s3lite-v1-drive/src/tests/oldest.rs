@@ -174,16 +174,6 @@ fn commit_over_them(rig: &Rig) {
     let _ = commit(rig, "k", version(1, 20), false, &live());
 }
 
-/// Whatever fails, a part is where it was or in the converted directory, and the record of the object is kept.
-fn parts_are_somewhere(rig: &Rig) {
-    for part in ["part.1", "part.2"] {
-        let here = rig.exists(&format!("bucket/k/{part}"));
-        let moved = rig.exists(&format!("bucket/k/legacy/{part}"));
-        assert!(here != moved, "{part}");
-    }
-    assert!(rig.exists("bucket/k/xl.json") || rig.exists("bucket/k/xl.meta"));
-}
-
 #[test]
 fn no_failure_of_a_commit_over_the_oldest_form_loses_a_part() {
     sweep(
@@ -193,7 +183,7 @@ fn no_failure_of_a_commit_over_the_oldest_form_loses_a_part() {
             parts_of_the_first_servers(rig);
         },
         commit_over_them,
-        parts_are_somewhere,
+        super::holes::reads,
     );
 }
 

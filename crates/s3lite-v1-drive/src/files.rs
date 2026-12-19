@@ -51,6 +51,12 @@ pub(crate) trait Files: Send + Sync {
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
 
+    /// Gives a file a second name; both stay valid.
+    fn hard_link(&self, from: &Path, to: &Path) -> io::Result<()>;
+
+    /// Whether the path itself is a symbolic link; what is not there is none.
+    fn is_link(&self, path: &Path) -> io::Result<bool>;
+
     fn remove_file(&self, path: &Path) -> io::Result<()>;
 
     fn remove_dir(&self, path: &Path) -> io::Result<()>;

@@ -1,12 +1,18 @@
 //! What a review of the drive found: data that could be lost, and objects of the oldest form.
 
-use super::fakes::{SYSTEM, data_dir_name, version};
+use super::fakes::{SYSTEM, data_dir_name, object, version};
 use super::records::{id, remove};
 use super::support::{Rig, abandoned, at, live};
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{DataDirectory, Deletion, DriveError, Location, Removing, UploadCommit, Version};
+use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, DriveError, Location, Removing, UploadCommit, Version, VersionId};
 
 const LEGACY: &[u8] = b"{\"legacy\"}";
+
+pub(super) fn next_null() -> Version {
+    let mut next = object(0, 20, 10);
+    next.data_dir = DataDirId([7; 16]);
+    Version::Object(Box::new(next))
+}
 
 pub(super) fn staging() -> String {
     format!("{SYSTEM}/tmp")
@@ -27,7 +33,7 @@ pub(super) fn commit(rig: &Rig, key: &str, version: Version, healing: bool, canc
         version,
         inline: None,
         healing,
-        free_version: None,
+        free_version: Some(VersionId([77; 16])),
     };
     rig.drive.commit_upload(request, cancel)
 }
@@ -114,7 +120,8 @@ fn an_overwrite_of_a_converted_version_is_taken_back() {
     };
     rig.drive.delete_version(at("k"), undo, &live()).unwrap();
     assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), LEGACY);
-    assert_eq!(std::fs::read(rig.path("bucket/k/legacy/part.1")).unwrap(), b"old");
+    assert_eq!(std::fs::read(rig.path("bucket/k/part.1")).unwrap(), b"old");
+    assert!(!rig.exists("bucket/k/legacy"));
     assert!(rig.drive.read_version(at("k"), None, false).is_ok());
 }
 

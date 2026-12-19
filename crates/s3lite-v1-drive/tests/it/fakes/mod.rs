@@ -19,21 +19,31 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
 pub const SYSTEM: &str = ".test.sys";
 
-/// Armed with `n`, it blows on the call after the next `n`.
+/// Armed with `n`, it blows on the call after the next `n`; one that crashes goes on blowing on every call after it.
 #[derive(Clone)]
-pub struct Fuse(Arc<(AtomicIsize, AtomicBool)>);
+pub struct Fuse(Arc<(AtomicIsize, AtomicBool, AtomicBool)>);
 
 impl Fuse {
     pub fn quiet() -> Self {
-        Self(Arc::new((AtomicIsize::new(-1), AtomicBool::new(false))))
+        Self(Arc::new((AtomicIsize::new(-1), AtomicBool::new(false), AtomicBool::new(false))))
     }
 
     pub fn arm(&self, calls: isize) {
+        self.0.2.store(false, Ordering::SeqCst);
         self.0.1.store(false, Ordering::SeqCst);
         self.0.0.store(calls, Ordering::SeqCst);
     }
 
+    /// Armed as `arm`, but nothing is called successfully after it blew, as when the process dies.
+    pub fn crash(&self, calls: isize) {
+        self.arm(calls);
+        self.0.2.store(true, Ordering::SeqCst);
+    }
+
     pub fn blows(&self) -> bool {
+        if self.0.2.load(Ordering::SeqCst) && self.0.1.load(Ordering::SeqCst) {
+            return true;
+        }
         if self.0.0.load(Ordering::SeqCst) < 0 {
             return false;
         }
