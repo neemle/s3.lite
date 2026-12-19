@@ -15,6 +15,23 @@ struct Failing {
     after: usize,
 }
 
+/// A file that is interrupted once, as soon as `at` bytes were read, and serves all of its bytes otherwise.
+struct InterruptedOnce {
+    data: Cursor<Vec<u8>>,
+    at: usize,
+    fired: bool,
+}
+
+impl AsyncRead for InterruptedOnce {
+    fn poll_read(mut self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        if !self.fired && self.data.position() as usize >= self.at {
+            self.fired = true;
+            return Poll::Ready(Err(std::io::ErrorKind::Interrupted.into()));
+        }
+        Pin::new(&mut self.data).poll_read(context, buffer)
+    }
+}
+
 impl AsyncRead for Failing {
     fn poll_read(mut self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let served = self.data.position() as usize;
@@ -27,6 +44,26 @@ impl AsyncRead for Failing {
         let result = Pin::new(&mut self.data).poll_read(context, &mut limited);
         buffer.put_slice(limited.filled());
         result
+    }
+}
+
+/// A file of zeros that fails after `after` bytes and remembers the largest room it was asked to fill at once.
+struct Probing {
+    served: usize,
+    after: usize,
+    largest: usize,
+}
+
+impl AsyncRead for Probing {
+    fn poll_read(mut self: Pin<&mut Self>, _: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        self.largest = self.largest.max(buffer.remaining());
+        if self.served >= self.after {
+            return Poll::Ready(Err(std::io::Error::other("the drive failed")));
+        }
+        let room = (self.after - self.served).min(buffer.remaining());
+        buffer.put_slice(&vec![0u8; room]);
+        self.served += room;
+        Poll::Ready(Ok(()))
     }
 }
 
@@ -133,6 +170,34 @@ async fn a_streaming_file_that_cannot_be_read_is_reported_as_the_old_code_report
     let unknown = (CHECK_PART_UNKNOWN, CHECK_PART_UNKNOWN);
     let corrupt = (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT);
     assert_eq!(seen, [(5, unknown), (34, corrupt), (36, unknown), (70, corrupt)]);
+}
+
+// A read of a shard that a signal interrupts is not read again: the shard is bitrot, as it was for the old verifier.
+#[tokio::test]
+async fn a_shard_read_that_is_interrupted_is_bitrot_of_the_shard() {
+    let file = framed(&data_of(10), 4);
+    let stream = || BitrotStreamSpec { want_size: file.len() as i64, part_size: 10, shard_size: 4, algo: HIGHWAY_HASH256_S };
+    let spec = BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
+    // in front of the bytes of the first shard, in front of those of the last
+    for at in [32usize, 68] {
+        let interrupted = || InterruptedOnce { data: Cursor::new(file.clone()), at, fired: false };
+        let old = bitrot_verify(&mut interrupted(), stream(), &[]).await;
+        let new = verify_stream(&mut interrupted(), file.len() as i64, &spec).await;
+        let codes = (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()));
+        assert_eq!(codes, (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT), "interrupted at {at}");
+    }
+}
+
+#[tokio::test]
+async fn a_shard_the_metadata_makes_huge_is_not_held_in_memory() {
+    // one shard of a mebibyte: a file of the size the metadata names, which fails half way through the shard
+    let shard_size = 1i64 << 20;
+    let size = shard_size + HASH_LENGTH as i64;
+    let spec = BitrotSpec { part_size: shard_size, algo: HIGHWAY_HASH256_S, sum: &[], shard_size };
+    let mut file = Probing { served: 0, after: size as usize / 2, largest: 0 };
+    let verified = verify_stream(&mut file, size, &spec).await;
+    assert_eq!(conv_part_err_to_int(verified.as_ref().err()), CHECK_PART_FILE_CORRUPT);
+    assert!(file.largest <= BUFFER_LENGTH, "the file was asked to fill {} bytes at once", file.largest);
 }
 
 fn old_sum(algo: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
