@@ -3,7 +3,7 @@
 
 mod fakes;
 
-use fakes::{FakeLayout, FakeMetadata, FakeShards, Fuse, data_dir_name, version};
+use fakes::{FakeLayout, FakeMetadata, FakeOldest, FakeShards, Fuse, data_dir_name, version};
 use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{DriveError, Location, Removing, UploadCommit, VersionId, WalkRequest};
 use s3lite_v1_drive::{DriveSettings, Formats, V1Drive};
@@ -23,7 +23,8 @@ fn open(root: &Path) -> V1Drive {
     let formats = Formats {
         layout: Arc::new(FakeLayout::new(fuse.clone())),
         metadata: Arc::new(FakeMetadata::new(fuse.clone())),
-        shards: Arc::new(FakeShards::new(fuse)),
+        shards: Arc::new(FakeShards::new(fuse.clone())),
+        oldest: Arc::new(FakeOldest::new(fuse)),
     };
     V1Drive::open(settings, formats).unwrap()
 }

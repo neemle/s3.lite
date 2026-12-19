@@ -2,6 +2,7 @@ use crate::files::Files;
 use crate::local::LocalFiles;
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_ports::ports::oldest::OldestFormat;
 use s3lite_ports::ports::shards::ShardFormat;
 use s3lite_stored_model::{DriveError, DriveId, DrivePosition, SystemPlace};
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ pub struct Formats {
     pub layout: Arc<dyn LayoutFormat>,
     pub metadata: Arc<dyn MetadataFormat>,
     pub shards: Arc<dyn ShardFormat>,
+    pub oldest: Arc<dyn OldestFormat>,
 }
 
 #[derive(Debug, Clone)]
@@ -36,6 +38,8 @@ pub struct V1Drive {
     pub(crate) formats: Formats,
     pub(crate) settings: DriveSettings,
     pub(crate) known_id: Mutex<Option<(Seen, DriveId)>>,
+    /// Whether the format record gave the drive the layout of the first servers, as of when it was last read.
+    pub(crate) known_layout: Mutex<Option<(Seen, bool)>>,
     pub(crate) counting: Mutex<()>,
 }
 
@@ -60,6 +64,7 @@ impl V1Drive {
             formats,
             settings,
             known_id: Mutex::new(None),
+            known_layout: Mutex::new(None),
             counting: Mutex::new(()),
         };
         drive.prepare()?;

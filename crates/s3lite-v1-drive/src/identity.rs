@@ -2,7 +2,7 @@
 
 use crate::drive::{V1Drive, locked};
 use crate::errors::{found, from_io, from_layout, unless_missing};
-use s3lite_stored_model::{DriveError, DriveFormat, DriveId, StoredEntry, SystemPlace};
+use s3lite_stored_model::{DriveError, DriveFormat, DriveId, Distribution, StoredEntry, SystemPlace};
 use std::io::{self, ErrorKind};
 use std::path::Path;
 use uuid::Uuid;
@@ -140,6 +140,26 @@ impl V1Drive {
         self.check_position(&format)?;
         *known = Some((seen, format.this.clone()));
         Ok(format.this)
+    }
+
+    /// Whether the format record names the distribution of the first servers, the only drives that can still hold an
+    /// object of the oldest form. An unformatted drive does not.
+    pub(crate) fn first_layout(&self) -> Result<bool, DriveError> {
+        let path = self.system(SystemPlace::FormatRecord);
+        let Some(info) = found(self.files.info(&path))? else {
+            return Ok(false);
+        };
+        let seen = (info.modified, info.length);
+        let mut known = locked(&self.known_layout);
+        if let Some((before, first)) = known.as_ref()
+            && *before == seen
+        {
+            return Ok(*first);
+        }
+        let format = self.load_format()?;
+        let first = format.is_some_and(|format| Distribution::named(&format.distribution) == Some(Distribution::Crc32));
+        *known = Some((seen, first));
+        Ok(first)
     }
 
     /// Unformatted, or healing has left its progress file.

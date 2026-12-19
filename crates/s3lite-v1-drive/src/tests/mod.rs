@@ -18,6 +18,7 @@ mod parity_records;
 mod parity_tier;
 mod parts;
 mod records;
+mod review;
 mod updates;
 mod volumes;
 mod walk;

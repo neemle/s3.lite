@@ -72,7 +72,7 @@ fn a_commit_is_taken_back() {
     commit(&rig, "k", next_null()).unwrap();
     let undo = Deletion::Remove {
         id: VersionId([0; 16]),
-        restore: Some(DataDirId([100; 16])),
+        restore: Some(DataDirectory::Id(DataDirId([100; 16]))),
         free_version: None,
     };
     rig.drive.delete_version(at("k"), undo, &live()).unwrap();
@@ -125,15 +125,6 @@ fn a_moved_null_version_leaves_a_free_version() {
     commit(&rig, "k", next_null()).unwrap();
     let latest = rig.drive.read_version(at("k"), None, false).unwrap();
     assert_eq!(latest.versions, 1);
-}
-
-#[test]
-fn an_object_of_the_oldest_form_is_refused() {
-    let rig = Rig::new();
-    rig.put("bucket/k/xl.json", b"{}");
-    assert_eq!(commit(&rig, "k", version(0, 10)), Err(DriveError::OlderForm));
-    rig.put("bucket/k/xl.meta", b"garbage");
-    assert_eq!(commit(&rig, "k", version(0, 10)), Ok(None));
 }
 
 #[test]

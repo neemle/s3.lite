@@ -1,4 +1,5 @@
 use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
+use s3lite_ports::ports::oldest::OldestFormat;
 use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
@@ -34,6 +35,12 @@ impl V1MetadataFormat {
             naming: &self.naming,
             now_ns: (self.clock)(),
         }
+    }
+}
+
+impl OldestFormat for V1MetadataFormat {
+    fn convert(&self, text: &[u8], converted: bool) -> Result<Journal, MetadataError> {
+        crate::oldest::convert(&self.sealer(), text, converted)
     }
 }
 

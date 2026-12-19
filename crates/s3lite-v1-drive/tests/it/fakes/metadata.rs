@@ -20,7 +20,7 @@ fn on_drive(version: &Version) -> bool {
     !moved || restored
 }
 
-fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
+pub fn entry_of(version: Version, writer_stamp: u64) -> VersionEntry {
     let free = version.system().iter().any(|(key, _)| key == b"free");
     VersionEntry {
         listed: Listed::of(&version),

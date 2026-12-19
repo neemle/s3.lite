@@ -4,6 +4,7 @@ use crate::drive::V1Drive;
 use crate::errors::{found, from_layout};
 use crate::files::Entry;
 use crate::paths::check_path;
+use crate::records::Form;
 use s3lite_stored_model::{DriveError, ObjectFile, StoredEntry, WalkEntry, WalkKind, WalkRequest};
 use std::path::{Path, PathBuf};
 
@@ -47,16 +48,18 @@ fn order(child: &Child) -> (&str, bool) {
 }
 
 impl V1Drive {
-    /// Whether a tree can hold a key: anything but data files in data directories.
-    fn can_hold_key(&self, directory: &Path, in_data: bool) -> bool {
+    /// Whether a tree can hold a key: anything but data files in data directories. A file of the oldest form makes a
+    /// key only where `oldest` says it may exist.
+    fn can_hold_key(&self, directory: &Path, in_data: bool, oldest: bool) -> bool {
         let Ok(entries) = self.files.entries(directory) else {
             return true;
         };
         entries.iter().any(|entry| match self.formats.layout.entry(&entry.name) {
-            StoredEntry::Record | StoredEntry::OldestRecord => true,
+            StoredEntry::Record => true,
+            StoredEntry::OldestRecord => oldest,
             kind if entry.directory => {
                 let data = matches!(kind, StoredEntry::DataDirectory(_) | StoredEntry::ConvertedData);
-                self.can_hold_key(&directory.join(&entry.name), data)
+                self.can_hold_key(&directory.join(&entry.name), data, oldest)
             }
             kind => !(in_data && kind == StoredEntry::DataFile),
         })
@@ -64,22 +67,33 @@ impl V1Drive {
 
     /// Reports an object unless its record cannot be read.
     fn report(&self, walk: &mut Walk<'_, '_>, directory: &str, name: String, kind: WalkKind) -> Result<(), DriveError> {
-        let record = self.file_of(&walk.volume, directory, ObjectFile::Record)?;
-        let Ok(Some(bytes)) = self.load(&record) else {
+        let Some((bytes, form)) = self.raw(&walk.volume, directory)? else {
             return Ok(());
         };
-        let decoded = self.formats.metadata.decode(&bytes);
-        let visible = decoded.is_ok_and(|journal| journal.versions.iter().any(|entry| !entry.flags.free_version));
+        let journal = self.read_form(&bytes, form, false);
+        let visible = journal.as_ref().is_ok_and(|journal| journal.versions.iter().any(|entry| !entry.flags.free_version));
         walk.objects += usize::from(visible);
-        let record = self.without_data(bytes)?;
+        // a record of the oldest form is reported in the current one; text that does not parse is reported as it lies
+        let record = match (form, journal) {
+            (Form::Current, _) => self.without_data(bytes)?,
+            (_, Ok(journal)) => self.encode(&journal)?,
+            (_, Err(_)) => bytes,
+        };
         (walk.emit)(WalkEntry { name, kind, record })
     }
 
     fn child(&self, walk: &Walk<'_, '_>, above: &str, stored: String) -> Result<Option<Child>, DriveError> {
         let record = self.file_of(&walk.volume, &format!("{above}{stored}"), ObjectFile::Record)?;
-        let Ok(present) = found(self.files.info(&record)) else {
+        let Ok(mut present) = found(self.files.info(&record)) else {
             return Ok(None);
         };
+        if present.is_none() && self.first_layout()? {
+            let oldest = self.file_of(&walk.volume, &format!("{above}{stored}"), ObjectFile::OldestRecord)?;
+            let Ok(oldest) = found(self.files.info(&oldest)) else {
+                return Ok(None);
+            };
+            present = oldest;
+        }
         if present.is_none() {
             let name = format!("{stored}/");
             let kind = WalkKind::Prefix;
@@ -117,7 +131,7 @@ impl V1Drive {
         if child.kind != WalkKind::Prefix {
             return self.report(walk, &directory, name, child.kind);
         }
-        if !self.can_hold_key(&walk.volume.join(&directory), false) {
+        if !self.can_hold_key(&walk.volume.join(&directory), false, self.first_layout()?) {
             return Ok(());
         }
         (walk.emit)(WalkEntry {
@@ -136,7 +150,8 @@ impl V1Drive {
         let Some(entries) = found(self.files.entries(&walk.volume.join(above)))? else {
             return Ok(());
         };
-        let is_object = entries.iter().any(|entry| !entry.directory && self.is_record(&entry.name));
+        let oldest = self.first_layout()?;
+        let is_object = entries.iter().any(|entry| !entry.directory && self.is_record(&entry.name, oldest));
         if let Some(directory) = above.strip_suffix('/').filter(|_| is_object) {
             let name = self.formats.layout.object_key(directory);
             return self.report(walk, directory, name, WalkKind::Object);
@@ -150,8 +165,13 @@ impl V1Drive {
         Ok(())
     }
 
-    fn is_record(&self, name: &str) -> bool {
-        self.formats.layout.entry(name) == StoredEntry::Record
+    /// Whether the name is that of a record; the oldest form counts only where `oldest` says it may exist.
+    fn is_record(&self, name: &str, oldest: bool) -> bool {
+        match self.formats.layout.entry(name) {
+            StoredEntry::Record => true,
+            StoredEntry::OldestRecord => oldest,
+            _ => false,
+        }
     }
 
     /// The directory to walk, ending in `/` unless it is the volume.

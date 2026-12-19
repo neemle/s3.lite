@@ -8,16 +8,30 @@ use std::path::Path;
 use uuid::Uuid;
 
 impl V1Drive {
-    /// Moves a file or a tree to the trash; what is not there is already gone.
+    /// Moves a file or a tree to the trash; what is not there is already gone. A trash directory that is missing is
+    /// made, and what was to go into it is not left where it is.
     pub(crate) fn discard(&self, path: &Path, immediate: bool) -> Result<(), DriveError> {
         let entry = self.system(SystemPlace::TrashEntry(Uuid::new_v4().into_bytes()));
         match self.files.rename(path, &entry) {
-            Ok(()) if immediate => self.destroy(&entry),
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Ok(()) => self.emptied(&entry, immediate),
+            Err(error) if error.kind() == ErrorKind::NotFound => self.discard_again(path, &entry, immediate),
             Err(error) if error.kind() == ErrorKind::StorageFull => self.destroy(path),
             Err(error) => Err(from_io(&error)),
         }
+    }
+
+    /// The rename found nothing: either the path is gone, or the trash has no directory for the entry.
+    fn discard_again(&self, path: &Path, entry: &Path, immediate: bool) -> Result<(), DriveError> {
+        if found(self.files.info(path))?.is_none() {
+            return Ok(());
+        }
+        self.make_parent(entry)?;
+        unless_missing(self.files.rename(path, entry))?;
+        self.emptied(entry, immediate)
+    }
+
+    fn emptied(&self, entry: &Path, immediate: bool) -> Result<(), DriveError> {
+        if immediate { self.destroy(entry) } else { Ok(()) }
     }
 
     /// Removes a file or a tree for good.

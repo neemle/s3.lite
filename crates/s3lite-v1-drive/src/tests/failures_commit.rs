@@ -5,7 +5,7 @@ use super::fakes::{SYSTEM, data_dir_name, marker, moved_version, object, version
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{
-    DataDirId, Deletion, Location, ObjectDeletions, UploadCommit, Version, VersionId, WalkRequest,
+    DataDirId, DataDirectory, Deletion, Location, ObjectDeletions, UploadCommit, Version, VersionId, WalkRequest,
 };
 
 fn staged_commit(rig: &Rig) {
@@ -51,7 +51,7 @@ fn taking_a_commit_back() {
     let act: fn(&Rig) = |rig| {
         let undo = Deletion::Remove {
             id: VersionId([0; 16]),
-            restore: Some(DataDirId([9; 16])),
+            restore: Some(DataDirectory::Id(DataDirId([9; 16]))),
             free_version: None,
         };
         let _ = rig.drive.delete_version(at("a/k"), undo, &live());

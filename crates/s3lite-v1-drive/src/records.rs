@@ -3,7 +3,7 @@
 use crate::drive::V1Drive;
 use crate::errors::{found, from_layout, from_metadata};
 use s3lite_stored_model::{
-    DataDirectory, DriveError, InlineData, Journal, Location, MetadataError, ObjectFile, PartHome, Version,
+    DataDirId, DataDirectory, DriveError, InlineData, Journal, Location, MetadataError, ObjectFile, PartHome, Version,
     VersionId,
 };
 use std::path::{Path, PathBuf};
@@ -39,6 +39,22 @@ pub(crate) fn absent(id: VersionId) -> DriveError {
 /// Whether a record is text of the oldest form.
 pub(crate) fn oldest_form(record: &[u8]) -> bool {
     record.iter().find(|byte| !byte.is_ascii_whitespace()) == Some(&b'{')
+}
+
+/// How the record of an object is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Form {
+    Current,
+    /// Text of the oldest form where a record belongs.
+    Text,
+    /// The file of the oldest form, beside no record: only a drive laid out as the first servers laid theirs has one.
+    File,
+}
+
+/// The record of an object as it lies, and what it holds.
+pub(crate) struct Held {
+    pub journal: Journal,
+    pub form: Form,
 }
 
 /// An object directory of a volume that exists.
@@ -84,8 +100,42 @@ impl V1Drive {
         self.formats.metadata.encode(journal).map_err(from_metadata)
     }
 
-    pub(crate) fn journal(&self, record: &Path) -> Result<Option<Journal>, DriveError> {
-        self.load(record)?.map(|bytes| self.decode(&bytes)).transpose()
+    /// The bytes of the record of an object, and their form, as they lie; a record of the oldest form is looked for
+    /// only on a drive that can hold one.
+    pub(crate) fn raw(&self, volume: &Path, path: &str) -> Result<Option<(Vec<u8>, Form)>, DriveError> {
+        if let Some(bytes) = self.load(&self.file_of(volume, path, ObjectFile::Record)?)? {
+            let form = if oldest_form(&bytes) { Form::Text } else { Form::Current };
+            return Ok(Some((bytes, form)));
+        }
+        if !self.first_layout()? {
+            return Ok(None);
+        }
+        let oldest = self.file_of(volume, path, ObjectFile::OldestRecord)?;
+        Ok(self.load(&oldest)?.map(|bytes| (bytes, Form::File)))
+    }
+
+    /// The journal of a record of the oldest form; text that does not parse is a damaged record.
+    pub(crate) fn convert(&self, text: &[u8], converted: bool) -> Result<Journal, DriveError> {
+        self.formats.oldest.convert(text, converted).map_err(from_metadata)
+    }
+
+    /// The journal of the bytes of a record of the form given; `converted` is for a record that a write keeps.
+    pub(crate) fn read_form(&self, bytes: &[u8], form: Form, converted: bool) -> Result<Journal, DriveError> {
+        match form {
+            Form::Current => self.decode(bytes),
+            Form::Text | Form::File => self.convert(bytes, converted),
+        }
+    }
+
+    /// The record of an object whichever form it lies in; `None` when there is none.
+    pub(crate) fn held(&self, object: &Object<'_>) -> Result<Option<Held>, DriveError> {
+        let Some((bytes, form)) = self.raw(&object.volume, object.at.path)? else {
+            return Ok(None);
+        };
+        Ok(Some(Held {
+            journal: self.read_form(&bytes, form, false)?,
+            form,
+        }))
     }
 
     /// The record a new version joins: one that cannot be read is replaced by a new one.
@@ -179,6 +229,20 @@ impl V1Drive {
                 Ok(name.filter(|name| !name.is_empty()).map(|name| volume.join(path).join(name)))
             }
         }
+    }
+
+    /// Where the record of an object is kept when a data directory is replaced: in the directory itself, whether it is
+    /// named by an identity or is the converted one; `None` for a name that is not one plain segment.
+    pub(crate) fn backup_of(&self, object: &Object<'_>, data: &DataDirectory) -> Result<Option<PathBuf>, DriveError> {
+        if let DataDirectory::Id(id) = data {
+            return self.file_of(&object.volume, object.at.path, ObjectFile::RecordBackup(*id)).map(Some);
+        }
+        let Some(directory) = self.data_directory(&object.volume, object.at.path, data)? else {
+            return Ok(None);
+        };
+        // the layout names the backup of an identity: the last segment is the name of every backup
+        let sample = self.file_of(&object.volume, object.at.path, ObjectFile::RecordBackup(DataDirId([0; 16])))?;
+        Ok(Path::new(&sample).file_name().map(|name| directory.join(name)))
     }
 
     /// Moves data no version needs to the trash. The record no longer names it, so what cannot be moved is left.

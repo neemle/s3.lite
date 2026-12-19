@@ -50,7 +50,7 @@ fn an_inline_overwrite_keeps_the_previous_record() {
     assert_eq!(std::fs::read(rig.path(&backup)).unwrap(), before);
     let undo = Deletion::Remove {
         id: VersionId([0; 16]),
-        restore: Some(DataDirId([100; 16])),
+        restore: Some(DataDirectory::Id(DataDirId([100; 16]))),
         free_version: None,
     };
     rig.drive.delete_version(at("k"), undo, &live()).unwrap();
@@ -102,6 +102,8 @@ fn a_global_sync_follows_a_commit_when_asked() {
     rig.drive.commit_upload(request.clone(), &live()).unwrap();
     assert!(!rig.logged().iter().any(|call| call.starts_with("sync_file_systems")));
     rig.forget_log();
+    // the other drive has stand-ins of its own, which cannot read what the first one wrote
+    std::fs::remove_file(rig.path("bucket/k/xl.meta")).unwrap();
     drive.commit_upload(request, &live()).unwrap();
     let calls = rig.logged();
     let record = calls.iter().position(|call| call.starts_with("rename ") && call.ends_with("k/xl.meta"));

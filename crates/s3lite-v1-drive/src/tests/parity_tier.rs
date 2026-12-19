@@ -232,8 +232,9 @@ fn an_expiry_succeeds_without_change_where_nothing_was_restored() {
     assert_eq!(absent, Err(DriveError::VersionNotFound));
     let unnamed = rig.drive.delete_version(at("n"), expire(0), &live());
     assert_eq!(unnamed, Err(DriveError::FileNotFound));
-    for (key, file) in [("old", "xl.json"), ("json", "xl.meta")] {
-        rig.put(&format!("bucket/{key}/{file}"), b"{}");
+    let first = Rig::first();
+    for (rig, key, file) in [(&first, "old", "xl.json"), (&rig, "json", "xl.meta")] {
+        rig.put(&format!("bucket/{key}/{file}"), b"{\"legacy\"}");
         assert_eq!(rig.drive.delete_version(at(key), expire(1), &live()), Ok(()));
         assert!(rig.exists(&format!("bucket/{key}/{file}")));
     }

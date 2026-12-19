@@ -2,7 +2,7 @@
 
 use crate::drive::V1Drive;
 use crate::errors::{from_io, from_metadata};
-use crate::records::{Object, directories};
+use crate::records::{Form, Object, directories};
 use crate::write::Flush;
 use s3lite_stored_model::{
     DataDirectory, DriveError, Journal, Location, MetadataError, StoredEntry, Version, VersionId, VersionKind,
@@ -50,7 +50,10 @@ impl V1Drive {
 
     pub(crate) fn clean(&self, at: Location<'_>, cancel: &AtomicBool) -> Result<(), DriveError> {
         let object = self.object(at)?;
-        let bytes = self.load(&self.record_of(&object)?)?.ok_or(DriveError::FileNotFound)?;
+        let (bytes, form) = self.raw(&object.volume, at.path)?.ok_or(DriveError::FileNotFound)?;
+        if form != Form::Current {
+            return Ok(());
+        }
         let mut journal = match self.formats.metadata.decode(&bytes) {
             Ok(journal) => journal,
             Err(MetadataError::Unrecognized) => return Ok(()),

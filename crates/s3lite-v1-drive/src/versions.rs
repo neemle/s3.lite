@@ -2,7 +2,7 @@
 
 use crate::drive::V1Drive;
 use crate::errors::{found, from_metadata, from_shards};
-use crate::records::Object;
+use crate::records::{Form, Object};
 use s3lite_stored_model::{
     DriveError, Journal, Location, ObjectFile, ObjectVersion, PartHome, ReadVersion, ShardGeometry, Version,
     VersionEntry, VersionId,
@@ -125,8 +125,8 @@ impl V1Drive {
         with_data: bool,
     ) -> Result<ReadVersion, DriveError> {
         let object = self.object(at)?;
-        let journal = self.journal(&self.record_of(&object)?)?;
-        let journal = journal.ok_or(match id {
+        let held = self.held(&object)?;
+        let journal = held.map(|held| held.journal).ok_or(match id {
             Some(_) => DriveError::VersionNotFound,
             None => DriveError::FileNotFound,
         })?;
@@ -153,7 +153,10 @@ impl V1Drive {
 
     pub(crate) fn record(&self, at: Location<'_>, with_data: bool) -> Result<Vec<u8>, DriveError> {
         let object = self.object(at)?;
-        let bytes = self.load(&self.record_of(&object)?)?.ok_or(DriveError::FileNotFound)?;
+        let (bytes, form) = self.raw(&object.volume, at.path)?.ok_or(DriveError::FileNotFound)?;
+        if form != Form::Current {
+            return self.encode(&self.convert(&bytes, false)?);
+        }
         if with_data {
             return Ok(bytes);
         }

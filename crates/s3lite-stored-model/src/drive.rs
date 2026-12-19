@@ -1,6 +1,6 @@
 //! What is asked of one drive and what it answers, as values no on-disk format owns.
 
-use crate::version::{DataDirId, DeleteMarker, Entries, Version, VersionId};
+use crate::version::{DataDirectory, DeleteMarker, Entries, Version, VersionId};
 use std::time::SystemTime;
 
 /// A volume and a `/`-separated path inside it.
@@ -80,12 +80,12 @@ pub struct UploadCommit<'name> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Deletion {
-    /// Removes a version. `restore` names a replaced data directory whose record copy comes back when nothing else
-    /// remains, which takes an upload commit back.
+    /// Removes a version. `restore` names a replaced data directory (the converted one of an object of the oldest form
+    /// included) whose record copy comes back when nothing else remains, which takes an upload commit back.
     /// `free_version` is the identity of the free version kept of a remote object; `None` asks to keep none.
     Remove {
         id: VersionId,
-        restore: Option<DataDirId>,
+        restore: Option<DataDirectory>,
         free_version: Option<VersionId>,
     },
     /// Adds a delete marker; `create` allows it for an object without a record. A marker that replaces a version is

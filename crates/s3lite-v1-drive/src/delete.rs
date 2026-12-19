@@ -2,12 +2,12 @@
 
 use crate::drive::V1Drive;
 use crate::errors::{from_io, from_metadata};
-use crate::records::{Object, absent, alive, directories, dropped, oldest_form};
+use crate::records::{Form, Object, absent, alive, directories, dropped};
 use crate::tier::Tiered;
 use crate::write::Flush;
 use s3lite_stored_model::{
-    DataDirId, DataDirectory, DeleteMarker, Deletion, DriveError, Journal, Location, NewVersion, ObjectDeletions,
-    ObjectFile, Version, VersionId,
+    DataDirectory, DeleteMarker, Deletion, DriveError, Journal, Location, NewVersion, ObjectDeletions, Version,
+    VersionId,
 };
 use std::sync::atomic::AtomicBool;
 
@@ -24,7 +24,7 @@ const RECORD_AND_DIRECTORY: Flush = Flush {
 /// A version to remove by itself.
 struct Unwanted {
     id: VersionId,
-    restore: Option<DataDirId>,
+    restore: Option<DataDirectory>,
     free: Option<VersionId>,
 }
 
@@ -40,7 +40,7 @@ struct Change {
     journal: Journal,
     /// The data directories its versions referred to before.
     before: Vec<DataDirectory>,
-    restore: Option<DataDirId>,
+    restore: Option<DataDirectory>,
     /// Data a version still names, that is to go all the same.
     expired: Vec<DataDirectory>,
     flush: Flush,
@@ -69,8 +69,8 @@ impl V1Drive {
     }
 
     /// Brings back the record kept in a replaced data directory.
-    fn restore(&self, object: &Object<'_>, data: DataDirId, cancel: &AtomicBool) -> Result<(), DriveError> {
-        let backup = self.file_of(&object.volume, object.at.path, ObjectFile::RecordBackup(data))?;
+    fn restore(&self, object: &Object<'_>, data: &DataDirectory, cancel: &AtomicBool) -> Result<(), DriveError> {
+        let backup = self.backup_of(object, data)?.ok_or(DriveError::InvalidArgument)?;
         let record = self.record_of(object)?;
         alive(cancel)?;
         self.files.rename(&backup, &record).map_err(|error| from_io(&error))
@@ -81,7 +81,7 @@ impl V1Drive {
         let emptied = change.journal.versions.is_empty();
         match (emptied, change.restore) {
             (false, _) => self.replace_record(object, &change.journal, change.flush, cancel)?,
-            (true, Some(data)) => self.restore(object, data, cancel)?,
+            (true, Some(data)) => self.restore(object, &data, cancel)?,
             (true, None) => {
                 let record = self.record_of(object)?;
                 alive(cancel)?;
@@ -99,8 +99,11 @@ impl V1Drive {
     fn remove_one(&self, at: Location<'_>, unwanted: Unwanted, cancel: &AtomicBool) -> Result<(), DriveError> {
         let Unwanted { id, restore, free } = unwanted;
         let object = self.object(at)?;
-        let journal = self.journal(&self.record_of(&object)?)?;
-        let mut journal = journal.ok_or_else(|| absent(id))?;
+        let held = self.held(&object)?.ok_or_else(|| absent(id))?;
+        if held.form == Form::File {
+            return self.remove_oldest(&object);
+        }
+        let mut journal = held.journal;
         let before = directories(&journal);
         if !self.take(&mut journal, id, free)? {
             return Err(DriveError::VersionNotFound);
@@ -126,8 +129,10 @@ impl V1Drive {
         let Marking { marker, create, free } = marking;
         let object = self.object(at)?;
         // A record that cannot be read is not replaced by a deletion.
-        if self.journal(&self.record_of(&object)?)?.is_none() && !create {
-            return Err(absent(marker.id));
+        match self.held(&object)? {
+            None if !create => return Err(absent(marker.id)),
+            Some(held) if held.form == Form::File && !create => return self.remove_oldest(&object),
+            _ => {}
         }
         let write = NewVersion {
             version: Version::DeleteMarker(marker),
@@ -148,8 +153,8 @@ impl V1Drive {
         cancel: &AtomicBool,
     ) -> Result<(), DriveError> {
         let object = self.object(at)?;
-        let journal = self.journal(&self.record_of(&object)?)?;
-        let mut journal = journal.ok_or_else(|| absent(id))?;
+        let held = self.held(&object)?.ok_or_else(|| absent(id))?;
+        let mut journal = held.journal;
         let before = directories(&journal);
         let expired = match change(&mut journal)? {
             Tiered::Missing => return Err(DriveError::VersionNotFound),
@@ -166,13 +171,18 @@ impl V1Drive {
         self.settle(&object, change, cancel)
     }
 
-    /// Whether the object is known only by a record of another form, which holds no restored copy.
-    fn older_form(&self, at: Location<'_>) -> Result<bool, DriveError> {
+    /// Removes an object that has only a record of the oldest form, with all that it holds: there is no version of it to
+    /// take out by itself.
+    fn remove_oldest(&self, object: &Object<'_>) -> Result<(), DriveError> {
+        self.discard(&object.directory(), false)?;
+        self.prune_above(&object.directory(), &object.volume);
+        Ok(())
+    }
+
+    /// Whether the record of the object is of the oldest form, which holds no restored copy.
+    fn holds_oldest(&self, at: Location<'_>) -> Result<bool, DriveError> {
         let object = self.object(at)?;
-        let Some(bytes) = self.load(&self.record_of(&object)?)? else {
-            return self.has_oldest(&object);
-        };
-        Ok(oldest_form(&bytes))
+        Ok(matches!(self.raw(&object.volume, at.path)?, Some((_, Form::Text | Form::File))))
     }
 
     pub(crate) fn remove_version(
@@ -196,7 +206,7 @@ impl V1Drive {
                 self.tier_one(at, id, |journal| self.transit(journal, id, system), cancel)
             }
             Deletion::ExpireRestored { id } => {
-                if self.older_form(at)? {
+                if self.holds_oldest(at)? {
                     return Ok(());
                 }
                 self.tier_one(at, id, |journal| self.expire(journal, id), cancel)
@@ -232,12 +242,15 @@ impl V1Drive {
     fn delete_object(&self, volume: &str, request: ObjectDeletions, cancel: &AtomicBool) -> Result<(), DriveError> {
         let at = Location::new(volume, &request.path);
         let object = self.object(at)?;
-        let stored = self.journal(&self.record_of(&object)?)?;
+        let stored = self.held(&object)?;
         let creates = |deletion: &Deletion| matches!(deletion, Deletion::Mark { create: true, .. });
         if stored.is_none() && !request.deletions.iter().any(creates) {
             return Err(DriveError::FileNotFound);
         }
-        let mut journal = stored.unwrap_or_default();
+        if stored.as_ref().is_some_and(|held| held.form == Form::File) {
+            return self.remove_oldest(&object);
+        }
+        let mut journal = stored.map(|held| held.journal).unwrap_or_default();
         let before = directories(&journal);
         let mut done = Done::default();
         for deletion in request.deletions {

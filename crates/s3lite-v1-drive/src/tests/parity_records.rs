@@ -10,7 +10,7 @@ use s3lite_stored_model::{
     VersionId, VersionKind,
 };
 
-const JSON: &[u8] = b" {\"version\":\"1.0.1\"}";
+const JSON: &[u8] = b"{\"legacy\"}";
 
 fn commit(drive: &V1Drive, inline: Option<&[u8]>) -> Result<(), DriveError> {
     let request = UploadCommit {
@@ -28,14 +28,11 @@ fn commit(drive: &V1Drive, inline: Option<&[u8]>) -> Result<(), DriveError> {
 fn a_json_record_is_replaced_by_a_write_and_kept_by_all_else() {
     let rig = Rig::new();
     rig.put("bucket/k/xl.meta", JSON);
-    assert_eq!(commit(&rig.drive, Some(b"x")), Err(DriveError::OlderForm));
     let updated = rig.drive.update_version(at("k"), version(1, 10), true, &live());
     assert_eq!(updated, Err(DriveError::VersionNotFound));
     assert_eq!(rig.drive.remove_unreferenced(at("k"), &live()), Ok(()));
-    for deletion in [remove(1), mark(1, true)] {
-        let deleted = rig.drive.delete_version(at("k"), deletion, &live());
-        assert_eq!(deleted, Err(DriveError::FileCorrupt));
-    }
+    let deleted = rig.drive.delete_version(at("k"), remove(1), &live());
+    assert_eq!(deleted, Err(DriveError::VersionNotFound));
     assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), JSON);
     let write = NewVersion {
         version: version(1, 10),
@@ -126,9 +123,9 @@ fn a_failed_commit_is_followed_by_the_global_sync_too() {
         ..settings(rig.path(""))
     };
     let drive = V1Drive::open_on(rig.files.clone(), synced, super::support::formats(&rig.fuse)).unwrap();
-    rig.put("bucket/k/xl.json", b"{}");
+    rig.put("bucket/k/xl.meta", b"garbage");
     rig.forget_log();
-    assert_eq!(commit(&drive, None), Err(DriveError::OlderForm));
+    assert_eq!(commit(&drive, None), Err(DriveError::FileCorrupt));
     assert!(rig.logged().iter().any(|call| call == "sync_file_systems"));
     assert!(read(&rig, "k", 1).is_err());
 }

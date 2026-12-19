@@ -1,4 +1,4 @@
-use super::fakes::{FakeLayout, FakeMetadata, FakeShards, Fuse, SYSTEM};
+use super::fakes::{FakeLayout, FakeMetadata, FakeOldest, FakeShards, Fuse, SYSTEM};
 use crate::files::{Entry, Files, Info, Mode};
 use crate::local::LocalFiles;
 use crate::{DriveSettings, Formats, V1Drive};
@@ -123,6 +123,7 @@ pub fn formats(fuse: &Fuse) -> Formats {
         layout: Arc::new(FakeLayout::new(fuse.clone())),
         metadata: Arc::new(FakeMetadata::new(fuse.clone())),
         shards: Arc::new(FakeShards::new(fuse.clone())),
+        oldest: Arc::new(FakeOldest::new(fuse.clone())),
     }
 }
 
@@ -150,9 +151,18 @@ pub fn put_file(path: &Path, bytes: &[u8]) {
 
 impl Rig {
     pub fn new() -> Self {
+        Self::formatted(b"drive:a")
+    }
+
+    /// A drive that is laid out as the first servers laid theirs, which may still hold objects of the oldest form.
+    pub fn first() -> Self {
+        Self::formatted(b"drive:a;CRCMOD")
+    }
+
+    fn formatted(format: &[u8]) -> Self {
         let base = tempfile::tempdir().unwrap();
         let root = base.path().join("drive");
-        put_file(&root.join(SYSTEM).join("format.json"), b"drive:a");
+        put_file(&root.join(SYSTEM).join("format.json"), format);
         let fuse = Fuse::quiet();
         let files = faulty(&fuse);
         let drive = V1Drive::open_on(files.clone(), settings(root), formats(&fuse)).unwrap();

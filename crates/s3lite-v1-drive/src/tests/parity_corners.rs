@@ -6,11 +6,11 @@ use super::records::{id, old_form, read};
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
 use s3lite_stored_model::{
-    DataDirId, Deletion, DriveError, Location, MetadataError, ObjectDeletions, UnreadableVersion, UploadCommit,
+    DataDirId, DataDirectory, Deletion, DriveError, Location, MetadataError, ObjectDeletions, UnreadableVersion, UploadCommit,
     Version, VersionId, VersionKind,
 };
 
-fn commit_over_converted(rig: &Rig) -> Result<(), DriveError> {
+fn commit_over_converted(rig: &Rig) -> Result<Option<DataDirectory>, DriveError> {
     let mut next = object(0, 40, 10);
     next.data_dir = DataDirId([7; 16]);
     let volume = format!("{SYSTEM}/tmp");
@@ -22,7 +22,7 @@ fn commit_over_converted(rig: &Rig) -> Result<(), DriveError> {
         healing: false,
         free_version: None,
     };
-    rig.drive.commit_upload(request, &live()).map(|replaced| assert_eq!(replaced, None))
+    rig.drive.commit_upload(request, &live())
 }
 
 fn converted(rig: &Rig) {
@@ -31,10 +31,11 @@ fn converted(rig: &Rig) {
 }
 
 #[test]
-fn a_converted_directory_that_is_not_here_is_not_named() {
+fn a_converted_directory_that_is_not_here_is_made_for_the_copy() {
     let rig = Rig::new();
     converted(&rig);
-    assert_eq!(commit_over_converted(&rig), Ok(()));
+    let named = Some(DataDirectory::Named(b"legacy".to_vec()));
+    assert_eq!(commit_over_converted(&rig), Ok(named));
     let act: fn(&Rig) = |rig| {
         let _ = commit_over_converted(rig);
     };

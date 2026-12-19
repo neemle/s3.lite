@@ -14,6 +14,7 @@ mod merge;
 mod merge_alike;
 mod revision_alike;
 mod older;
+mod oldest;
 mod reading;
 mod reading_support;
 mod reindexing;

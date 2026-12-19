@@ -144,16 +144,23 @@ fn a_tree_that_cannot_hold_a_key_is_no_prefix() {
     rig.put("bucket/stray/part.1", b"x");
     rig.put("bucket/oldest/xl.json", b"x");
     rig.put("bucket/plain", b"x");
-    assert_eq!(names(&rig, &request("")), ["oldest/", "stray/"]);
+    assert_eq!(names(&rig, &request("")), ["stray/"]);
 }
 
 #[test]
-fn a_record_that_cannot_be_read_is_skipped() {
+fn a_record_that_is_empty_or_garbage_is_listed_as_found() {
     let rig = Rig::new();
     rig.put("bucket/blank/xl.meta", b"");
-    std::fs::create_dir_all(rig.path("bucket/dir/xl.meta")).unwrap();
     rig.put("bucket/broken/xl.meta", b"garbage");
     assert_eq!(names(&rig, &request("")), ["broken"]);
+}
+
+#[test]
+fn a_record_that_cannot_be_read_fails_the_walk_and_does_not_shorten_it() {
+    let rig = Rig::new();
+    rig.put("bucket/a/xl.meta", b"garbage");
+    std::fs::create_dir_all(rig.path("bucket/dir/xl.meta")).unwrap();
+    assert_eq!(walk(&rig, &request("")), Err(DriveError::FaultyDrive));
 }
 
 #[test]

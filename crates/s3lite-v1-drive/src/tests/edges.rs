@@ -43,7 +43,7 @@ fn commit(rig: &Rig, staged: &str, version: Version) -> Result<Option<DataDirect
 fn restore(byte: u8) -> Deletion {
     Deletion::Remove {
         id: VersionId([0; 16]),
-        restore: Some(DataDirId([byte; 16])),
+        restore: Some(DataDirectory::Id(DataDirId([byte; 16]))),
         free_version: None,
     }
 }
@@ -65,7 +65,7 @@ fn a_commit_needs_its_staging_volume_and_a_usable_data_directory() {
 }
 
 #[test]
-fn a_commit_over_a_converted_version_keeps_no_copy_of_the_record() {
+fn a_commit_over_a_converted_version_keeps_a_copy_of_the_record_in_its_directory() {
     let staged = format!("{SYSTEM}/tmp");
     for (name, replaced) in [(&b"legacy"[..], true), (b"../x", false)] {
         let rig = Rig::new();
@@ -74,7 +74,7 @@ fn a_commit_over_a_converted_version_keeps_no_copy_of_the_record() {
         rig.put(&format!("{staged}/u/{}/part.1", data_dir_name(100)), b"new");
         let answer = commit(&rig, &staged, version(0, 20)).unwrap();
         assert_eq!(answer, replaced.then(|| DataDirectory::Named(name.to_vec())));
-        assert!(!rig.exists("bucket/k/legacy/xl.meta.bkp"));
+        assert_eq!(rig.exists("bucket/k/legacy/xl.meta.bkp"), replaced);
     }
 }
 

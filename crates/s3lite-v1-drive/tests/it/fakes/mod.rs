@@ -4,11 +4,13 @@
 
 mod layout;
 mod metadata;
+mod oldest;
 mod shards;
 mod versions;
 
 pub use layout::FakeLayout;
 pub use metadata::{FakeMetadata, MOST_VERSIONS, TRANSITION};
+pub use oldest::{FakeOldest, OLDEST_TIME};
 pub use shards::FakeShards;
 pub use versions::{marker, moved_version, object, version};
 

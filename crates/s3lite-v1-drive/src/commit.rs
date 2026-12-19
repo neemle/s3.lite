@@ -4,10 +4,12 @@
 
 use crate::drive::V1Drive;
 use crate::errors::{found, from_io};
-use crate::records::{Object, directories, dropped, oldest_form};
+use crate::records::{Form, Object, alive, directories, dropped};
 use s3lite_stored_model::{
-    DataDirectory, DriveError, Journal, ObjectFile, PartHome, SystemPlace, UploadCommit, Version, VersionId,
+    DataDirectory, DriveError, Journal, ObjectFile, PartHome, StoredEntry, SystemPlace, UploadCommit, Version,
+    VersionId,
 };
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -43,26 +45,108 @@ fn arriving(journal: &Journal, id: VersionId) -> Option<DataDirectory> {
     held.and_then(|entry| entry.version.data_dir())
 }
 
+/// What an object held before a commit.
+struct Before {
+    /// The record as it lay, which the replaced data keeps a copy of.
+    record: Option<Vec<u8>>,
+    journal: Journal,
+    /// The files of the first servers that were moved into the converted directory.
+    moved: Vec<String>,
+}
+
 impl V1Drive {
-    pub(crate) fn has_oldest(&self, object: &Object<'_>) -> Result<bool, DriveError> {
+    /// An object that has only a record of the oldest form is made a record that holds its text, as the first step of
+    /// whatever is done to it next.
+    fn adopt_oldest(&self, object: &Object<'_>) -> Result<(), DriveError> {
         let oldest = self.file_of(&object.volume, object.at.path, ObjectFile::OldestRecord)?;
-        Ok(found(self.files.info(&oldest))?.is_some())
+        match self.files.rename(&oldest, &self.record_of(object)?) {
+            Ok(()) if self.settings.global_sync => Ok(self.files.sync_file_systems()),
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(from_io(&error)),
+        }
     }
 
-    /// An object that has only its record of the oldest form is converted by the reader of that form, not here.
-    fn refuse_oldest(&self, object: &Object<'_>) -> Result<(), DriveError> {
-        let present = found(self.files.info(&self.record_of(object)?))?.is_some();
-        if !present && self.has_oldest(object)? {
-            return Err(DriveError::OlderForm);
+    /// The files of the first servers that an object has: its parts. They go under the converted directory, where the
+    /// legacy version that stands for them reads them.
+    fn legacy_files(&self, object: &Object<'_>) -> Result<Vec<String>, DriveError> {
+        let entries = found(self.files.entries(&object.directory()))?.unwrap_or_default();
+        let files = entries.into_iter().filter(|entry| !entry.directory);
+        let layout = &self.formats.layout;
+        Ok(files.map(|entry| entry.name).filter(|name| layout.entry(name) == StoredEntry::DataFile).collect())
+    }
+
+    fn converted_directory(&self, object: &Object<'_>) -> Result<PathBuf, DriveError> {
+        let first = self.file_of(&object.volume, object.at.path, ObjectFile::Part(PartHome::Converted, 1))?;
+        Ok(first.parent().map(Path::to_path_buf).unwrap_or(first))
+    }
+
+    /// Moves the files into the converted directory; those moved are put back when one cannot be.
+    fn preserve(&self, object: &Object<'_>, names: Vec<String>) -> Result<Vec<String>, DriveError> {
+        if names.is_empty() {
+            return Ok(names);
         }
-        Ok(())
+        let converted = self.converted_directory(object)?;
+        self.files.make_dirs(&converted).map_err(|error| from_io(&error))?;
+        let mut moved = Vec::new();
+        for name in names {
+            let step = self.files.rename(&object.directory().join(&name), &converted.join(&name));
+            if let Err(error) = step {
+                self.move_back(object, &moved);
+                return Err(from_io(&error));
+            }
+            moved.push(name);
+        }
+        Ok(moved)
+    }
+
+    /// Puts files that were moved into the converted directory back; what cannot be moved back stays where it is.
+    fn move_back(&self, object: &Object<'_>, names: &[String]) {
+        let Ok(converted) = self.converted_directory(object) else {
+            return;
+        };
+        for name in names {
+            let _ = self.files.rename(&converted.join(name), &object.directory().join(name));
+        }
+        let _ = self.files.remove_dir(&converted);
+    }
+
+    /// What the object holds, whichever form it lies in. A record that cannot be read is the only account of its
+    /// versions: it is refused, and only a heal, which writes the object again from the other drives, drops it.
+    fn before(&self, object: &Object<'_>, healing: bool) -> Result<Before, DriveError> {
+        if self.raw(&object.volume, object.at.path)?.is_some_and(|(_, form)| form == Form::File) {
+            self.adopt_oldest(object)?;
+        }
+        let raw = self.raw(&object.volume, object.at.path)?;
+        let current = raw.as_ref().is_some_and(|(_, form)| *form == Form::Current);
+        let names = if current || !self.first_layout()? { Vec::new() } else { self.legacy_files(object)? };
+        let Some((bytes, form)) = raw else {
+            let moved = self.preserve(object, names)?;
+            return Ok(Before {
+                record: None,
+                journal: Journal::default(),
+                moved,
+            });
+        };
+        match self.read_form(&bytes, form, true) {
+            Ok(journal) => Ok(Before {
+                record: Some(bytes),
+                journal,
+                moved: self.preserve(object, names)?,
+            }),
+            Err(_) if healing => Ok(Before {
+                record: None,
+                journal: Journal::default(),
+                moved: Vec::new(),
+            }),
+            Err(_) => Err(DriveError::FileCorrupt),
+        }
     }
 
     /// A heal brings data that is already there, damaged; that goes first, with the data of a converted entry.
     fn make_way(&self, object: &Object<'_>, to: &Path) -> Result<(), DriveError> {
-        let home = ObjectFile::Part(PartHome::Converted, 1);
-        let converted = self.file_of(&object.volume, object.at.path, home)?;
-        self.discard(converted.parent().unwrap_or(&converted), false)?;
+        let converted = self.converted_directory(object)?;
+        self.discard(&converted, false)?;
         self.discard(to, false)
     }
 
@@ -96,13 +180,11 @@ impl V1Drive {
             let Some(directory) = self.data_directory(&object.volume, object.at.path, &data)? else {
                 continue;
             };
-            match (&data, &previous) {
-                (DataDirectory::Id(id), Some(previous)) => {
-                    let backup = self.file_of(&object.volume, object.at.path, ObjectFile::RecordBackup(*id))?;
-                    self.stage(&backup, previous, true)?;
-                }
-                _ if found(self.files.info(&directory))?.is_none() => continue,
-                _ => {}
+            if let Some(previous) = &previous {
+                let backup = self.backup_of(object, &data)?.ok_or(DriveError::InvalidArgument)?;
+                self.stage(&backup, previous, true)?;
+            } else if found(self.files.info(&directory))?.is_none() {
+                continue;
             }
             return Ok(Some(data));
         }
@@ -121,26 +203,34 @@ impl V1Drive {
         }
     }
 
-    fn take_in(&self, commit: UploadCommit<'_>, cancel: &AtomicBool) -> Result<Option<DataDirectory>, DriveError> {
+    /// Everything of a commit after the object has been looked at.
+    fn take_in(
+        &self,
+        commit: UploadCommit<'_>,
+        before: Before,
+        cancel: &AtomicBool,
+    ) -> Result<Option<DataDirectory>, DriveError> {
         let staged = self.object(commit.staged)?;
         let object = self.object(commit.object)?;
-        self.refuse_oldest(&object)?;
         let record = self.record_of(&object)?;
-        let (previous, mut journal) = self.current(&record)?;
-        if previous.as_deref().is_some_and(oldest_form) {
-            return Err(DriveError::OlderForm);
-        }
-        let before = directories(&journal);
+        let Before {
+            record: previous,
+            mut journal,
+            ..
+        } = before;
+        let held = directories(&journal);
         let (id, healing, inline) = (commit.version.id(), commit.healing, commit.inline.is_some());
         self.keep_remote(&mut journal, id, overwritten(&commit))?;
         self.apply(&mut journal, commit.version, commit.inline)?;
         let data = arriving(&journal, id).filter(|_| !inline);
         let staged_record = self.record_of(&staged)?;
         self.stage(&staged_record, &self.encode(&journal)?, true)?;
+        // nothing is moved for a call that is abandoned: a heal would take the data that is there away first
+        alive(cancel)?;
         if let Some(data) = data {
             self.move_data(&staged, &object, &data, healing)?;
         }
-        let unused = dropped(before, &journal).into_iter().filter(|_| !healing).collect();
+        let unused = dropped(held, &journal).into_iter().filter(|_| !healing).collect();
         let replaced = self.keep_previous(&object, unused, previous)?;
         self.make_parent(&record)?;
         self.publish(&staged_record, &record, cancel)?;
@@ -149,13 +239,29 @@ impl V1Drive {
         Ok(replaced)
     }
 
+    fn commit_into(
+        &self,
+        commit: UploadCommit<'_>,
+        cancel: &AtomicBool,
+    ) -> Result<Option<DataDirectory>, DriveError> {
+        alive(cancel)?;
+        let object = self.object(commit.object)?;
+        let before = self.before(&object, commit.healing)?;
+        let moved = before.moved.clone();
+        let answer = self.take_in(commit, before, cancel);
+        if answer.is_err() {
+            self.move_back(&object, &moved);
+        }
+        answer
+    }
+
     /// The flush of all file systems follows every commit, also a failed one.
     pub(crate) fn commit(
         &self,
         commit: UploadCommit<'_>,
         cancel: &AtomicBool,
     ) -> Result<Option<DataDirectory>, DriveError> {
-        let answer = self.take_in(commit, cancel);
+        let answer = self.commit_into(commit, cancel);
         if self.settings.global_sync {
             self.files.sync_file_systems();
         }
