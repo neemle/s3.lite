@@ -89,7 +89,7 @@ impl<'request> Scan<'request> {
     }
 }
 
-pub(super) fn failed(error: MetadataError) -> Error {
+pub(crate) fn failed(error: MetadataError) -> Error {
     match error {
         MetadataError::Damaged => StorageError::FileCorrupt.into(),
         other => anyhow!(other.to_string()),

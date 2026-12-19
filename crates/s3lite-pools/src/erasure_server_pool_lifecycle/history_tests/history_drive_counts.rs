@@ -1,4 +1,7 @@
 use super::*;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 #[test]
 fn the_drives_that_answer_are_counted_by_what_they_hold_and_the_drives_that_do_not_by_what_they_say() {
@@ -9,8 +12,6 @@ fn the_drives_that_answer_are_counted_by_what_they_hold_and_the_drives_that_do_n
     let drives = DriveMetas::collect(&raws, &errs);
 
     assert_eq!(drives.metas.len(), 1, "one drive answered with a history");
-    assert_eq!(drives.meta_versions, [XL_META_VERSION]);
-    assert_eq!(drives.meta_v, XL_META_VERSION);
     assert_eq!(drives.unknown, 1, "a drive without the name or the bucket says nothing is held; only the drive that is gone is unknown");
     assert!(!drives.undecodable);
 }
@@ -39,8 +40,7 @@ fn a_history_is_refused_once_half_of_the_drives_are_unknown_and_the_refusal_name
     assert!(is_read_quorum(&refusal), "{refusal:#}");
     assert!(s3lite_errkit::find::<_, UndecodableHistory>(&refusal).is_none(), "the drives that failed did not hold garbage");
 
-    let mut decoded = XlMetaV2::default();
-    decoded.load_or_convert(&marker_xl_meta(1_700_000_000)).unwrap();
+    let decoded = drive_format(XlMetaSettings::default()).decode(&marker_xl_meta(1_700_000_000)).unwrap();
     drives.metas.push(decoded.versions);
     drives.undecodable = true;
     let refusal = drives.refusal(4, object).expect("still half unknown");
@@ -217,4 +217,22 @@ async fn a_read_whose_history_cannot_be_told_is_kept_and_counted_by_the_reason_o
     assert_eq!(info.version_id, older.version_id);
     assert_eq!(event.action, lifecycle::NONE_ACTION, "an expiry on a history that is not known is not queued");
     assert_eq!(counts["history_unavailable"], 1);
+}
+
+#[test]
+fn a_drive_that_holds_a_document_of_the_first_form_answers_with_the_version_it_converts_to() {
+    let mut legacy = XlMetaV1Object::default();
+    legacy.version = "1.0.1".into();
+    legacy.format = "xl".into();
+    legacy.stat = StatInfo { size: 10, mod_time: at(50), ..Default::default() };
+    legacy.erasure = ErasureInfo { algorithm: "ReedSolomon".into(), data_blocks: 2, parity_blocks: 2, block_size: 1 << 20, index: 1, distribution: vec![1, 2, 3, 4], ..Default::default() };
+    legacy.parts = vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, ..Default::default() }];
+    legacy.data_dir = "legacy".into();
+
+    let drives = DriveMetas::collect(&[raw(serde_json::to_vec(&legacy).unwrap())], &[None]);
+
+    assert_eq!((drives.metas.len(), drives.revisions.len()), (1, 1));
+    assert_eq!((drives.metas[0].len(), drives.revisions[0].len()), (1, 1));
+    assert_eq!(drives.unknown, 0);
+    assert!(!drives.undecodable);
 }

@@ -3,19 +3,22 @@
 use super::super::*;
 use super::*;
 use crate::prelude::*;
+use s3lite_stored_model::{Listed, MetadataError, ShardCounts, UnreadableVersion, Version, VersionEntry, VersionFlags, VersionId, VersionKind};
 
 fn header(id: [u8; 16], flags: XlFlags) -> XlMetaV2VersionHeader {
     XlMetaV2VersionHeader { version_id: id, flags, ..Default::default() }
 }
 
-fn shallow(id: [u8; 16], flags: XlFlags) -> XlMetaV2ShallowVersion {
-    XlMetaV2ShallowVersion { header: header(id, flags), meta: Vec::new() }
+fn entry(id: [u8; 16], free_version: bool) -> VersionEntry {
+    let listed = Listed { id: VersionId(id), modified_ns: 0, kind: VersionKind::Object };
+    let version = Version::Unreadable(UnreadableVersion { id: listed.id, modified_ns: 0, kind: listed.kind, reason: MetadataError::Damaged, body: Vec::new() });
+    VersionEntry { version, listed, fingerprint: [0; 4], flags: VersionFlags { free_version, ..Default::default() }, shards: ShardCounts::default(), writer_stamp: 0, carried: None }
 }
 
 #[test]
 fn the_ids_of_the_versions_of_the_drives_are_listed_once_without_free_versions_and_the_null_version_has_its_name() {
-    let first_drive = vec![shallow([1; 16], XlFlags(0)), shallow([2; 16], XL_FLAG_FREE_VERSION), shallow([0; 16], XlFlags(0))];
-    let second_drive = vec![shallow([1; 16], XlFlags(0)), shallow([3; 16], XlFlags(0))];
+    let first_drive = vec![entry([1; 16], false), entry([2; 16], true), entry([0; 16], false)];
+    let second_drive = vec![entry([1; 16], false), entry([3; 16], false)];
 
     let ids = shallow_version_i_ds(&[first_drive, second_drive]);
 
