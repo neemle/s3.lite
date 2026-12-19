@@ -26,15 +26,15 @@ fn new_erasure_refuses_nonsense_geometry() {
 #[test]
 fn shard_arithmetic_follows_the_block_layout() {
     let erasure = new_erasure(&ctx(), 4, 2, 1 << 20).unwrap();
-    assert_eq!(erasure.shard_size(), (1 << 20) / 4);
-    assert_eq!(erasure.shard_file_size(0), 0);
-    assert_eq!(erasure.shard_file_size(-1), -1);
+    assert_eq!(erasure.shard_size().unwrap(), (1 << 20) / 4);
+    assert_eq!(erasure.shard_file_size(0).unwrap(), 0);
+    assert_eq!(erasure.shard_file_size(-1).unwrap(), -1);
     // two full blocks and a 5-byte tail: 2 * shard + ceil(5 / 4)
     let total = 2 * (1 << 20) + 5;
-    assert_eq!(erasure.shard_file_size(total), 2 * erasure.shard_size() + 2);
+    assert_eq!(erasure.shard_file_size(total).unwrap(), 2 * erasure.shard_size().unwrap() + 2);
     // reading the first byte needs one shard block, capped by the file size
-    assert_eq!(erasure.shard_file_offset(0, 1, total), erasure.shard_size());
-    assert_eq!(erasure.shard_file_offset(0, total, total), erasure.shard_file_size(total));
+    assert_eq!(erasure.shard_file_offset(0, 1, total).unwrap(), erasure.shard_size().unwrap());
+    assert_eq!(erasure.shard_file_offset(0, total, total).unwrap(), erasure.shard_file_size(total).unwrap());
 }
 
 #[test]
@@ -127,9 +127,10 @@ fn a_coder_without_parity_stores_the_data_and_loses_it_with_one_shard() {
 #[test]
 fn the_empty_coder_of_a_heal_without_parts_has_no_geometry_and_encodes_nothing() {
     let erasure = Erasure::default();
-    assert_eq!(erasure.shard_size(), 0);
-    assert_eq!(erasure.shard_file_size(100), 0, "a zero block size does not divide by zero");
-    assert_eq!(erasure.shard_file_size(-1), -1);
+    assert!(erasure.shard_size().is_err(), "no data shards to divide a block among");
+    assert!(erasure.shard_file_size(100).is_err(), "no length is made up for a geometry without a block size");
+    assert!(erasure.shard_file_size(-1).is_err());
+    assert!(erasure.shard_file_offset(0, 1, 100).is_err());
     assert!(erasure.encode_data(&ctx(), &payload(10)).is_err(), "no data shards");
 }
 
