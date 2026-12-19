@@ -111,5 +111,5 @@ fn the_etag_of_a_customer_or_kms_object_is_cut_to_its_last_32_characters_whateve
         assert_eq!(try_decrypt_e_tag(&[], text, false), old, "{text}");
         assert_eq!(old, text.get(text.len().saturating_sub(32)..).unwrap(), "{text}");
     }
-    assert_eq!(try_decrypt_e_tag(&[], "0123456789abcdef0123456789abcdef-3", false), "123456789abcdef0123456789abcdef-3");
+    assert_eq!(try_decrypt_e_tag(&[], "0123456789abcdef0123456789abcdef-3", false), "23456789abcdef0123456789abcdef-3");
 }
