@@ -51,6 +51,10 @@ fn shard_geometry_respects_empty_objects_and_the_last_partial_block() {
     assert!(erasure.shard_file_offset(8, 4, 11).is_err(), "a read past the end of the part");
     assert!(erasure.shard_file_offset(i64::MAX, 1, 11).is_err());
     assert!(erasure.shard_file_offset(-1, 1, 11).is_err());
+    assert!(erasure.shard_file_offset(5, -10, 11).is_err(), "a range that ends before the start of the part");
+    assert!(erasure.shard_file_offset(0, 1, -1).is_err(), "a part of unknown length has no end to read to");
+    assert!(Erasure::default().shard_size().is_err(), "the empty coder has no geometry to give a size");
+    assert!(Erasure::default().shard_file_offset(0, 1, 11).is_err());
 }
 
 #[test]

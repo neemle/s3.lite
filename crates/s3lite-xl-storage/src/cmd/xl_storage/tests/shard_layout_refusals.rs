@@ -2,7 +2,9 @@
 //! length for it.
 
 use super::*;
-use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, ChecksumInfo};
+use crate::prelude::Result;
+use s3lite_types::cmd::storage_errors::StorageError;
+use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_SUCCESS, CheckPartsResp, ChecksumInfo};
 use s3lite_types::reloc::erasure::SHA256;
 
 /// An object of one part of ten bytes in a data directory, with the layout `erasure` (blocks of `block_size` bytes).
@@ -16,18 +18,21 @@ fn object_of_layout(data_blocks: usize, block_size: i64) -> FileInfo {
 }
 
 #[tokio::test]
-async fn a_part_check_of_metadata_without_a_usable_layout_checks_the_presence_of_the_part_only() {
+async fn a_part_check_of_metadata_without_a_usable_layout_finds_it_corrupt_whatever_the_file_holds() {
     let (storage, _dir) = open_drive("check-parts-layout", FORMAT);
     let ctx = Ctx::background();
     storage.make_vol(&ctx, "photos").await.unwrap();
+    let refused = |result: Result<Box<CheckPartsResp>>| result.is_err_and(|error| s3lite_errkit::has(&error, &StorageError::FileCorrupt));
 
     for (data_blocks, block_size) in [(0, 1_048_576), (4, 0), (4, -1)] {
-        let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(data_blocks, block_size)).await.unwrap();
-        assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND], "{data_blocks} {block_size}");
+        let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(data_blocks, block_size)).await;
+        assert!(refused(checked), "{data_blocks} {block_size}");
     }
+    // an empty shard file is no part of a layout the shard format refuses
+    storage.write_all(&ctx, "photos", &format!("obj/{DATA_A}/part.1"), Vec::new()).await.unwrap();
+    let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(4, 0)).await;
+    assert!(refused(checked), "an empty file under a zero block size");
     storage.write_all(&ctx, "photos", &format!("obj/{DATA_A}/part.1"), vec![1u8; 3]).await.unwrap();
-    let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(0, 0)).await.unwrap();
-    assert_eq!(checked.results, vec![CHECK_PART_SUCCESS], "no length to hold the file to");
 
     let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(4, 1_048_576)).await.unwrap();
     assert_eq!(checked.results, vec![CHECK_PART_SUCCESS], "a usable layout holds the file to the 3 bytes a shard of 10 takes");

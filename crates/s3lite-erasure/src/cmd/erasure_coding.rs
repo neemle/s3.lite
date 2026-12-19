@@ -111,15 +111,16 @@ impl Erasure {
 
     // ShardSize - bytes one shard takes of a full block, hashes not counted.
     pub fn shard_size(&self) -> Result<i64> {
-        Ok(i64::try_from(self.encoder()?.shard_size())?)
+        // A shard of a full block is no longer than the block, whose size is an i64.
+        Ok(self.encoder()?.shard_size() as i64)
     }
 
     // ShardFileSize - the bytes of a part of `total_length` bytes in one shard file, hashes not counted; -1, an unknown
     // length, stays -1.
     pub fn shard_file_size(&self, total_length: i64) -> Result<i64> {
         let stored = if total_length == -1 { None } else { Some(u64::try_from(total_length)?) };
-        let length = self.encoder()?.data_length(stored)?;
-        length.map_or(Ok(-1), |length| Ok(i64::try_from(length)?))
+        // The shard bytes of a part never exceed the part, which is no longer than an i64 counts.
+        self.encoder()?.data_length(stored).map(|length| length.map_or(-1, |length| length as i64)).map_err(Into::into)
     }
 
     // ShardFileOffset - the end of the shard data a read of `length` bytes from `start_offset` of a part of
@@ -127,7 +128,8 @@ impl Erasure {
     pub fn shard_file_offset(&self, start_offset: i64, length: i64, total_length: i64) -> Result<i64> {
         let end = start_offset.checked_add(length).ok_or(ShardError::Invalid("range outside the part"))?;
         let wanted = u64::try_from(start_offset)?..u64::try_from(end)?;
-        Ok(i64::try_from(self.encoder()?.read_data_length(u64::try_from(total_length)?, wanted)?)?)
+        let held = self.encoder()?.read_data_length(u64::try_from(total_length)?, wanted)?;
+        Ok(held as i64)
     }
 }
 
