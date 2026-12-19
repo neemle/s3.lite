@@ -2,7 +2,7 @@
 
 use crate::cmd::xl_storage::BitrotSpec;
 use crate::prelude::{Error, Result};
-use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
+use s3lite_ports::ports::shards::{ShardCoder, ShardDigest, ShardFormat};
 use s3lite_stored_model::ShardGeometry;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotAlgorithm, HIGHWAY_HASH256_S};
@@ -25,25 +25,29 @@ pub(crate) async fn verify_stream(reader: &mut (dyn AsyncRead + Unpin + Send), s
     verify_whole_file(reader, size, spec.algo, spec.sum).await
 }
 
+// Takes everything `reader` yields into `digest`: the number of bytes read.
+async fn hash_stream(reader: &mut (dyn AsyncRead + Unpin + Send), digest: &mut dyn ShardDigest) -> std::io::Result<i64> {
+    let mut buffer = vec![0u8; 32 * 1024];
+    let mut total: i64 = 0;
+    loop {
+        match reader.read(&mut buffer).await? {
+            0 => return Ok(total),
+            read => {
+                digest.update(&buffer[..read]);
+                total += read as i64;
+            }
+        }
+    }
+}
+
 // One hash over all `size` bytes; a premature end, a failing read or another sum is bitrot.
 async fn verify_whole_file(reader: &mut (dyn AsyncRead + Unpin + Send), size: i64, algo: BitrotAlgorithm, want: &[u8]) -> Result<()> {
     let Some(which) = algo.whole_file_digest() else {
         return Err(StorageError::BitrotHashAlgoInvalid.into());
     };
     let mut digest = V1Shards.digest(which);
-    let mut buffer = vec![0u8; 32 * 1024];
-    let mut total: i64 = 0;
-    loop {
-        match reader.read(&mut buffer).await {
-            Ok(0) => break,
-            Ok(read) => {
-                digest.update(&buffer[..read]);
-                total += read as i64;
-            }
-            Err(_) => return Err(corrupt()),
-        }
-    }
-    if total != size || digest.sum() != want {
+    let read = hash_stream(reader, &mut *digest).await;
+    if read.ok() != Some(size) || digest.sum() != want {
         return Err(corrupt());
     }
     Ok(())
