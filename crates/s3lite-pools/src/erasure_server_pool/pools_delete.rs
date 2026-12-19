@@ -254,7 +254,7 @@ async fn delete_in_each_pool(&self) -> Result<ObjectInfo> {
         let (bucket, object) = (self.object.bucket, self.object.object);
         for pool in &self.pools.server_pools {
             let probe = pool.delete_object(self.ctx, bucket, object, self.options.clone()).await;
-            eprintln!("PROBE {} ver={} vid={} marker={} -> {}", std::thread::current().name().unwrap_or("?"), self.options.versioned, self.options.version_id, self.options.delete_marker, match &probe { Ok(_) => "ok".to_string(), Err(e) => format!("err notfound={} vnotfound={}", is_err_object_not_found(e), is_err_version_not_found(e)) });
+            eprintln!("\nPROBE {} ver={} vid={} marker={} -> {}", std::thread::current().name().unwrap_or("?"), self.options.versioned, self.options.version_id, self.options.delete_marker, match &probe { Ok(_) => "ok".to_string(), Err(e) => format!("err notfound={} vnotfound={}", is_err_object_not_found(e), is_err_version_not_found(e)) });
             match probe {
                 Err(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => {
                     return Err(err);
