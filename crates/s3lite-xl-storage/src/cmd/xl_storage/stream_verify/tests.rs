@@ -44,76 +44,89 @@ fn data_of(length: usize) -> Vec<u8> {
     (0..length).map(|at| (at * 7 + 3) as u8).collect()
 }
 
-/// What the old and the new verification make of one file, as the codes of a part check.
-async fn both(file: &[u8], part_size: i64, shard_size: i64, algo: BitrotAlgorithm, sum: &[u8]) -> (i32, i32) {
-    let spec = BitrotStreamSpec { want_size: file.len() as i64, part_size, shard_size, algo };
-    let old = bitrot_verify(&mut Cursor::new(file.to_vec()), spec, sum).await;
-    let new = verify_stream(&mut Cursor::new(file.to_vec()), file.len() as i64, &BitrotSpec { part_size, algo, sum, shard_size }).await;
-    (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+/// One file the old and the new verification are asked about.
+struct Case<'a> {
+    file: &'a [u8],
+    part_size: i64,
+    shard_size: i64,
+    algo: BitrotAlgorithm,
+    sum: &'a [u8],
 }
 
-async fn agree(file: &[u8], part_size: i64, shard_size: i64, algo: BitrotAlgorithm, sum: &[u8], code: i32, what: &str) {
-    assert_eq!(both(file, part_size, shard_size, algo, sum).await, (code, code), "{what}");
+impl Case<'_> {
+    /// What the old and the new verification make of the file, as the codes of a part check.
+    async fn both(&self) -> (i32, i32) {
+        let spec = BitrotStreamSpec { want_size: self.file.len() as i64, part_size: self.part_size, shard_size: self.shard_size, algo: self.algo };
+        let old = bitrot_verify(&mut Cursor::new(self.file.to_vec()), spec, self.sum).await;
+        let spec = BitrotSpec { part_size: self.part_size, algo: self.algo, sum: self.sum, shard_size: self.shard_size };
+        let new = verify_stream(&mut Cursor::new(self.file.to_vec()), self.file.len() as i64, &spec).await;
+        (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+    }
+
+    async fn agree(&self, code: i32, what: &str) {
+        assert_eq!(self.both().await, (code, code), "{what}");
+    }
+}
+
+fn streaming<'a>(file: &'a [u8], part_size: i64, shard_size: i64) -> Case<'a> {
+    Case { file, part_size, shard_size, algo: HIGHWAY_HASH256_S, sum: &[] }
+}
+
+async fn check_streaming_file(shard_size: i64, length: usize) {
+    let part = data_of(length);
+    let file = framed(&part, shard_size);
+    let size = length as i64;
+    streaming(&file, size, shard_size).agree(CHECK_PART_SUCCESS, "whole").await;
+
+    for at in 0..file.len() {
+        let mut damaged = file.clone();
+        damaged[at] ^= 0x40;
+        streaming(&damaged, size, shard_size).agree(CHECK_PART_FILE_CORRUPT, &format!("{shard_size} {length} damaged {at}")).await;
+    }
+    if !file.is_empty() {
+        streaming(&file[..file.len() - 1], size, shard_size).agree(CHECK_PART_FILE_CORRUPT, "truncated").await;
+    }
+    let mut longer = file.clone();
+    longer.push(0);
+    streaming(&longer, size, shard_size).agree(CHECK_PART_FILE_CORRUPT, "extended").await;
+    streaming(&file, size + 1, shard_size).agree(CHECK_PART_FILE_CORRUPT, "a part longer than the file holds").await;
+    streaming(&file, size - 1, shard_size).agree(CHECK_PART_FILE_CORRUPT, "a part shorter than the file holds").await;
 }
 
 #[tokio::test]
 async fn a_streaming_file_is_verified_as_the_code_it_replaces_verifies_it() {
-    for shard_size in [1i64, 3, 4, 8] {
-        for length in [0usize, 1, 3, 4, 5, 8, 9, 25] {
-            let part = data_of(length);
-            let file = framed(&part, shard_size);
-            let size = length as i64;
-            agree(&file, size, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_SUCCESS, "whole").await;
-
-            for at in 0..file.len() {
-                let mut damaged = file.clone();
-                damaged[at] ^= 0x40;
-                agree(&damaged, size, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_FILE_CORRUPT, &format!("{shard_size} {length} damaged {at}")).await;
-            }
-            if !file.is_empty() {
-                agree(&file[..file.len() - 1], size, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_FILE_CORRUPT, "truncated").await;
-            }
-            let mut longer = file.clone();
-            longer.push(0);
-            agree(&longer, size, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_FILE_CORRUPT, "extended").await;
-            agree(&file, size + 1, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_FILE_CORRUPT, "a part longer than the file holds").await;
-            agree(&file, size - 1, shard_size, HIGHWAY_HASH256_S, &[], CHECK_PART_FILE_CORRUPT, "a part shorter than the file holds").await;
-        }
+    let layouts = [1i64, 3, 4, 8].into_iter().flat_map(|shard_size| [0usize, 1, 3, 4, 5, 8, 9, 25].map(move |length| (shard_size, length)));
+    for (shard_size, length) in layouts {
+        check_streaming_file(shard_size, length).await;
     }
 }
 
 #[tokio::test]
 async fn a_streaming_file_of_a_layout_the_shard_format_refuses_is_corrupt() {
     let file = framed(&data_of(8), 4);
-    for shard_size in [0i64, -1] {
-        let spec = BitrotSpec { part_size: 8, algo: HIGHWAY_HASH256_S, sum: &[], shard_size };
+    for (part_size, shard_size) in [(8, 0), (8, -1), (-1, 4)] {
+        let spec = BitrotSpec { part_size, algo: HIGHWAY_HASH256_S, sum: &[], shard_size };
         let verified = verify_stream(&mut Cursor::new(file.clone()), file.len() as i64, &spec).await;
-        assert_eq!(conv_part_err_to_int(verified.as_ref().err()), CHECK_PART_FILE_CORRUPT, "{shard_size}");
+        assert_eq!(conv_part_err_to_int(verified.as_ref().err()), CHECK_PART_FILE_CORRUPT, "{part_size} {shard_size}");
     }
-    let spec = BitrotSpec { part_size: -1, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
-    let verified = verify_stream(&mut Cursor::new(file.clone()), file.len() as i64, &spec).await;
-    assert_eq!(conv_part_err_to_int(verified.as_ref().err()), CHECK_PART_FILE_CORRUPT, "a part of no length");
 }
 
 #[tokio::test]
 async fn a_streaming_file_that_cannot_be_read_is_reported_as_the_old_code_reports_it() {
     let file = framed(&data_of(10), 4);
-    let spec = || BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
     // within a hash, within a shard, between a shard and the next hash, within the next shard
     for after in [5usize, 34, 36, 70] {
         let failing = || Failing { data: Cursor::new(file.clone()), after };
-        let old = bitrot_verify(&mut failing(), BitrotStreamSpec { want_size: file.len() as i64, part_size: 10, shard_size: 4, algo: HIGHWAY_HASH256_S }, &[]).await;
-        let new = verify_stream(&mut failing(), file.len() as i64, &spec()).await;
+        let stream = BitrotStreamSpec { want_size: file.len() as i64, part_size: 10, shard_size: 4, algo: HIGHWAY_HASH256_S };
+        let old = bitrot_verify(&mut failing(), stream, &[]).await;
+        let spec = BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
+        let new = verify_stream(&mut failing(), file.len() as i64, &spec).await;
         let (old, new) = (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()));
         assert_eq!(old, new, "{after}");
-        assert_ne!(new, CHECK_PART_SUCCESS, "{after}");
+        // a hash that cannot be read is no bitrot of the part, a shard that cannot be read is
+        let expected = if after == 34 || after == 70 { CHECK_PART_FILE_CORRUPT } else { CHECK_PART_UNKNOWN };
+        assert_eq!(new, expected, "{after}");
     }
-    let mut failing = Failing { data: Cursor::new(file.clone()), after: 5 };
-    let error = verify_stream(&mut failing, file.len() as i64, &spec()).await.unwrap_err();
-    assert_eq!(conv_part_err_to_int(Some(&error)), CHECK_PART_UNKNOWN, "a hash that cannot be read is no bitrot of the part");
-    let mut failing = Failing { data: Cursor::new(file.clone()), after: 34 };
-    let error = verify_stream(&mut failing, file.len() as i64, &spec()).await.unwrap_err();
-    assert_eq!(conv_part_err_to_int(Some(&error)), CHECK_PART_FILE_CORRUPT, "a shard that cannot be read is");
 }
 
 fn old_sum(algo: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
@@ -122,38 +135,44 @@ fn old_sum(algo: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
     hash.sum(&[])
 }
 
+fn whole<'a>(file: &'a [u8], algo: BitrotAlgorithm, sum: &'a [u8]) -> Case<'a> {
+    Case { file, part_size: 0, shard_size: 0, algo, sum }
+}
+
+async fn check_whole_file(algo: BitrotAlgorithm, length: usize) {
+    let data = data_of(length);
+    let sum = old_sum(algo, &data);
+    whole(&data, algo, &sum).agree(CHECK_PART_SUCCESS, "whole").await;
+
+    let mut wrong = sum.clone();
+    wrong[0] ^= 1;
+    whole(&data, algo, &wrong).agree(CHECK_PART_FILE_CORRUPT, "another sum").await;
+    whole(&data, algo, &[]).agree(CHECK_PART_FILE_CORRUPT, "no sum").await;
+    if length > 0 {
+        let mut damaged = data.clone();
+        damaged[length / 2] ^= 1;
+        whole(&damaged, algo, &sum).agree(CHECK_PART_FILE_CORRUPT, "a damaged byte").await;
+    }
+
+    // the size the file is expected to have is not the size it has
+    let stream = BitrotStreamSpec { want_size: length as i64 + 1, part_size: 0, shard_size: 0, algo };
+    let old = bitrot_verify(&mut Cursor::new(data.clone()), stream, &sum).await;
+    let spec = BitrotSpec { part_size: 0, algo, sum: &sum, shard_size: 0 };
+    let new = verify_stream(&mut Cursor::new(data.clone()), length as i64 + 1, &spec).await;
+    assert_eq!((conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err())), (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT));
+
+    let failing = || Failing { data: Cursor::new(data.clone()), after: length / 2 };
+    let stream = BitrotStreamSpec { want_size: length as i64, part_size: 0, shard_size: 0, algo };
+    let old = bitrot_verify(&mut failing(), stream, &sum).await;
+    let new = verify_stream(&mut failing(), length as i64, &spec).await;
+    assert_eq!((conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err())), (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT), "{algo} {length} failing");
+}
+
 #[tokio::test]
 async fn a_whole_file_is_verified_as_the_code_it_replaces_verifies_it() {
-    for algo in [SHA256, BLAKE2B512, HIGHWAY_HASH256] {
-        for length in [0usize, 1, 31, 32 * 1024, 32 * 1024 + 1, 100_000] {
-            let data = data_of(length);
-            let sum = old_sum(algo, &data);
-            let (old, new) = both(&data, 0, 0, algo, &sum).await;
-            assert_eq!((old, new), (CHECK_PART_SUCCESS, CHECK_PART_SUCCESS), "{algo} {length}");
-
-            let mut wrong = sum.clone();
-            wrong[0] ^= 1;
-            agree(&data, 0, 0, algo, &wrong, CHECK_PART_FILE_CORRUPT, "another sum").await;
-            agree(&data, 0, 0, algo, &[], CHECK_PART_FILE_CORRUPT, "no sum").await;
-            if length > 0 {
-                let mut damaged = data.clone();
-                damaged[length / 2] ^= 1;
-                agree(&damaged, 0, 0, algo, &sum, CHECK_PART_FILE_CORRUPT, "a damaged byte").await;
-            }
-            // the size the file is expected to have is not the size it has
-            let spec = BitrotStreamSpec { want_size: length as i64 + 1, part_size: 0, shard_size: 0, algo };
-            let old = bitrot_verify(&mut Cursor::new(data.clone()), spec, &sum).await;
-            let new = verify_stream(&mut Cursor::new(data.clone()), length as i64 + 1, &BitrotSpec { part_size: 0, algo, sum: &sum, shard_size: 0 }).await;
-            assert_eq!((conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err())), (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT));
-
-            let failing = || Failing { data: Cursor::new(data.clone()), after: length / 2 };
-            let spec = BitrotStreamSpec { want_size: length as i64, part_size: 0, shard_size: 0, algo };
-            let old = bitrot_verify(&mut failing(), spec, &sum).await;
-            let new = verify_stream(&mut failing(), length as i64, &BitrotSpec { part_size: 0, algo, sum: &sum, shard_size: 0 }).await;
-            let (old, new) = (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()));
-            assert_eq!(old, new, "{algo} {length} failing");
-            assert_eq!(new, CHECK_PART_FILE_CORRUPT, "{algo} {length} failing");
-        }
+    let files = [SHA256, BLAKE2B512, HIGHWAY_HASH256].into_iter().flat_map(|algo| [0usize, 1, 31, 32 * 1024, 32 * 1024 + 1, 100_000].map(move |length| (algo, length)));
+    for (algo, length) in files {
+        check_whole_file(algo, length).await;
     }
 }
 
