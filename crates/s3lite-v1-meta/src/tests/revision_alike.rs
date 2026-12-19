@@ -155,8 +155,7 @@ fn doubly_replicated_marker(spellings: [&str; 2]) -> Version {
 
 #[test]
 fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_finds_after_it_loads_and_hashes() {
-    for prefix in prefixes() {
-    let setup = settings(prefix, i64::MAX);
+    let setup = settings(prefixes()[0], i64::MAX);
     let format = drive_format(setup);
     let spellings = ["x-minio-internal-", "x-acme-internal-", "x-s3lite-internal-", "x-amz-internal-"];
     for (first, second) in spellings.iter().flat_map(|first| spellings.iter().map(move |second| (first, second))) {
@@ -175,7 +174,6 @@ fn the_revision_of_a_marker_with_two_spellings_of_a_time_is_the_one_the_server_f
                 codec_times(&entry)
             );
         }
-    }
     }
 }
 

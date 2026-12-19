@@ -25,6 +25,7 @@ use crate::cmd::xl_storage::check_path_length;
 use crate::cmd::xl_storage::err_error::{common_open_error, direct_open_error, read_file_open_error, read_verified};
 use crate::cmd::xl_storage::convert_access_error;
 use crate::cmd::xl_storage::XlStorage;
+use crate::cmd::xl_storage::shard_lengths::data_length;
 use crate::cmd::xl_storage::VolumeFile;
 
 impl XlStorage {
@@ -128,7 +129,10 @@ impl XlStorage {
         if inline_block <= 0 {
             inline_block = 128 * units::KIB;
         }
-        if file_info.erasure.shard_file_size(file_info.parts[0].actual_size) > inline_block {
+        // The read along is an optimisation: a layout or a size the shard format refuses is no reason to fail a read
+        // that the shards alone serve, the part is read as any other then.
+        let length = data_length(&file_info.erasure, file_info.parts[0].actual_size).ok()?;
+        if length > inline_block {
             return None;
         }
         Some(path_join(&[volume_dir, path, &file_info.data_dir, &format!("part.{}", file_info.parts[0].number)]))

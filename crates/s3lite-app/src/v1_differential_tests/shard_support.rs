@@ -34,7 +34,7 @@ pub async fn old_files(erasure: &Erasure, part: &[u8]) -> Vec<Vec<u8>> {
     let total = erasure.data_blocks + erasure.parity_blocks;
     let buffers: Vec<Arc<Mutex<Vec<u8>>>> = (0..total).map(|_| Arc::default()).collect();
     let writer = |buffer: &Arc<Mutex<Vec<u8>>>| {
-        new_streaming_bitrot_writer_buffer(buffer.clone(), erasure.shard_size())
+        new_streaming_bitrot_writer_buffer(buffer.clone(), erasure.shard_size().unwrap())
     };
     let mut writers: Vec<_> = buffers.iter().map(writer).collect();
     for block in part.chunks(BLOCK as usize) {

@@ -88,10 +88,21 @@ impl Coder {
 
     /// The shard file length a read of `wanted` asks of a drive: up to the block after the one its end falls in.
     pub(crate) fn needed_length(&self, stored_length: u64, wanted: &Range<u64>) -> Result<u64, ShardError> {
+        Self::within_part(stored_length, wanted)?;
+        self.geometry.framed_prefix(stored_length, wanted.end)
+    }
+
+    /// The same without the hashes: the bytes of shard data a read of `wanted` asks of a drive.
+    pub(crate) fn needed_data_length(&self, stored_length: u64, wanted: &Range<u64>) -> Result<u64, ShardError> {
+        Self::within_part(stored_length, wanted)?;
+        Ok(self.geometry.data_prefix(stored_length, wanted.end))
+    }
+
+    fn within_part(stored_length: u64, wanted: &Range<u64>) -> Result<(), ShardError> {
         if wanted.start > wanted.end || wanted.end > stored_length {
             return Err(ShardError::Invalid("range outside the part"));
         }
-        self.geometry.framed_prefix(stored_length, wanted.end)
+        Ok(())
     }
 
     /// What can be said of each shard before any block is read.

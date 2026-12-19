@@ -5,7 +5,10 @@ use std::sync::Arc;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::reloc::erasure::{BitrotStreamSpec, HIGHWAY_HASH256_S, bitrot_verify, conv_part_err_to_int};
 use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_SUCCESS};
-use s3lite_stored_model::{ScanDepth, ShardSource, ShardState};
+use s3lite_ports::ports::shards::ShardFormat;
+use s3lite_stored_model::{ScanDepth, ShardError, ShardGeometry, ShardSource, ShardState};
+use s3lite_types::cmd::ErasureInfo;
+use s3lite_v1_shards::V1Shards;
 use crate::cmd::bitrot_streaming::shard_framing;
 use anyhow::anyhow;
 use crate::cmd::erasure_healing_common::common_list::erasure_distribution_reliable;
@@ -54,27 +57,35 @@ pub(super) fn drop_corrupt_metas(online_disks: &mut [Option<Arc<dyn StorageAPI>>
 }
 
 // A part stored inline behind streaming hashes is a shard file held in memory: the shard format verifies all of it.
-fn inline_shard_holds(shard_size: i64, part_size: i64, data: &[u8]) -> bool {
-    let Ok(length) = u64::try_from(part_size) else {
-        return false;
-    };
-    // metadata without a usable geometry has a part of no bytes, which any shard size frames alike
+fn inline_shard_holds(shard_size: i64, part_length: u64, data: &[u8]) -> bool {
     let framing = shard_framing(shard_size.max(1));
-    framing.iter().any(|coder| matches!(coder.scan(length, ScanDepth::Deep, ShardSource::Memory(data)), Ok(ShardState::Sound)))
+    framing.iter().any(|coder| matches!(coder.scan(part_length, ScanDepth::Deep, ShardSource::Memory(data)), Ok(ShardState::Sound)))
+}
+
+// The bytes of a part of `size` bytes in one shard file, hashes not counted, and the bytes of a shard of a full block,
+// under the layout of the metadata; a layout or a size the shard format refuses is an error.
+fn streamed_lengths(erasure: &ErasureInfo, size: i64) -> Result<(u64, i64), Box<dyn std::error::Error>> {
+    let shards = |count: usize| u8::try_from(count).map_err(|_| ShardError::Invalid("more than 256 shards"));
+    let coder = V1Shards.coder(ShardGeometry { data_shards: shards(erasure.data_blocks)?, parity_shards: shards(erasure.parity_blocks)?, block_size: erasure.block_size })?;
+    let stored = u64::try_from(size)?;
+    // A known length always has a length of shard bytes, and a shard of a full block is no longer than the block,
+    // whose size is an i64.
+    coder.data_length(Some(stored)).map(|data| (data.unwrap_or_default(), coder.shard_size() as i64)).map_err(Into::into)
 }
 
 // The state of the part stored inline in xl.meta.
 pub(super) async fn verify_inline_data(metadata: &FileInfo, meta_data: &[u8]) -> i32 {
     let checksum_info = metadata.erasure.get_checksum_info(metadata.parts[0].number as i64);
-    let part_size = metadata.erasure.shard_file_size(metadata.size);
-    let shard_size = metadata.erasure.shard_size();
     if checksum_info.algorithm == HIGHWAY_HASH256_S {
-        let holds = inline_shard_holds(shard_size, part_size, meta_data);
+        let Ok((part_length, shard_size)) = streamed_lengths(&metadata.erasure, metadata.size) else {
+            return CHECK_PART_FILE_CORRUPT;
+        };
+        let holds = inline_shard_holds(shard_size, part_length, meta_data);
         return if holds { CHECK_PART_SUCCESS } else { CHECK_PART_FILE_CORRUPT };
     }
-    // a legacy whole-file digest
+    // a legacy whole-file digest, which is over the bytes as they are and takes no shard lengths
     let mut reader = std::io::Cursor::new(meta_data);
-    let spec = BitrotStreamSpec { want_size: meta_data.len() as i64, part_size, shard_size, algo: checksum_info.algorithm };
+    let spec = BitrotStreamSpec { want_size: meta_data.len() as i64, part_size: 0, shard_size: 0, algo: checksum_info.algorithm };
     let verify_err = bitrot_verify(&mut reader, spec, &checksum_info.hash).await;
     conv_part_err_to_int(verify_err.as_ref().err())
 }

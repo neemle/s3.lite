@@ -69,11 +69,19 @@ impl Geometry {
         HASH_LENGTH as u64 + self.shard_length(self.block_size)
     }
 
+    /// The shard bytes of a shard file up to the end of the block after the one `end` falls in, or all of them if that
+    /// comes first; hashes not counted.
+    pub fn data_prefix(&self, stored_length: u64, end: u64) -> u64 {
+        let blocks = (end / self.block_size).saturating_add(1);
+        blocks
+            .saturating_mul(self.shard_length(self.block_size))
+            .min(self.data_length(stored_length))
+    }
+
     /// The shard file up to the end of the block after the one `end` falls in, or the whole file if that comes first.
     pub fn framed_prefix(&self, stored_length: u64, end: u64) -> Result<u64, ShardError> {
         let shard_size = self.shard_length(self.block_size);
-        let blocks = (end / self.block_size).saturating_add(1);
-        let data = blocks.saturating_mul(shard_size).min(self.data_length(stored_length));
+        let data = self.data_prefix(stored_length, end);
         let hashes = data.div_ceil(shard_size).checked_mul(HASH_LENGTH as u64);
         hashes.and_then(|hashes| data.checked_add(hashes)).ok_or(OUT_OF_RANGE)
     }
