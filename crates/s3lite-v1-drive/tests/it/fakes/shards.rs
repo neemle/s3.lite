@@ -1,7 +1,8 @@
 use super::Fuse;
-use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
+use s3lite_ports::ports::shards::{ShardCoder, ShardDigest, ShardFormat};
 use s3lite_stored_model::{
     BlockSpan, DecodedShards, ScanDepth, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+    WholeFileDigest,
 };
 use std::ops::Range;
 
@@ -47,6 +48,23 @@ impl ShardFormat for FakeShards {
         coder.check()?;
         Ok(Box::new(coder))
     }
+
+    fn digest(&self, _: WholeFileDigest) -> Box<dyn ShardDigest> {
+        Box::new(NoDigest)
+    }
+}
+
+/// The drive never hashes a whole shard file.
+struct NoDigest;
+
+impl ShardDigest for NoDigest {
+    fn update(&mut self, _: &[u8]) {}
+
+    fn sum(&self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    fn reset(&mut self) {}
 }
 
 fn unused<T>() -> Result<T, ShardError> {
