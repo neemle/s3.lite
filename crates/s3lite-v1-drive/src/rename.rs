@@ -54,10 +54,14 @@ impl V1Drive {
 
     /// Puts a record back as it was, or takes it away when there was none; a failure leaves what is there.
     fn put_back(&self, record: &Path, old: Option<Vec<u8>>) {
-        let _ = match old {
-            Some(bytes) => self.put(record, &mut bytes.as_slice(), Mode::Replace).map(|_| ()),
-            None => self.files.remove_file(record).map_err(|error| from_io(&error)),
-        };
+        match old {
+            Some(bytes) => {
+                let _ = self.put(record, &mut bytes.as_slice(), Mode::Replace);
+            }
+            None => {
+                let _ = self.files.remove_file(record);
+            }
+        }
     }
 
     pub(crate) fn move_part(&self, from: Location<'_>, to: Location<'_>, mut record: &[u8]) -> Result<(), DriveError> {

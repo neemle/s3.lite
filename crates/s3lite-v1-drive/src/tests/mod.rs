@@ -8,6 +8,7 @@ mod edges;
 mod errors;
 mod failures;
 mod failures_commit;
+mod gate;
 mod files;
 mod open;
 mod parity;
