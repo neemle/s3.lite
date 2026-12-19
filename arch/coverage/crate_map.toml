@@ -386,6 +386,11 @@ paths = []
 wave = "DOS-320"
 status = "extracted"
 
+[crates.s3lite-v1-drive]
+paths = []
+wave = "DOS-320"
+status = "extracted"
+
 [crates.s3lite-v1-transform]
 paths = []
 wave = "DOS-320"

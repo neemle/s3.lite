@@ -112,6 +112,23 @@ pub(crate) fn reached(journal: &Journal, key: &[u8], except: Option<VersionId>) 
         .any(|entry| reaches(journal, entry, key))
 }
 
+/// Whether a write of the version `own` is to be refused: the shard under the key is read by another version, and the
+/// write does not carry the same bytes (a write of the same bytes changes nothing for the versions that read it).
+pub(crate) fn guarded(journal: &Journal, key: &[u8], own: Option<VersionId>, incoming: Option<&[u8]>) -> bool {
+    let held = kept(journal, key);
+    (held.is_some() || incoming.is_some()) && incoming != held && reached(journal, key, own)
+}
+
+/// Puts back the entries of `held` that the journal has lost and a version of it reads by some lookup.
+pub(crate) fn restored(journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>) {
+    for item in held {
+        if find(journal, &item.key).is_none() && reached(journal, &item.key, ignoring) {
+            journal.inline.push(item.clone());
+            journal.inline_tail.clear();
+        }
+    }
+}
+
 /// The shard kept under the key, when it is not empty.
 pub(crate) fn kept<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u8]> {
     find(journal, key).filter(|shard| !shard.is_empty())
