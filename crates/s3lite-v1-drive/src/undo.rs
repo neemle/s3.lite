@@ -5,7 +5,7 @@ use crate::drive::V1Drive;
 use crate::errors::{found, from_io};
 use crate::records::{Form, Held, Object, alive, directories, dropped, oldest_form};
 use crate::write::Flush;
-use s3lite_stored_model::{DataDirectory, DeleteMarker, DriveError, StoredEntry, Version, VersionId};
+use s3lite_stored_model::{DataDirectory, DeleteMarker, Deletion, DriveError, Journal, StoredEntry, Version, VersionId};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -78,5 +78,32 @@ impl V1Drive {
         self.replace_record(object, &journal, RECORD_AND_DIRECTORY, cancel)?;
         self.count_writes(&object.at.volume, 1);
         Ok(())
+    }
+
+    /// The journal a request starts from; `None` when the request removed a file of the oldest form, which is all it did.
+    pub(crate) fn start_from(
+        &self,
+        object: &Object<'_>,
+        stored: Option<Held>,
+        deletions: &[Deletion],
+    ) -> Result<Option<Journal>, DriveError> {
+        let file = stored.as_ref().is_some_and(|held| held.form == Form::File);
+        if file && !self.goes_on(object, deletions)? {
+            return Ok(None);
+        }
+        Ok(Some(stored.map(|held| held.journal).unwrap_or_default()))
+    }
+
+    /// Whether a request over a file of the oldest form goes on with the record made of it. Only the removal of a version
+    /// takes the whole file; a move to a tier or the end of a restore leaves it.
+    fn goes_on(&self, object: &Object<'_>, deletions: &[Deletion]) -> Result<bool, DriveError> {
+        if deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. })) {
+            self.adopt_oldest(object)?;
+            return Ok(true);
+        }
+        if deletions.iter().any(|deletion| matches!(deletion, Deletion::Remove { .. })) {
+            self.remove_oldest(object)?;
+        }
+        Ok(false)
     }
 }

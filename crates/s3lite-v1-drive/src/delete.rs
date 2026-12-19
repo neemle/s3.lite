@@ -2,7 +2,7 @@
 
 use crate::drive::V1Drive;
 use crate::errors::from_metadata;
-use crate::records::{Form, Held, Object, absent, alive, directories, dropped};
+use crate::records::{Form, Object, absent, alive, directories, dropped};
 use crate::tier::Tiered;
 use crate::write::Flush;
 use s3lite_stored_model::{
@@ -164,7 +164,7 @@ impl V1Drive {
 
     /// Removes an object that has only a record of the oldest form, with all that it holds: there is no version of it to
     /// take out by itself.
-    fn remove_oldest(&self, object: &Object<'_>) -> Result<(), DriveError> {
+    pub(crate) fn remove_oldest(&self, object: &Object<'_>) -> Result<(), DriveError> {
         self.discard(&object.directory(), false)?;
         self.prune_above(&object.directory(), &object.volume);
         Ok(())
@@ -231,25 +231,6 @@ impl V1Drive {
             done.expired.extend(unused);
         }
         Ok(())
-    }
-
-    /// The journal a request starts from; `None` when the request removed a file of the oldest form, which is all it did.
-    fn start_from(
-        &self,
-        object: &Object<'_>,
-        stored: Option<Held>,
-        deletions: &[Deletion],
-    ) -> Result<Option<Journal>, DriveError> {
-        let marks = deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. }));
-        if stored.as_ref().is_some_and(|held| held.form == Form::File) {
-            // only the removal of a version takes the whole file; a move to a tier or the end of a restore leaves it
-            let removes = deletions.iter().any(|deletion| matches!(deletion, Deletion::Remove { .. }));
-            if !marks {
-                return if removes { self.remove_oldest(object).map(|()| None) } else { Ok(None) };
-            }
-            self.adopt_oldest(object)?;
-        }
-        Ok(Some(stored.map(|held| held.journal).unwrap_or_default()))
     }
 
     fn delete_object(&self, volume: &str, request: ObjectDeletions, cancel: &AtomicBool) -> Result<(), DriveError> {
