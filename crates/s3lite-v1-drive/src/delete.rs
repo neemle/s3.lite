@@ -242,14 +242,10 @@ impl V1Drive {
     ) -> Result<Option<Journal>, DriveError> {
         let marks = deletions.iter().any(|deletion| matches!(deletion, Deletion::Mark { .. }));
         if stored.as_ref().is_some_and(|held| held.form == Form::File) {
-            // only the removal of a version takes the whole file; a request that moves to a tier or ends a restore
-            // leaves the object as it is
+            // only the removal of a version takes the whole file; a move to a tier or the end of a restore leaves it
             let removes = deletions.iter().any(|deletion| matches!(deletion, Deletion::Remove { .. }));
             if !marks {
-                if removes {
-                    self.remove_oldest(object)?;
-                }
-                return Ok(None);
+                return if removes { self.remove_oldest(object).map(|()| None) } else { Ok(None) };
             }
             self.adopt_oldest(object)?;
         }
