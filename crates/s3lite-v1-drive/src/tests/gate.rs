@@ -6,7 +6,7 @@ use super::records::{id, mark};
 use super::review::{commit, next_null};
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, ObjectDeletions, Version};
+use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, DriveError, ObjectDeletions, Version};
 
 const LEGACY: &[u8] = b"{\"legacy\"}";
 
@@ -116,4 +116,23 @@ fn no_failure_of_taking_a_commit_over_the_oldest_form_back_loses_the_object() {
     sweep(over_the_oldest_form, act, |rig| {
         let _ = rig.drive.read_version(at("k"), None, false);
     });
+}
+
+#[test]
+fn a_walk_that_starts_in_the_directory_of_a_file_of_the_oldest_form_reports_it_on_the_first_layout_only() {
+    let first = Rig::first();
+    first.put("bucket/a/xl.json", LEGACY);
+    assert_eq!(super::oldest::listed_from(&first, "a"), [("a".to_string(), true)]);
+    let other = Rig::new();
+    other.put("bucket/a/xl.json", LEGACY);
+    assert_eq!(super::oldest::listed_from(&other, "a"), []);
+}
+
+#[test]
+fn a_record_of_a_form_nobody_knows_is_neither_updated_nor_cleaned() {
+    let rig = Rig::new();
+    rig.put("bucket/k/xl.meta", b"not a record");
+    assert_eq!(rig.drive.update_version(at("k"), version(1, 10), true, &live()), Err(DriveError::VersionNotFound));
+    assert_eq!(rig.drive.remove_unreferenced(at("k"), &live()), Ok(()));
+    assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), b"not a record");
 }
