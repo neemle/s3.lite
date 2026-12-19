@@ -147,6 +147,8 @@ fn the_actual_size_of_a_compressed_object_comes_from_its_metadata_or_its_parts()
     let invalid = |object: ObjectInfo| s3lite_errkit::has(&object.get_actual_size().unwrap_err(), &RequestError::InvalidDecompressedSize);
     assert!(invalid(compressed(3, vec![], &[(&actual_size_key, "x")])), "a recorded size must be a number");
     assert!(invalid(compressed(3, vec![], &[])), "a stored object without parts cannot be empty when decompressed");
+    assert!(invalid(compressed(3, vec![part(1, 1, i64::MAX), part(2, 1, 1)], &[])), "sizes that do not add up in an i64 are damaged");
+    assert_eq!(compressed(3, vec![part(1, 1, i64::MAX - 1), part(2, 1, 1)], &[]).get_actual_size().unwrap(), i64::MAX);
 }
 
 #[test]
@@ -202,6 +204,25 @@ fn the_decrypted_size_of_a_multipart_object_adds_up_its_parts() {
     let broken = vec![part(1, 5, 0)];
     assert!(!multipart(broken.clone(), "etag-1").is_multipart());
     let (size, error) = multipart(broken, "etag-1").decrypted_size();
+    assert_eq!((size, error.is_none()), (999 - SEALED_OVERHEAD, true));
+}
+
+#[test]
+fn parts_whose_decrypted_sizes_do_not_add_up_in_an_i64_are_no_multipart_stream() {
+    // the largest stream the format holds is 2^48 bytes of plain text; as many of them as no i64 holds
+    let largest = (1i64 << 48) + 32 * (1i64 << 32);
+    let multipart = |count: usize| ObjectInfo {
+        parts: (1..=count).map(|number| part(number, largest, 0)).collect(),
+        e_tag: "etag-2".into(),
+        size: 999,
+        user_defined: sealed_user_defined(&[(crypto::META_MULTIPART, "")]),
+        ..Default::default()
+    };
+    assert!(multipart(32_767).is_multipart());
+    assert_eq!(multipart(32_767).decrypted_size().0, 32_767 * (1i64 << 48));
+    // the sum is refused where it overflows, and the object is judged by its own size like one with a broken part
+    assert!(!multipart(32_769).is_multipart());
+    let (size, error) = multipart(32_769).decrypted_size();
     assert_eq!((size, error.is_none()), (999 - SEALED_OVERHEAD, true));
 }
 

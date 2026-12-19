@@ -94,6 +94,8 @@ fn corpus(key: &crypto::ObjectKey) -> Vec<String> {
         "ab".repeat(40),
         format!("{}{}", "11".repeat(4), "cd".repeat(16)),
         "0123456789abcdef0123456789abcdef".to_string(),
+        "0123456789ABCDEF0123456789ABCDEF".to_string(),
+        "ABCDEF".to_string(),
         "ab".repeat(16),
         "ab".repeat(17),
         "0123456789abcdef0123456789abcdef-3".to_string(),
