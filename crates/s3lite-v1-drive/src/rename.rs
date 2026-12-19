@@ -52,6 +52,14 @@ impl V1Drive {
         Ok(())
     }
 
+    /// Puts a record back as it was, or takes it away when there was none; a failure leaves what is there.
+    fn put_back(&self, record: &Path, old: Option<Vec<u8>>) {
+        let _ = match old {
+            Some(mut bytes) => self.put(record, &mut bytes.as_slice(), Mode::Replace).map(|_| ()),
+            None => self.files.remove_file(record).map_err(|error| from_io(&error)),
+        };
+    }
+
     pub(crate) fn move_part(&self, from: Location<'_>, to: Location<'_>, mut record: &[u8]) -> Result<(), DriveError> {
         let (source, target) = (self.locate(from)?, self.locate(to)?);
         match found(self.files.info(&source)) {
@@ -61,13 +69,23 @@ impl V1Drive {
         }
         let parent = target.parent().unwrap_or(&target);
         self.files.make_dirs(parent).map_err(|error| occupied(&error))?;
-        self.files.rename(&source, &target).map_err(|error| match error.kind() {
+        // the record of the new part is there before the part is: the one that is replaced is read with the record
+        // beside it, so the two are never of different parts
+        let record_path = part_record(target.clone());
+        let old = found(self.files.read(&record_path))?;
+        self.put(&record_path, &mut record, Mode::Replace)?;
+        if let Err(error) = self.flush(&record_path) {
+            self.put_back(&record_path, old);
+            return Err(error);
+        }
+        let moved = self.files.rename(&source, &target).map_err(|error| match error.kind() {
             ErrorKind::NotFound | ErrorKind::PermissionDenied => DriveError::UploadNotFound,
             _ => occupied(&error),
-        })?;
-        let record_path = part_record(target);
-        self.put(&record_path, &mut record, Mode::Replace)?;
-        self.flush(&record_path)?;
+        });
+        if let Err(error) = moved {
+            self.put_back(&record_path, old);
+            return Err(error);
+        }
         self.prune_above(&source, &self.settings.root.join(from.volume));
         Ok(())
     }

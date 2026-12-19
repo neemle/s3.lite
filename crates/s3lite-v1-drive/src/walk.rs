@@ -5,7 +5,7 @@ use crate::errors::{found, from_layout};
 use crate::files::Entry;
 use crate::paths::check_path;
 use crate::records::Form;
-use s3lite_stored_model::{DriveError, ObjectFile, StoredEntry, WalkEntry, WalkKind, WalkRequest};
+use s3lite_stored_model::{DriveError, ObjectFile, StoredEntry, VersionKind, WalkEntry, WalkKind, WalkRequest};
 use std::path::{Path, PathBuf};
 
 type Emit<'emit> = dyn FnMut(WalkEntry) -> Result<(), DriveError> + 'emit;
@@ -22,15 +22,19 @@ impl Walk<'_, '_> {
         self.request.limit > 0 && self.objects >= self.request.limit
     }
 
-    /// The name of this level the walk starts from, when the marker lies below `above`.
-    fn start(&self, above: &str) -> &str {
-        let below = self.request.forward_to.strip_prefix(above).unwrap_or_default();
-        below.split('/').next().unwrap_or_default()
+    /// The marker below `above`, which is empty when it lies elsewhere.
+    fn below(&self, above: &str) -> &str {
+        self.request.forward_to.strip_prefix(above).unwrap_or_default()
     }
 
+    /// A directory is walked when its name, or its name with the slash a prefix is reported with, is not before the
+    /// marker: with the marker `a!` the prefix `a/` comes after it, though `a` is before.
     fn wanted(&self, above: &str, first: bool, entry: &Entry) -> bool {
         let filtered = first && !entry.name.starts_with(&self.request.filter_prefix);
-        entry.directory && !filtered && entry.name.as_str() >= self.start(above)
+        let below = self.below(above);
+        let start = below.split('/').next().unwrap_or_default();
+        let reached = entry.name.as_str() >= start || format!("{}/", entry.name).as_str() >= below;
+        entry.directory && !filtered && reached
     }
 }
 
@@ -71,7 +75,11 @@ impl V1Drive {
             return Ok(());
         };
         let journal = self.read_form(&bytes, form, false);
-        let visible = journal.as_ref().is_ok_and(|journal| journal.versions.iter().any(|entry| !entry.flags.free_version));
+        // an object counts for the limit when what it lists as its latest version is no marker
+        let visible = journal.as_ref().is_ok_and(|journal| {
+            let latest = journal.versions.iter().find(|entry| !entry.flags.free_version);
+            latest.is_some_and(|entry| entry.listed.kind != VersionKind::DeleteMarker)
+        });
         walk.objects += usize::from(visible);
         // a record of the oldest form is reported in the current one; text that does not parse is reported as it lies
         let record = match (form, journal) {
@@ -84,15 +92,12 @@ impl V1Drive {
 
     fn child(&self, walk: &Walk<'_, '_>, above: &str, stored: String) -> Result<Option<Child>, DriveError> {
         let record = self.file_of(&walk.volume, &format!("{above}{stored}"), ObjectFile::Record)?;
-        let Ok(mut present) = found(self.files.info(&record)) else {
-            return Ok(None);
-        };
+        // a directory that is named like a record is no record: it holds the keys below it
+        let is_file = |info: Option<crate::files::Info>| info.filter(|info| !info.directory);
+        let mut present = is_file(found(self.files.info(&record))?);
         if present.is_none() && self.first_layout()? {
             let oldest = self.file_of(&walk.volume, &format!("{above}{stored}"), ObjectFile::OldestRecord)?;
-            let Ok(oldest) = found(self.files.info(&oldest)) else {
-                return Ok(None);
-            };
-            present = oldest;
+            present = is_file(found(self.files.info(&oldest))?);
         }
         if present.is_none() {
             let name = format!("{stored}/");

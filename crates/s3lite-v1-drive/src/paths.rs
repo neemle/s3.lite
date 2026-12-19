@@ -1,9 +1,9 @@
 //! Where the volumes and paths of a call lie, and which names are refused.
 
 use crate::drive::V1Drive;
-use crate::errors::found;
+use crate::errors::{found, from_io};
 use s3lite_stored_model::{DriveError, Location, SystemPlace};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const SHORTEST_VOLUME: usize = 3;
 const LONGEST_SEGMENT: usize = 255;
@@ -52,16 +52,34 @@ impl V1Drive {
     /// The directory of a volume that exists; volumes below the system directory are not checked.
     pub(crate) fn volume(&self, volume: &str) -> Result<PathBuf, DriveError> {
         let path = self.volume_path(volume)?;
+        self.refuse_links(&self.settings.root, volume)?;
         if self.below_system(volume) || found(self.files.info(&path))?.is_some_and(|info| info.directory) {
             return Ok(path);
         }
         Err(DriveError::VolumeNotFound)
     }
 
+    /// A link in a path could lead out of the drive, so none is followed: each directory of the path that is there is
+    /// looked at, and the first that is a link refuses the path. System volumes are the drive's own and are not looked at.
+    pub(crate) fn refuse_links(&self, base: &Path, path: &str) -> Result<(), DriveError> {
+        if self.below_system(path) && base == self.settings.root {
+            return Ok(());
+        }
+        let mut walked = base.to_path_buf();
+        for segment in path.strip_suffix('/').unwrap_or(path).split('/') {
+            walked.push(segment);
+            if self.files.is_link(&walked).map_err(|error| from_io(&error))? {
+                return Err(DriveError::FileAccessDenied);
+            }
+        }
+        Ok(())
+    }
+
     /// The path of this server for a location in a volume that exists.
     pub(crate) fn locate(&self, at: Location<'_>) -> Result<PathBuf, DriveError> {
         let volume = self.volume(at.volume)?;
         check_path(at.path)?;
+        self.refuse_links(&volume, at.path)?;
         Ok(volume.join(at.path))
     }
 

@@ -128,11 +128,13 @@ fn a_limit_counts_objects_with_a_visible_version() {
     for key in ["b", "c"] {
         rig.write(key, Version::DeleteMarker(marker(1, 10)));
     }
+    rig.write("d", version(1, 10));
+    rig.write("e", version(1, 10));
     let limited = WalkRequest {
         limit: 1,
         ..request("")
     };
-    assert_eq!(names(&rig, &limited), ["a", "b"]);
+    assert_eq!(names(&rig, &limited), ["a", "b", "c", "d"]);
 }
 
 #[test]
@@ -156,11 +158,39 @@ fn a_record_that_is_empty_or_garbage_is_listed_as_found() {
 }
 
 #[test]
-fn a_record_that_cannot_be_read_fails_the_walk_and_does_not_shorten_it() {
+fn a_walk_that_meets_a_failure_fails_and_is_never_shorter() {
+    let full = names(&tree(), &request(""));
+    for calls in 0.. {
+        let rig = tree();
+        rig.fuse.arm(calls);
+        let answer = walk(&rig, &request(""));
+        let blew = rig.fuse.blew();
+        assert!(answer.is_err() || answer == Ok(full.clone()), "{calls}: {answer:?}");
+        if !blew {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_key_named_like_a_record_is_listed_and_does_not_abort_the_walk() {
     let rig = Rig::new();
-    rig.put("bucket/a/xl.meta", b"garbage");
-    std::fs::create_dir_all(rig.path("bucket/dir/xl.meta")).unwrap();
-    assert!(walk(&rig, &request("")).is_err());
+    rig.write("p/xl.meta", version(1, 10));
+    rig.write("q", version(1, 10));
+    assert_eq!(names(&rig, &request("")), ["p/", "p/xl.meta", "q"]);
+}
+
+#[test]
+fn a_marker_before_a_prefix_but_after_its_bare_name_keeps_the_prefix() {
+    let rig = Rig::new();
+    for key in ["a/under", "a!", "b"] {
+        rig.write(key, version(1, 10));
+    }
+    let forward = WalkRequest {
+        forward_to: "a!".to_string(),
+        ..request("")
+    };
+    assert_eq!(names(&rig, &forward), ["a!", "a/", "a/under", "b"]);
 }
 
 #[test]

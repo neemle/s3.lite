@@ -92,7 +92,9 @@ impl V1Drive {
         if length.is_none_or(|length| length > INLINE_BLOCK) || transition {
             return Ok(None);
         }
-        found(self.files.read(&self.first_part(object, version, number)?))
+        // a small version whose part is gone has no data to return: that is the missing file, not an empty answer
+        let part = found(self.files.read(&self.first_part(object, version, number)?))?;
+        part.map(Some).ok_or(DriveError::FileNotFound)
     }
 
     /// The inline entry is the data of a version marked as held with the record, while its data is here, and of an

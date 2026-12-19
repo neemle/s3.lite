@@ -125,14 +125,14 @@ fn copies_that_share_data_keep_it_when_one_expires() {
 #[test]
 fn a_part_that_vanishes_before_its_rename_is_an_unknown_upload() {
     let mut renames = 0;
-    for calls in 0..12 {
+    for calls in 0..30 {
         let rig = Rig::new();
         rig.put("bucket/s/p", b"part");
         rig.forget_log();
         *rig.files.kind.lock().unwrap() = ErrorKind::NotFound;
         rig.fuse.arm(calls);
         let answer = rig.drive.rename_part(at("s/p"), at("u/part.1"), b"m");
-        if rig.logged().last().is_some_and(|call| call.starts_with("rename ")) {
+        if answer.is_err() && rig.logged().iter().any(|call| call.starts_with("rename ")) {
             assert_eq!(answer, Err(DriveError::UploadNotFound));
             renames += 1;
         }
