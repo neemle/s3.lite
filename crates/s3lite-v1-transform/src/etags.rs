@@ -21,10 +21,15 @@ fn sealed_bytes(stored: &str) -> Option<Vec<u8>> {
     hex::decode(stored).ok().filter(|bytes| bytes.len() > PLAIN_BYTES)
 }
 
-/// The value of a managed-key object as its client sees it: opened with the object key, shown as stored when it cannot
-/// be opened. It cannot fail: the key it needs is the one given.
+/// The value of a managed-key object as its client sees it: a value that is no more than a digest long was never sealed
+/// and is shown in lower case as hex text; a longer one is opened with the object key; what is no hex text, or cannot be
+/// opened, is shown as written. It cannot fail: the key it needs is the one given.
 pub(crate) fn managed(object_key: &SecretKey, stored: &str) -> String {
-    sealed_bytes(stored).map_or_else(|| stored.to_string(), |bytes| opened(object_key, stored, &bytes))
+    match hex::decode(stored) {
+        Ok(bytes) if bytes.len() > PLAIN_BYTES => opened(object_key, stored, &bytes),
+        Ok(bytes) => hex::encode(bytes),
+        Err(_) => stored.to_string(),
+    }
 }
 
 fn opened(object_key: &SecretKey, stored: &str, bytes: &[u8]) -> String {

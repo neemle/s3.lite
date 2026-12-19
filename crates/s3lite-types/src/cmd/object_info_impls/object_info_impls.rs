@@ -127,10 +127,11 @@ impl ObjectInfo {
                 .parse::<i64>()
                 .map_err(|_| anyhow::Error::new(RequestError::InvalidDecompressedSize));
         }
-        let mut actual_size: i64 = 0;
-        for part in self.parts.iter() {
-            actual_size += part.actual_size;
-        }
+        let actual_size = self
+            .parts
+            .iter()
+            .try_fold(0i64, |total, part| total.checked_add(part.actual_size))
+            .ok_or_else(|| anyhow::Error::new(RequestError::InvalidDecompressedSize))?;
         if actual_size == 0 && self.size != 0 {
             return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
         }
@@ -188,14 +189,14 @@ impl ObjectInfo {
     }
 
 // decryptedPartsSize - the size of the decrypted parts of an encrypted multipart object; `None` when the metadata does
-    // not mark the object as encrypted multipart or a part size is not a valid encrypted size.
+    // not mark the object as encrypted multipart, a part size is not a valid encrypted size, or the sizes do not add up in an i64.
     fn decrypted_parts_size(&self) -> Option<i64> {
         if !crypto::is_multi_part(&self.user_defined) {
             return None;
         }
         self.parts.iter().try_fold(0i64, |total, part| {
             let part_size = sio::decrypted_size(part.size as u64).ok()?;
-            Some(total + part_size as i64)
+            total.checked_add(part_size as i64)
         })
     }
 }
