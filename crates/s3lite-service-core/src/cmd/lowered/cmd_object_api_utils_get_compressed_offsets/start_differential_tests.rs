@@ -196,6 +196,9 @@ async fn sizes_that_do_not_fit_or_are_negative_without_part_records_are_refused(
     let huge = ObjectInfo { parts: vec![part(i64::MAX, 1), part(1, 1)], ..Default::default() };
     let error = CompressedStart::locate(app.host_ports(), &huge, 5, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("do not fit"), "{error:#}");
+    let unknown = ObjectInfo { size: 5, actual_size: Some(-1), ..Default::default() };
+    let error = CompressedStart::locate(app.host_ports(), &unknown, 0, None).await.err().unwrap();
+    assert!(format!("{error:#}").contains("negative size (-1)"), "{error:#}");
     let negative = ObjectInfo { size: -5, ..Default::default() };
     let error = CompressedStart::locate(app.host_ports(), &negative, 0, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("negative size (-5)"), "{error:#}");
