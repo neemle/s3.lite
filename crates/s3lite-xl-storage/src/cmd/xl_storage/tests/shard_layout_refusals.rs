@@ -30,7 +30,11 @@ async fn a_part_check_of_metadata_without_a_usable_layout_checks_the_presence_of
     assert_eq!(checked.results, vec![CHECK_PART_SUCCESS], "no length to hold the file to");
 
     let checked = storage.check_parts(&ctx, "photos", "obj", object_of_layout(4, 1_048_576)).await.unwrap();
-    assert_eq!(checked.results, vec![CHECK_PART_FILE_NOT_FOUND], "a usable layout checks the part file");
+    assert_eq!(checked.results, vec![CHECK_PART_SUCCESS], "a usable layout holds the file to the 3 bytes a shard of 10 takes");
+    let mut longer = object_of_layout(4, 1_048_576);
+    longer.parts[0].size = 100;
+    let checked = storage.check_parts(&ctx, "photos", "obj", longer).await.unwrap();
+    assert_eq!(checked.results, vec![CHECK_PART_FILE_CORRUPT], "and finds a file of 3 bytes short of the 25 a shard of 100 takes");
 }
 
 #[tokio::test]
