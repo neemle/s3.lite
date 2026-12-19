@@ -46,22 +46,28 @@ fn replaced_data(journal: &Journal, info: &FileInfo) -> Option<String> {
     (!data_dir.is_empty() && held == 0).then_some(data_dir)
 }
 
-/// Refuses a write that replaces the shard under the key of the version it replaces while another version can reach that
-/// shard by any lookup (`inline::reached`): the shard would be read as the bytes of the write, or, where the write keeps its
-/// data on the disk, ahead of them. Nothing is lost then, and nothing is aliased. A write of the same bytes changes nothing
-/// for the versions that read the shard, and is the one the server allows.
+/// Refuses a write that would put other bytes under a key another version can reach by any lookup (`inline::reached`): the
+/// key of the id the write is for as the readers spell it, and as the writer spells it (the caller's text, which is another
+/// key for the id of all zeros). The version that reads the key would read the bytes of the write, or, where the write keeps
+/// its data on the disk, a shard ahead of them; the key may hold a shard or none, a version that names it as its data
+/// directory reads there when it has no shard of its own. Nothing is lost then, and nothing is aliased. A write of the same
+/// bytes changes nothing for the versions that read the shard, and is the one the server allows. Healing is no exception.
 fn protect_readers(journal: &Journal, info: &FileInfo) -> anyhow::Result<()> {
     let requested = if info.version_id.is_empty() { NULL_VERSION_ID } else { info.version_id.as_str() };
     let own = identifier(requested).ok().map(VersionId);
-    let key = own.map_or_else(|| requested.as_bytes().to_vec(), inline::id_key);
-    let Some(held) = inline::kept(journal, &key) else {
-        return Ok(());
-    };
+    let spelled = requested.as_bytes().to_vec();
+    let canonical = own.map_or_else(|| spelled.clone(), inline::id_key);
     let incoming = if info.deleted || !write::carries_data(info) { None } else { info.data.as_deref() };
-    if incoming == Some(held) || !inline::reached(journal, &key, own) {
-        return Ok(());
+    let incoming = incoming.filter(|bytes| !bytes.is_empty());
+    for key in [canonical, spelled] {
+        let held = inline::kept(journal, &key);
+        if (held.is_some() || incoming.is_some()) && incoming != held && inline::reached(journal, &key, own) {
+            return Err(anyhow::anyhow!(
+                "the shard of version {requested} is read by another version, and the write does not keep its bytes"
+            ));
+        }
     }
-    Err(anyhow::anyhow!("the shard of version {requested} is read by another version, and the write does not keep its bytes"))
+    Ok(())
 }
 
 pub(crate) fn with_renamed_version(
@@ -85,8 +91,8 @@ pub(crate) fn with_renamed_version(
     }
     // when healing, the old directory is the new one: there is nothing to purge
     let old_data_dir = replaced_data(&journal, info).filter(|_| !healing).unwrap_or_default();
+    protect_readers(&journal, info)?;
     if !healing {
-        protect_readers(&journal, info)?;
         // The data the replaced version had inline goes whether or not another version keeps its data in the same
         // directory: only the directory is protected then, and a stale shard under the id would be read ahead of the new
         // data.
