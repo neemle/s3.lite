@@ -1,7 +1,5 @@
-use s3lite_kernel::internal::ioutil as xioutil;
 use anyhow::anyhow;
-use crate::prelude::{Error, Result};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use crate::prelude::Error;
 use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_logger::internal::logger;
 use crate::reloc::replication::{
@@ -15,15 +13,13 @@ use crate::cmd::storage_datatypes::{
     CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
 };
 use crate::cmd::storage_errors::StorageError;
-use s3lite_kernel::domain::kernel::miscutil::{ceil_frac, unwrap_all};
+use s3lite_kernel::domain::kernel::miscutil::unwrap_all;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_kernel::domain::kernel::amztime;
 use std::collections::HashMap;
-use crate::reloc::erasure::constants::{BITROT_ALGORITHMS, HIGHWAY_HASH256_S, VERSION_PURGE_STATUS_KEY};
-use crate::reloc::erasure::BitrotHash;
+use crate::reloc::erasure::constants::{BITROT_ALGORITHMS, VERSION_PURGE_STATUS_KEY};
 use crate::reloc::erasure::BitrotAlgorithm;
 use crate::reloc::erasure::BitrotVerifier;
-use crate::reloc::erasure::BitrotStreamSpec;
 
 // 1970 used for special cases when xlmeta.version == 0
 
@@ -74,107 +70,6 @@ pub fn bitrot_algorithm_from_string(text: &str) -> BitrotAlgorithm {
         }
     }
     bitrot_algorithm
-}
-
-// ---- bitrot verification (moved from cmd::bitrot: the local drive's VerifyFile / CheckParts call it) ----
-
-// Returns the size of the file with bitrot protection
-pub fn bitrot_shard_file_size(size: i64, shard_size: i64, algo: BitrotAlgorithm) -> i64 {
-    if algo != HIGHWAY_HASH256_S {
-        return size;
-    }
-    ceil_frac(size, shard_size) * (algo.new().size() as i64) + size
-}
-
-// hashStream feeds everything `r` yields into `h`: the number of bytes read.
-async fn hash_stream(hash: &mut BitrotHash, reader: &mut (dyn AsyncRead + Unpin + Send), buffer: &mut [u8]) -> std::io::Result<i64> {
-    let mut total: i64 = 0;
-    loop {
-        match reader.read(buffer).await? {
-            0 => return Ok(total),
-            n => {
-                let _ = hash.write_from(&buffer[..n]); // a hash never fails to absorb bytes
-                total += n as i64;
-            }
-        }
-    }
-}
-
-// bitrotVerify a single stream of data.
-pub async fn bitrot_verify(reader: &mut (dyn AsyncRead + Unpin + Send), spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
-    if spec.algo != HIGHWAY_HASH256_S {
-        return bitrot_verify_whole_file(reader, spec.algo, spec.want_size, want).await;
-    }
-
-    let mut hash = spec.algo.new();
-    let left = spec.want_size;
-
-    // Calculate the size of the bitrot file and compare
-    // it with the actual file size.
-    if left != bitrot_shard_file_size(spec.part_size, spec.shard_size, spec.algo) {
-        return Err(StorageError::FileCorrupt.into());
-    }
-
-    let mut bufp = xioutil::O_DIRECT_POOL_SMALL.get_value();
-    // defer xioutil.ODirectPoolSmall.Put(bufp)
-    let res = bitrot_verify_shards(reader, &mut hash, &mut bufp, left, spec.shard_size).await;
-    xioutil::O_DIRECT_POOL_SMALL.put(bufp);
-    res
-}
-
-// bitrotVerifyWholeFile verifies a stream of a whole-file algorithm: one hash over all `wantSize` bytes.
-async fn bitrot_verify_whole_file(
-    reader: &mut (dyn AsyncRead + Unpin + Send),
-    algo: BitrotAlgorithm,
-    want_size: i64,
-    want: &[u8],
-) -> Result<()> {
-    let mut hash = algo.new();
-    match hash_stream(&mut hash, reader, &mut vec![0u8; 32 * 1024]).await {
-        Ok(n) if n == want_size => {}
-        _ => {
-            // Premature failure in reading the object, file is corrupt.
-            return Err(StorageError::FileCorrupt.into());
-        }
-    }
-    if hash.sum(&[]) != want {
-        return Err(StorageError::FileCorrupt.into());
-    }
-    Ok(())
-}
-
-// bitrotVerifyShards verifies a streaming-bitrot stream: every shard is preceded by its hash.
-async fn bitrot_verify_shards(
-    reader: &mut (dyn AsyncRead + Unpin + Send),
-    hash: &mut BitrotHash,
-    bufp: &mut [u8],
-    mut left: i64,
-    mut shard_size: i64,
-) -> Result<()> {
-    let mut hash_buf = vec![0u8; hash.size()];
-    while left > 0 {
-        // Read expected hash...
-        hash.reset();
-        // Read's failing for an object of the right size means the file is corrupt.
-        reader.read_exact(&mut hash_buf).await?;
-        let n = hash_buf.len();
-        // Subtract hash length..
-        left -= n as i64;
-        if left < shard_size {
-            shard_size = left;
-        }
-
-        let Ok(read) = hash_stream(hash, &mut (&mut *reader).take(shard_size.max(0) as u64), bufp).await else {
-            // Read's failed for object with right size, at different offsets.
-            return Err(StorageError::FileCorrupt.into());
-        };
-
-        left -= read;
-        if hash.sum(&[]) != hash_buf[..n] {
-            return Err(StorageError::FileCorrupt.into());
-        }
-    }
-    Ok(())
 }
 
 // Convert verify or check parts returned error to integer representation

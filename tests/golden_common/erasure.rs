@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use s3lite_types::cmd::{XlMetaV2, FileInfo, FileInfoRequest, ObjectPartInfo};
 use s3lite_erasure::cmd::{new_erasure, Erasure};
-use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 use s3lite_ctx::Ctx;
 
 /// The verified shard stream of one `part.N` file (32-byte HighwayHash256S per shard block), or `None` when a
@@ -18,9 +17,7 @@ fn verified_shard_stream(raw: &[u8], shard_size: usize) -> Option<Vec<u8>> {
             return None;
         }
         let end = (off + 32 + shard_size).min(raw.len());
-        let mut highway_hash256_s = HIGHWAY_HASH256_S.new();
-        highway_hash256_s.write_from(&raw[off + 32..end]).unwrap();
-        if highway_hash256_s.sum(&[]) != raw[off..off + 32] {
+        if s3lite_v1_shards::whole_file_sum(s3lite_stored_model::WholeFileDigest::HighwayHash256, &raw[off + 32..end]) != raw[off..off + 32] {
             return None;
         }
         data.extend_from_slice(&raw[off + 32..end]);

@@ -3,7 +3,7 @@ use super::{
     new_streaming_bitrot_reader, new_streaming_bitrot_writer_buffer, ringbuffer, shard_framing, stored_file_size,
     ShardReadSpec,
 };
-use crate::cmd::{ReadAt, ShardIo, bitrot_shard_file_size, default_byte_pool, new_erasure};
+use crate::cmd::{ReadAt, ShardIo, default_byte_pool, new_erasure};
 use s3lite_ports::ports::shards::ShardFormat;
 use s3lite_stored_model::ShardGeometry;
 use s3lite_v1_shards::V1Shards;
@@ -173,13 +173,18 @@ async fn a_reader_asks_for_the_shard_file_up_to_the_block_it_is_read_to() {
     assert_eq!(&block, b"efgh");
 }
 
+// The bytes of a shard file: the data and the 32 bytes of the hash in front of every shard.
+fn framed_length(size: i64, shard_size: i64) -> i64 {
+    size + (size + shard_size - 1) / shard_size * 32
+}
+
 // The shard format and the size the drives check a part file against must agree on the length of a shard file.
 #[test]
 fn the_format_and_the_drive_check_agree_on_the_length_of_every_shard_file() {
     for shard_size in [1, 3, 4, 1024, 87_382, 524_288, 1_048_576] {
         let framing = shard_framing(shard_size);
         for size in [0, 1, shard_size - 1, shard_size, shard_size + 1, 3 * shard_size, 3 * shard_size + 7] {
-            let checked = bitrot_shard_file_size(size, shard_size, HIGHWAY_HASH256_S);
+            let checked = framed_length(size, shard_size);
             assert_eq!(stored_file_size(&framing, size), checked, "{size} by {shard_size}");
         }
     }
@@ -194,7 +199,7 @@ fn a_coder_of_every_geometry_gives_the_length_the_drive_check_expects_for_a_part
             let coder = V1Shards.coder(ShardGeometry { data_shards, parity_shards, block_size }).unwrap();
             for stored in [0, 1, block_size - 1, block_size, block_size + 1, 5 * block_size + 3] {
                 let data = erasure.shard_file_size(stored).unwrap();
-                let checked = bitrot_shard_file_size(data, erasure.shard_size().unwrap(), HIGHWAY_HASH256_S);
+                let checked = framed_length(data, erasure.shard_size().unwrap());
                 let format = coder.file_length(Some(stored as u64)).unwrap();
                 assert_eq!(format, Some(checked as u64), "{stored} of {data_shards}+{parity_shards} by {block_size}");
             }

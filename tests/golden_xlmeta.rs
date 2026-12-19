@@ -4,7 +4,6 @@ mod golden_common;
 
 use golden_common::{reference_src, gunzip, read, testdata, untar, TempDir};
 use s3lite_types::cmd::*;
-use s3lite_types::reloc::erasure::*;
 use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
 use std::path::Path;
@@ -19,7 +18,9 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     assert_corpus_file_info(&file_info);
     let erasure = new_erasure(&Ctx::background(), file_info.erasure.data_blocks, file_info.erasure.parity_blocks, file_info.erasure.block_size).unwrap();
     let shard_size = erasure.shard_size().unwrap() as usize;
-    let expected_file_size = bitrot_shard_file_size(erasure.shard_file_size(file_info.size).unwrap(), shard_size as i64, HIGHWAY_HASH256_S);
+    // the data of a shard file and the 32 bytes of the hash in front of each of its shards
+    let data_size = erasure.shard_file_size(file_info.size).unwrap();
+    let expected_file_size = data_size + (data_size + shard_size as i64 - 1) / shard_size as i64 * 32;
     // disk i (1-based) holds shard Distribution[i-1] (1-based).
     let all = read_corpus_shards(&root, &file_info, shard_size, expected_file_size);
     // Lose the two shards RS can lose and reconstruct the data from the remaining three.
@@ -52,16 +53,13 @@ fn assert_corpus_file_info(file_info: &FileInfo) {
 
 /// bitrot-verifies every block of one shard file and returns the concatenated shard data
 fn verified_shard_data(raw: &[u8], shard_size: usize, test_index: usize) -> Vec<u8> {
-    let algo = HIGHWAY_HASH256_S;
     let mut data = Vec::new();
     let mut off = 0;
     while off < raw.len() {
         let sum = &raw[off..off + 32];
         let end = (off + 32 + shard_size).min(raw.len());
         let block = &raw[off + 32..end];
-        let mut test_algo = algo.new();
-        test_algo.write_from(block).unwrap();
-        assert_eq!(test_algo.sum(&[]), sum, "bitrot hash mismatch disk{} at offset {}", test_index, off);
+        assert_eq!(s3lite_v1_shards::whole_file_sum(s3lite_stored_model::WholeFileDigest::HighwayHash256, block), sum, "bitrot hash mismatch disk{} at offset {}", test_index, off);
         data.extend_from_slice(block);
         off = end;
     }

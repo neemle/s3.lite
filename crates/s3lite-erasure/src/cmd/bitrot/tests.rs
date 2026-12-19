@@ -25,8 +25,6 @@ fn the_checksums_of_the_table_are_the_ones_the_algorithms_compute() {
 #[tokio::test]
 async fn inline_shards_frame_each_block_and_refuse_any_data_after_the_tail() {
     use crate::cmd::bitrot_streaming::new_streaming_bitrot_writer_buffer;
-    use s3lite_types::reloc::erasure::{BitrotStreamSpec, bitrot_verify};
-    use std::io::Cursor;
     use std::sync::Mutex;
 
     let buffer = Arc::new(Mutex::new(Vec::new()));
@@ -49,19 +47,10 @@ async fn inline_shards_frame_each_block_and_refuse_any_data_after_the_tail() {
     assert_eq!(&framed[32..36], b"abcd");
     assert_eq!(&framed[68..], b"ef");
 
-    let verify = || BitrotStreamSpec {
-        want_size: 70,
-        part_size: 6,
-        shard_size: 4,
-        algo: HIGHWAY_HASH256_S,
-    };
-    bitrot_verify(&mut Cursor::new(&framed), verify(), &[]).await.unwrap();
-    let mut damaged = framed;
-    damaged[32] = b'X';
-    let error = bitrot_verify(&mut Cursor::new(damaged), verify(), &[])
-        .await
-        .unwrap_err();
-    assert!(s3lite_errkit::has(&error, &StorageError::FileCorrupt));
+    // every shard is preceded by its hash: the shard format's hash of the bytes after it
+    let framing = shard_framing(4).unwrap();
+    assert_eq!(framed[..32], framing.chunk_hash(b"abcd"));
+    assert_eq!(framed[36..68], framing.chunk_hash(b"ef"));
 }
 
 #[tokio::test]
