@@ -182,8 +182,9 @@ pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &m
             continue;
         };
         // A drive whose record holds no version does not hold the one asked for.
-        let found = if versions.is_empty() { Err(StorageError::FileVersionNotFound.into()) } else { version_file_info(&raw_file_infos[index], object, &version_id, read_data, incl_free_versions) };
+        let found = if versions.is_empty() { Err(anyhow::Error::from(StorageError::FileVersionNotFound)) } else { version_file_info(&raw_file_infos[index], object, &version_id, read_data, incl_free_versions) };
         match found {
+            Ok(file_info) => {
                 file_infos[index] = file_info;
                 errs[index] = None;
             }
