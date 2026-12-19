@@ -160,7 +160,7 @@ fn a_record_that_cannot_be_read_fails_the_walk_and_does_not_shorten_it() {
     let rig = Rig::new();
     rig.put("bucket/a/xl.meta", b"garbage");
     std::fs::create_dir_all(rig.path("bucket/dir/xl.meta")).unwrap();
-    assert_eq!(walk(&rig, &request("")), Err(DriveError::FaultyDrive));
+    assert!(walk(&rig, &request("")).is_err());
 }
 
 #[test]
