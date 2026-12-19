@@ -1,7 +1,7 @@
 //! The failures of the steps that take a commit back and that add a marker to the oldest forms: each call fails in turn.
 
 use super::failures::sweep;
-use super::fakes::{SYSTEM, version};
+use super::fakes::{SYSTEM, marker, object, version};
 use super::records::{id, mark};
 use super::review::{commit, next_null};
 use super::support::{Rig, at, live};
@@ -207,4 +207,54 @@ fn the_record_of_a_text_that_does_not_parse_is_not_handed_out() {
     let rig = Rig::first();
     rig.put("bucket/k/xl.json", b"{broken");
     assert_eq!(rig.drive.read_record(at("k"), false), Err(DriveError::FileCorrupt));
+}
+
+#[test]
+fn no_failure_of_a_marker_that_takes_the_place_of_a_version_loses_the_object() {
+    let act: fn(&Rig) = |rig| {
+        let over = Deletion::Mark {
+            marker: marker(0, 50),
+            create: false,
+            free_version: Some(id(77)),
+        };
+        let _ = rig.drive.delete_version(at("k"), over, &live());
+    };
+    let check: fn(&Rig) = |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    };
+    sweep(file_of_the_oldest_form, act, check);
+    sweep(|rig| rig.put("bucket/k/xl.meta", LEGACY), act, check);
+}
+
+#[test]
+fn no_failure_of_a_first_commit_on_the_first_layout_is_unanswered() {
+    let act: fn(&Rig) = |rig| {
+        let _ = commit(rig, "k", version(0, 10), false, &live());
+    };
+    sweep(first_layout, act, |_| {});
+}
+
+#[test]
+fn no_failure_of_the_removal_of_a_tree_without_a_trash_directory_is_unanswered() {
+    let setup: fn(&Rig) = |rig| {
+        rig.put("bucket/d/f", b"x");
+        std::fs::remove_dir_all(rig.path(&format!("{SYSTEM}/tmp/.trash"))).unwrap();
+    };
+    let act: fn(&Rig) = |rig| {
+        let how = s3lite_stored_model::Removing {
+            recursive: true,
+            immediate: false,
+        };
+        let _ = rig.drive.delete_path(at("d"), how);
+    };
+    sweep(setup, act, |_| {});
+}
+
+#[test]
+fn a_count_of_shards_no_set_can_have_is_a_damaged_small_version() {
+    let rig = Rig::new();
+    let mut huge = object(1, 10, 10);
+    huge.erasure.data_shards = 300;
+    rig.write("k", Version::Object(Box::new(huge)));
+    assert_eq!(rig.drive.read_version(at("k"), Some(id(1)), true).map(|_| ()), Err(DriveError::FileCorrupt));
 }
