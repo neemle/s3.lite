@@ -124,3 +124,29 @@ fn the_etag_of_a_customer_or_kms_object_is_cut_to_its_last_32_characters_whateve
     }
     assert_eq!(try_decrypt_e_tag(&[], "0123456789abcdef0123456789abcdef-3", false), "23456789abcdef0123456789abcdef-3");
 }
+
+fn stored_parts(sizes: &[i64]) -> ObjectInfo {
+    let mut object = sealed(&[1, 1]);
+    object.parts = sizes
+        .iter()
+        .enumerate()
+        .map(|(at, size)| ObjectPartInfo { number: at + 1, size: *size, ..Default::default() })
+        .collect();
+    object.size = sizes.iter().fold(0i64, |total, size| total.saturating_add(*size));
+    object
+}
+
+#[test]
+fn the_stored_sizes_of_the_parts_must_fit_in_an_i64_together() {
+    // whole packages of the biggest size that fits, and half of it twice: the total is the largest that fits, or none
+    let biggest = (i64::MAX / 65_568) * 65_568;
+    let half = biggest / 2 / 65_568 * 65_568;
+    let first = HTTPRangeSpec { is_suffix_length: false, start: 0, end: 0 };
+    let fits = encrypted_range(&stored_parts(&[half, half]), Some(&first)).unwrap();
+    assert_eq!((fits.enc_off, fits.part_start), (0, 0));
+    let last = HTTPRangeSpec { is_suffix_length: true, start: -1, end: -1 };
+    let end = encrypted_range(&stored_parts(&[half, half]), Some(&last)).unwrap();
+    assert_eq!((end.part_start, end.enc_off > half), (1, true));
+    let error = encrypted_range(&stored_parts(&[biggest, biggest]), Some(&first)).err().unwrap();
+    assert!(s3lite_errkit::has(&error, &s3lite_types::reloc::api_errors::TamperError::ObjectTampered), "{error:#}");
+}

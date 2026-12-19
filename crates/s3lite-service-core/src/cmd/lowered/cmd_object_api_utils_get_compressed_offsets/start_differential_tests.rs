@@ -200,3 +200,14 @@ async fn sizes_that_do_not_fit_or_are_negative_without_part_records_are_refused(
     let error = CompressedStart::locate(app.host_ports(), &negative, 0, None).await.err().unwrap();
     assert!(format!("{error:#}").contains("negative size (-5)"), "{error:#}");
 }
+
+#[tokio::test]
+async fn sizes_that_add_up_to_the_largest_i64_are_a_start_and_one_more_is_refused() {
+    let app = AppState::new();
+    let part = |size: i64, actual_size: i64| ObjectPartInfo { size, actual_size, ..Default::default() };
+    let at_the_limit = ObjectInfo { parts: vec![part(i64::MAX - 1, 1), part(1, 1)], ..Default::default() };
+    let start = CompressedStart::locate(app.host_ports(), &at_the_limit, 1, None).await.unwrap();
+    assert_eq!((start.compressed_offset, start.first_part_index, start.part_skip), (i64::MAX - 1, 1, 0));
+    let over = ObjectInfo { parts: vec![part(i64::MAX - 1, 1), part(2, 1)], ..Default::default() };
+    assert!(CompressedStart::locate(app.host_ports(), &over, 1, None).await.is_err());
+}

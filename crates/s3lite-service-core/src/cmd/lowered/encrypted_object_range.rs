@@ -10,7 +10,7 @@ use s3lite_types::cmd::ObjectInfo;
 use anyhow::Result;
 use crate::cmd::lowered::stored_transform::stored_transform;
 use s3lite_ports::ports::transform::EncryptionFormat;
-use s3lite_stored_model::{SecretKey, SseKind};
+use s3lite_stored_model::SecretKey;
 use s3lite_types::reloc::api_errors::TamperError;
 use anyhow::anyhow;
 use crate::cmd::decrypt_object_meta_with;
@@ -68,9 +68,7 @@ pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> S
     let Ok(object_key) = <[u8; 32]>::try_from(key).map(SecretKey) else {
         return encrypted_e_tag.to_string();
     };
-    // A client ETag is refused only without the object key it needs, and that case is answered above: what is shown
-    // when it cannot be opened is the stored text, which is what the call answers for such a text.
-    stored_transform().client_etag(SseKind::Managed, Some(&object_key), encrypted_e_tag).unwrap_or(encrypted_e_tag.to_string())
+    stored_transform().managed_etag(&object_key, encrypted_e_tag)
 }
 
 fn encrypted_e_tag_suffix(etag: &str) -> &str {
@@ -115,15 +113,16 @@ pub fn encrypted_range(info: &ObjectInfo, rs: Option<&HTTPRangeSpec>) -> Result<
         // No range, so offsets refer to the whole object.
         return Ok(EncryptedRange { enc_length: info.size, ..Default::default() });
     };
-    // The decrypted part sizes (single element for single part object) and the total decrypted object size.
+    // The decrypted part sizes (single element for single part object) and the total decrypted object size. The stored
+    // sizes are the ones the plain sizes were made of: none is negative (the plain sizes were made of them) and their
+    // total, which is not smaller than the plain total, is checked to fit in an i64; so do the plain total and every
+    // offset, length and size of the plan below, which none is larger than the stored total.
     let sizes = decrypted_part_sizes(info)?;
-    let (off, length) = Some(rs.clone()).get_offset_length(sizes.iter().sum())?;
-    // The stored sizes are the ones the plain sizes were made of; the plan is the transformation's.
     let stored: Vec<u64> = stored_part_sizes(info).into_iter().map(|size| size as u64).collect();
+    stored.iter().try_fold(0i64, |total, size| total.checked_add(*size as i64)).ok_or(TamperError::ObjectTampered)?;
+    let (off, length) = Some(rs.clone()).get_offset_length(sizes.iter().sum())?;
     // A range that starts before the object is refused; one that is empty or turned round is refused by the plan.
     let start = u64::try_from(off).map_err(|_| anyhow!("the range starts at {off}, before the object"))?;
-    // (a range that starts at 0 or later ends at 0 or later, and a size of the plan is bounded by the stored sizes, which
-    // are i64: the conversions neither lose nor wrap)
     let end = (off + length) as u64;
     let signed = |size: u64| size as i64;
     let plan = stored_transform().plan_encrypted_read(&stored, start..end)?;
