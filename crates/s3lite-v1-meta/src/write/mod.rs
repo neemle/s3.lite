@@ -43,7 +43,7 @@ fn data_directory(text: &str) -> anyhow::Result<[u8; 16]> {
 }
 
 /// Whether the write brings the data of the version into the record: it has some, or it has none to hold.
-fn carries_data(info: &FileInfo) -> bool {
+pub(crate) fn carries_data(info: &FileInfo) -> bool {
     info.size == 0 || info.data.as_ref().is_some_and(|data| !data.is_empty())
 }
 
