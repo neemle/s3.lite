@@ -1,0 +1,23 @@
+# TEMPORARY: the new tests against the code without their fix. Lives only on this branch, never merged.
+name: tmp-red
+on:
+  push:
+    branches: ['tmp/DOS-320-verify-red']
+permissions:
+  contents: read
+jobs:
+  red:
+    name: tmp / tests without the fix
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: test
+          target-cache: "false"
+      - name: The new tests
+        run: |
+          scripts/dk.sh sh -c 'exec cargo test --locked -p s3lite-xl-storage --lib -- stream_verify failing_reads 2>&1'
