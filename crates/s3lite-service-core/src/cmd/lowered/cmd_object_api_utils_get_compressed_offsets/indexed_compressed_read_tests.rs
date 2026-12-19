@@ -55,7 +55,7 @@ async fn a_compression_index_starts_a_range_at_its_nearest_compressed_block() {
     let headers = ::http::HeaderMap::new();
     let mut damaged = object.clone();
     damaged.parts[0].index.truncate(5);
-    let fallback = CompressedStart::locate(app.host_ports(), &damaged, start as i64, None).await;
+    let fallback = CompressedStart::locate(app.host_ports(), &damaged, start as i64, None).await.unwrap();
     assert_eq!((fallback.compressed_offset, fallback.part_skip), (0, start as i64));
 
     let (mut wrap, offset, length) = new_get_object_reader(
