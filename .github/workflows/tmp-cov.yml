@@ -1,0 +1,42 @@
+# TEMPORARY: the coverage gate of main, reproduced on this branch. Lives only on this branch, never merged.
+name: tmp-cov
+on:
+  push:
+    branches: ['tmp/DOS-320-drive-gate']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+jobs:
+  coverage:
+    name: tmp / coverage workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      COV_BRANCH: "1"
+      GROUP: workspace
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: cov-workspace
+          target-cache: "false"
+      - name: Instrumented unit run of the whole workspace
+        run: |
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_run.sh workspace workspace
+      - name: Ratchet check of every crate against its baseline
+        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
+      - name: Numbers of the crates this branch touches
+        if: always()
+        run: grep -A8 -E "^crate s3lite-(v1-drive|v1-meta|ports|stored-model|xl-storage|v1-layout|v1-shards) " .check/cov/gate.txt || true
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
