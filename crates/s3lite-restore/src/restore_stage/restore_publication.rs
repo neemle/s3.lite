@@ -2,6 +2,10 @@ use crate::prelude::*;
 use crate::*;
 use s3lite_ctx::Ctx;
 use crate::restore_stage::known_entry::KnownEntry;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::Revision;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::{container_of, drive_format};
 
 // restorePublication remembers, for a commit that published the staged copy
 // on some drives but not on a write quorum, what each drive held before the
@@ -19,16 +23,16 @@ pub struct RestorePublication {
     pub attempt: Option<RestoreAttempt>,
     pub quorum: usize,
     pub dist: Vec<usize>,
-    pub before: Vec<Option<RevisionKey>>,
-    pub any_before: HashSet<RevisionKey>,
-    pub published: HashSet<RevisionKey>,
+    pub before: Vec<Option<Revision>>,
+    pub any_before: HashSet<Revision>,
+    pub published: HashSet<Revision>,
     pub conv: Vec<FileInfo>,
-    pub conv_keys: HashSet<RevisionKey>,
+    pub conv_keys: HashSet<Revision>,
 }
 
 impl RestorePublication {
 /// Sorts an entry of the drive in `slot` into what this publication knows; any other entry stops it.
-    pub fn known_entry(&self, key: &RevisionKey, slot: usize) -> Result<KnownEntry> {
+    pub fn known_entry(&self, key: &Revision, slot: usize) -> Result<KnownEntry> {
         if self.published.contains(key) {
             return Ok(KnownEntry::Published);
         }
@@ -45,13 +49,13 @@ impl RestorePublication {
 
 /// The revision of the entry that a drive holds of the version; none for a drive that cannot be read, holds no
     /// readable entry or does not hold the version.
-    fn drive_revision(&self, raw: &RawFileInfo, error: &Option<Error>) -> Option<RevisionKey> {
-        let mut xl = XlMetaV2::default();
+    fn drive_revision(&self, raw: &RawFileInfo, error: &Option<Error>) -> Option<Revision> {
+        let format = drive_format(XlMetaSettings::default());
         // The steps chain: a drive that fails any of them has no revision, without an arm of its own.
         error.is_none().then_some(())
-            .and_then(|()| xl.load_or_convert(raw.buf.as_deref().unwrap_or(&[])).ok())
-            .and_then(|_| xl.versions.iter().find(|version| (version.header.version_id == self.uv) & !version.header.free_version()))
-            .map(|version| version_revision(version, xl.meta_v))
+            .and_then(|()| container_of(raw.buf.as_deref().unwrap_or(&[])).ok())
+            .and_then(|record| Some((format.decode(&record).ok()?.versions, format.revisions(&record).ok()?)))
+            .and_then(|(versions, revisions)| versions.iter().zip(revisions).find(|(version, _)| (version.listed.id.0 == self.uv) & !version.flags.free_version).map(|(_, revision)| revision))
     }
 
 // classify reads the entry of the version on every drive and sorts it into
