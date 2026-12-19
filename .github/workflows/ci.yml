@@ -3,8 +3,9 @@
 #   static -> unit -> build -> smoke -> publish          (coverage hangs off unit, publish also waits for it)
 #                  \-> coverage (push to main) ---------/
 #   unit + build -> compat ------------------------------/    (the compat bed against the original server)
+#   unit -> integration ---------------------------------/    (the integration tests and their own coverage, DOS-334)
 #
-# A stage is one gate job (static, unit, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
+# A stage is one gate job (static, unit, integration, build) over its parallel jobs, or a matrix (smoke, coverage). Make the gate jobs the
 # required status checks of the branch. Everything that builds runs inside the silo-dev container (scripts/dk.sh, image
 # docker/dev.Dockerfile), the same commands as scripts/nightly_verify.sh.
 #
@@ -286,6 +287,73 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "results of unit-rust: $RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+
+  # ------------------------------------------------------------------------------------------------------ integration
+  # Every integration test target (`--test '*'`: tests/ of the root package and of the crates) in one instrumented run of its
+  # own, apart from the unit run (DOS-334): the tests, and the coverage that the integration tests alone give each crate. A failing
+  # test fails the job, and so does a crate below its own baseline in arch/coverage_integration; a crate below 100% does not.
+  # The stage hangs off unit beside build, so a failure here does not stop the build, smoke and compat stages from reporting.
+  integration-rust:
+    name: integration / tests and coverage
+    needs: unit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    env:
+      # scripts/dk.sh: /tmp of the container as its own mount. On the root mount it counts as the root drive, which the drive
+      # tests of s3lite-xl-storage are refused on. The in-process server tests of s3lite-s3-api keep the drives of every server
+      # they start: 2g filled up and they waited for drives until the job limit.
+      S3LITE_TMPFS_SIZE: 10g
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dev-env
+        with:
+          target: integration
+          target-cache: "false" # the instrumented test binaries would push the other targets out of the actions cache
+      - name: Integration tests of the workspace, instrumented
+        run: |
+          mkdir -p .check
+          CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
+          scripts/cov_integration.sh run 2>&1 | tee .check/integration.log
+      - name: Integration-only coverage per crate, against its baselines
+        if: ${{ !cancelled() }}
+        run: scripts/cov_integration.sh check .check/cov/integration.summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Baselines as this run would raise them
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/cov_integration.sh update .check/cov/integration.summary.json
+          cp -r arch/coverage_integration .check/coverage_integration
+      - name: Test output, coverage summary and baselines
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration
+          path: |
+            .check/integration.log
+            .check/cov/integration.summary.json
+            .check/cov/integration.points.tsv.gz
+            .check/coverage_integration
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Hand the checkout back to the runner user
+        if: always()
+        run: scripts/ci/reclaim.sh
+
+  integration:
+    name: integration
+    needs: [integration-rust]
+    # always(): a skipped required check counts as passed, so the gate must run and judge every job itself
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job of the stage succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results of integration-rust: $RESULTS"
           for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   # ------------------------------------------------------------------------------------------------- stage 3: build
@@ -619,7 +687,7 @@ jobs:
   # commit passed it on main), but a failed coverage run blocks the publish. Rebuilds the image from the layer cache of build-image.
   publish:
     name: publish / image to ghcr.io
-    needs: [smoke, coverage, compat]
+    needs: [smoke, coverage, compat, integration]
     if: >-
       ${{ !cancelled()
       && vars.PUBLISH == 'true'
@@ -627,6 +695,7 @@ jobs:
       && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
       && needs.smoke.result == 'success'
       && needs.compat.result == 'success'
+      && needs.integration.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.coverage.result) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120

@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-logsink",
+  "lines": {
+    "covered": 1318,
+    "total": 1320
+  },
+  "functions": {
+    "covered": 215,
+    "total": 215
+  },
+  "regions": {
+    "covered": 1808,
+    "total": 1810
+  },
+  "branches": {
+    "covered": 226,
+    "total": 228
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-rpc-client",
+  "lines": {
+    "covered": 2539,
+    "total": 2543
+  },
+  "functions": {
+    "covered": 596,
+    "total": 597
+  },
+  "regions": {
+    "covered": 3544,
+    "total": 3548
+  },
+  "branches": {
+    "covered": 190,
+    "total": 190
+  }
+}

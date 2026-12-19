@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-notify-svc",
+  "lines": {
+    "covered": 940,
+    "total": 984
+  },
+  "functions": {
+    "covered": 280,
+    "total": 302
+  },
+  "regions": {
+    "covered": 1382,
+    "total": 1427
+  },
+  "branches": {
+    "covered": 58,
+    "total": 58
+  }
+}

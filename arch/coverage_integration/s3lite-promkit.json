@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-promkit",
+  "lines": {
+    "covered": 130,
+    "total": 130
+  },
+  "functions": {
+    "covered": 32,
+    "total": 32
+  },
+  "regions": {
+    "covered": 164,
+    "total": 164
+  },
+  "branches": {
+    "covered": 18,
+    "total": 18
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-crypto",
+  "lines": {
+    "covered": 1555,
+    "total": 1555
+  },
+  "functions": {
+    "covered": 294,
+    "total": 294
+  },
+  "regions": {
+    "covered": 2115,
+    "total": 2115
+  },
+  "branches": {
+    "covered": 289,
+    "total": 290
+  }
+}
