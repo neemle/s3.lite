@@ -31,7 +31,7 @@ jobs:
       - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace
+          scripts/cov_run.sh workspace workspace --lcov
       - name: Ratchet check of every crate against its baseline
         run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
       - name: Numbers of the crates this branch touches
@@ -43,3 +43,10 @@ jobs:
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
+      - name: Uncovered lines and branches of the files of this branch
+        if: always()
+        run: |
+          for f in xl_storage/err_error.rs xl_storage/stream_verify.rs; do
+            echo "== $f"
+            awk -v f="$f" '$0 ~ "^SF:.*"f"$" {on=1; next} /^end_of_record/ {on=0} on && (/^DA:[0-9]+,0$/ || /^BRDA:[0-9]+,[0-9]+,[0-9]+,(0|-)$/ || /^FNDA:0,/)' .check/cov/workspace.lcov
+          done
