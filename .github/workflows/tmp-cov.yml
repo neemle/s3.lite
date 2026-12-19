@@ -1,4 +1,4 @@
-# TEMPORARY: unit coverage of the crates one branch touches. Lives only on this branch, never merged.
+# TEMPORARY: the coverage gate of main, reproduced on this branch. Lives only on this branch, never merged.
 name: tmp-cov
 on:
   push:
@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 240
     env:
       COV_BRANCH: "1"
+      GROUP: workspace
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,21 +31,12 @@ jobs:
       - name: Instrumented unit run of the whole workspace
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/cov_run.sh workspace workspace --lcov
+          scripts/cov_run.sh workspace workspace
       - name: Ratchet check of every crate against its baseline
-        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json
-      - name: Files below full coverage in the crates of this change
+        run: python3 scripts/ci/cov_check.py .check/cov/workspace.summary.json | tee .check/cov/gate.txt
+      - name: Numbers of the crates this branch touches
         if: always()
-        run: |
-          jq -r '.data[0].files[] | select(.filename | test("s3lite-(v1-meta|xl-storage|ports|types)/")) | .summary as $s | select([$s.lines,$s.functions,$s.regions,$s.branches] | any(.covered < .count)) | "\(.filename) lines \($s.lines.covered)/\($s.lines.count) functions \($s.functions.covered)/\($s.functions.count) regions \($s.regions.covered)/\($s.regions.count) branches \($s.branches.covered)/\($s.branches.count)"' .check/cov/workspace.summary.json
-      - name: Regions never run in the files of this change
-        if: always()
-        run: |
-          jq -r '.data[0].functions[]? | select(.filenames[0] | test("(v1-meta|scanner|metacache)/src/")) | .name as $n | .filenames[0] as $f | .regions[] | select(.[4] == 0) | "UNRUN \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3]) \($n)"' .check/cov/workspace.summary.json
+        run: grep -A8 -E "^crate s3lite-(erasure|xl-storage|types|v1-shards|ports|stored-model) " .check/cov/gate.txt || true
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
-      - name: Regions and branches never run in any instance in the files of this change
-        if: always()
-        run: |
-          jq -r '[.data[0].functions[]? | select(.filenames[0] | test("s3lite-(v1-meta|xl-storage)/src/")) | .filenames[0] as $f | (.regions[]? | select(.[7] == 0) | {k: "REGION \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[4]}), (.branches[]? | {k: "BRANCHTRUE \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[4]}, {k: "BRANCHFALSE \($f) \(.[0]):\(.[1])-\(.[2]):\(.[3])", c: .[5]})] | group_by(.k) | map({k: .[0].k, c: (map(.c) | max)}) | .[] | select(.c == 0) | .k' .check/cov/workspace.full.json
