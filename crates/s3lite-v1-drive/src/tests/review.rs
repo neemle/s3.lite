@@ -1,0 +1,138 @@
+//! What a review of the drive found: data that could be lost, and objects of the oldest form.
+
+use super::fakes::{SYSTEM, data_dir_name, object, version};
+use super::records::{id, remove};
+use super::support::{Rig, abandoned, at, live};
+use s3lite_ports::ports::drive::Drive;
+use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, DriveError, Location, Removing, UploadCommit, Version, VersionId};
+
+const LEGACY: &[u8] = b"{\"legacy\"}";
+
+pub(super) fn next_null() -> Version {
+    let mut next = object(0, 20, 10);
+    next.data_dir = DataDirId([7; 16]);
+    Version::Object(Box::new(next))
+}
+
+pub(super) fn staging() -> String {
+    format!("{SYSTEM}/tmp")
+}
+
+fn trash() -> String {
+    format!("{SYSTEM}/tmp/.trash")
+}
+
+pub(super) fn commit(rig: &Rig, key: &str, version: Version, healing: bool, cancel: &std::sync::atomic::AtomicBool) -> Result<Option<DataDirectory>, DriveError> {
+    if let Some(DataDirectory::Id(data)) = version.data_dir() {
+        rig.put(&format!("{}/u/{}/part.1", staging(), data_dir_name(data.0[0])), b"shard");
+    }
+    let volume = staging();
+    let request = UploadCommit {
+        staged: Location::new(&volume, "u"),
+        object: at(key),
+        version,
+        inline: None,
+        healing,
+        free_version: Some(VersionId([77; 16])),
+    };
+    rig.drive.commit_upload(request, cancel)
+}
+
+fn drop_trash(rig: &Rig) {
+    std::fs::remove_dir_all(rig.path(&trash())).unwrap();
+}
+
+#[test]
+fn a_tree_is_removed_when_the_trash_directory_is_missing() {
+    for immediate in [false, true] {
+        let rig = Rig::new();
+        rig.put("bucket/d/f", b"x");
+        drop_trash(&rig);
+        let how = Removing {
+            recursive: true,
+            immediate,
+        };
+        rig.drive.delete_path(at("d"), how).unwrap();
+        assert!(!rig.exists("bucket/d"));
+        assert_eq!(rig.entries(&trash()), usize::from(!immediate));
+    }
+}
+
+#[test]
+fn the_data_of_a_version_is_removed_when_the_trash_directory_is_missing() {
+    let rig = Rig::new();
+    rig.write("k", version(1, 10));
+    let data = format!("bucket/k/{}", data_dir_name(101));
+    rig.put(&format!("{data}/part.1"), b"x");
+    drop_trash(&rig);
+    rig.drive.delete_version(at("k"), remove(1), &live()).unwrap();
+    assert!(!rig.exists("bucket/k"));
+}
+
+#[test]
+fn a_path_that_is_gone_is_not_an_error_with_or_without_a_trash_directory() {
+    let rig = Rig::new();
+    drop_trash(&rig);
+    let how = Removing {
+        recursive: true,
+        immediate: false,
+    };
+    assert_eq!(rig.drive.delete_path(at("nothing"), how), Ok(()));
+    assert!(!rig.exists(&trash()));
+}
+
+#[test]
+fn a_cancelled_heal_leaves_the_data_that_is_there() {
+    let rig = Rig::new();
+    commit(&rig, "k", version(0, 10), false, &live()).unwrap();
+    let held = format!("bucket/k/{}/part.1", data_dir_name(100));
+    let record = std::fs::read(rig.path("bucket/k/xl.meta")).unwrap();
+    let healed = commit(&rig, "k", version(0, 10), true, &abandoned());
+    assert_eq!(healed, Err(DriveError::Canceled));
+    assert_eq!(std::fs::read(rig.path(&held)).unwrap(), b"shard");
+    assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), record);
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_refused_by_a_commit_and_dropped_by_a_heal() {
+    let rig = Rig::new();
+    rig.put("bucket/k/xl.meta", b"garbage");
+    let refused = commit(&rig, "k", version(0, 10), false, &live());
+    assert_eq!(refused, Err(DriveError::FileCorrupt));
+    assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), b"garbage");
+    assert_eq!(commit(&rig, "k", version(0, 10), true, &live()), Ok(None));
+    assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+}
+
+#[test]
+fn an_overwrite_of_a_converted_version_is_taken_back() {
+    let rig = Rig::new();
+    rig.put("bucket/k/xl.meta", LEGACY);
+    rig.put("bucket/k/legacy/part.1", b"old");
+    let replaced = commit(&rig, "k", version(0, 20), false, &live()).unwrap();
+    let legacy = DataDirectory::Named(b"legacy".to_vec());
+    assert_eq!(replaced, Some(legacy.clone()));
+    assert_eq!(std::fs::read(rig.path("bucket/k/legacy/xl.meta.bkp")).unwrap(), LEGACY);
+    let undo = Deletion::Remove {
+        id: id(0),
+        restore: replaced,
+        free_version: None,
+    };
+    rig.drive.delete_version(at("k"), undo, &live()).unwrap();
+    assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), LEGACY);
+    assert_eq!(std::fs::read(rig.path("bucket/k/part.1")).unwrap(), b"old");
+    assert!(!rig.exists("bucket/k/legacy"));
+    assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+}
+
+#[test]
+fn a_restore_names_a_directory_that_has_a_name() {
+    let rig = Rig::new();
+    rig.write("k", version(0, 10));
+    let undo = Deletion::Remove {
+        id: id(0),
+        restore: Some(DataDirectory::Named(b"../x".to_vec())),
+        free_version: None,
+    };
+    assert_eq!(rig.drive.delete_version(at("k"), undo, &live()), Err(DriveError::InvalidArgument));
+}
