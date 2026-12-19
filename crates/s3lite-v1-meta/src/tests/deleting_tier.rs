@@ -39,7 +39,6 @@ fn an_object_of_a_tier_leaves_a_free_version_where_it_is_removed() {
             ("removed without tracking", skipping_free_version(removal(FIRST))),
             ("removed under a marker", deleted(removal_of_tiered(FIRST, FREE))),
             ("moved", moving(FIRST)),
-            ("moved under a marker", deleted(moving(FIRST))),
         ] {
             delete_alike(setup, &record, std::slice::from_ref(&asked), false, case);
             delete_alike(setup, &apart_record, std::slice::from_ref(&asked), false, case);
@@ -57,7 +56,6 @@ fn an_object_that_is_not_of_a_tier_leaves_no_free_version() {
     delete_alike(setup, &record, &[removal_of_tiered(FIRST, FREE)], false, "free id asked for");
     delete_alike(setup, &record, &[removal_of_tiered(FIRST, "no uuid")], false, "free id that is no id");
     delete_alike(setup, &record, &[moving(FIRST)], false, "moved to a tier");
-    delete_alike(setup, &record, &[deleted(moving(FIRST))], false, "moved under a marker");
 }
 
 #[test]

@@ -201,15 +201,37 @@ async fn inline_streaming_data_is_judged_as_the_stream_check_judges_it() {
     }
 }
 
+// Metadata the shard format refuses holds no part: no length is made up for it, not even that of no bytes.
 #[tokio::test]
-async fn inline_data_without_a_usable_geometry_holds_only_when_it_is_empty() {
+async fn inline_streaming_data_of_metadata_without_a_usable_geometry_is_corrupt() {
     let mut meta = version_of("photos/cover", 12, 200);
     meta.erasure.checksums = Vec::new();
     meta.erasure.block_size = 0;
-    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_SUCCESS);
+    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_FILE_CORRUPT);
     assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_FILE_CORRUPT);
 
     meta.erasure.block_size = 8;
+    meta.erasure.data_blocks = 300;
+    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_FILE_CORRUPT);
+
+    meta.erasure.data_blocks = 4;
+    meta.erasure.parity_blocks = 300;
+    assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_FILE_CORRUPT);
+
+    meta.erasure.parity_blocks = 2;
     meta.size = -1;
     assert_eq!(verify_inline_data(&meta, b"").await, CHECK_PART_FILE_CORRUPT);
+}
+
+// A whole-file digest is over the bytes as they are, whatever the layout of the metadata says.
+#[tokio::test]
+async fn inline_data_with_a_legacy_digest_is_checked_without_a_layout() {
+    let mut meta = version_of("photos/cover", 12, 200);
+    meta.erasure.block_size = 0;
+    meta.erasure.checksums = vec![ChecksumInfo {
+        part_number: 1,
+        algorithm: SHA256,
+        hash: hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").unwrap(),
+    }];
+    assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_SUCCESS);
 }

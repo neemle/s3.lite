@@ -26,7 +26,7 @@ pub(crate) fn data_dir_key(data_dir: &DataDirectory) -> Vec<u8> {
     }
 }
 
-pub(super) fn forget(journal: &mut Journal, key: &[u8]) {
+pub(crate) fn forget(journal: &mut Journal, key: &[u8]) {
     journal.inline.retain(|item| item.key != key);
 }
 
@@ -61,10 +61,44 @@ pub(crate) fn set_keyed(journal: &mut Journal, key: Vec<u8>, shard: Vec<u8>) {
     }
 }
 
-/// Whether the entry reads the shard under the key: it has none of its own under its id, and names the key as its data
-/// directory, which is where `shard` looks next.
-pub(crate) fn reads_through(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bool {
-    let own = find(journal, &id_key(entry.listed.id));
-    let names = entry.version.data_dir().is_some_and(|held| data_dir_key(&held) == key);
-    names && own.is_none_or(<[u8]>::is_empty)
+/// The ids a lookup of the entry starts from: the id it is listed under, which `shard` is asked for, and the id of its
+/// body, which a read of its data asks for.
+fn lookup_ids(entry: &VersionEntry) -> Vec<VersionId> {
+    let mut ids = vec![entry.listed.id];
+    if entry.version.id() != entry.listed.id {
+        ids.push(entry.version.id());
+    }
+    ids
+}
+
+fn names_dir(entry: &VersionEntry, key: &[u8]) -> bool {
+    entry.version.data_dir().is_some_and(|held| data_dir_key(&held) == key)
+}
+
+fn has_shard(journal: &Journal, id: VersionId) -> bool {
+    kept(journal, &id_key(id)).is_some()
+}
+
+/// Whether a lookup of the entry, by any of the ids it starts from, can end at the shard under the key: it asks for that
+/// key, or it has no shard of its own and falls through to the data directory that is the key.
+pub(crate) fn reaches(journal: &Journal, entry: &VersionEntry, key: &[u8]) -> bool {
+    let through = names_dir(entry, key);
+    lookup_ids(entry)
+        .into_iter()
+        .any(|id| id_key(id) == key || (through && !has_shard(journal, id)))
+}
+
+/// Whether a version other than the ones listed under `except` can reach the shard under the key. Whether a shard goes
+/// with a version that goes, or is replaced, is told by this and nothing else.
+pub(crate) fn reached(journal: &Journal, key: &[u8], except: Option<VersionId>) -> bool {
+    journal
+        .versions
+        .iter()
+        .filter(|entry| Some(entry.listed.id) != except)
+        .any(|entry| reaches(journal, entry, key))
+}
+
+/// The shard kept under the key, when it is not empty.
+pub(crate) fn kept<'journal>(journal: &'journal Journal, key: &[u8]) -> Option<&'journal [u8]> {
+    find(journal, key).filter(|shard| !shard.is_empty())
 }

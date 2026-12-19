@@ -57,6 +57,8 @@ which = { workspace = true }
 [dev-dependencies]
 s3lite-batch = { path = "../s3lite-batch" }
 s3lite-bucket-meta = { path = "../s3lite-bucket-meta" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-shards = { path = "../s3lite-v1-shards" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 
 [lints]

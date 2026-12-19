@@ -18,14 +18,25 @@ pub struct CompressedStart {
     pub sequence_number: u32,
 }
 
-/// The stored and the client size of every part; an object without part records is one stream of its stored size and
-/// of its recorded client size.
-fn part_sizes(oi: &ObjectInfo) -> Result<Vec<(u64, u64)>> {
+/// The stored and the client size of the parts a read from `offset` needs: those up to and including the one that holds
+/// it. The parts behind it are not looked at: the writer of a multipart upload leaves the client size of a part it does
+/// not know as -1. An object without part records is one stream of its stored size and of its recorded client size.
+fn part_sizes(oi: &ObjectInfo, offset: u64) -> Result<Vec<(u64, u64)>> {
     let unsigned = |size: i64| u64::try_from(size).with_context(|| format!("a negative size ({size}) of a compressed object"));
     if oi.parts.is_empty() {
         return Ok(vec![(unsigned(oi.size)?, unsigned(oi.get_actual_size()?)?)]);
     }
-    oi.parts.iter().map(|part| Ok((unsigned(part.size)?, unsigned(part.actual_size)?))).collect()
+    let mut sizes = Vec::new();
+    let mut reached = 0u64;
+    for part in &oi.parts {
+        let sizes_of_part = (unsigned(part.size)?, unsigned(part.actual_size)?);
+        sizes.push(sizes_of_part);
+        reached = reached.saturating_add(sizes_of_part.1);
+        if reached > offset {
+            break;
+        }
+    }
+    Ok(sizes)
 }
 
 /// The parts for the transformation; the part `at` carries its opened index.
@@ -51,7 +62,7 @@ impl CompressedStart {
     pub async fn locate(config: HostPorts<'static>, oi: &ObjectInfo, offset: i64, decrypt_headers: Option<&::http::HeaderMap>) -> Result<CompressedStart> {
         let encrypted = crypto::is_encrypted(&oi.user_defined).1;
         let offset = u64::try_from(offset).with_context(|| format!("a negative offset ({offset}) into a compressed object"))?;
-        let sizes = part_sizes(oi)?;
+        let sizes = part_sizes(oi, offset)?;
         let transform = stored_transform();
         let mut plan = transform.plan_compressed_read(&parts_of(&sizes, None), encrypted, offset)?;
 
