@@ -51,6 +51,16 @@ fn shard_geometry_respects_empty_objects_and_the_last_partial_block() {
     assert!(erasure.shard_file_offset(8, 4, 11).is_err(), "a read past the end of the part");
     assert!(erasure.shard_file_offset(i64::MAX, 1, 11).is_err());
     assert!(erasure.shard_file_offset(-1, 1, 11).is_err());
+    assert_eq!(erasure.shard_sizes([-1, 0, 11]).unwrap(), (4, [-1, 0, 6]));
+    assert!(erasure.shard_sizes([11, -2]).is_err(), "a length that is no length");
+    assert!(Erasure::default().shard_sizes([11]).is_err());
+    assert_eq!(erasure.shard_read_sizes(8, 3, 11).unwrap(), (4, 6));
+    assert!(erasure.shard_read_sizes(8, 4, 11).is_err());
+    assert!(Erasure::default().shard_read_sizes(0, 1, 11).is_err());
+    // a read of the whole part asks of each shard file what the part takes of it
+    for total in [0, 1, 7, 8, 9, 11, 16, 17, 100] {
+        assert_eq!(erasure.shard_file_offset(0, total, total).unwrap(), erasure.shard_file_size(total).unwrap(), "{total}");
+    }
     assert!(erasure.shard_file_offset(5, -10, 11).is_err(), "a range that ends before the start of the part");
     assert!(erasure.shard_file_offset(0, 1, -1).is_err(), "a part of unknown length has no end to read to");
     assert!(Erasure::default().shard_size().is_err(), "the empty coder has no geometry to give a size");
