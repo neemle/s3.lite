@@ -101,11 +101,11 @@ pub(super) async fn stored(tag: &str, size: usize) -> Stored {
     let disks = apis(&drives);
     let erasure = new_erasure(&ctx(), 4, 2, BLOCK).unwrap();
     let file_path = format!("{OBJECT}/{DATA_DIR}/part.1");
-    let length = erasure.shard_file_size(size as i64);
+    let length = erasure.shard_file_size(size as i64).unwrap();
     let mut writers: Vec<_> = drives
         .iter()
         .map(|drive| {
-            let spec = s3lite_erasure::cmd::ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: &file_path, length, shard_size: erasure.shard_size() };
+            let spec = s3lite_erasure::cmd::ShardFileSpec { origvolume: BUCKET, volume: BUCKET, file_path: &file_path, length, shard_size: erasure.shard_size().unwrap() };
             Some(new_bitrot_writer(drive.api(), &spec, shard_io()))
         })
         .collect();

@@ -120,7 +120,7 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
     let file_info = per_drive[0].1.clone();
     let (k, parity_blocks) = (file_info.erasure.data_blocks, file_info.erasure.parity_blocks);
     let erasure = new_erasure(&Ctx::background(), k, parity_blocks, file_info.erasure.block_size).unwrap();
-    let shard_size = erasure.shard_size() as usize;
+    let shard_size = erasure.shard_size().unwrap() as usize;
     let mut out = Vec::new();
     for part in file_info.parts.iter() {
         let shards = gather_part_shards(&per_drive, &file_info, part, shard_size);

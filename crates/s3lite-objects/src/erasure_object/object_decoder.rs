@@ -43,8 +43,8 @@ pub(super) async fn decode(&self, first: (usize, i64), last_part_index: usize, l
         let part_size = self.file_info.parts[part_index].size;
         // partLength should be adjusted so that we don't write more data than what was requested.
         let part_length = (part_size - part_offset).min(remaining);
-        let till_offset = self.erasure.shard_file_offset(part_offset, part_length, part_size);
-        let (readers, prefer) = self.bitrot_readers(part_index, till_offset);
+        let till_offset = self.erasure.shard_file_offset(part_offset, part_length, part_size)?;
+        let (readers, prefer) = self.bitrot_readers(part_index, till_offset)?;
         let (written, decode_error) = self.erasure.decode_value(&GLOBAL_CONTEXT, writer, readers.clone(), &DecodeRequest { range: DecodeRange { offset: part_offset, length: part_length }, plan: ReadPlan { total_length: part_size, prefer: &prefer } }).await;
         // Note: we should not be defer'ing the following closeBitrotReaders() call as
         // we are inside a for loop i.e if we use defer, we would accumulate a lot of open files by the time
@@ -57,17 +57,18 @@ pub(super) async fn decode(&self, first: (usize, i64), last_part_index: usize, l
     }
 
 // The bitrot readers of a part, one per disk, and whether to prefer them (local disks).
-    fn bitrot_readers(&self, part_index: usize, till_offset: i64) -> (Vec<Option<ReaderAtShared>>, Vec<bool>) {
+    fn bitrot_readers(&self, part_index: usize, till_offset: i64) -> Result<(Vec<Option<ReaderAtShared>>, Vec<bool>)> {
         let part_number = self.file_info.parts[part_index].number;
-        (0..self.online_disks.len())
-            .map(|index| match self.bitrot_reader(index, part_number, till_offset) {
+        let shard_size = self.erasure.shard_size()?;
+        Ok((0..self.online_disks.len())
+            .map(|index| match self.bitrot_reader(index, part_number, till_offset, shard_size) {
                 Some((reader, local)) => (Some(reader), local),
                 None => (None, false),
             })
-            .unzip()
+            .unzip())
     }
 
-fn bitrot_reader(&self, index: usize, part_number: usize, till_offset: i64) -> Option<(ReaderAtShared, bool)> {
+fn bitrot_reader(&self, index: usize, part_number: usize, till_offset: i64, shard_size: i64) -> Option<(ReaderAtShared, bool)> {
         let disk = self.online_disks[index].as_ref()?; // disk == OfflineDisk
         let meta = &self.meta_arr[index];
         if !meta.is_valid() || !meta.erasure.equal(&self.file_info.erasure) {
@@ -76,7 +77,7 @@ fn bitrot_reader(&self, index: usize, part_number: usize, till_offset: i64) -> O
         // Get the checksums of the current part.
         let checksum_info = meta.erasure.get_checksum_info(part_number as i64);
         let part_path = path_join(&[self.object.object, &meta.data_dir, &format!("part.{part_number}")]);
-        let reader = new_bitrot_reader(disk.clone(), meta.data.clone().unwrap_or_default(), &ShardReadSpec { volume: self.object.bucket, file_path: &part_path, till_offset, algo: checksum_info.algorithm, shard_size: self.erasure.shard_size() }, checksum_info.hash);
+        let reader = new_bitrot_reader(disk.clone(), meta.data.clone().unwrap_or_default(), &ShardReadSpec { volume: self.object.bucket, file_path: &part_path, till_offset, algo: checksum_info.algorithm, shard_size }, checksum_info.hash);
         Some((Arc::new(tokio::sync::Mutex::new(reader)), disk.hostname() == ""))
     }
 
