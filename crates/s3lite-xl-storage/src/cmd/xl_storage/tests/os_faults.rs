@@ -89,9 +89,7 @@ async fn a_part_whose_size_cannot_be_told_after_it_was_opened_cannot_be_verified
     let ctx = Ctx::background();
     std::fs::create_dir_all(dir.child("photos/obj/data")).unwrap();
     std::fs::write(dir.child("photos/obj/data/part.1"), b"abcdefghij").unwrap();
-    let mut hasher = s3lite_types::reloc::erasure::SHA256.new();
-    hasher.write_from(b"abcdefghij").unwrap();
-    let sum = hasher.sum(&[]);
+    let sum = crate::sums_tests::sha256_of(b"abcdefghij");
     plan.fail(OsCall::Fstat, "photos/obj/data/part.1", libc::EIO);
 
     let error = storage.bitrot_verify(&ctx, &dir.child("photos/obj/data/part.1"), BitrotSpec { part_size: 10, algo: s3lite_types::reloc::erasure::SHA256, sum: &sum, shard_size: 0 }).await.unwrap_err();

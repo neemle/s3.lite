@@ -2,7 +2,7 @@ use super::{
     ShardFileSpec, ShardIo, ShardReadSpec, close_bitrot_readers, new_bitrot_reader, new_bitrot_writer,
     new_streaming_bitrot_writer_buffer,
 };
-use crate::drive_tests::MemoryDrive;
+use crate::drive_tests::{MemoryDrive, sum_of};
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
@@ -170,9 +170,7 @@ async fn a_legacy_shard_checks_the_whole_file_before_serving_its_requested_range
         algo: SHA256,
         shard_size: 2,
     };
-    let mut hash = SHA256.new();
-    hash.write_from(b"abcdef").unwrap();
-    let mut reader = new_bitrot_reader(disk.clone(), Vec::new(), &spec, hash.sum(&[]));
+    let mut reader = new_bitrot_reader(disk.clone(), Vec::new(), &spec, sum_of(SHA256, b"abcdef"));
     let mut data = [0; 2];
     assert_eq!(reader.read_at(&mut data, 2).await.unwrap(), 2);
     assert_eq!(&data, b"cd");

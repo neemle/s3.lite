@@ -1,9 +1,10 @@
-//! The verification through the shard format against the verification of the code it replaces, which stays here as the
-//! oracle until it is deleted.
+//! The verification of a stored stream through the shard format: which files are sound, and the code a part check reports
+//! for each damage. The answers are those of the verifier this one replaced, which was run against it file by file.
 
 use super::*;
 use s3lite_types::cmd::{CHECK_PART_FILE_CORRUPT, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN};
-use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotStreamSpec, HIGHWAY_HASH256, SHA256, bitrot_verify, conv_part_err_to_int};
+use s3lite_types::reloc::erasure::{BLAKE2B512, HIGHWAY_HASH256, SHA256, conv_part_err_to_int};
+use s3lite_v1_shards::whole_file_sum;
 use std::io::Cursor;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -65,7 +66,7 @@ fn data_of(length: usize) -> Vec<u8> {
     (0..length).map(|at| (at * 7 + 3) as u8).collect()
 }
 
-/// One file the old and the new verification are asked about.
+/// One file the verification is asked about.
 struct Case<'a> {
     file: &'a [u8],
     part_size: i64,
@@ -75,17 +76,15 @@ struct Case<'a> {
 }
 
 impl Case<'_> {
-    /// What the old and the new verification make of the file, as the codes of a part check.
-    async fn both(&self) -> (i32, i32) {
-        let spec = BitrotStreamSpec { want_size: self.file.len() as i64, part_size: self.part_size, shard_size: self.shard_size, algo: self.algo };
-        let old = bitrot_verify(&mut Cursor::new(self.file.to_vec()), spec, self.sum).await;
+    /// What the verification makes of the file, as the code of a part check.
+    async fn code(&self) -> i32 {
         let spec = BitrotSpec { part_size: self.part_size, algo: self.algo, sum: self.sum, shard_size: self.shard_size };
-        let new = verify_stream(&mut Cursor::new(self.file.to_vec()), self.file.len() as i64, &spec).await;
-        (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+        let verified = verify_stream(&mut Cursor::new(self.file.to_vec()), self.file.len() as i64, &spec).await;
+        conv_part_err_to_int(verified.as_ref().err())
     }
 
     async fn agree(&self, code: i32, what: &str) {
-        assert_eq!(self.both().await, (code, code), "{what}");
+        assert_eq!(self.code().await, code, "{what}");
     }
 }
 
@@ -115,7 +114,7 @@ async fn check_streaming_file(shard_size: i64, length: usize) {
 }
 
 #[tokio::test]
-async fn a_streaming_file_is_verified_as_the_code_it_replaces_verifies_it() {
+async fn a_streaming_file_is_sound_unless_a_byte_of_it_or_its_size_is_wrong() {
     let layouts = [1i64, 3, 4, 8].into_iter().flat_map(|shard_size| [0usize, 1, 3, 4, 5, 8, 9, 25].map(move |length| (shard_size, length)));
     for (shard_size, length) in layouts {
         check_streaming_file(shard_size, length).await;
@@ -132,29 +131,26 @@ async fn a_streaming_file_of_a_layout_the_shard_format_refuses_is_corrupt() {
     }
 }
 
-// What the old and the new verification make of a file that fails after `after` bytes.
-async fn codes_of_a_failing_stream(file: &[u8], after: usize, kind: std::io::ErrorKind) -> (i32, i32) {
-    let failing = || Failing { data: Cursor::new(file.to_vec()), after, kind };
-    let stream = BitrotStreamSpec { want_size: file.len() as i64, part_size: 10, shard_size: 4, algo: HIGHWAY_HASH256_S };
-    let old = bitrot_verify(&mut failing(), stream, &[]).await;
+// What the verification makes of a file that fails after `after` bytes.
+async fn code_of_a_failing_stream(file: &[u8], after: usize, kind: std::io::ErrorKind) -> i32 {
+    let mut failing = Failing { data: Cursor::new(file.to_vec()), after, kind };
     let spec = BitrotSpec { part_size: 10, algo: HIGHWAY_HASH256_S, sum: &[], shard_size: 4 };
-    let new = verify_stream(&mut failing(), file.len() as i64, &spec).await;
-    (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+    let verified = verify_stream(&mut failing, file.len() as i64, &spec).await;
+    conv_part_err_to_int(verified.as_ref().err())
 }
 
 #[tokio::test]
-async fn a_streaming_file_that_cannot_be_read_is_reported_as_the_old_code_reports_it() {
+async fn a_streaming_file_that_cannot_be_read_is_reported_by_what_could_not_be_read() {
     let file = framed(&data_of(10), 4);
     // a read that is interrupted is no different from one that fails: it is not read again
     for kind in [std::io::ErrorKind::Other, std::io::ErrorKind::Interrupted] {
         let mut seen = Vec::new();
         // within a hash, within a shard, between a shard and the next hash, within the next shard
         for after in [5usize, 34, 36, 70] {
-            seen.push((after, codes_of_a_failing_stream(&file, after, kind).await));
+            seen.push((after, code_of_a_failing_stream(&file, after, kind).await));
         }
         // a hash that cannot be read is no bitrot of the part, a shard that cannot be read is
-        let unknown = (CHECK_PART_UNKNOWN, CHECK_PART_UNKNOWN);
-        let corrupt = (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT);
+        let (unknown, corrupt) = (CHECK_PART_UNKNOWN, CHECK_PART_FILE_CORRUPT);
         assert_eq!(seen, [(5, unknown), (34, corrupt), (36, unknown), (70, corrupt)], "{kind}");
     }
 }
@@ -171,10 +167,8 @@ async fn a_shard_the_metadata_makes_huge_is_not_held_in_memory() {
     assert!(file.largest <= BUFFER_LENGTH, "the file was asked to fill {} bytes at once", file.largest);
 }
 
-fn old_sum(algo: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
-    let mut hash = algo.new();
-    let _ = hash.write_from(data);
-    hash.sum(&[])
+fn sum_of(algo: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
+    whole_file_sum(algo.whole_file_digest().unwrap(), data)
 }
 
 fn whole<'a>(file: &'a [u8], algo: BitrotAlgorithm, sum: &'a [u8]) -> Case<'a> {
@@ -183,7 +177,7 @@ fn whole<'a>(file: &'a [u8], algo: BitrotAlgorithm, sum: &'a [u8]) -> Case<'a> {
 
 async fn check_whole_file(algo: BitrotAlgorithm, length: usize) {
     let data = data_of(length);
-    let sum = old_sum(algo, &data);
+    let sum = sum_of(algo, &data);
     whole(&data, algo, &sum).agree(CHECK_PART_SUCCESS, "whole").await;
 
     let mut wrong = sum.clone();
@@ -195,34 +189,27 @@ async fn check_whole_file(algo: BitrotAlgorithm, length: usize) {
         damaged[length / 2] ^= 1;
         whole(&damaged, algo, &sum).agree(CHECK_PART_FILE_CORRUPT, "a damaged byte").await;
     }
-    let corrupt = (CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_CORRUPT);
-    assert_eq!(codes_of_a_wrong_size(&data, algo, &sum).await, corrupt, "{algo} {length} wrong size");
-    assert_eq!(codes_of_a_failing_whole_file(&data, algo, &sum).await, corrupt, "{algo} {length} failing");
+    assert_eq!(code_of_a_wrong_size(&data, algo, &sum).await, CHECK_PART_FILE_CORRUPT, "{algo} {length} wrong size");
+    assert_eq!(code_of_a_failing_whole_file(&data, algo, &sum).await, CHECK_PART_FILE_CORRUPT, "{algo} {length} failing");
 }
 
-// What the old and the new verification make of a file that is expected to have another size than it has.
-async fn codes_of_a_wrong_size(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) -> (i32, i32) {
-    let length = data.len() as i64;
-    let stream = BitrotStreamSpec { want_size: length + 1, part_size: 0, shard_size: 0, algo };
-    let old = bitrot_verify(&mut Cursor::new(data.to_vec()), stream, sum).await;
+// What the verification makes of a file that is expected to have another size than it has.
+async fn code_of_a_wrong_size(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) -> i32 {
     let spec = BitrotSpec { part_size: 0, algo, sum, shard_size: 0 };
-    let new = verify_stream(&mut Cursor::new(data.to_vec()), length + 1, &spec).await;
-    (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+    let verified = verify_stream(&mut Cursor::new(data.to_vec()), data.len() as i64 + 1, &spec).await;
+    conv_part_err_to_int(verified.as_ref().err())
 }
 
-// What the old and the new verification make of a file that fails half way.
-async fn codes_of_a_failing_whole_file(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) -> (i32, i32) {
-    let length = data.len() as i64;
-    let failing = || Failing { data: Cursor::new(data.to_vec()), after: data.len() / 2, kind: std::io::ErrorKind::Other };
-    let stream = BitrotStreamSpec { want_size: length, part_size: 0, shard_size: 0, algo };
-    let old = bitrot_verify(&mut failing(), stream, sum).await;
+// What the verification makes of a file that fails half way.
+async fn code_of_a_failing_whole_file(data: &[u8], algo: BitrotAlgorithm, sum: &[u8]) -> i32 {
+    let mut failing = Failing { data: Cursor::new(data.to_vec()), after: data.len() / 2, kind: std::io::ErrorKind::Other };
     let spec = BitrotSpec { part_size: 0, algo, sum, shard_size: 0 };
-    let new = verify_stream(&mut failing(), length, &spec).await;
-    (conv_part_err_to_int(old.as_ref().err()), conv_part_err_to_int(new.as_ref().err()))
+    let verified = verify_stream(&mut failing, data.len() as i64, &spec).await;
+    conv_part_err_to_int(verified.as_ref().err())
 }
 
 #[tokio::test]
-async fn a_whole_file_is_verified_as_the_code_it_replaces_verifies_it() {
+async fn a_whole_file_is_sound_only_when_its_sum_and_size_are_right() {
     let files = [SHA256, BLAKE2B512, HIGHWAY_HASH256].into_iter().flat_map(|algo| [0usize, 1, 31, 32 * 1024, 32 * 1024 + 1, 100_000].map(move |length| (algo, length)));
     for (algo, length) in files {
         check_whole_file(algo, length).await;

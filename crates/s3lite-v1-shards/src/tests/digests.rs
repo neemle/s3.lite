@@ -38,6 +38,14 @@ fn the_highway_digest_is_the_hash_of_a_block_with_the_same_key() {
 }
 
 #[test]
+fn the_sum_of_bytes_is_the_sum_of_a_digest_fed_with_them() {
+    let data: Vec<u8> = (0..300u32).map(|i| (i * 11 % 241) as u8).collect();
+    for which in ALL {
+        assert_eq!(crate::whole_file_sum(which, &data), sum_of(which, &[&data]), "{which:?}");
+    }
+}
+
+#[test]
 fn pieces_in_any_cut_give_the_hash_of_the_whole() {
     let data: Vec<u8> = (0..1000u32).map(|i| (i * 7 % 251) as u8).collect();
     for which in ALL {
