@@ -7234,6 +7234,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-drive"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "libc",
+ "s3lite-ports",
+ "s3lite-stored-model",
+ "s3lite-types",
+ "tempfile",
+ "uuid",
+ "xattr",
+]
+
+[[package]]
 name = "s3lite-v1-layout"
 version = "0.0.1"
 dependencies = [
@@ -7343,8 +7357,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
- "xxhash-rust",
  "xattr",
+ "xxhash-rust",
 ]
 
 [[package]]
