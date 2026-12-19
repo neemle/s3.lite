@@ -39,7 +39,7 @@ fn a_file_of_the_oldest_form_is_read_only_on_a_drive_of_the_first_layout() {
     assert_eq!(other.drive.read_record(at("k"), false), Err(DriveError::FileNotFound));
 }
 
-pub(super) fn listed_from(rig: &Rig, base: &str) -> Vec<(String, bool)> {
+pub(super) fn walked(rig: &Rig, base: &str) -> Result<Vec<(String, bool)>, DriveError> {
     let request = WalkRequest {
         volume: "bucket".to_string(),
         base: base.to_string(),
@@ -50,13 +50,15 @@ pub(super) fn listed_from(rig: &Rig, base: &str) -> Vec<(String, bool)> {
         report_not_found: false,
     };
     let mut names = Vec::new();
-    rig.drive
-        .walk(&request, &mut |entry| {
-            names.push((entry.name, entry.record.starts_with(b"XL")));
-            Ok(())
-        })
-        .unwrap();
-    names
+    rig.drive.walk(&request, &mut |entry| {
+        names.push((entry.name, entry.record.starts_with(b"XL")));
+        Ok(())
+    })?;
+    Ok(names)
+}
+
+pub(super) fn listed_from(rig: &Rig, base: &str) -> Vec<(String, bool)> {
+    walked(rig, base).unwrap()
 }
 
 fn listed(rig: &Rig) -> Vec<(String, bool)> {

@@ -136,3 +136,75 @@ fn a_record_of_a_form_nobody_knows_is_neither_updated_nor_cleaned() {
     assert_eq!(rig.drive.remove_unreferenced(at("k"), &live()), Ok(()));
     assert_eq!(std::fs::read(rig.path("bucket/k/xl.meta")).unwrap(), b"not a record");
 }
+
+/// Runs `act` once for every call it makes, each time with the caller giving up after that call.
+fn give_up_at_each_call(setup: fn(&Rig), act: fn(&Rig, &std::sync::atomic::AtomicBool), check: fn(&Rig)) {
+    for calls in 0.. {
+        let rig = Rig::new();
+        setup(&rig);
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *rig.files.trip.lock().unwrap() = Some((calls, cancel.clone()));
+        act(&rig, &cancel);
+        let gave_up = cancel.load(std::sync::atomic::Ordering::SeqCst);
+        *rig.files.trip.lock().unwrap() = None;
+        check(&rig);
+        if !gave_up {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_commit_that_is_given_up_at_any_call_leaves_the_object_as_it_was() {
+    let act: fn(&Rig, &std::sync::atomic::AtomicBool) = |rig, cancel| {
+        let _ = commit(rig, "k", next_null(), false, cancel);
+    };
+    give_up_at_each_call(|rig| { commit(rig, "k", version(0, 10), false, &live()).unwrap(); }, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+}
+
+#[test]
+fn an_undo_that_is_given_up_at_any_call_leaves_the_object_readable() {
+    let act: fn(&Rig, &std::sync::atomic::AtomicBool) = |rig, cancel| {
+        let undo = Deletion::Remove {
+            id: id(0),
+            restore: Some(DataDirectory::Id(DataDirId([100; 16]))),
+            free_version: None,
+        };
+        let _ = rig.drive.delete_version(at("k"), undo, cancel);
+    };
+    give_up_at_each_call(two_commits, act, |rig| {
+        assert!(rig.drive.read_version(at("k"), None, false).is_ok());
+    });
+}
+
+fn a_directory_of_files_of_the_oldest_form(rig: &Rig) {
+    first_layout(rig);
+    rig.put("bucket/a/xl.json", LEGACY);
+    rig.put("bucket/b/c/xl.json", LEGACY);
+    rig.put("bucket/d/xl.meta", LEGACY);
+}
+
+#[test]
+fn no_failure_of_a_walk_over_the_oldest_forms_is_unanswered() {
+    let act: fn(&Rig) = |rig| {
+        let _ = super::oldest::walked(rig, "");
+    };
+    sweep(a_directory_of_files_of_the_oldest_form, act, |_| {});
+}
+
+#[test]
+fn no_failure_of_the_read_of_a_small_version_is_unanswered() {
+    let act: fn(&Rig) = |rig| {
+        let _ = rig.drive.read_version(at("k"), Some(id(0)), true);
+    };
+    sweep(|rig| { commit(rig, "k", version(0, 10), false, &live()).unwrap(); }, act, |_| {});
+}
+
+#[test]
+fn the_record_of_a_text_that_does_not_parse_is_not_handed_out() {
+    let rig = Rig::first();
+    rig.put("bucket/k/xl.json", b"{broken");
+    assert_eq!(rig.drive.read_record(at("k"), false), Err(DriveError::FileCorrupt));
+}
