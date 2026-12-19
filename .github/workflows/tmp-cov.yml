@@ -2,7 +2,7 @@
 name: tmp-cov
 on:
   push:
-    branches: ['tmp/DOS-320-flaky-gate']
+    branches: ['tmp/DOS-320-grid-state-gate']
 permissions:
   contents: read
 defaults:
