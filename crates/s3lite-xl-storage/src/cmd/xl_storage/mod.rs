@@ -37,6 +37,7 @@ mod part_check;
 mod rename_state;
 mod bitrot_spec;
 mod shard_lengths;
+mod stream_verify;
 
 pub use constants::{ALIGNED_BUF, BIG_FILE_THRESHOLD};
 pub(crate) use constants::{ALMOST_FILLED_PERCENT, XL_STORAGE_FORMAT_FILE_BACKUP};
