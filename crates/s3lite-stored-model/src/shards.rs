@@ -6,6 +6,36 @@ pub enum SetHash {
     Crc32,
 }
 
+/// The hashes of a whole shard file that objects of older servers carry in their metadata, one for the file, where the
+/// current form puts a hash in front of every block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WholeFileDigest {
+    Sha256,
+    Blake2b512,
+    HighwayHash256,
+}
+
+impl WholeFileDigest {
+    /// The digest a metadata name stands for.
+    pub fn of_name(name: &str) -> Option<Self> {
+        match name {
+            "sha256" => Some(Self::Sha256),
+            "blake2b" => Some(Self::Blake2b512),
+            "highwayhash256" => Some(Self::HighwayHash256),
+            _ => None,
+        }
+    }
+
+    /// The name metadata gives the digest.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sha256 => "sha256",
+            Self::Blake2b512 => "blake2b",
+            Self::HighwayHash256 => "highwayhash256",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SetPlacement {
     pub hash: SetHash,

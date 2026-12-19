@@ -53,6 +53,10 @@ pub(super) async fn heal_parts(&self, ctx: &Ctx, plan: &mut HealPlan) -> HealSte
 
 pub(super) async fn heal_part(&self, ctx: &Ctx, plan: &mut HealPlan, part_index: usize) -> HealStep<()> {
         let part = plan.latest_meta.parts[part_index].clone();
+        // a part is healed up to its end: one of unknown length has none, and nothing may be rebuilt for it
+        if part.size < 0 {
+            return Err(HealExit::Failed(anyhow!("part {} of {}/{} has no length to heal it by", part.number, self.subject.object.bucket, self.subject.object.object)));
+        }
         // a whole part is read: what each shard file holds of it is what is asked of every shard file
         let (shard_size, [till_offset, latest_file_size]) = plan.erasure.shard_sizes([part.size, plan.latest_meta.size]).map_err(HealExit::Failed)?;
         let (readers, prefer) = self.part_readers(plan, part_index, till_offset, shard_size);

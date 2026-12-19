@@ -9,6 +9,7 @@ mod shard_damage;
 mod shard_placement;
 mod shard_reads;
 mod shard_support;
+mod whole_file_digests;
 
 /// `template` with the vendor name of the original server for `{v}`, `{V}` (capitalised) and `{U}` (upper case). The name is
 /// read from the compatibility fixture, so that no Rust source holds it.

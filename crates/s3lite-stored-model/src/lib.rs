@@ -31,6 +31,7 @@ pub use parts::Parts;
 pub use revision::Revision;
 pub use shards::{
     BlockSpan, DecodedShards, ScanDepth, SetHash, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+    WholeFileDigest,
 };
 pub use stored::{StoredHeader, StoredRecord, StoredVersion};
 pub use transform::{

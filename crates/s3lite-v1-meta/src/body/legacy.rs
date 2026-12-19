@@ -142,3 +142,8 @@ pub(super) fn decode(section: &[u8], record: &[u8]) -> Result<LegacyVersion, Met
         body: record.to_vec(),
     })
 }
+
+/// The text of the `VersionID` of the section of a version of the first form.
+pub(super) fn version_id(section: &[u8]) -> Option<Vec<u8>> {
+    Fields::read(section, &KEYS).ok().and_then(|map| map.read_or_zero(6, text).ok())
+}
