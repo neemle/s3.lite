@@ -6,7 +6,7 @@ use super::records::{id, mark};
 use super::review::{commit, next_null};
 use super::support::{Rig, at, live};
 use s3lite_ports::ports::drive::Drive;
-use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, DriveError, ObjectDeletions, Version};
+use s3lite_stored_model::{DataDirId, DataDirectory, Deletion, DriveError, Location, ObjectDeletions, Version};
 
 const LEGACY: &[u8] = b"{\"legacy\"}";
 
@@ -257,4 +257,22 @@ fn a_count_of_shards_no_set_can_have_is_a_damaged_small_version() {
     huge.erasure.data_shards = 300;
     rig.write("k", Version::Object(Box::new(huge)));
     assert_eq!(rig.drive.read_version(at("k"), Some(id(1)), true).map(|_| ()), Err(DriveError::FileCorrupt));
+}
+
+#[test]
+fn a_path_below_the_system_directory_of_another_volume_is_looked_at_link_by_link() {
+    let rig = Rig::new();
+    let below = format!("{SYSTEM}/x");
+    assert_eq!(rig.drive.read_all(Location::new("bucket", &below)), Err(DriveError::FileNotFound));
+}
+
+#[test]
+fn the_layout_of_a_drive_is_read_again_when_its_format_record_changes() {
+    let rig = Rig::new();
+    assert_eq!(rig.drive.first_layout(), Ok(false));
+    assert_eq!(rig.drive.first_layout(), Ok(false));
+    let first = Rig::first();
+    let record = std::fs::read(first.path(&format!("{SYSTEM}/format.json"))).unwrap();
+    rig.put(&format!("{SYSTEM}/format.json"), &record);
+    assert_eq!(rig.drive.first_layout(), Ok(true));
 }
