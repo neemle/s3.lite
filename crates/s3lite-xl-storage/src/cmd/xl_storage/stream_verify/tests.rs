@@ -22,10 +22,10 @@ impl AsyncRead for Failing {
             return Poll::Ready(Err(std::io::Error::other("the drive failed")));
         }
         let room = (self.after - served).min(buffer.remaining());
-        let mut limited = buffer.take(room);
+        let mut chunk = vec![0u8; room];
+        let mut limited = ReadBuf::new(&mut chunk);
         let result = Pin::new(&mut self.data).poll_read(context, &mut limited);
-        let filled = limited.filled().len();
-        buffer.advance(filled);
+        buffer.put_slice(limited.filled());
         result
     }
 }
