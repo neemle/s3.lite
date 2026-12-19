@@ -1,7 +1,7 @@
 use crate::internal::http as xhttp;
 use crate::*;
 use s3lite_ports::ports::metadata::MetadataFormat;
-use s3lite_stored_model::{MetadataError, Revision, UnreadableVersion, Version, VersionEntry};
+use s3lite_stored_model::{MetadataError, Revision, UnreadableVersion, Version, VersionEntry, VersionKind};
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::XlMetaSettings;
 use s3lite_v1_meta::drive_format;

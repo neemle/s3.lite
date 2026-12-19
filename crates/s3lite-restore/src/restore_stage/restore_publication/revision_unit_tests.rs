@@ -71,7 +71,7 @@ fn drive_metadata_selects_the_requested_version_even_when_another_is_newer() {
 
     let selected = publication(RESTORED).drive_revision(&raw, &None).unwrap();
     let expected = file_info_revision(&wanted).unwrap();
-    assert_eq!(selected.header, expected.header);
+    assert_eq!((selected.id, selected.modified_ns, selected.kind, selected.fingerprint, selected.flags, selected.shards), (expected.id, expected.modified_ns, expected.kind, expected.fingerprint, expected.flags, expected.shards));
     assert_eq!(selected.digest, expected.digest);
     assert_ne!(selected.digest, file_info_revision(&newer).unwrap().digest);
 }
@@ -98,7 +98,7 @@ fn a_null_version_and_tracked_free_version_are_distinct() {
 
     assert!(free.drive_revision(&raw, &None).is_none());
     let selected = publication("null").drive_revision(&raw, &None).unwrap();
-    assert_eq!(selected.header.version_id, [0; 16]);
+    assert_eq!(selected.id.0, [0; 16]);
     assert_eq!(selected.digest, file_info_revision(&wanted).unwrap().digest);
 }
 
