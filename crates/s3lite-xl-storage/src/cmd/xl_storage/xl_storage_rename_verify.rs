@@ -20,7 +20,7 @@ use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, storage_log_once_if, file_err};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::erasure::{
-    BitrotStreamSpec, bitrot_verify,
+    BitrotStreamSpec, HIGHWAY_HASH256_S, bitrot_verify,
     conv_part_err_to_int,
 };
 use crate::cmd::xl_storage_disk_id_check::{disk_health_check_ok, disk_health_reader};
@@ -180,7 +180,10 @@ pub(crate) async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, file
     pub(super) async fn verify_part(&self, ctx: &Ctx, part_path: &str, file_info: &FileInfo, part: &ObjectPartInfo) -> i32 {
         let erasure = &file_info.erasure;
         let checksum_info = erasure.get_checksum_info(part.number as i64);
-        let (Ok(part_size), Ok(shard_size)) = (data_length(erasure, part.size), shard_size(erasure)) else {
+        // A whole-file digest is over the file as it is and takes no shard lengths, so a layout the shard format
+        // refuses does not stop it; a streaming part needs them to know what its file must hold.
+        let lengths = if checksum_info.algorithm == HIGHWAY_HASH256_S { data_length(erasure, part.size).and_then(|data| shard_size(erasure).map(|shard| (data, shard))) } else { Ok((0, 0)) };
+        let Ok((part_size, shard_size)) = lengths else {
             return CHECK_PART_FILE_CORRUPT;
         };
         let spec = BitrotSpec { part_size, algo: checksum_info.algorithm, sum: &checksum_info.hash, shard_size };

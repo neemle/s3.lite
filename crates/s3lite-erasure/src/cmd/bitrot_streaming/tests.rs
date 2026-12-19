@@ -193,8 +193,8 @@ fn a_coder_of_every_geometry_gives_the_length_the_drive_check_expects_for_a_part
             let erasure = new_erasure(&Ctx::background(), data_shards.into(), parity_shards.into(), block_size).unwrap();
             let coder = V1Shards.coder(ShardGeometry { data_shards, parity_shards, block_size }).unwrap();
             for stored in [0, 1, block_size - 1, block_size, block_size + 1, 5 * block_size + 3] {
-                let data = erasure.shard_file_size(stored);
-                let checked = bitrot_shard_file_size(data, erasure.shard_size(), HIGHWAY_HASH256_S);
+                let data = erasure.shard_file_size(stored).unwrap();
+                let checked = bitrot_shard_file_size(data, erasure.shard_size().unwrap(), HIGHWAY_HASH256_S);
                 let format = coder.file_length(Some(stored as u64)).unwrap();
                 assert_eq!(format, Some(checked as u64), "{stored} of {data_shards}+{parity_shards} by {block_size}");
             }
