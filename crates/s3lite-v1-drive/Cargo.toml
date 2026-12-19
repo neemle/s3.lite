@@ -1,0 +1,23 @@
+[package]
+name = "s3lite-v1-drive"
+description = "A local drive of the current on-disk format: volumes, files, version records, upload commit, walk; rank R6"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+libc = { workspace = true }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-stored-model = { path = "../s3lite-stored-model" }
+uuid = { workspace = true, features = ["v4"] }
+xattr = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+s3lite-types = { path = "../s3lite-types" }
+tempfile = "3"
+
+[lints]
+workspace = true
