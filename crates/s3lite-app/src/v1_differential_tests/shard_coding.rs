@@ -59,6 +59,20 @@ fn both_open_a_range_read_up_to_the_same_length() {
     }
 }
 
+#[test]
+fn both_give_a_shard_the_same_size_and_a_range_read_the_same_data_length() {
+    let total = 3 * BLOCK + 7;
+    for (data_shards, parity_shards) in GEOMETRIES {
+        let (old, new) = (old_coder(data_shards, parity_shards), new_coder(data_shards, parity_shards));
+        assert_eq!(new.shard_size() as i64, old.shard_size(), "{data_shards}+{parity_shards}");
+        for (start, end) in [(0, 1), (0, BLOCK), (5, 70), (BLOCK, 2 * BLOCK), (100, total), (0, total), (total, total)] {
+            let expected = old.shard_file_offset(start, end - start, total);
+            let got = new.read_data_length(total as u64, start as u64..end as u64);
+            assert_eq!(got, Ok(expected as u64), "{data_shards}+{parity_shards} {start}..{end}");
+        }
+    }
+}
+
 /// Whether both rebuild the block from the shards left when those in `lost` are gone.
 fn rebuilt(block: &[u8], lost: u32) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     let (old, new) = (old_coder(3, 2), new_coder(3, 2));

@@ -108,3 +108,11 @@ fn a_geometry_no_version_record_may_hold_is_refused() {
         assert_eq!(refusal(data_shards, parity_shards, BLOCK), None, "{data_shards}+{parity_shards}");
     }
 }
+
+#[test]
+fn a_shard_of_a_full_block_is_the_block_divided_among_the_data_shards() {
+    assert_eq!(coder(3, 2, BLOCK).shard_size(), 349_526);
+    assert_eq!(coder(4, 2, BLOCK).shard_size(), 262_144);
+    assert_eq!(coder(1, 0, 7).shard_size(), 7);
+    assert_eq!(coder(2, 2, 5).shard_size(), 3);
+}
