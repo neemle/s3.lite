@@ -70,3 +70,12 @@ pub(crate) fn encode(version: &Version, writer_stamp: u64) -> Vec<u8> {
     };
     msgp::append_uint64(msgp::append_string(out, "v"), writer_stamp)
 }
+
+/// The id the body of a version of the first form names itself by (its `VersionID`), as the text it was written in; empty
+/// where it names none. A reader of the shard of such a version asks for it by that text.
+pub(crate) fn legacy_version_id(record: &[u8]) -> Vec<u8> {
+    Fields::read(record, &KEYS)
+        .ok()
+        .and_then(|fields| legacy::version_id(fields.optional(1).map_or(EMPTY_MAP, |cursor| cursor.rest())))
+        .unwrap_or_default()
+}
