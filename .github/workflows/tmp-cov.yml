@@ -30,18 +30,17 @@ jobs:
       - name: Instrumented unit run of s3lite-pools
         run: |
           CARGO_BUILD_JOBS="$(nproc)"; export CARGO_BUILD_JOBS
-          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=14 sh /work/scripts/tmp_branch_loop.sh
+          scripts/dk.sh env RUSTC_BOOTSTRAP=1 CARGO_TARGET_DIR=/cargo-target/llvm-cov-loop CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TERM_COLOR=never LOOPS=100 sh /work/scripts/tmp_branch_loop.sh
       - name: Branches with an unhit side, per run
+      - name: Counters that are zero in some runs only
         if: always()
         run: |
           scripts/ci/reclaim.sh
-          for f in .check/cov/loop/full*.json; do
-            jq -r '.data[0].files[] | .filename as $f | .branches[]? | select(.[4]==0 or .[5]==0) | "\($f|sub(".*s3lite-pools/";"")) \(.[0]):\(.[1]) true=\(.[4]) false=\(.[5])"' "$f" | sort > "$f.txt"
-          done
-          cat .check/cov/loop/full*.json.txt | sort | uniq -c | sort -n > .check/cov/loop/summary.txt
-          echo "== unhit side in k of 14 runs (k below 25 varies):"
-          awk '$1 < 14' .check/cov/loop/summary.txt
-          echo "== runs: $(ls .check/cov/loop/full*.json | wc -l); sides never hit in all runs: $(awk '$1 == 14' .check/cov/loop/summary.txt | wc -l)"
+          n=$(ls .check/cov/loop/run*.zero | wc -l); echo "runs: $n"
+          cat .check/cov/loop/run*.zero | sort | uniq -c | sort -n > .check/cov/loop/summary.txt
+          echo "== zero counters seen in fewer runs than the run count:"
+          awk -v n="$n" '$1 < n' .check/cov/loop/summary.txt | cut -c1-500
+          echo "== zero counters in every run: $(awk -v n="$n" '$1 == n' .check/cov/loop/summary.txt | wc -l)"
       - name: Hand the checkout back to the runner user
         if: always()
         run: scripts/ci/reclaim.sh
