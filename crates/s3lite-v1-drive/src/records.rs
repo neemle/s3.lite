@@ -178,9 +178,10 @@ impl V1Drive {
     /// Adds an entry, or replaces the one of its identity; the inline data a version that is left still reads is kept.
     pub(crate) fn put_entry(&self, journal: &mut Journal, entry: VersionEntry) -> Result<(), DriveError> {
         let format = &self.formats.metadata;
-        let held = journal.inline.clone();
+        let (held, id) = (journal.inline.clone(), entry.listed.id);
         format.add(journal, entry).map_err(from_metadata)?;
-        format.keep_readable_inline(journal, &held);
+        // the version that is replaced does not read what it had: its inline data goes, whatever the new one is
+        format.keep_readable_inline(journal, &held, Some(id));
         Ok(())
     }
 
@@ -194,12 +195,21 @@ impl V1Drive {
         let format = &self.formats.metadata;
         let id = version.id();
         let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
-        if journal.find(id).is_some() {
+        let replaced = journal.find(id).is_some();
+        if replaced {
             format.protect_readers(journal, id, inline.as_deref()).map_err(from_metadata)?;
         }
+        let held = journal.inline.clone();
         self.put_entry(journal, entry)?;
-        if let Some(shard) = inline {
-            format.set_inline_shard(journal, id, shard);
+        match inline {
+            Some(shard) => format.set_inline_shard(journal, id, shard),
+            // the data of what replaces a version is not in the record: what the old one held there is stale, unless
+            // another version reads it
+            None if replaced => {
+                self.retain_inline(journal, &[id], false);
+                format.keep_readable_inline(journal, &held, Some(id));
+            }
+            None => {}
         }
         Ok(())
     }

@@ -108,9 +108,9 @@ pub(crate) fn guarded(journal: &Journal, key: &[u8], own: Option<VersionId>, inc
 }
 
 /// Puts back the entries of `held` that the journal has lost and a version of it reads by some lookup.
-pub(crate) fn restored(journal: &mut Journal, held: &[InlineData]) {
+pub(crate) fn restored(journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>) {
     for item in held {
-        if find(journal, &item.key).is_none() && reached(journal, &item.key, None) {
+        if find(journal, &item.key).is_none() && reached(journal, &item.key, ignoring) {
             journal.inline.push(item.clone());
             journal.inline_tail.clear();
         }

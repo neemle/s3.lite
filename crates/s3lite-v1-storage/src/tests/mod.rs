@@ -9,7 +9,6 @@ use crate::V1Storage;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::{XlMetaSettings, new_endpoint};
 use s3lite_v1_drive::{DriveSettings, Formats, V1Drive};
 use s3lite_v1_layout::{NamingSettings, V1Layout};
@@ -82,6 +81,7 @@ impl Pair {
 pub(crate) fn told<T>(outcome: &anyhow::Result<T>) -> String {
     match outcome {
         Ok(_) => "ok".to_string(),
-        Err(error) => format!("{error}"),
+        // what comes before the first path in the text: the paths of the two drives are never the same
+        Err(error) => format!("{error}").split('/').next().unwrap_or_default().to_string(),
     }
 }

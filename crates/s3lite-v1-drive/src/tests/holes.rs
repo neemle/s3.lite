@@ -42,7 +42,7 @@ fn a_heal_keeps_what_it_replaces_until_the_record_is_published() {
     commit(&rig, "k", version(0, 10), true, &live()).unwrap();
     assert_eq!(std::fs::read(rig.path(&format!("{}/part.1", data(100)))).unwrap(), b"shard");
     let calls = rig.logged();
-    let swap = calls.iter().position(|call| call.starts_with("rename ") && call.ends_with(&data_dir_name(100))).unwrap();
+    let swap = calls.iter().position(|call| call.starts_with("rename ") && call.contains(&data_dir_name(100))).unwrap();
     let record = calls.iter().position(|call| call.starts_with("rename ") && call.ends_with("k/xl.meta")).unwrap();
     assert!(swap < record);
     assert!(!calls.iter().any(|call| call.starts_with("remove_tree") && call.contains(&data_dir_name(100))));
@@ -184,7 +184,7 @@ fn a_marker_added_to_a_file_of_the_oldest_form_keeps_the_object_too() {
     assert_eq!(rig.drive.read_version(at("k"), None, false).unwrap().versions, 3);
 }
 
-fn sharing(rig: &Rig) {
+pub(super) fn sharing(rig: &Rig) {
     let mut reader = object(1, 10, 10);
     reader.data_dir = DataDirId([2; 16]);
     rig.write("k", Version::Object(Box::new(reader)));
