@@ -27,12 +27,13 @@ pub(crate) fn data_length(erasure: &ErasureInfo, size: i64) -> Result<i64> {
     let stored = if size == -1 { None } else { Some(u64::try_from(size).map_err(|_| corrupt(ShardError::Invalid("negative part size")))?) };
     let length = coder(erasure).and_then(|coder| coder.data_length(stored)).map_err(corrupt)?;
     // The shard bytes of a part never exceed the part, which is no longer than an i64 counts.
-    length.map_or(Ok(-1), |length| Ok(i64::try_from(length)?))
+    Ok(length.map_or(-1, |length| length as i64))
 }
 
 /// The bytes of a shard file between two hashes.
 pub(crate) fn shard_size(erasure: &ErasureInfo) -> Result<i64> {
-    Ok(i64::try_from(coder(erasure).map_err(corrupt)?.shard_size())?)
+    // A shard of a full block is no longer than the block, whose size is an i64.
+    coder(erasure).map(|coder| coder.shard_size() as i64).map_err(corrupt)
 }
 
 #[cfg(test)]

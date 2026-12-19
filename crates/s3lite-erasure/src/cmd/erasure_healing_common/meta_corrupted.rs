@@ -67,8 +67,10 @@ fn inline_shard_holds(shard_size: i64, part_length: u64, data: &[u8]) -> bool {
 fn streamed_lengths(erasure: &ErasureInfo, size: i64) -> Result<(u64, i64), Box<dyn std::error::Error>> {
     let shards = |count: usize| u8::try_from(count).map_err(|_| ShardError::Invalid("more than 256 shards"));
     let coder = V1Shards.coder(ShardGeometry { data_shards: shards(erasure.data_blocks)?, parity_shards: shards(erasure.parity_blocks)?, block_size: erasure.block_size })?;
-    let data = coder.data_length(Some(u64::try_from(size)?))?.ok_or(ShardError::Invalid("unknown length"))?;
-    Ok((data, i64::try_from(coder.shard_size())?))
+    let stored = u64::try_from(size)?;
+    // A known length always has a length of shard bytes, and a shard of a full block is no longer than the block,
+    // whose size is an i64.
+    coder.data_length(Some(stored)).map(|data| (data.unwrap_or_default(), coder.shard_size() as i64)).map_err(Into::into)
 }
 
 // The state of the part stored inline in xl.meta.
