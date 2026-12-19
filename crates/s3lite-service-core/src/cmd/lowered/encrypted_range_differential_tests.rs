@@ -138,15 +138,14 @@ fn stored_parts(sizes: &[i64]) -> ObjectInfo {
 
 #[test]
 fn the_stored_sizes_of_the_parts_must_fit_in_an_i64_together() {
-    // whole packages of the biggest size that fits, and half of it twice: the total is the largest that fits, or none
-    let biggest = (i64::MAX / 65_568) * 65_568;
-    let half = biggest / 2 / 65_568 * 65_568;
+    // the largest stream the format holds, twice (it fits), and as many of them as no i64 holds
+    let largest = (1i64 << 48) + 32 * (1i64 << 32);
     let first = HTTPRangeSpec { is_suffix_length: false, start: 0, end: 0 };
-    let fits = encrypted_range(&stored_parts(&[half, half]), Some(&first)).unwrap();
+    let fits = encrypted_range(&stored_parts(&[largest, largest]), Some(&first)).unwrap();
     assert_eq!((fits.enc_off, fits.part_start), (0, 0));
     let last = HTTPRangeSpec { is_suffix_length: true, start: -1, end: -1 };
-    let end = encrypted_range(&stored_parts(&[half, half]), Some(&last)).unwrap();
-    assert_eq!((end.part_start, end.enc_off > half), (1, true));
-    let error = encrypted_range(&stored_parts(&[biggest, biggest]), Some(&first)).err().unwrap();
+    let end = encrypted_range(&stored_parts(&[largest, largest]), Some(&last)).unwrap();
+    assert_eq!((end.part_start, end.enc_off > largest), (1, true));
+    let error = encrypted_range(&stored_parts(&vec![largest; 32_769]), Some(&first)).err().unwrap();
     assert!(s3lite_errkit::has(&error, &s3lite_types::reloc::api_errors::TamperError::ObjectTampered), "{error:#}");
 }
