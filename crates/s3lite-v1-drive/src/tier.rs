@@ -31,11 +31,14 @@ impl V1Drive {
         let shared = others.any(|entry| entry.version.data_dir().as_ref() == Some(&data));
         let format = &self.formats.metadata;
         let entry = format.seal(version, self.settings.writer_stamp).map_err(from_metadata)?;
+        let held = journal.inline.clone();
         format.add(journal, entry).map_err(from_metadata)?;
         if shared {
             return Ok(Vec::new());
         }
         self.retain_inline(journal, &[id], false);
+        // a version that is left may still read the inline entry through its data directory
+        format.keep_readable_inline(journal, &held, Some(id));
         Ok(vec![data])
     }
 

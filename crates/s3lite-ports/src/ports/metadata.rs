@@ -63,8 +63,9 @@ pub trait MetadataFormat: Send + Sync {
 
     /// Puts back the entries of `held` that the journal has lost and a version of it still reads by any lookup it makes
     /// (under its id, or through its data directory). Call it after a version was removed or replaced, with the inline
-    /// entries the journal had before: whether a shard goes with a version is told by the codec and nothing else.
-    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData]);
+    /// entries the journal had before: whether a shard goes with a version is told by the codec and nothing else. The
+    /// version `ignoring` does not count as a reader: it is the one that was replaced, or that lost its data.
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>);
 
     /// Refuses a write of the version `id` that replaces the shard under its id while another version reads that shard
     /// and the write does not keep its bytes (`incoming` are the bytes the write carries).

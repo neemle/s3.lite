@@ -86,8 +86,8 @@ impl MetadataFormat for V1MetadataFormat {
         rules::inline::set_shard(journal, id, shard);
     }
 
-    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData]) {
-        rules::inline::restored(journal, held);
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>) {
+        rules::inline::restored(journal, held, ignoring);
     }
 
     fn protect_readers(&self, journal: &Journal, id: VersionId, incoming: Option<&[u8]>) -> Result<(), MetadataError> {

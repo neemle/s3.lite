@@ -30,9 +30,9 @@ fn a_shard_another_version_reads_is_put_back_after_its_owner_went() {
     let held = journal.inline.clone();
     format.remove(&mut journal, id_of(FIRST)).unwrap();
     assert!(journal.inline.is_empty());
-    format.keep_readable_inline(&mut journal, &held);
+    format.keep_readable_inline(&mut journal, &held, None);
     assert_eq!(format.inline_shard(&journal, id_of(SECOND)), Some(&b"x"[..]));
-    format.keep_readable_inline(&mut journal, &held);
+    format.keep_readable_inline(&mut journal, &held, None);
     assert_eq!(journal.inline.len(), 1);
 }
 
@@ -42,7 +42,7 @@ fn a_shard_nobody_reads_stays_dropped() {
     let held = journal.inline.clone();
     format.remove(&mut journal, id_of(FIRST)).unwrap();
     format.remove(&mut journal, id_of(SECOND)).unwrap();
-    format.keep_readable_inline(&mut journal, &held);
+    format.keep_readable_inline(&mut journal, &held, None);
     assert!(journal.inline.is_empty());
 }
 
