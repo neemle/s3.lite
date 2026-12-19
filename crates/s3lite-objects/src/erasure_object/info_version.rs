@@ -147,7 +147,8 @@ fn latest_version_id(metadata_array: &[Option<Journal>], errs: &mut Vec<Option<E
     let chosen = merged.iter().find(|entry| !entry.flags.free_version).or_else(|| merged.iter().find(|_| incl_free_versions));
     let latest: Result<FileInfo> = chosen.map_or_else(|| Err(StorageError::FileNotFound.into()), |entry| entry_info(entry, object));
     match latest {
-        Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
+        // the version is named by the id of its entry: a free version lists under the id of the content it frees
+        Ok(latest) if latest.is_valid() => chosen.map(|entry| if entry.listed.id.0 == [0; 16] { NULL_VERSION_ID.to_string() } else { uuid::Uuid::from_bytes(entry.listed.id.0).to_string() }),
         Ok(_) => {
             for slot in errs.iter_mut().filter(|slot| slot.is_none()) {
                 *slot = Some(anyhow::Error::new(StorageError::FileCorrupt));
