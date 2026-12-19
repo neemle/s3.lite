@@ -39,10 +39,10 @@ fn a_file_of_the_oldest_form_is_read_only_on_a_drive_of_the_first_layout() {
     assert_eq!(other.drive.read_record(at("k"), false), Err(DriveError::FileNotFound));
 }
 
-fn listed(rig: &Rig) -> Vec<(String, bool)> {
+pub(super) fn listed_from(rig: &Rig, base: &str) -> Vec<(String, bool)> {
     let request = WalkRequest {
         volume: "bucket".to_string(),
-        base: String::new(),
+        base: base.to_string(),
         recursive: true,
         filter_prefix: String::new(),
         forward_to: String::new(),
@@ -57,6 +57,10 @@ fn listed(rig: &Rig) -> Vec<(String, bool)> {
         })
         .unwrap();
     names
+}
+
+fn listed(rig: &Rig) -> Vec<(String, bool)> {
+    listed_from(rig, "")
 }
 
 #[test]
