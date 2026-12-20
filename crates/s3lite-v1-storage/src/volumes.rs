@@ -2,12 +2,22 @@
 
 use crate::V1Storage;
 use anyhow::Result;
+use s3lite_ports::ports::drive::Drive;
+use s3lite_stored_model::DriveError;
 use s3lite_types::cmd::VolInfo;
 use s3lite_types::cmd::storage_errors::StorageError;
 use s3lite_types::domain::types::typed_errors::RequestError;
 
 /// The shortest name a volume has.
 const SHORTEST_VOLUME: usize = 3;
+
+/// A volume a request comes from, when it names one, must be there.
+pub(crate) fn require_origin(drive: &dyn Drive, origin: &str) -> Result<(), DriveError> {
+    if origin.is_empty() {
+        return Ok(());
+    }
+    drive.stat_volume(origin).map(|_| ())
+}
 
 impl V1Storage {
     pub(crate) async fn make_volume(&self, volume: String) -> Result<()> {

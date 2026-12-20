@@ -1,6 +1,6 @@
 //! Directories and the files in them: listing, appending, moving, removing and looking at.
 
-use crate::V1Storage;
+use crate::{V1Storage, volumes};
 use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StoragePath;
@@ -22,9 +22,7 @@ impl V1Storage {
         let limit = usize::try_from(count).unwrap_or_default();
         let StoragePath { volume, path } = directory;
         self.on_drive(move |drive| {
-            if !origin.is_empty() {
-                drive.stat_volume(&origin)?;
-            }
+            volumes::require_origin(drive, &origin)?;
             drive.list_directory(Location::new(&volume, &path), limit)
         })
         .await

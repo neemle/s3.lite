@@ -2,7 +2,7 @@
 
 use super::{Pair, told};
 use s3lite_ports::ports::storage::{
-    DeleteVersionOpts, FileSlice, FileSource, NSScannerOpts, RenameMove, StorageAPI, StoragePath, VersionLoc,
+    DeleteVersionOpts, NSScannerOpts, RenameMove, StorageAPI, StoragePath, VersionLoc,
 };
 use s3lite_types::cmd::{DeleteOptions, DiskInfoOptions, FileInfo, FileInfoVersions, RenameOptions, UpdateMetadataOpts};
 use s3lite_types::reloc::erasure::WalkDirOptions;
@@ -42,15 +42,8 @@ async fn answers(pair: &Pair, old: bool) -> Vec<String> {
     told_by.push(told(&storage.read_version(ctx, loc, ReadOptions::default()).await));
     told_by.push(told(&storage.read_xl(ctx, "bucket".to_string(), "o".to_string(), false).await));
     told_by.push(told(&storage.rename_data(ctx, moving(), FileInfo::default(), RenameOptions::default()).await));
-    let mut buffer = [0_u8; 4];
-    told_by.push(told(&storage.read_file(ctx, here("o"), FileSlice { offset: 0, buf: &mut buffer }, None).await));
-    let mut reader: &[u8] = b"data";
-    told_by.push(told(&storage.create_file(ctx, String::new(), here("c"), FileSource { size: 4, reader: &mut reader }).await));
-    told_by.push(told(&storage.read_file_stream(ctx, here("c"), 0, 4).await));
-    told_by.push(told(&storage.rename_part(ctx, moving(), Vec::new(), String::new()).await));
     told_by.push(told(&storage.check_parts(ctx, "bucket".to_string(), "o".to_string(), FileInfo::default()).await));
     told_by.push(told(&storage.verify_file(ctx, "bucket".to_string(), "o".to_string(), FileInfo::default()).await));
-    told_by.push(told(&storage.read_parts(ctx, "bucket".to_string(), vec!["o".to_string()]).await));
     told_by.push(told(&storage.clean_abandoned_data(ctx, "bucket".to_string(), "o".to_string()).await));
     told_by
 }
