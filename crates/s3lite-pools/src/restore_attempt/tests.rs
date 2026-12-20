@@ -7,8 +7,10 @@ use std::collections::HashMap;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
 use s3lite_types::cmd::RestoreAttempt;
 use crate::cmd::RestoreGeneration;
-use s3lite_types::cmd::XlMetaV2;
-use s3lite_types::cmd::XlMetaV2ShallowVersion;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::{MetadataError, UnreadableVersion, Version, VersionEntry};
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 use s3lite_types::cmd::new_restore_attempt;
 use s3lite_types::reloc::ilm::ongoing_restore_obj;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
@@ -124,13 +126,10 @@ fn heal_leaves_a_version_without_restore_fields_or_with_other_entries_alone() {
     assert!(error.is_none() && healed.metadata == latest.metadata, "entries of other versions do not count");
 }
 
-fn shallow_of(file_info: &FileInfo) -> (XlMetaV2ShallowVersion, u8) {
-    let mut written = XlMetaV2::default();
-    written.add_version(file_info.clone()).unwrap();
-    let buffer = written.append_to(Vec::new()).unwrap();
-    let mut read = XlMetaV2::default();
-    read.load(&buffer).unwrap();
-    (read.versions[0].clone(), read.meta_v)
+fn shallow_of(file_info: &FileInfo) -> VersionEntry {
+    let format = drive_format(XlMetaSettings::default());
+    let record = format.with_version(&[], file_info).unwrap();
+    format.decode(&record).unwrap().versions.remove(0)
 }
 
 #[test]
@@ -138,25 +137,25 @@ fn two_entries_that_differ_in_their_restore_fields_only_have_the_same_neutral_re
     let plain = transitioned_version();
     let mut restored = with_restore_fields(plain.clone(), "a");
     restored.metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), "3".to_string());
-    let ((plain_version, plain_format), (restored_version, restored_format)) = (shallow_of(&plain), shallow_of(&restored));
-    let plain_key = restore_neutral_revision(&plain_version, plain_format).expect("an object version");
-    let restored_key = restore_neutral_revision(&restored_version, restored_format).expect("an object version");
+    let (plain_version, restored_version) = (shallow_of(&plain), shallow_of(&restored));
+    let plain_key = restore_neutral_revision(&plain_version).expect("an object version");
+    let restored_key = restore_neutral_revision(&restored_version).expect("an object version");
     assert!(plain_key == restored_key);
     let mut other = plain.clone();
     other.metadata.insert("x-amz-meta-other".to_string(), "1".to_string());
-    let (other_version, other_format) = shallow_of(&other);
-    assert!(restore_neutral_revision(&other_version, other_format).expect("an object version") != plain_key);
+    let other_version = shallow_of(&other);
+    assert!(restore_neutral_revision(&other_version).expect("an object version") != plain_key);
 }
 
 #[test]
 fn an_entry_that_is_not_an_object_version_has_no_neutral_revision() {
     let mut marker = transitioned_version();
     marker.deleted = true;
-    let (version, format) = shallow_of(&marker);
-    assert!(restore_neutral_revision(&version, format).is_none());
-    let (mut garbled, format) = shallow_of(&transitioned_version());
-    garbled.meta = vec![0xc1];
-    assert!(restore_neutral_revision(&garbled, format).is_none());
+    let version = shallow_of(&marker);
+    assert!(restore_neutral_revision(&version).is_none());
+    let mut garbled = shallow_of(&transitioned_version());
+    garbled.version = Version::Unreadable(UnreadableVersion { id: garbled.listed.id, modified_ns: garbled.listed.modified_ns, kind: garbled.listed.kind, reason: MetadataError::Damaged, body: vec![0xc1] });
+    assert!(restore_neutral_revision(&garbled).is_none());
 }
 
 #[test]

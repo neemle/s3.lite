@@ -9,13 +9,13 @@ fn a_version_revision_matches_its_shards_and_changes_with_user_metadata() {
         .insert("x-amz-meta-report-date".into(), "2026-11-28".into());
     let mut second = first.clone();
     second.erasure.index = 2;
-    let first = version_revision(&encoded(first), XL_META_VERSION);
-    assert!(first == version_revision(&encoded(second.clone()), XL_META_VERSION));
+    let first = revision_of(&encoded(first));
+    assert!(first == revision_of(&encoded(second.clone())));
 
     second
         .metadata
         .insert("x-amz-meta-report-date".into(), "2026-11-29".into());
-    assert_ne!(first.digest, version_revision(&encoded(second), XL_META_VERSION).digest);
+    assert_ne!(first.digest, revision_of(&encoded(second)).digest);
 }
 
 #[test]
@@ -28,14 +28,14 @@ fn the_restore_neutral_revision_ignores_restore_progress_and_preserves_other_met
     let with_restore = encoded(ongoing);
     let without_restore = encoded(untouched.clone());
     assert_ne!(
-        version_revision(&with_restore, XL_META_VERSION).digest,
-        version_revision(&without_restore, XL_META_VERSION).digest,
+        revision_of(&with_restore).digest,
+        revision_of(&without_restore).digest,
     );
-    let neutral = restore_neutral_revision(&with_restore, XL_META_VERSION).unwrap();
-    assert!(neutral == restore_neutral_revision(&without_restore, XL_META_VERSION).unwrap());
+    let neutral = restore_neutral_revision(&with_restore).unwrap();
+    assert!(neutral == restore_neutral_revision(&without_restore).unwrap());
 
     untouched.metadata.insert("content-type".into(), "text/csv".into());
-    let changed = restore_neutral_revision(&encoded(untouched), XL_META_VERSION).unwrap();
+    let changed = restore_neutral_revision(&encoded(untouched)).unwrap();
     assert_ne!(neutral.digest, changed.digest);
 }
 
@@ -44,18 +44,15 @@ fn delete_markers_and_truncated_metadata_do_not_produce_a_restore_generation() {
     let mut deleted = object_info();
     deleted.deleted = true;
     let marker = encoded(deleted);
-    assert!(restore_neutral_revision(&marker, XL_META_VERSION).is_none());
-    assert_eq!(marker.header.type_, DELETE_TYPE);
-    assert_eq!(version_revision(&marker, XL_META_VERSION).header.type_, DELETE_TYPE);
+    assert!(restore_neutral_revision(&marker).is_none());
+    assert_eq!(marker.listed.kind, VersionKind::DeleteMarker);
 
-    let mut damaged = encoded(object_info());
-    damaged.meta.truncate(1);
-    assert!(restore_neutral_revision(&damaged, XL_META_VERSION).is_none());
-    let revision = version_revision(&damaged, XL_META_VERSION);
-    assert!(revision.header == damaged.header);
-    assert!(revision == version_revision(&damaged.clone(), XL_META_VERSION));
-    damaged.meta.clear();
-    assert_ne!(revision.digest, version_revision(&damaged, XL_META_VERSION).digest);
+    let damaged = unreadable(&[1]);
+    assert!(restore_neutral_revision(&damaged).is_none());
+    let revision = revision_of(&damaged);
+    assert!(revision == revision_of(&unreadable(&[1])));
+    let damaged = unreadable(&[]);
+    assert_ne!(revision.digest, revision_of(&damaged).digest);
 }
 
 #[test]
@@ -112,19 +109,16 @@ fn a_legacy_revision_matches_different_shard_hashes_and_release_versions() {
     let encode = |legacy| {
         let mut metadata = XlMetaV2::default();
         metadata.add_legacy(legacy).unwrap();
-        version_revision(&metadata.versions[0], XL_META_VERSION)
+        let record = metadata.append_to(Vec::new()).unwrap();
+        let format = drive_format(XlMetaSettings::default());
+        format.revisions(&record).unwrap()[0]
     };
     let first = encode(metadata.clone());
     metadata.erasure.index = 2;
     metadata.srv.release = "RELEASE.2022-01-25T19-56-04Z".into();
     metadata.erasure.checksums[0].hash = Sha256::digest(b"ad").to_vec();
     let second = encode(metadata.clone());
-    assert_eq!(first.header.type_, LEGACY_TYPE);
     assert!(first == second);
-    assert_eq!(
-        first.header.signature.as_slice(),
-        &first.digest[..first.header.signature.len()]
-    );
     metadata
         .meta
         .as_mut()
@@ -140,16 +134,16 @@ fn a_revision_counts_the_etag_of_a_part_and_the_original_size_it_records() {
     let mut with_etag = object_info();
     with_etag.parts[0].e_tag = "9a1f8cba4a4c8d5b".into();
     assert_ne!(
-        version_revision(&encoded(with_etag), XL_META_VERSION).digest,
-        version_revision(&plain, XL_META_VERSION).digest,
+        revision_of(&encoded(with_etag)).digest,
+        revision_of(&plain).digest,
         "the ETag of a part belongs to the revision of the version",
     );
 
     let mut without_original_size = object_info();
     without_original_size.parts[0].actual_size = 0;
     assert_ne!(
-        version_revision(&encoded(without_original_size), XL_META_VERSION).digest,
-        version_revision(&plain, XL_META_VERSION).digest,
+        revision_of(&encoded(without_original_size)).digest,
+        revision_of(&plain).digest,
         "a version that recorded no original size is not the version that did",
     );
 }
@@ -167,13 +161,11 @@ fn metadata_that_cannot_be_decoded_leaves_the_version_without_a_read_quorum() {
         drive_count: 4,
     };
 
-    let mut damaged = encoded(object_info());
-    damaged.meta.truncate(1);
-    assert_eq!(quorum.read_quorum(&damaged, XL_META_VERSION), 5, "undecodable metadata: every drive has to be read");
+    let damaged = unreadable(&[1]);
+    assert_eq!(quorum.entry_read_quorum(&damaged), 5, "undecodable metadata: every drive has to be read");
 
-    let mut empty = encoded(object_info());
-    empty.meta.clear();
-    assert_eq!(quorum.read_quorum(&empty, XL_META_VERSION), 5);
+    let empty = unreadable(&[]);
+    assert_eq!(quorum.entry_read_quorum(&empty), 5);
 }
 
 #[test]

@@ -15,21 +15,9 @@ pub struct VersionQuorum<'a> {
 }
 
 impl VersionQuorum<'_> {
-    // versionReadQuorum returns the read quorum of the metadata of ver, as
-    // objectQuorumFromMeta derives it when all drives of the set hold it, or
-    // more than the drives when its metadata cannot be read. No drive has an error.
-    pub fn read_quorum(&self, ver: &XlMetaV2ShallowVersion, meta_v: u8) -> usize {
-        let mut version = XlMetaV2Version::default();
-        if version.unmarshal_v(meta_v, &ver.meta).is_err() {
-            return self.unreadable();
-        }
-        match version.to_file_info(self.object.bucket, self.object.object, false) {
-            Ok(file_info) => self.quorum_of(file_info),
-            Err(_) => self.unreadable(),
-        }
-    }
-
-    // The read quorum of the metadata of the version the entry holds, as for the version of a record of its own.
+    // versionReadQuorum returns the read quorum of the metadata of the version the entry holds, as objectQuorumFromMeta
+    // derives it when all drives of the set hold it, or more than the drives when its metadata cannot be read. No drive has
+    // an error.
     pub fn entry_read_quorum(&self, entry: &VersionEntry) -> usize {
         let format = drive_format(XlMetaSettings::default());
         let record = format.encode(&Journal { versions: vec![entry.clone()], ..Default::default() });

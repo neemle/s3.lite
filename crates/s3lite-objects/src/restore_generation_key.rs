@@ -1,7 +1,10 @@
 //! Items lowered out of `cmd/restore_attempt/part_01_restore_attempt_key` so that the crates form a DAG (services split, phase A).
 
+use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::OBJECT_TYPE;
+use s3lite_stored_model::{Revision, Version, VersionEntry};
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 use std::sync::Arc;
 use std::time::Duration;
 use s3lite_types::domain::types::ErasureError;
@@ -10,11 +13,6 @@ use s3lite_types::cmd::FileInfo;
 use std::collections::HashMap;
 use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
 use s3lite_types::cmd::RestoreAttempt;
-use crate::cmd::RevisionKey;
-use s3lite_types::cmd::XL_META_VERSION;
-use s3lite_types::cmd::XlMetaV2ShallowVersion;
-use s3lite_types::cmd::XlMetaV2Version;
-use crate::cmd::version_revision;
 use std::sync::LazyLock;
 use crate::internal::http as xhttp;
 use s3lite_ctx::Ctx;
@@ -62,7 +60,7 @@ pub struct RestoreGeneration {
     pub disks: Vec<Option<Arc<dyn StorageAPI>>>,
     pub split: bool,
     pub ongoing: HashMap<String, bool>,
-    pub revs: Vec<Option<RevisionKey>>,
+    pub revs: Vec<Option<Revision>>,
 }
 
 // restoreFieldKeys are the metadata keys a restore status write sets.
@@ -108,20 +106,22 @@ pub fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: usize) ->
     (latest, None)
 }
 
-// restoreNeutralRevision is the revision of ver without its restore fields; none for an entry that is no object version.
-pub fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> Option<RevisionKey> {
-    let mut version = XlMetaV2Version::default();
-    version.unmarshal_v(meta_v, &ver.meta).ok()?;
+// restoreNeutralRevision is the revision of the entry without its restore fields; none for an entry that is no object version.
+pub fn restore_neutral_revision(entry: &VersionEntry) -> Option<Revision> {
     // Only an object version has a body.
-    let mut object = version.object_v2.as_deref().cloned().filter(|_| version.type_ == OBJECT_TYPE)?;
+    let Version::Object(object) = &entry.version else {
+        return None;
+    };
+    let mut object = object.clone();
     for field_key in RESTORE_FIELD_KEYS.iter() {
-        object.meta_user.swap_remove(*field_key);
-        object.meta_sys.shift_remove(*field_key);
+        for entries in [&mut object.user, &mut object.system].into_iter().flatten() {
+            entries.retain(|(key, _)| key.as_slice() != field_key.as_bytes());
+        }
     }
-    version.object_v2 = Some(Box::new(object));
-    // Encoding a version that decoded cannot fail.
-    let metadata = version.encode_msg(Vec::new());
-    Some(version_revision(&XlMetaV2ShallowVersion { header: version.header(), meta: metadata }, XL_META_VERSION))
+    // The version is sealed again: what the header holds of it follows the fields that are left.
+    let format = drive_format(XlMetaSettings::default());
+    let sealed = format.seal(Version::Object(object), entry.writer_stamp).ok()?;
+    Some(format.revision(&sealed))
 }
 
 /// Waits for `delay`; false when `shutdown` ends (the server stops) meanwhile.
@@ -134,8 +134,7 @@ pub async fn sleep_unless_cancelled(shutdown: &Ctx, delay: Duration) -> bool {
 
 // local type revision struct { ver, metaV, count } of readRestoreGeneration
 #[derive(Clone)]
-pub struct Revision {
-    pub ver: XlMetaV2ShallowVersion,
-    pub meta_v: u8,
+pub struct HeldRevision {
+    pub entry: VersionEntry,
     pub count: usize,
 }

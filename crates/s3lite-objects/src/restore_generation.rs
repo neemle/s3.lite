@@ -5,7 +5,8 @@ use s3lite_ctx::Ctx;
 use crate::internal::http as xhttp;
 use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_types::cmd::{FileInfoRequest, XlMetaSettings};
-use s3lite_v1_meta::drive_format;
+use s3lite_stored_model::{Revision, VersionEntry};
+use s3lite_v1_meta::{container_of, drive_format};
 
 /// A version of an object: the address the restore code works on.
 #[derive(Clone, Copy)]
@@ -34,8 +35,8 @@ impl VersionRef<'_> {
 
 /// The revisions that the drives of a set hold of one version, and what each drive holds.
 struct DriveRevisions {
-    held: Vec<Option<RevisionKey>>,
-    revisions: HashMap<RevisionKey, Revision>,
+    held: Vec<Option<Revision>>,
+    revisions: HashMap<Revision, HeldRevision>,
 }
 
 impl DriveRevisions {
@@ -43,14 +44,14 @@ impl DriveRevisions {
         DriveRevisions { held: vec![None; drive_count], revisions: HashMap::new() }
     }
 
-    fn record(&mut self, drive_index: usize, version: &XlMetaV2ShallowVersion, meta_v: u8, key: RevisionKey) {
-        self.held[drive_index] = Some(key.clone());
-        self.revisions.entry(key).or_insert_with(|| Revision { ver: version.clone(), meta_v, count: 0 }).count += 1;
+    fn record(&mut self, drive_index: usize, version: &VersionEntry, key: Revision) {
+        self.held[drive_index] = Some(key);
+        self.revisions.entry(key).or_insert_with(|| HeldRevision { entry: version.clone(), count: 0 }).count += 1;
     }
 
     /// The revision that a majority of the drives, and the read quorum of the version, hold.
-    fn accepted(&self, reader: &GenerationReader<'_>) -> Option<RevisionKey> {
-        let mut best: Option<(&RevisionKey, &Revision)> = None;
+    fn accepted(&self, reader: &GenerationReader<'_>) -> Option<Revision> {
+        let mut best: Option<(&Revision, &HeldRevision)> = None;
         for (key, revision) in self.revisions.iter() {
             if best.is_none_or(|(_, best_revision)| revision.count > best_revision.count) {
                 best = Some((key, revision));
@@ -62,8 +63,8 @@ impl DriveRevisions {
             return None;
         }
         let VersionRef { bucket, object, .. } = reader.version;
-        let read_quorum = VersionQuorum { erasure: reader.erasure_objects, ctx: reader.ctx, object: ObjectRef::new(bucket, object), drive_count }.read_quorum(&revision.ver, revision.meta_v);
-        (revision.count >= read_quorum).then(|| key.clone())
+        let read_quorum = VersionQuorum { erasure: reader.erasure_objects, ctx: reader.ctx, object: ObjectRef::new(bucket, object), drive_count }.entry_read_quorum(&revision.entry);
+        (revision.count >= read_quorum).then_some(*key)
     }
 }
 
@@ -88,17 +89,18 @@ impl GenerationReader<'_> {
                 absent += usize::from(s3lite_errkit::has(error, &StorageError::FileNotFound) || s3lite_errkit::has(error, &StorageError::VolumeNotFound));
                 continue;
             }
-            let mut xl = XlMetaV2::default();
-            if xl.load_or_convert(self.raws[index].buf.as_deref().unwrap_or(&[])).is_err() {
+            let format = drive_format(XlMetaSettings::default());
+            let record = container_of(self.raws[index].buf.as_deref().unwrap_or(&[]));
+            let Some((versions, revisions)) = record.ok().and_then(|record| Some((format.decode(&record).ok()?.versions, format.revisions(&record).ok()?))) else {
                 continue;
-            }
-            let Some(version) = xl.versions.iter().find(|version| version.header.version_id == version_uuid && !version.header.free_version()) else {
+            };
+            let Some((version, key)) = versions.iter().zip(&revisions).find(|(version, _)| version.listed.id.0 == version_uuid && !version.flags.free_version) else {
                 absent += 1;
                 continue;
             };
-            full.record(index, version, xl.meta_v, version_revision(version, xl.meta_v));
-            if let Some(neutral_key) = restore_neutral_revision(version, xl.meta_v) {
-                neutral.record(index, version, xl.meta_v, neutral_key);
+            full.record(index, version, *key);
+            if let Some(neutral_key) = restore_neutral_revision(version) {
+                neutral.record(index, version, neutral_key);
             }
         }
         (full, neutral, absent)
@@ -113,7 +115,7 @@ impl GenerationReader<'_> {
     }
 
     /// The generation that the drives holding `best_key` agree on.
-    fn assemble(&self, best_key: &RevisionKey, held: &[Option<RevisionKey>], mut generation: RestoreGeneration) -> Result<RestoreGeneration> {
+    fn assemble(&self, best_key: &Revision, held: &[Option<Revision>], mut generation: RestoreGeneration) -> Result<RestoreGeneration> {
         let VersionRef { bucket, object, version_id } = self.version;
         // A drive that holds the revision has an entry that parsed when the drives were scanned.
         let holders = held.iter().enumerate().filter(|(_, drive_key)| drive_key.as_ref() == Some(best_key)).filter_map(|(index, _)| {

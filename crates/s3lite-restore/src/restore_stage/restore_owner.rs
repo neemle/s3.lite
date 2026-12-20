@@ -9,6 +9,10 @@ use crate::restore_stage::constants::{RESTORE_INLINE_KEY, RESTORE_OWNER_PREFIX};
 use crate::restore_stage::restore_stage::RestoreStage;
 use crate::restore_stage::restore_lock_fn::RestoreLockFn;
 use crate::restore_stage::restore_hooks::RestoreHooks;
+use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::Revision;
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 // restoreOwnerResource is the name of the restore lock of a version. Bucket
 // names hold no slash, object names no ".." element, and the version ID has
@@ -74,14 +78,11 @@ pub(super) async fn check_staged_drive(disk: Arc<dyn StorageAPI>, ctx: Ctx, tmp_
 // fileInfoRevision is the revision the entry that writing fi creates has, as readRestoreGeneration and the convergence identify the entries
 // they read. versionRevision normalizes the time-derived UsesDataDir flag;
 // the stored data directory and restore metadata still have to match.
-pub fn file_info_revision(file_info: &FileInfo) -> Result<RevisionKey> {
-    let mut written = XlMetaV2::default();
-    // The steps chain: a failure of any is the one failure, without an arm of its own.
-    written.add_version(file_info.clone()).and_then(|()| written.append_to(Vec::new())).and_then(|buffer| {
-        let mut read = XlMetaV2::default();
-        // The entry that was just written is the only version of the buffer.
-        read.load(&buffer).map(|_| version_revision(&read.versions[0], read.meta_v))
-    })
+pub fn file_info_revision(file_info: &FileInfo) -> Result<Revision> {
+    let format = drive_format(XlMetaSettings::default());
+    let buffer = format.with_version(&[], file_info)?;
+    // The entry that was just written is the only version of the buffer.
+    Ok(format.revisions(&buffer)?[0])
 }
 
 // restorePublished is the entry a commit publishes on the drive in slot s:

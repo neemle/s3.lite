@@ -10,7 +10,7 @@ use s3lite_types::cmd::RESTORE_ATTEMPT_KEY;
 use crate::cmd::RESTORE_INLINE_KEY;
 use crate::cmd::RestorePublication;
 use crate::cmd::RestoreStage;
-use crate::cmd::RevisionKey;
+use s3lite_stored_model::Revision;
 use crate::cmd::file_info_revision;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
@@ -65,7 +65,7 @@ fn drive_entry() -> FileInfo {
     entry
 }
 
-fn revision_of(marker: &str) -> RevisionKey {
+fn revision_of(marker: &str) -> Revision {
     let mut entry = drive_entry();
     entry.volume = "b".to_string();
     entry.name = "o".to_string();

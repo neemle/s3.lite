@@ -15,8 +15,8 @@ impl PublishPlan {
 /// Plans the drive at `drive_index`, which holds the shard of `slot`.
     pub(super) fn plan_drive(&mut self, commit: &RestoreCommit<'_>, generation: &RestoreGeneration, drive_index: usize, slot: usize) {
         if let Some(revision) = &generation.revs[drive_index] {
-            self.publication.before[slot] = Some(revision.clone());
-            self.publication.any_before.insert(revision.clone());
+            self.publication.before[slot] = Some(*revision);
+            self.publication.any_before.insert(*revision);
         }
         let unrestored = restore_unrestored(&generation.fi, slot);
         // An entry that has no revision is an entry that cannot be written (the write refuses it with its own error), so it
