@@ -130,14 +130,18 @@ impl StorageAPI for V1Storage {
         destination: FileSlice<'_>,
         verifier: Option<&mut BitrotVerifier>,
     ) -> Result<i64> {
-        self.rest.read_file(ctx, path, destination, verifier).await
+        match verifier {
+            Some(verifier) => self.rest.read_file(ctx, path, destination, Some(verifier)).await,
+            None => self.read_range(path, destination.offset, destination.buf).await,
+        }
     }
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
         let _ = ctx;
         self.append_bytes(volume, path, buffer).await
     }
     async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
-        self.rest.create_file(ctx, origvolume, path, source).await
+        let _ = ctx;
+        self.create_from(origvolume, path, source).await
     }
     async fn read_file_stream(
         &self,
@@ -146,14 +150,16 @@ impl StorageAPI for V1Storage {
         offset: i64,
         length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        self.rest.read_file_stream(ctx, path, offset, length).await
+        let _ = ctx;
+        self.read_stream(path, offset, length).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let _ = ctx;
         self.move_file((mv.src.volume, mv.src.path), (mv.dst.volume, mv.dst.path)).await
     }
     async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
-        self.rest.rename_part(ctx, mv, metadata, skip_parent).await
+        let _ = (ctx, skip_parent);
+        self.move_part((mv.src.volume, mv.src.path), (mv.dst.volume, mv.dst.path), metadata).await
     }
     async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.rest.check_parts(ctx, volume, path, file_info).await
@@ -170,7 +176,7 @@ impl StorageAPI for V1Storage {
         self.stat_names(volume, path, glob).await
     }
     async fn read_parts(&self, ctx: &Ctx, bucket: String, part_meta_paths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
-        self.rest.read_parts(ctx, bucket, part_meta_paths).await
+        self.part_infos(ctx, bucket, part_meta_paths).await
     }
     async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         self.rest.clean_abandoned_data(ctx, volume, path).await

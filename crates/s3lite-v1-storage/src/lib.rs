@@ -5,8 +5,12 @@
 mod entries;
 mod errors;
 mod forward;
+mod parts;
+mod pipe;
 mod plain;
+mod reads;
 mod volumes;
+mod writes;
 
 #[cfg(test)]
 mod tests;

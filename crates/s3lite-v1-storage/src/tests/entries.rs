@@ -1,39 +1,6 @@
-use super::{Pair, told};
-use s3lite_ports::ports::storage::{RenameMove, StorageAPI, StoragePath};
+use super::{Pair, at, filled, s, told};
+use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
 use s3lite_types::cmd::DeleteOptions;
-
-/// The same call on both drives, the answers of the old one and of the new one.
-macro_rules! both {
-    ($pair:expr, $method:ident($($arg:expr),*)) => {{
-        let old = $pair.old.$method(&$pair.ctx, $($arg.clone()),*).await;
-        let new = $pair.new.$method(&$pair.ctx, $($arg.clone()),*).await;
-        (old, new)
-    }};
-}
-
-fn s(text: &str) -> String {
-    text.to_string()
-}
-
-fn at(volume: &str, path: &str) -> StoragePath {
-    StoragePath::new(volume, path)
-}
-
-/// Both drives hold a volume, the files below it, and a second volume.
-async fn filled() -> Pair {
-    let pair = Pair::new();
-    for volume in ["bucket", "other"] {
-        let (old, new) = both!(pair, make_vol(s(volume)));
-        old.unwrap();
-        new.unwrap();
-    }
-    for path in ["dir/a", "dir/b", "dir/sub/x", "top"] {
-        let (old, new) = both!(pair, write_all(s("bucket"), s(path), b"data".to_vec()));
-        old.unwrap();
-        new.unwrap();
-    }
-    pair
-}
 
 fn sorted(mut names: Vec<String>) -> Vec<String> {
     names.sort();

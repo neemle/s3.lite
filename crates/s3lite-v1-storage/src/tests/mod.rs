@@ -1,13 +1,27 @@
 //! The drive of the old crate and this one, side by side on directories of their own, asked the same.
 
+/// The same call on both drives, the answers of the old one and of the new one.
+macro_rules! both {
+    ($pair:expr, $method:ident($($arg:expr),*)) => {{
+        let old = $pair.old.$method(&$pair.ctx, $($arg.clone()),*).await;
+        let new = $pair.new.$method(&$pair.ctx, $($arg.clone()),*).await;
+        (old, new)
+    }};
+}
+
 mod entries;
 mod errors;
 mod forwarded;
+mod parts;
+mod pipe;
 mod plain;
+mod reads;
 mod volumes;
+mod writes;
 
 use crate::V1Storage;
 use s3lite_ctx::Ctx;
+use s3lite_ports::ports::storage::{StorageAPI, StoragePath};
 use s3lite_kernel::domain::kernel::metaprefix::MetaPrefix;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_types::cmd::{XlMetaSettings, new_endpoint};
@@ -85,4 +99,28 @@ pub(crate) fn told<T>(outcome: &anyhow::Result<T>) -> String {
         // what comes before the first path in the text: the paths of the two drives are never the same
         Err(error) => format!("{error}").split('/').next().unwrap_or_default().to_string(),
     }
+}
+
+pub(crate) fn s(text: &str) -> String {
+    text.to_string()
+}
+
+pub(crate) fn at(volume: &str, path: &str) -> StoragePath {
+    StoragePath::new(volume, path)
+}
+
+/// Both drives hold a volume, the files below it, and a second volume.
+pub(crate) async fn filled() -> Pair {
+    let pair = Pair::new();
+    for volume in ["bucket", "other"] {
+        let (old, new) = both!(pair, make_vol(s(volume)));
+        old.unwrap();
+        new.unwrap();
+    }
+    for path in ["dir/a", "dir/b", "dir/sub/x", "top"] {
+        let (old, new) = both!(pair, write_all(s("bucket"), s(path), b"data".to_vec()));
+        old.unwrap();
+        new.unwrap();
+    }
+    pair
 }
