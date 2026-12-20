@@ -4906,6 +4906,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-v1-bucket",
  "s3lite-xmlio",
  "serde",
  "serde_json",
@@ -7232,6 +7233,16 @@ dependencies = [
  "anyhow",
  "percent-encoding",
  "url",
+]
+
+[[package]]
+name = "s3lite-v1-bucket"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "s3lite-msgp",
+ "s3lite-time",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

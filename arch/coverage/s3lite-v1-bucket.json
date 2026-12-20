@@ -1,0 +1,36 @@
+{
+ "schema": "cov-baseline/1",
+ "crate": "s3lite-v1-bucket",
+ "gate": 100,
+ "lines": {
+  "covered": 0,
+  "total": 0,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "functions": {
+  "covered": 0,
+  "total": 0,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "regions": {
+  "covered": 0,
+  "total": 0,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "branches": {
+  "covered": 0,
+  "total": 0,
+  "percent": 100.0,
+  "uncovered": 0
+ },
+ "files": {},
+ "exempt": [],
+ "inline_test_modules": 0,
+ "unwrap_expect": 0,
+ "tool": "cargo-llvm-cov 0.9.1 (stable)",
+ "mode": "pkg",
+ "measured": "2026-12-20"
+}
