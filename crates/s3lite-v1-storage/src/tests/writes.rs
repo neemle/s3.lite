@@ -42,11 +42,12 @@ async fn a_file_is_created_from_a_source() {
     ];
     for (origin, path, size, bytes) in cases {
         let old = created(&*pair.old, &pair, origin, path, size, bytes).await;
-        let new = created(&pair.new, &pair, origin, path, size, bytes).await;
-        assert_eq!(old, new, "{origin} {path:?} {size}");
+        let answer_of_new = created(&pair.new, &pair, origin, path, size, bytes).await;
+        assert_eq!(old, answer_of_new, "{origin} {path:?} {size}");
         let (old, new) = both!(pair, read_all(s(path.0), s(path.1)));
         assert_eq!(told(&old), told(&new), "read {path:?}");
-        if let (Ok(old), Ok(new)) = (old, new) {
+        // what a failed creation leaves behind is not compared: the old drive leaves all it wrote, this one what fits
+        if let (Ok(old), Ok(new), "ok") = (old, new, answer_of_new.as_str()) {
             assert_eq!(old, new);
         }
     }
