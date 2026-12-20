@@ -112,3 +112,20 @@ fn a_journal_finds_a_version_by_its_id() {
     assert_eq!(journal.find(VersionId([2; 16])), Some(&entry));
     assert_eq!(journal.find(VersionId([3; 16])), None);
 }
+
+#[test]
+fn a_revision_is_a_free_version_by_its_flag_alone() {
+    let revision = |flags| crate::Revision {
+        id: VersionId([1; 16]),
+        modified_ns: 1,
+        kind: 1,
+        fingerprint: [0; 4],
+        flags,
+        shards: ShardCounts::default(),
+        digest: [0; 32],
+    };
+    assert!(revision(1).is_free_version());
+    assert!(revision(0b101).is_free_version());
+    assert!(!revision(0).is_free_version());
+    assert!(!revision(0b110).is_free_version());
+}

@@ -13,3 +13,13 @@ pub struct Revision {
     pub shards: ShardCounts,
     pub digest: [u8; 32],
 }
+
+/// The flag of the header of a version that is the record of tiered content, which the quorum of a read does not count.
+const FREE_VERSION: u8 = 1;
+
+impl Revision {
+    /// Whether the revision is one of a free version.
+    pub fn is_free_version(&self) -> bool {
+        self.flags & FREE_VERSION != 0
+    }
+}

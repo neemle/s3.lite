@@ -3,6 +3,10 @@ use crate::*;
 use s3lite_ctx::Ctx;
 use crate::erasure_server_pool_lifecycle::version_lock::authoritative_history;
 use crate::erasure_server_pool_lifecycle::drive_metas::DriveMetas;
+use s3lite_ports::ports::metadata::{MetadataFormat, VersionsFailure};
+use s3lite_stored_model::{Journal, VersionEntry};
+use s3lite_types::cmd::XlMetaSettings;
+use s3lite_v1_meta::drive_format;
 
 /// Methods of `ErasureObjects` that live in this crate (an extension of the type of a lower crate).
 #[allow(async_fn_in_trait)]
@@ -44,9 +48,11 @@ impl ErasureObjectsErasureServerPoolLifecycle1 for ErasureObjects {
 
         let majority = disks.len() / 2 + 1;
         let quorum = VersionQuorum { erasure: self, ctx, object: object_ref, drive_count: disks.len() };
-        let merged = authoritative_history(ctx, &drives, majority, &|ver: &XlMetaV2ShallowVersion, meta_v: u8| quorum.read_quorum(ver, meta_v)).map_err(|err| to_object_err(err, &[bucket, object]))?;
+        let merged = authoritative_history(ctx, &drives, majority, &|ver: &VersionEntry| quorum.entry_read_quorum(ver)).map_err(|err| to_object_err(err, &[bucket, object]))?;
         let Some(merged) = merged else { return Ok(Vec::new()) }; // not in this set
-        let all = (XlMetaV2 { versions: merged, meta_v: drives.meta_v, ..Default::default() }).list_versions(bucket, object, false).map_err(|err| to_object_err(err, &[bucket, object]))?;
+        let format = drive_format(XlMetaSettings::default());
+        let listed = format.encode(&Journal { versions: merged, ..Default::default() }).map_err(anyhow::Error::from).and_then(|record| format.list_versions(&record, bucket, object, false).map_err(VersionsFailure::into_error));
+        let all = listed.map_err(|err| to_object_err(err, &[bucket, object]))?;
         Ok(all.into_iter().filter(|file_info| !file_info.tier_free_version()).collect())
     }
 }
