@@ -6111,6 +6111,7 @@ dependencies = [
  "s3lite-sets",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-v1-heal",
  "s3lite-v1-meta",
  "s3lite-xl-storage",
  "scopeguard",
@@ -6861,6 +6862,7 @@ dependencies = [
  "s3lite-time",
  "s3lite-types",
  "s3lite-urlkit",
+ "s3lite-v1-heal",
  "s3lite-xl-storage",
  "s3lite-xmlio",
  "serde",
@@ -6913,6 +6915,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-v1-heal",
  "s3lite-v1-layout",
  "s3lite-v1-shards",
  "s3lite-xl-storage",
@@ -7249,6 +7252,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-heal"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "s3lite-msgp",
+ "s3lite-ports",
+ "s3lite-stored-model",
+]
+
+[[package]]
 name = "s3lite-v1-layout"
 version = "0.0.1"
 dependencies = [
@@ -7349,6 +7362,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-v1-heal",
  "s3lite-v1-layout",
  "s3lite-v1-meta",
  "s3lite-v1-shards",

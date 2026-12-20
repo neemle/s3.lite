@@ -395,3 +395,8 @@ status = "extracted"
 paths = []
 wave = "DOS-320"
 status = "extracted"
+
+[crates.s3lite-v1-heal]
+paths = []
+wave = "DOS-320"
+status = "extracted"
