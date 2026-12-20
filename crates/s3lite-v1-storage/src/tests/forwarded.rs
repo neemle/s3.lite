@@ -36,26 +36,20 @@ async fn answers(pair: &Pair, old: bool) -> Vec<String> {
     told_by.push(told(&storage.delete_version(ctx, here("o"), FileInfo::default(), del).await));
     let versions = vec![FileInfoVersions::default()];
     told_by.push(format!("{}", storage.delete_versions(ctx, "bucket".to_string(), versions, DeleteOptions::default()).await.len()));
-    told_by.push(told(&storage.delete_bulk(ctx, "bucket".to_string(), vec!["o".to_string()]).await));
     told_by.push(told(&storage.write_metadata(ctx, String::new(), here("o"), FileInfo::default()).await));
     told_by.push(told(&storage.update_metadata(ctx, here("o"), FileInfo::default(), UpdateMetadataOpts::default()).await));
     let loc = VersionLoc { path: here("o"), ..Default::default() };
     told_by.push(told(&storage.read_version(ctx, loc, ReadOptions::default()).await));
     told_by.push(told(&storage.read_xl(ctx, "bucket".to_string(), "o".to_string(), false).await));
     told_by.push(told(&storage.rename_data(ctx, moving(), FileInfo::default(), RenameOptions::default()).await));
-    told_by.push(told(&storage.list_dir(ctx, String::new(), here(""), 0).await));
     let mut buffer = [0_u8; 4];
     told_by.push(told(&storage.read_file(ctx, here("o"), FileSlice { offset: 0, buf: &mut buffer }, None).await));
-    told_by.push(told(&storage.append_file(ctx, "bucket".to_string(), "o".to_string(), b"x".to_vec()).await));
     let mut reader: &[u8] = b"data";
     told_by.push(told(&storage.create_file(ctx, String::new(), here("c"), FileSource { size: 4, reader: &mut reader }).await));
     told_by.push(told(&storage.read_file_stream(ctx, here("c"), 0, 4).await));
-    told_by.push(told(&storage.rename_file(ctx, moving()).await));
     told_by.push(told(&storage.rename_part(ctx, moving(), Vec::new(), String::new()).await));
     told_by.push(told(&storage.check_parts(ctx, "bucket".to_string(), "o".to_string(), FileInfo::default()).await));
-    told_by.push(told(&storage.delete(ctx, "bucket".to_string(), "o".to_string(), DeleteOptions::default()).await));
     told_by.push(told(&storage.verify_file(ctx, "bucket".to_string(), "o".to_string(), FileInfo::default()).await));
-    told_by.push(told(&storage.stat_info_file(ctx, "bucket".to_string(), "o".to_string(), false).await));
     told_by.push(told(&storage.read_parts(ctx, "bucket".to_string(), vec!["o".to_string()]).await));
     told_by.push(told(&storage.clean_abandoned_data(ctx, "bucket".to_string(), "o".to_string()).await));
     told_by

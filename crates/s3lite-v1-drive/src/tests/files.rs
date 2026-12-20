@@ -256,3 +256,14 @@ fn a_link_check_that_fails_for_another_reason_than_a_missing_path_is_an_error() 
     use crate::files::Files;
     assert!(crate::local::LocalFiles.is_link(std::path::Path::new("a\0b")).is_err());
 }
+
+#[test]
+fn a_double_star_at_the_end_brings_in_the_whole_tree_with_its_files() {
+    let rig = Rig::new();
+    rig.put("bucket/d/a", b"x");
+    rig.put("bucket/d/sub/x", b"x");
+    rig.put("bucket/e/f", b"x");
+    assert_eq!(names(&rig, "d/**"), ["d", "d/a", "d/sub", "d/sub/x"]);
+    // in the middle it only finds what the rest of the pattern names
+    assert_eq!(names(&rig, "d/**/x"), ["d/sub/x"]);
+}
