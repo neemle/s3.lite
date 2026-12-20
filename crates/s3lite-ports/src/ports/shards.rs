@@ -1,5 +1,6 @@
 use s3lite_stored_model::{
     BlockSpan, DecodedShards, ScanDepth, SetPlacement, ShardError, ShardGeometry, ShardSource, ShardState,
+    WholeFileDigest,
 };
 use std::ops::Range;
 
@@ -12,6 +13,21 @@ pub trait ShardFormat: Send + Sync {
     fn distribution(&self, bucket: &str, name: &[u8], drives: usize) -> Result<Vec<u8>, ShardError>;
 
     fn coder(&self, geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError>;
+
+    /// A running hash of a whole shard file, as the metadata of an older object names it.
+    fn digest(&self, which: WholeFileDigest) -> Box<dyn ShardDigest>;
+}
+
+/// The running hash of a whole shard file.
+pub trait ShardDigest: Send {
+    /// Takes more bytes of the file.
+    fn update(&mut self, bytes: &[u8]);
+
+    /// The hash of the bytes taken so far; the running state is left as it is.
+    fn sum(&self) -> Vec<u8>;
+
+    /// Forgets the bytes taken.
+    fn reset(&mut self);
 }
 
 /// Coding of one geometry. Shard files and chunks are indexed by shard number less one, not by drive position. A chunk

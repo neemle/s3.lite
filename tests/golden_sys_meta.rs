@@ -62,9 +62,7 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
             continue;
         }
         // single-block shard: [32 byte HighwayHash256S][shard]
-        let mut highway_hash256_s = HIGHWAY_HASH256_S.new();
-        highway_hash256_s.write_from(&raw[32..]).unwrap();
-        assert_eq!(highway_hash256_s.sum(&[]), &raw[..32], "bitrot hash of {} on a drive", rel);
+        assert_eq!(s3lite_v1_shards::whole_file_sum(s3lite_stored_model::WholeFileDigest::HighwayHash256, &raw[32..]), &raw[..32], "bitrot hash of {} on a drive", rel);
         shards[f.erasure.index - 1] = raw[32..].to_vec();
     }
     fi0.replace(file_info.clone());

@@ -178,6 +178,8 @@ md-5 = { workspace = true }
 
 [dev-dependencies]
 bzip2 = { workspace = true }
+s3lite-stored-model = { path = "crates/s3lite-stored-model" }
+s3lite-v1-shards = { path = "crates/s3lite-v1-shards" }
 
 [features]
 default = []

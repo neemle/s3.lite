@@ -1,10 +1,13 @@
 //! The bookkeeping one healed part leaves behind: a drive that wrote nothing, or could not close what
 //! it wrote, stops taking the remaining parts, and the drives that finished learn the new data directory.
 
+use crate::admin_types;
+use crate::erasure_healing::object_heal::heal_exit::HealExit;
 use crate::erasure_healing::object_heal::heal_plan::HealPlan;
+use crate::erasure_healing::object_heal::heal_subject::HealSubject;
 use crate::erasure_healing::object_heal::object_heal::ObjectHeal;
 use crate::prelude::*;
-use crate::restore_generation_tests::drive;
+use crate::restore_generation_tests::{drive, erasure_set};
 use crate::*;
 use s3lite_time::Timestamp;
 
@@ -104,4 +107,34 @@ fn a_part_without_checksums_is_recorded_without_any() {
         "an empty checksum map is not stored as if the part carried some"
     );
     assert_eq!(plan.disks_to_heal, 1, "the drive that wrote and closed stays in the plan");
+}
+
+// What the shard files take of a part is laid out before any shard is read or written: a coding without a layout, and a
+// part length no shard file can have, and a part of unknown length, stop the heal of the part there.
+#[tokio::test]
+async fn a_part_without_a_shard_layout_is_not_healed() {
+    let set = erasure_set(vec![None; 4]);
+    let ctx = s3lite_ctx::Ctx::background();
+    let options = admin_types::HealOpts::default();
+    let subject = HealSubject::new(&set, ObjectRef::new("reports", "report.csv"), "");
+    let heal = ObjectHeal::new(&set, &ctx, subject, &options);
+    for (erasure, size) in [(Erasure::default(), 8), (new_erasure(&ctx, 2, 2, 8).unwrap(), -2), (new_erasure(&ctx, 2, 2, 8).unwrap(), -1)] {
+        let mut plan = HealPlan {
+            latest_meta: FileInfo { parts: vec![ObjectPartInfo { number: 1, size, actual_size: size, ..Default::default() }], ..Default::default() },
+            parts_metadata: Vec::new(),
+            copy_parts_metadata: Vec::new(),
+            latest_disks: Vec::new(),
+            outdated_disks: Vec::new(),
+            disks_to_heal: 0,
+            data_errs_by_part: HashMap::new(),
+            erasure,
+            tmp_id: "tmp-id".into(),
+            src_data_dir: "src-dir".into(),
+            dst_data_dir: "dst-dir".into(),
+            inline_buffers: Vec::new(),
+        };
+        let healed = heal.heal_part(&ctx, &mut plan, 0).await;
+        assert!(matches!(healed, Err(HealExit::Failed(_))), "{size}");
+        assert!(plan.inline_buffers.is_empty(), "nothing is rebuilt for it, {size}");
+    }
 }

@@ -125,16 +125,15 @@ impl V1Drive {
         replaced: Vec<DataDirectory>,
         previous: Option<Vec<u8>>,
     ) -> Result<Option<DataDirectory>, DriveError> {
+        // a record that is not there names no data that is replaced
+        let Some(previous) = previous else {
+            return Ok(None);
+        };
         for data in replaced {
-            let Some(directory) = self.data_directory(&object.volume, object.at.path, &data)? else {
+            let Some(backup) = self.backup_of(object, &data)? else {
                 continue;
             };
-            if let Some(previous) = &previous {
-                let backup = self.backup_of(object, &data)?.ok_or(DriveError::InvalidArgument)?;
-                self.stage(&backup, previous, true)?;
-            } else if found(self.files.info(&directory))?.is_none() {
-                continue;
-            }
+            self.stage(&backup, &previous, true)?;
             return Ok(Some(data));
         }
         Ok(None)

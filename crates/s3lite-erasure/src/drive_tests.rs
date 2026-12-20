@@ -14,7 +14,7 @@ use s3lite_types::cmd::{
     CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoVersions, ObjectPartInfo,
     RawFileInfo, RenameDataResp, RenameOptions, StatInfo, StorageError, UpdateMetadataOpts, VolInfo, new_file_info,
 };
-use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
+use s3lite_types::reloc::erasure::{BitrotAlgorithm, BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
@@ -22,6 +22,11 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use tokio::sync::Notify;
 
 use crate::prelude::Result;
+
+/// The sum of `data` under `algorithm`, which names a whole-file digest.
+pub(crate) fn sum_of(algorithm: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
+    s3lite_v1_shards::whole_file_sum(algorithm.whole_file_digest().unwrap(), data)
+}
 
 type PathKey = (String, String);
 

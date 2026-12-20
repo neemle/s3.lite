@@ -21,14 +21,13 @@ pub(super) fn new(erasure: Erasure, disk_count: usize, inline: bool) -> Self {
     }
 
 // Shards of small objects stay in memory and travel inside the metadata.
-    pub(super) fn open_inline(&mut self, index: usize, shard_file_size: i64) -> Result<()> {
+    pub(super) fn open_inline(&mut self, index: usize, (shard_size, shard_file_size): (i64, i64)) {
         // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
         // the size of a compressed part is not known (-1)
         let pooled = grid::get_byte_buffer_cap(usize::try_from(shard_file_size).unwrap_or(0) + 64);
         let buffer = Arc::new(Mutex::new(Vec::with_capacity(pooled.capacity())));
-        self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), self.erasure.shard_size()?));
+        self.writers[index] = Some(new_streaming_bitrot_writer_buffer(buffer.clone(), shard_size));
         self.inline_buffers[index] = Some(buffer);
-        Ok(())
     }
 
 // Encodes the source into the shards, closes the writers and reduces the write errors to the quorum verdict.

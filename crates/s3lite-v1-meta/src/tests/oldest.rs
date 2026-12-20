@@ -66,4 +66,8 @@ fn text_that_is_no_valid_object_is_corrupt() {
     damaged.version = "1.0.1".into();
     damaged.format = "xl".into();
     assert_eq!(drive().convert(&serde_json::to_vec(&damaged).unwrap(), false), invalid);
+    // a count that no integer of the record can hold passes the check of the text and not the one of the record
+    damaged.erasure.data_blocks = usize::MAX;
+    damaged.erasure.parity_blocks = 1;
+    assert!(drive().convert(&serde_json::to_vec(&damaged).unwrap(), false).is_err());
 }

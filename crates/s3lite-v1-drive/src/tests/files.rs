@@ -250,3 +250,9 @@ fn a_file_is_described() {
     let none = rig.drive.stat_files(at("u/g"), false);
     assert_eq!(none, Err(DriveError::PathNotFound));
 }
+
+#[test]
+fn a_link_check_that_fails_for_another_reason_than_a_missing_path_is_an_error() {
+    use crate::files::Files;
+    assert!(crate::local::LocalFiles.is_link(std::path::Path::new("a\0b")).is_err());
+}

@@ -74,7 +74,7 @@ pub(super) async fn write(&mut self, reader: &mut PutObjReader) -> Result<PartIn
     pub(super) async fn encode(&mut self, reader: &PutObjReader, erasure: &Erasure, buffer: &mut Vec<u8>) -> Result<i64> {
         let UploadRef { bucket, object, .. } = self.part.upload;
         let data = reader.reader.clone();
-        let (length, shard_size) = (erasure.shard_file_size(data.size())?, erasure.shard_size()?);
+        let (shard_size, [length]) = erasure.shard_sizes([data.size()])?;
         let mut writers: Vec<Option<ShardWriter>> = self.online_disks.iter().map(|disk| disk.as_ref().map(|disk| {
             let io = erasure.shard_io(self.set.deps.engine.drive_max_timeout());
             new_bitrot_writer(disk.clone(), &ShardFileSpec { origvolume: bucket, volume: self.set.sys().tmp(), file_path: &self.tmp_part_path, length, shard_size }, io)

@@ -2,11 +2,11 @@ use super::{
     ShardFileSpec, ShardIo, ShardReadSpec, close_bitrot_readers, new_bitrot_reader, new_bitrot_writer,
     new_streaming_bitrot_writer_buffer,
 };
-use crate::drive_tests::MemoryDrive;
+use crate::drive_tests::{MemoryDrive, sum_of};
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::reloc::erasure::{DEFAULT_BITROT_ALGORITHM, HIGHWAY_HASH256_S, SHA256};
+use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, SHA256};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ async fn a_closed_shard_writer_persists_a_full_block_and_its_short_tail() {
         .read_all(&ctx, "bucket".into(), "object/part.1".into())
         .await
         .unwrap();
-    assert_eq!(stored.len(), 5 + 2 * DEFAULT_BITROT_ALGORITHM.new().size());
+    assert_eq!(stored.len(), 5 + 2 * 32);
     let spec = ShardReadSpec {
         volume: "bucket",
         file_path: "object/part.1",
@@ -170,9 +170,7 @@ async fn a_legacy_shard_checks_the_whole_file_before_serving_its_requested_range
         algo: SHA256,
         shard_size: 2,
     };
-    let mut hash = SHA256.new();
-    hash.write_from(b"abcdef").unwrap();
-    let mut reader = new_bitrot_reader(disk.clone(), Vec::new(), &spec, hash.sum(&[]));
+    let mut reader = new_bitrot_reader(disk.clone(), Vec::new(), &spec, sum_of(SHA256, b"abcdef"));
     let mut data = [0; 2];
     assert_eq!(reader.read_at(&mut data, 2).await.unwrap(), 2);
     assert_eq!(&data, b"cd");

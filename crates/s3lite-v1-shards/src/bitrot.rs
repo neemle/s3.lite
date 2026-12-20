@@ -10,7 +10,7 @@ const KEY: [u8; HASH_LENGTH] = [
     0x04, 0x0f, 0x93, 0x5d, 0xa3, 0x9f, 0x44, 0x14, 0x97, 0xe0, 0x9d, 0x13, 0x22, 0xde, 0x36, 0xa0,
 ];
 
-fn key() -> Key {
+pub(crate) fn key() -> Key {
     Key(std::array::from_fn(|word| {
         u64::from_le_bytes(std::array::from_fn(|byte| KEY[8 * word + byte]))
     }))
