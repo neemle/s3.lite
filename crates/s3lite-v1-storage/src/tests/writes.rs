@@ -30,7 +30,6 @@ async fn a_file_is_created_from_a_source() {
     let large = vec![5_u8; 300_000];
     let cases: Vec<(&str, (&str, &str), i64, &[u8])> = vec![
         ("", ("bucket", "new/deep/f"), 4, b"data"),
-        ("", ("bucket", "new/deep/f"), 4, b"data"),
         ("", ("bucket", "short"), 8, b"data"),
         ("", ("bucket", "long"), 2, b"data"),
         ("", ("bucket", "unsized"), -1, b"data"),
@@ -51,6 +50,20 @@ async fn a_file_is_created_from_a_source() {
             assert_eq!(old, new);
         }
     }
+}
+
+#[tokio::test]
+async fn a_file_that_is_there_is_not_made_again_with_the_kind_of_the_failure_told_otherwise() {
+    // a deviation: the old drive says the raw text of the system, this one the kind of the failure
+    let pair = filled().await;
+    for storage in [&*pair.old as &dyn StorageAPI, &pair.new] {
+        assert_eq!(created(storage, &pair, "", ("bucket", "twice"), 4, b"data").await, "ok");
+    }
+    let old = created(&*pair.old, &pair, "", ("bucket", "twice"), 4, b"data").await;
+    let new = created(&pair.new, &pair, "", ("bucket", "twice"), 4, b"data").await;
+    assert_eq!((old.as_str(), new.as_str()), ("File exists (os error 17)", "entity already exists"));
+    let (old, new) = both!(pair, read_all(s("bucket"), s("twice")));
+    assert_eq!(old.unwrap(), new.unwrap());
 }
 
 #[tokio::test]

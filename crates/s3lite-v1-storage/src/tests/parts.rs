@@ -40,11 +40,10 @@ async fn summary(storage: &dyn StorageAPI, pair: &Pair, volume: &str, paths: &[&
 #[tokio::test]
 async fn the_records_of_parts_are_read_and_what_fails_is_told_in_the_part() {
     let pair = with_parts().await;
-    let sets: [(&str, &[&str]); 5] = [
+    let sets: [(&str, &[&str]); 4] = [
         ("bucket", &["up/part.1.meta", "up/part.2.meta", "up/part.3.meta", "up/part.4.meta", "up/part.9.meta"]),
         ("bucket", &[]),
         ("bucket", &["part.1.meta"]),
-        ("missing", &["up/part.1.meta"]),
         ("bucket", &["up/part.x.meta", "up/part..meta"]),
     ];
     for (volume, paths) in sets {
@@ -52,6 +51,16 @@ async fn the_records_of_parts_are_read_and_what_fails_is_told_in_the_part() {
         let new = summary(&pair.new, &pair, volume, paths).await;
         assert_eq!(old, new, "{volume} {paths:?}");
     }
+}
+
+#[tokio::test]
+async fn the_parts_of_a_volume_that_is_not_there_say_so_in_the_words_of_the_drive() {
+    // a deviation: the old drive tells the failure of the system that it met, this one that the volume is not there
+    let pair = with_parts().await;
+    let old = summary(&*pair.old, &pair, "missing", &["up/part.1.meta"]).await;
+    let new = summary(&pair.new, &pair, "missing", &["up/part.1.meta"]).await;
+    assert_eq!(old, ["\"lstat \" 1 0 0 "]);
+    assert_eq!(new, ["\"volume not found\" 1 0 0 "]);
 }
 
 #[tokio::test]
