@@ -82,10 +82,8 @@ async fn a_part_the_file_system_will_not_let_the_drive_read_is_refused_and_count
     std::fs::write(&part, b"abcdefghij").unwrap();
     set_mode(&part, 0o000);
 
-    let mut hasher = s3lite_types::reloc::erasure::SHA256.new();
-    hasher.write_from(b"abcdefghij").unwrap();
     let mut info = new_file_info("obj", 4, 2);
-    info.erasure.checksums = vec![s3lite_types::cmd::ChecksumInfo { part_number: 1, algorithm: s3lite_types::reloc::erasure::SHA256, hash: hasher.sum(&[]) }];
+    info.erasure.checksums = vec![s3lite_types::cmd::ChecksumInfo { part_number: 1, algorithm: s3lite_types::reloc::erasure::SHA256, hash: crate::sums_tests::sha256_of(b"abcdefghij") }];
     let object_part = ObjectPartInfo { number: 1, size: 10, actual_size: 10, mod_time: Default::default(), ..Default::default() };
 
     let (verified, result) = {

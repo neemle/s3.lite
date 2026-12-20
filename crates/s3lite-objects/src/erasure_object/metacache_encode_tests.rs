@@ -53,3 +53,21 @@ async fn a_metacache_write_cancelled_after_its_blocks_were_encoded_reports_the_c
 
     assert!(s3lite_ctx::is_canceled(&error), "the shards of a cancelled write are not offered for commit: {error:#}");
 }
+
+// What the shard files take of the body is laid out before anything is written: a length no shard file can have stops the
+// write there.
+#[tokio::test]
+async fn an_inline_metacache_encode_of_a_length_no_shard_file_can_have_fails_before_any_write() {
+    let set = erasure_set((0..4).map(|_| missing_version()).collect());
+    let source = hash::new_reader(
+        &Ctx::background(),
+        Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(b"data".to_vec())))),
+        hash::Options { size: -2, actual_size: -2, ..Default::default() },
+    )
+    .unwrap();
+    let mut reader = PutObjReader { reader: Some(Arc::new(source)), raw_reader: None, checksum_reader: None, seal_md5_fn: None };
+
+    let outcome = write_on(&set, "part.1").encode(&Ctx::background(), &mut reader, &set.get_disks()).await;
+
+    assert!(outcome.is_err());
+}

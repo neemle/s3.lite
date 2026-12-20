@@ -21,6 +21,8 @@ use crate::internal::{cachevalue, disk};
 use s3lite_ports::ports::layout::LayoutFormat;
 use s3lite_stored_model::{Distribution, DriveFormat, LayoutError};
 use s3lite_v1_layout::V1Layout;
+use s3lite_ports::ports::shards::{ShardDigest, ShardFormat};
+use s3lite_v1_shards::V1Shards;
 use crate::support::bug_log_if;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use anyhow::anyhow;
@@ -202,15 +204,32 @@ pub(crate) fn read_file_open_error(err: Error) -> Error {
     }
 }
 
+// Takes everything `reader` yields into `digest`.
+fn hash_all(digest: &mut dyn ShardDigest, reader: &mut dyn std::io::Read) -> std::io::Result<()> {
+    let mut buffer = [0u8; 32 * 1024];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => digest.update(&buffer[..read]),
+            // a read that was interrupted by a signal is read again, as `io::copy` reads it
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 /// readVerified reads `buffer` at `offset` of `file` while hashing the whole file; a mismatch of the sum is bitrot.
 pub(super) fn read_verified(mut file: impl std::io::Read, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
-    let mut hasher = verifier.algorithm.new();
-    std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut hasher)?;
+    let Some(which) = verifier.algorithm.whole_file_digest() else {
+        return Err(StorageError::BitrotHashAlgoInvalid.into());
+    };
+    let mut digest = V1Shards.digest(which);
+    hash_all(&mut *digest, &mut std::io::Read::take(&mut file, offset.max(0) as u64))?;
     file.read_exact(buffer)?;
-    let _ = hasher.write_from(buffer); // a hash never fails to absorb bytes
-    std::io::copy(&mut file, &mut hasher)?;
+    digest.update(buffer);
+    hash_all(&mut *digest, &mut file)?;
 
-    if hasher.sum(&[]) != verifier.sum {
+    if digest.sum() != verifier.sum {
         return Err(StorageError::FileCorrupt.into());
     }
 

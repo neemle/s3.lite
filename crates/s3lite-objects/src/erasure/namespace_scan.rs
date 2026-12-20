@@ -197,7 +197,10 @@ impl DiskScanner {
         // Flatten for upstream, but save full state.
         let root = cache.root().map(|root| cache.flatten(root)).unwrap_or_default();
         let report = DataUsageEntryInfo { name: cache.info.name.clone(), parent: DATA_USAGE_ROOT.to_string(), entry: root };
+        // Biased: a scan that is canceled ends here whether or not the saver could still take the report, so the end of a canceled scan
+        // does not hang on the pick of the select.
         tokio::select! {
+            biased;
             _ = self.ctx.cancelled() => return false,
             _ = self.results.send(report) => {}
         }
@@ -230,6 +233,7 @@ impl DiskScanner {
             while let Some(update) = updates.recv().await {
                 let report = DataUsageEntryInfo { name: name.clone(), parent: DATA_USAGE_ROOT.to_string(), entry: update };
                 tokio::select! {
+                    biased;
                     _ = ctx.cancelled() => {}
                     _ = results.send(report) => {}
                 }

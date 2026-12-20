@@ -4,6 +4,7 @@
 
 mod bitrot;
 mod coder;
+mod digest;
 mod format;
 mod geometry;
 mod matrix;
@@ -11,6 +12,7 @@ mod placement;
 mod read;
 mod scan;
 
+pub use digest::whole_file_sum;
 pub use format::V1Shards;
 
 #[cfg(test)]

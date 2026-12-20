@@ -39,17 +39,18 @@ async fn indexed_stream() -> (i64, Vec<u8>) {
 #[tokio::test]
 async fn an_offset_in_a_later_part_skips_the_stored_bytes_of_the_parts_before() {
     let object = object_of(vec![part(100, 400, Vec::new()), part(50, 200, Vec::new())]);
-    let start = CompressedStart::locate(config(), &object, 450, None).await;
+    let start = CompressedStart::locate(config(), &object, 450, None).await.unwrap();
     assert_eq!((start.first_part_index, start.compressed_offset, start.part_skip), (1, 100, 50));
-    let first = CompressedStart::locate(config(), &object, 10, None).await;
+    let first = CompressedStart::locate(config(), &object, 10, None).await.unwrap();
     assert_eq!((first.first_part_index, first.compressed_offset, first.part_skip), (0, 0, 10));
-    let beginning = CompressedStart::locate(config(), &object, 0, None).await;
+    let beginning = CompressedStart::locate(config(), &object, 0, None).await.unwrap();
     assert_eq!((beginning.compressed_offset, beginning.part_skip), (0, 0));
 }
 
 #[tokio::test]
 async fn an_object_without_parts_is_read_from_its_beginning() {
-    let start = CompressedStart::locate(config(), &object_of(Vec::new()), 77, None).await;
+    let object = ObjectInfo { size: 1000, actual_size: Some(5000), ..object_of(Vec::new()) };
+    let start = CompressedStart::locate(config(), &object, 77, None).await.unwrap();
     assert_eq!((start.first_part_index, start.compressed_offset, start.part_skip), (0, 0, 77));
 }
 
@@ -58,16 +59,16 @@ async fn the_index_of_a_part_moves_the_start_to_the_block_that_holds_the_offset(
     let (stored, index) = indexed_stream().await;
     let actual = 9 << 20;
     let object = object_of(vec![part(stored, actual, index)]);
-    let deep = CompressedStart::locate(config(), &object, actual - 100, None).await;
+    let deep = CompressedStart::locate(config(), &object, actual - 100, None).await.unwrap();
     assert!(deep.compressed_offset > 0 && deep.part_skip < actual - 100 && deep.part_skip >= 0, "{} {}", deep.compressed_offset, deep.part_skip);
-    let early = CompressedStart::locate(config(), &object, 10, None).await;
+    let early = CompressedStart::locate(config(), &object, 10, None).await.unwrap();
     assert_eq!((early.compressed_offset, early.part_skip), (10, 10), "the first block follows the 10 bytes of the stream header");
 }
 
 #[tokio::test]
 async fn a_part_index_that_cannot_be_read_leaves_the_start_at_the_part() {
     let object = object_of(vec![part(1000, 5000, b"not an index".to_vec())]);
-    let start = CompressedStart::locate(config(), &object, 4000, None).await;
+    let start = CompressedStart::locate(config(), &object, 4000, None).await.unwrap();
     assert_eq!((start.compressed_offset, start.part_skip), (0, 4000));
 }
 
@@ -76,7 +77,7 @@ async fn an_encrypted_part_index_gives_the_package_and_the_bytes_to_skip_in_it()
     let (stored, index) = indexed_stream().await;
     let actual = 9 << 20;
     let object = encrypted(object_of(vec![part(stored, actual, index)]));
-    let start = CompressedStart::locate(config(), &object, actual - 100, None).await;
+    let start = CompressedStart::locate(config(), &object, actual - 100, None).await.unwrap();
     assert!(start.compressed_offset > 0 || start.sequence_number > 0 || start.decrypt_skip > 0);
     assert!(start.decrypt_skip < SSEDARE_PACKAGE_BLOCK_SIZE);
     assert_eq!(start.compressed_offset % (SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE), 0);
@@ -88,13 +89,13 @@ async fn an_encrypted_part_index_that_cannot_be_opened_leaves_the_start_at_the_p
     let actual = 9 << 20;
     let object = encrypted(object_of(vec![part(stored, actual, index)]));
     let without_key = ::http::HeaderMap::new();
-    let start = CompressedStart::locate(config(), &object, actual - 100, Some(&without_key)).await;
+    let start = CompressedStart::locate(config(), &object, actual - 100, Some(&without_key)).await.unwrap();
     assert_eq!((start.compressed_offset, start.part_skip, start.decrypt_skip), (0, actual - 100, 0));
 }
 
 #[tokio::test]
 async fn an_encrypted_part_index_that_is_no_index_leaves_the_start_at_the_part() {
     let object = encrypted(object_of(vec![part(1000, 5000, b"not an index".to_vec())]));
-    let start = CompressedStart::locate(config(), &object, 4000, None).await;
+    let start = CompressedStart::locate(config(), &object, 4000, None).await.unwrap();
     assert_eq!((start.compressed_offset, start.part_skip, start.decrypt_skip, start.sequence_number), (0, 4000, 0, 0));
 }

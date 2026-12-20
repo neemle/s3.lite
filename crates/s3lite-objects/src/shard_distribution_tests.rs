@@ -4,8 +4,8 @@ use crate::object_layer_deps::ObjectLayerDeps;
 use crate::restore_generation_tests::object_upload::hello_body;
 use crate::restore_generation_tests::{erasure_set, missing_version};
 use crate::ErasureObjects;
-use s3lite_ports::ports::shards::{ShardCoder, ShardFormat};
-use s3lite_stored_model::{SetPlacement, ShardError, ShardGeometry};
+use s3lite_ports::ports::shards::{ShardCoder, ShardDigest, ShardFormat};
+use s3lite_stored_model::{SetPlacement, ShardError, ShardGeometry, WholeFileDigest};
 use s3lite_types::cmd::new_file_info;
 use std::sync::Arc;
 
@@ -26,6 +26,10 @@ impl ShardFormat for Reversed {
 
     fn coder(&self, _geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError> {
         Err(ShardError::Invalid("no coder"))
+    }
+
+    fn digest(&self, which: WholeFileDigest) -> Box<dyn ShardDigest> {
+        s3lite_v1_shards::V1Shards.digest(which)
     }
 }
 
@@ -73,6 +77,10 @@ impl ShardFormat for Unnumbered {
 
     fn coder(&self, _geometry: ShardGeometry) -> Result<Box<dyn ShardCoder>, ShardError> {
         Err(ShardError::Invalid("no coder"))
+    }
+
+    fn digest(&self, which: WholeFileDigest) -> Box<dyn ShardDigest> {
+        s3lite_v1_shards::V1Shards.digest(which)
     }
 }
 
