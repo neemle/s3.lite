@@ -7235,6 +7235,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3lite-v1-bucket"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "s3lite-msgp",
+ "s3lite-time",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "s3lite-v1-drive"
 version = "0.0.1"
 dependencies = [

@@ -1,0 +1,17 @@
+[package]
+name = "s3lite-v1-bucket"
+description = "Bucket metadata record of the current on-disk format: the file header and the document of the configurations of a bucket; rank R1"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+s3lite-msgp = { path = "../s3lite-msgp" }
+s3lite-time = { path = "../s3lite-time" }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
