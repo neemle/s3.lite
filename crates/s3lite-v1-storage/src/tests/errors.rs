@@ -41,6 +41,8 @@ fn every_answer_of_a_drive_is_an_error_of_the_server() {
     assert!(texts.iter().all(|text| !text.is_empty()));
     assert_eq!(texts[0], "file not found");
     assert_eq!(texts[2], "volume not found");
+    assert_eq!(storage_error(DriveError::UploadNotFound).to_string(), "Specified Upload ID is not found");
+    assert_eq!(storage_error(DriveError::Unexpected(ErrorKind::BrokenPipe)).to_string(), "broken pipe");
 }
 
 #[tokio::test]

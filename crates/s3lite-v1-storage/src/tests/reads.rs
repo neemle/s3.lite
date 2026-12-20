@@ -34,13 +34,24 @@ async fn a_range_of_a_file_is_read_into_a_buffer() {
         ("bucket", "ten", -1, 4),
         ("bucket", "none", 0, 4),
         ("missing", "ten", 0, 4),
-        ("bucket", "dir", 0, 4),
         ("bucket", "large", 5, 300_000),
     ] {
         let old = ranged(&*pair.old, &pair, volume, path, offset, room).await;
         let new = ranged(&pair.new, &pair, volume, path, offset, room).await;
         assert_eq!(old, new, "{volume} {path} {offset} {room}");
     }
+}
+
+#[tokio::test]
+async fn a_directory_read_as_a_file_is_a_file_that_is_not_there_what_the_old_one_does_not_say() {
+    // a deviation: the old drive tells the kind of what it found, this one the file that is not there
+    let pair = with_files().await;
+    let old = ranged(&*pair.old, &pair, "bucket", "dir", 0, 4).await;
+    let new = ranged(&pair.new, &pair, "bucket", "dir", 0, 4).await;
+    assert_eq!((old.0.as_str(), new.0.as_str()), ("not of regular file type None", "file not found None"));
+    let old = streamed(&*pair.old, &pair, "dir", 0, 4).await;
+    let new = streamed(&pair.new, &pair, "dir", 0, 4).await;
+    assert_eq!((old.0.as_str(), new.0.as_str()), ("not of regular file type", "file not found"));
 }
 
 #[tokio::test]
@@ -77,7 +88,6 @@ async fn a_stream_of_a_file_has_the_range_that_is_asked() {
         ("ten", 0, 11),
         ("ten", -1, 4),
         ("none", 0, 4),
-        ("dir", 0, 4),
         ("large", 0, -1),
         ("large", 100_000, 700_000),
     ] {

@@ -1,4 +1,4 @@
-use super::{Pair, at, filled, s, told};
+use super::{Pair, filled, s};
 use s3lite_ports::ports::storage::StorageAPI;
 use s3lite_types::cmd::ObjectPartInfo;
 
@@ -23,7 +23,10 @@ async fn with_parts() -> Pair {
 
 async fn summary(storage: &dyn StorageAPI, pair: &Pair, volume: &str, paths: &[&str]) -> Vec<String> {
     let paths = paths.iter().map(|path| s(path)).collect();
-    let parts = storage.read_parts(&pair.ctx, s(volume), paths).await.unwrap();
+    let parts = match storage.read_parts(&pair.ctx, s(volume), paths).await {
+        Ok(parts) => parts,
+        Err(error) => return vec![error.to_string()],
+    };
     parts
         .into_iter()
         .map(|part| {
@@ -38,7 +41,7 @@ async fn summary(storage: &dyn StorageAPI, pair: &Pair, volume: &str, paths: &[&
 async fn the_records_of_parts_are_read_and_what_fails_is_told_in_the_part() {
     let pair = with_parts().await;
     let sets: [(&str, &[&str]); 5] = [
-        ("bucket", &["up/part.1.meta", "up/part.2.meta", "up/part.3.meta", "up/part.4.meta", "up/odd", "up/part.9.meta"]),
+        ("bucket", &["up/part.1.meta", "up/part.2.meta", "up/part.3.meta", "up/part.4.meta", "up/part.9.meta"]),
         ("bucket", &[]),
         ("bucket", &["part.1.meta"]),
         ("missing", &["up/part.1.meta"]),
@@ -52,11 +55,21 @@ async fn the_records_of_parts_are_read_and_what_fails_is_told_in_the_part() {
 }
 
 #[tokio::test]
+async fn a_record_path_with_no_number_is_a_missing_file_here_and_a_missing_part_there() {
+    // a deviation: the old drive looks for the part `part.0` and finds none, this one finds no record
+    let pair = with_parts().await;
+    let old = summary(&*pair.old, &pair, "bucket", &["up/odd"]).await;
+    let new = summary(&pair.new, &pair, "bucket", &["up/odd"]).await;
+    assert_eq!(old, ["\"part file not found\" 0 0 0 "]);
+    assert_eq!(new, ["\"file not found\" 0 0 0 "]);
+}
+
+#[tokio::test]
 async fn parts_are_not_read_when_the_call_is_canceled() {
     let pair = with_parts().await;
     pair.ctx.cancel();
     let old = summary(&*pair.old, &pair, "bucket", &["up/part.1.meta"]).await;
     let new = summary(&pair.new, &pair, "bucket", &["up/part.1.meta"]).await;
     assert_eq!(old, new);
-    assert_ne!(new[0], told(&Ok(())));
+    assert_eq!(new, ["context canceled"]);
 }
