@@ -186,6 +186,19 @@ impl HealingTracker {
             endpoint: self.endpoint.clone(),
             started: instant(self.started),
             last_update: instant(self.last_update),
+            bucket: self.bucket.clone(),
+            object: self.object.clone(),
+            queued_buckets: self.queued_buckets.clone(),
+            healed_buckets: self.healed_buckets.clone(),
+            heal_id: self.heal_id.clone(),
+            finished: self.finished,
+            ..self.counters()
+        }
+    }
+
+    /// The members of the record that are numbers of things done, the rest left empty.
+    fn counters(&self) -> HealProgress {
+        HealProgress {
             objects_total_count: self.objects_total_count,
             objects_total_size: self.objects_total_size,
             items_healed: self.items_healed,
@@ -194,19 +207,14 @@ impl HealingTracker {
             bytes_done: self.bytes_done,
             bytes_failed: self.bytes_failed,
             bytes_skipped: self.bytes_skipped,
-            bucket: self.bucket.clone(),
-            object: self.object.clone(),
             resume_items_healed: self.resume_items_healed,
             resume_items_failed: self.resume_items_failed,
             resume_items_skipped: self.resume_items_skipped,
             resume_bytes_done: self.resume_bytes_done,
             resume_bytes_failed: self.resume_bytes_failed,
             resume_bytes_skipped: self.resume_bytes_skipped,
-            queued_buckets: self.queued_buckets.clone(),
-            healed_buckets: self.healed_buckets.clone(),
-            heal_id: self.heal_id.clone(),
             retry_attempts: self.retry_attempts,
-            finished: self.finished,
+            ..HealProgress::default()
         }
     }
 
@@ -217,14 +225,17 @@ impl HealingTracker {
         };
         let started = time(progress.started)?;
         let last_update = time(progress.last_update)?;
-        self.id = progress.drive_id;
+        self.started = started;
+        self.last_update = last_update;
+        self.restore_counters(&progress);
+        self.restore_names(progress);
+        Ok(())
+    }
+
+    fn restore_counters(&mut self, progress: &HealProgress) {
         self.pool_index = progress.pool_index;
         self.set_index = progress.set_index;
         self.disk_index = progress.drive_index;
-        self.path = progress.path;
-        self.endpoint = progress.endpoint;
-        self.started = started;
-        self.last_update = last_update;
         self.objects_total_count = progress.objects_total_count;
         self.objects_total_size = progress.objects_total_size;
         self.items_healed = progress.items_healed;
@@ -233,19 +244,24 @@ impl HealingTracker {
         self.bytes_done = progress.bytes_done;
         self.bytes_failed = progress.bytes_failed;
         self.bytes_skipped = progress.bytes_skipped;
-        self.bucket = progress.bucket;
-        self.object = progress.object;
         self.resume_items_healed = progress.resume_items_healed;
         self.resume_items_failed = progress.resume_items_failed;
         self.resume_items_skipped = progress.resume_items_skipped;
         self.resume_bytes_done = progress.resume_bytes_done;
         self.resume_bytes_failed = progress.resume_bytes_failed;
         self.resume_bytes_skipped = progress.resume_bytes_skipped;
+        self.retry_attempts = progress.retry_attempts;
+        self.finished = progress.finished;
+    }
+
+    fn restore_names(&mut self, progress: HealProgress) {
+        self.id = progress.drive_id;
+        self.path = progress.path;
+        self.endpoint = progress.endpoint;
+        self.bucket = progress.bucket;
+        self.object = progress.object;
         self.queued_buckets = progress.queued_buckets;
         self.healed_buckets = progress.healed_buckets;
         self.heal_id = progress.heal_id;
-        self.retry_attempts = progress.retry_attempts;
-        self.finished = progress.finished;
-        Ok(())
     }
 }
