@@ -171,7 +171,7 @@ async fn load_returns_the_stored_tracker_bound_to_the_drive() {
     stored.set_queued_buckets(&buckets(&["a", "b"]));
     saved(&fake_storage, &stored);
 
-    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.unwrap();
+    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys(), &OriginalRecords).await.unwrap();
     assert_eq!((healing_tracker.id.as_str(), healing_tracker.heal_id.as_str()), ("drive-1", "heal-1"));
     assert_eq!((healing_tracker.items_healed, healing_tracker.bytes_done), (1, 77));
     assert_eq!(healing_tracker.queued_buckets, vec!["a", "b"]);
@@ -184,25 +184,25 @@ async fn load_accepts_a_tracker_without_an_id_and_rejects_another_drives() {
     let mut stored = new_healing_tracker();
     stored.heal_id = "heal-2".to_string();
     saved(&fake_storage, &stored);
-    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.unwrap();
+    let healing_tracker = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys(), &OriginalRecords).await.unwrap();
     assert_eq!(healing_tracker.id, "drive-1", "an empty stored id is filled from the drive");
 
     stored.id = "some-other-drive".to_string();
     saved(&fake_storage, &stored);
-    let error = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.err().unwrap();
+    let error = load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys(), &OriginalRecords).await.err().unwrap();
     assert_eq!(error.to_string(), "loadHealingTracker: drive id mismatch expected some-other-drive, got drive-1");
 }
 
 #[tokio::test]
 async fn load_reports_a_missing_drive_a_missing_file_and_a_corrupt_file() {
-    let error = load_healing_tracker(&ctx(), None, &sys()).await.err().unwrap();
+    let error = load_healing_tracker(&ctx(), None, &sys(), &OriginalRecords).await.err().unwrap();
     assert_eq!(error.to_string(), "loadHealingTracker: nil drive given");
 
     let fake_storage = drive();
-    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.err().unwrap().to_string().contains("file not found"));
+    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys(), &OriginalRecords).await.err().unwrap().to_string().contains("file not found"));
 
     fake_storage.files.lock().unwrap().insert((SYS.to_string(), TRACKER_PATH.to_string()), vec![0xc1, 0x00, 0x01]);
-    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys()).await.is_err(), "garbage is an error, not a default tracker");
+    assert!(load_healing_tracker(&ctx(), Some(fake_storage.clone()), &sys(), &OriginalRecords).await.is_err(), "garbage is an error, not a default tracker");
 }
 
 #[test]
@@ -249,6 +249,6 @@ fn each_missing_part_of_the_identity_makes_update_prepare_ask_the_drive() {
 async fn a_drive_that_cannot_tell_its_id_cannot_load_a_tracker() {
     let fake_storage = drive();
     *fake_storage.id_error.lock().unwrap() = Some("drive is gone".to_string());
-    let error = load_healing_tracker(&ctx(), Some(fake_storage as Arc<dyn StorageAPI>), &sys()).await.err().unwrap();
+    let error = load_healing_tracker(&ctx(), Some(fake_storage as Arc<dyn StorageAPI>), &sys(), &OriginalRecords).await.err().unwrap();
     assert!(error.to_string().contains("drive is gone"), "{error}");
 }

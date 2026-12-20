@@ -1,4 +1,6 @@
 use s3lite_time::Timestamp;
+use s3lite_stored_model::HealProgress;
+use crate::ports::heal::HealRecords;
 use crate::ports::storage::StorageAPI;
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
@@ -12,13 +14,14 @@ use crate::cmd::healing_tracker::HealingTracker;
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
-pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys_dirs: &SysDirs) -> Result<HealingTracker> {
+pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys_dirs: &SysDirs, records: &dyn HealRecords) -> Result<HealingTracker> {
     let Some(disk) = disk else { return Err(anyhow!("loadHealingTracker: nil drive given")) };
     let disk_id = disk.get_disk_id()?;
     let contents = disk.read_all(ctx, sys_dirs.meta().to_string(),
         path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME])).await?;
     let mut tracker = HealingTracker::default();
-    tracker.unmarshal_msg(&contents)?;
+    let mut progress = HealProgress::default();
+    records.decode_progress(&contents, &mut progress).and_then(|()| tracker.restore_progress(progress))?;
     if tracker.id != disk_id && tracker.id != "" {
         return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", tracker.id, disk_id));
     }

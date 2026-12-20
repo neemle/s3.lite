@@ -22,6 +22,7 @@ s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
+s3lite-v1-heal = { path = "../s3lite-v1-heal" }
 s3lite-v1-layout = { path = "../s3lite-v1-layout" }
 s3lite-v1-meta = { path = "../s3lite-v1-meta" }
 s3lite-v1-shards = { path = "../s3lite-v1-shards" }

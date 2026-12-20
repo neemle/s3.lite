@@ -24,6 +24,9 @@ use crate::cmd::xl_storage_noatime_supported::READ_MODE;
 use crate::support::{context_canceled, internal_log_if};
 use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_ports::cmd::healing_tracker::{HEALING_TRACKER_FILENAME, HealingTracker, new_healing_tracker};
+use s3lite_ports::ports::heal::HealRecords;
+use s3lite_stored_model::HealProgress;
+use s3lite_v1_heal::V1HealRecords;
 use s3lite_types::reloc::misc::{BUCKET_META_PREFIX, must_get_uuid};
 use anyhow::anyhow;
 use s3lite_sysio::fsops;
@@ -133,8 +136,13 @@ pub fn healing(&self) -> Option<HealingTracker> {
             return None;
         }
         let mut tracker = new_healing_tracker();
-        let result = tracker.unmarshal_msg(&bytes);
-        internal_log_if(&GLOBAL_CONTEXT, result.as_ref().err(), &[]);
+        // what was read before a damaged place stays: a drive that was being healed keeps saying so
+        let mut progress = HealProgress::default();
+        let decoded = V1HealRecords.decode_progress(&bytes, &mut progress).err();
+        let restored = tracker.restore_progress(progress).err();
+        for refusal in [decoded, restored].into_iter().flatten() {
+            internal_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{refusal}")), &[]);
+        }
         Some(tracker)
     }
 

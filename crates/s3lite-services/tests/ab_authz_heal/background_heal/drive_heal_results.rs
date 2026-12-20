@@ -29,7 +29,7 @@ async fn a_drive_with_a_tracker_is_healed_and_its_tracker_is_marked_finished() {
     let mut tracker = init_healing_tracker(disk.clone(), "heal-id-1", pools.sys());
     tracker.save(server.app, &ctx).await.unwrap();
     heal_fresh_disk(&ctx, pools, endpoint).await.unwrap();
-    let after = load_healing_tracker(&ctx, Some(disk), pools.sys()).await.unwrap();
+    let after = load_healing_tracker(&ctx, Some(disk), pools.sys(), &s3lite_v1_heal::V1HealRecords).await.unwrap();
     assert!(after.finished, "the tracker of the healing that was done is finished");
 }
 
