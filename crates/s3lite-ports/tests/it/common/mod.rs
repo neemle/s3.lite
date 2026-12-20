@@ -12,6 +12,7 @@ mod broken_reader;
 mod fake_warm_backend;
 mod fake_iam_store;
 mod fake_net_locker;
+mod original_records;
 
 pub use unsupported_ctx::{ctx, unsupported};
 pub use fake_storage::FakeStorage;
@@ -21,3 +22,4 @@ pub use broken_reader::BrokenReader;
 pub use fake_warm_backend::FakeWarmBackend;
 pub use fake_iam_store::FakeIamStore;
 pub use fake_net_locker::FakeNetLocker;
+pub use original_records::OriginalRecords;

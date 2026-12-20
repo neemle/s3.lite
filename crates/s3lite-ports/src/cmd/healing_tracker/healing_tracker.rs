@@ -1,4 +1,5 @@
 use s3lite_time::Timestamp;
+use s3lite_stored_model::{HealProgress, HealRecordError, StoredInstant};
 use crate::ports::storage::StorageAPI;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -170,4 +171,97 @@ impl HealingTracker {
     }
 
     // first (synchronous) half of update: fills in the tracker identity/location when missing.
+}
+
+impl HealingTracker {
+    /// The figures of the tracker as a record keeps them. The lock of the tracker is not taken: the caller holds it.
+    pub fn progress(&self) -> HealProgress {
+        let instant = |time: Timestamp| StoredInstant { seconds: time.0.timestamp(), nanos: time.0.timestamp_subsec_nanos() };
+        HealProgress {
+            drive_id: self.id.clone(),
+            pool_index: self.pool_index,
+            set_index: self.set_index,
+            drive_index: self.disk_index,
+            path: self.path.clone(),
+            endpoint: self.endpoint.clone(),
+            started: instant(self.started),
+            last_update: instant(self.last_update),
+            bucket: self.bucket.clone(),
+            object: self.object.clone(),
+            queued_buckets: self.queued_buckets.clone(),
+            healed_buckets: self.healed_buckets.clone(),
+            heal_id: self.heal_id.clone(),
+            finished: self.finished,
+            ..self.counters()
+        }
+    }
+
+    /// The members of the record that are numbers of things done, the rest left empty.
+    fn counters(&self) -> HealProgress {
+        HealProgress {
+            objects_total_count: self.objects_total_count,
+            objects_total_size: self.objects_total_size,
+            items_healed: self.items_healed,
+            items_failed: self.items_failed,
+            items_skipped: self.items_skipped,
+            bytes_done: self.bytes_done,
+            bytes_failed: self.bytes_failed,
+            bytes_skipped: self.bytes_skipped,
+            resume_items_healed: self.resume_items_healed,
+            resume_items_failed: self.resume_items_failed,
+            resume_items_skipped: self.resume_items_skipped,
+            resume_bytes_done: self.resume_bytes_done,
+            resume_bytes_failed: self.resume_bytes_failed,
+            resume_bytes_skipped: self.resume_bytes_skipped,
+            retry_attempts: self.retry_attempts,
+            ..HealProgress::default()
+        }
+    }
+
+    /// Takes the figures of a record in. Nothing is taken when one of its times is not a time.
+    pub fn restore_progress(&mut self, progress: HealProgress) -> Result<(), HealRecordError> {
+        let time = |instant: StoredInstant| {
+            Timestamp::from_unix(instant.seconds, instant.nanos).ok_or(HealRecordError::InvalidInstant(instant))
+        };
+        let started = time(progress.started)?;
+        let last_update = time(progress.last_update)?;
+        self.started = started;
+        self.last_update = last_update;
+        self.restore_counters(&progress);
+        self.restore_names(progress);
+        Ok(())
+    }
+
+    fn restore_counters(&mut self, progress: &HealProgress) {
+        self.pool_index = progress.pool_index;
+        self.set_index = progress.set_index;
+        self.disk_index = progress.drive_index;
+        self.objects_total_count = progress.objects_total_count;
+        self.objects_total_size = progress.objects_total_size;
+        self.items_healed = progress.items_healed;
+        self.items_failed = progress.items_failed;
+        self.items_skipped = progress.items_skipped;
+        self.bytes_done = progress.bytes_done;
+        self.bytes_failed = progress.bytes_failed;
+        self.bytes_skipped = progress.bytes_skipped;
+        self.resume_items_healed = progress.resume_items_healed;
+        self.resume_items_failed = progress.resume_items_failed;
+        self.resume_items_skipped = progress.resume_items_skipped;
+        self.resume_bytes_done = progress.resume_bytes_done;
+        self.resume_bytes_failed = progress.resume_bytes_failed;
+        self.resume_bytes_skipped = progress.resume_bytes_skipped;
+        self.retry_attempts = progress.retry_attempts;
+        self.finished = progress.finished;
+    }
+
+    fn restore_names(&mut self, progress: HealProgress) {
+        self.id = progress.drive_id;
+        self.path = progress.path;
+        self.endpoint = progress.endpoint;
+        self.bucket = progress.bucket;
+        self.object = progress.object;
+        self.queued_buckets = progress.queued_buckets;
+        self.healed_buckets = progress.healed_buckets;
+        self.heal_id = progress.heal_id;
+    }
 }

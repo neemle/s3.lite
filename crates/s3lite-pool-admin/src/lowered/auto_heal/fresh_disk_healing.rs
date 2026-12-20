@@ -15,6 +15,7 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::usage_cache::{DATA_USAGE_ROOT, DataUsageCache};
 use anyhow::{Result, anyhow};
 use s3lite_ports::cmd::{HealingTracker, init_healing_tracker, load_healing_tracker};
+use s3lite_v1_heal::V1HealRecords;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::units;
 use crate::lowered::auto_heal::heal_spawn::error_chain_has;
@@ -60,7 +61,7 @@ pub async fn run(&self) -> Result<()> {
 // Loads the healing tracker of the drive; a tracker that was deleted is none (another drive of the same erasure set with
     // the same healing id has successfully finished healing).
     pub async fn load_tracker(&self) -> Option<HealingTracker> {
-        match load_healing_tracker(self.ctx, Some(self.disk.clone()), self.pools.sys()).await {
+        match load_healing_tracker(self.ctx, Some(self.disk.clone()), self.pools.sys(), &V1HealRecords).await {
             Ok(tracker) => Some(tracker),
             Err(error) if error_chain_has(&error, StorageError::FileNotFound) => None,
             Err(error) => {
@@ -157,7 +158,7 @@ pub fn log_outcome(&self, tracker: &HealingTracker) {
 
 // Marks the healing tracker of the drive finished when it belongs to the same healing.
     pub async fn finish_tracker_of(&self, disk: Option<Arc<dyn StorageAPI>>, heal_id: &str) {
-        let mut tracker = match load_healing_tracker(self.ctx, disk, self.pools.sys()).await {
+        let mut tracker = match load_healing_tracker(self.ctx, disk, self.pools.sys(), &V1HealRecords).await {
             Ok(tracker) => tracker,
             Err(error) => {
                 if !error_chain_has(&error, StorageError::FileNotFound) {

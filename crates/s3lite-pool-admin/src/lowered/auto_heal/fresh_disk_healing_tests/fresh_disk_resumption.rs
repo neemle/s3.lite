@@ -120,7 +120,7 @@ async fn the_background_worker_returns_an_incomplete_heal_to_the_queue() {
 
     let stored = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
-            let stored = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys())
+            let stored = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys(), &s3lite_v1_heal::V1HealRecords)
                 .await
                 .unwrap();
             if stored.retry_attempts == 1 && state.get_heal_local_disk_endpoints().contains(&endpoint) {

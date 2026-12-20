@@ -2,6 +2,7 @@ mod drive;
 
 use super::{DrivePos, HealingTracker, LocalDrives, init_healing_tracker, load_healing_tracker, new_healing_tracker};
 use crate::ports::storage::{StorageAPI, StoragePath};
+use crate::cmd::healing_tracker::original_records_tests::OriginalRecords;
 use drive::MemoryDrive;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -19,7 +20,7 @@ async fn a_legacy_checkpoint_recovers_the_current_disk_id_and_can_be_removed_fro
     let drive = Arc::new(MemoryDrive::new("/storage/replacement", 1, Some("replacement")));
     let checkpoint = HealingTracker { bucket: "photos".into(), items_healed: 2, ..Default::default() };
     *drive.checkpoint.lock() = Some(checkpoint.encode_msg(Vec::new()));
-    let mut tracker = load_healing_tracker(&Ctx::background(), Some(drive.clone()), &sys_dirs()).await.unwrap();
+    let mut tracker = load_healing_tracker(&Ctx::background(), Some(drive.clone()), &sys_dirs(), &OriginalRecords).await.unwrap();
     assert_eq!(
         (tracker.id.as_str(), tracker.get_bucket().as_str(), tracker.items_healed),
         ("replacement", "photos", 2)
@@ -63,12 +64,12 @@ async fn reloading_a_checkpoint_rejects_a_missing_drive_wrong_disk_and_corrupted
     assert!(load_failure(Some(drive.clone())).await.contains("drive id mismatch expected old-disk"));
     let current = init_healing_tracker(drive.clone(), "active-heal", &sys_dirs());
     *drive.checkpoint.lock() = Some(current.encode_msg(Vec::new()));
-    let loaded = load_healing_tracker(&Ctx::background(), Some(drive), &sys_dirs()).await.unwrap();
+    let loaded = load_healing_tracker(&Ctx::background(), Some(drive), &sys_dirs(), &OriginalRecords).await.unwrap();
     assert_eq!((loaded.id.as_str(), loaded.heal_id.as_str()), ("replacement", "active-heal"));
 }
 
 async fn load_failure(disk: Option<Arc<dyn StorageAPI>>) -> String {
-    load_healing_tracker(&Ctx::background(), disk, &sys_dirs()).await.err().unwrap().to_string()
+    load_healing_tracker(&Ctx::background(), disk, &sys_dirs(), &OriginalRecords).await.err().unwrap().to_string()
 }
 
 #[test]

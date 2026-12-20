@@ -1,6 +1,7 @@
 mod drive;
 mod drive_error;
 mod error;
+mod heal;
 mod journal;
 mod layout;
 mod legacy;
@@ -19,6 +20,7 @@ pub use drive::{
 };
 pub use drive_error::DriveError;
 pub use error::MetadataError;
+pub use heal::{HealProgress, HealRecordError, StoredInstant};
 pub use journal::{InlineData, Journal, Listed, Removal, ShardCounts, VersionEntry, VersionFlags};
 pub use layout::{
     DeploymentId, Distribution, DriveFormat, DriveId, DrivePosition, LayoutError, ObjectFile, PartHome, StoredEntry,
@@ -45,6 +47,8 @@ pub use version::{
 
 #[cfg(test)]
 mod drive_tests;
+#[cfg(test)]
+mod heal_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

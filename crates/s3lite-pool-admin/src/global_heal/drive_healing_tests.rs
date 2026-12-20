@@ -66,7 +66,7 @@ async fn failed_replacement_disk_info_stops_healing_and_saves_the_resume_queue()
         .unwrap_err();
 
     assert!(error.to_string().contains("unable to get disk information"));
-    let saved = load_healing_tracker(&ctx, Some(disk), pools.sys()).await.unwrap();
+    let saved = load_healing_tracker(&ctx, Some(disk), pools.sys(), &s3lite_v1_heal::V1HealRecords).await.unwrap();
     assert_eq!(saved.queued_buckets, [MOVING_BUCKET]);
     assert_eq!(saved.items_healed, 0);
 }
@@ -89,7 +89,7 @@ async fn a_long_running_heal_saves_its_checkpoint_while_the_worker_is_still_acti
 
     let saved = tokio::time::timeout(Duration::from_secs(2), async {
         loop {
-            if let Ok(saved) = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys()).await {
+            if let Ok(saved) = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys(), &s3lite_v1_heal::V1HealRecords).await {
                 break saved;
             }
             tokio::task::yield_now().await;
@@ -129,12 +129,12 @@ async fn a_recent_heal_checkpoint_is_saved_again_only_after_its_worker_finishes(
     })
     .await
     .unwrap();
-    let before = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys()).await;
+    let before = load_healing_tracker(&ctx, Some(disk.clone()), pools.sys(), &s3lite_v1_heal::V1HealRecords).await;
     assert!(matches!(before, Err(error) if s3lite_errkit::has(&error, &crate::StorageError::FileNotFound)));
 
     drop(sender);
     collect.await.unwrap();
-    let saved = load_healing_tracker(&ctx, Some(disk), pools.sys()).await.unwrap();
+    let saved = load_healing_tracker(&ctx, Some(disk), pools.sys(), &s3lite_v1_heal::V1HealRecords).await.unwrap();
     assert_eq!(saved.object, "album/next.jpg");
 }
 

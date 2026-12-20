@@ -16,6 +16,7 @@ pub mod cluster;
 pub mod metadata;
 pub mod shards;
 pub mod layout;
+pub mod heal;
 pub mod drive;
 pub mod oldest;
 pub mod transform;

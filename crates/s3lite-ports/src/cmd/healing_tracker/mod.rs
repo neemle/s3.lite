@@ -16,3 +16,5 @@ pub use healing_tracker_init::{init_healing_tracker, load_healing_tracker, new_h
 
 #[cfg(test)]
 mod healing_tracker_tests;
+#[cfg(test)]
+pub(crate) mod original_records_tests;

@@ -38,7 +38,7 @@ pub async fn heal_drive(server: &TestServer, drive: usize) -> (Result<()>, Optio
     let endpoint = endpoint_of(server, drive);
     let disk = get_storage_via_endpoint(&pools.deps.drives, &endpoint).expect("drive");
     let outcome = heal_fresh_disk(&Ctx::background(), pools, endpoint).await;
-    let tracker = load_healing_tracker(&Ctx::background(), Some(disk), pools.sys()).await.ok();
+    let tracker = load_healing_tracker(&Ctx::background(), Some(disk), pools.sys(), &s3lite_v1_heal::V1HealRecords).await.ok();
     (outcome, tracker)
 }
 
