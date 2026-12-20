@@ -4906,6 +4906,7 @@ dependencies = [
  "s3lite-testkit",
  "s3lite-time",
  "s3lite-types",
+ "s3lite-v1-bucket",
  "s3lite-xmlio",
  "serde",
  "serde_json",

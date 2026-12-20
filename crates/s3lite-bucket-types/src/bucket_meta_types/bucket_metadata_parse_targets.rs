@@ -18,13 +18,12 @@ use s3lite_etcd::cmd::ConfigError;
 use std::collections::HashMap;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::{pathx, sysdirs::SysDirs, vendor::Vendor};
-use s3lite_msgp as msgp;
 use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::{cors, lifecycle, replication, versioning};
 use crate::internal::logger;
 use s3lite_policy::domain::policy;
 use crate::bucket_meta_types::BucketMetadata;
-use crate::bucket_meta_types::constants::{BUCKET_METADATA_FILE, BUCKET_METADATA_FORMAT, BUCKET_METADATA_VERSION, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ENABLED_BUCKET_VERSIONING_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, LEGACY_CONFIG_FILES};
+use crate::bucket_meta_types::constants::{BUCKET_METADATA_FILE, ENABLED_BUCKET_OBJECT_LOCK_CONFIG, ENABLED_BUCKET_VERSIONING_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG, LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE, LEGACY_CONFIG_FILES};
 use crate::bucket_meta_types::bucket_config::{bucket_targets_kms_context, effective_bucket_versioning, encrypt_bucket_metadata, parse_bucket_quota, parse_present};
 
 impl BucketMetadata {
@@ -213,26 +212,20 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
             return Err(error.error());
         }
 
-        // Initialize the header.
-        let mut data: Vec<u8> = Vec::with_capacity(self.msgsize() + 4);
-        data.extend_from_slice(&BUCKET_METADATA_FORMAT.to_le_bytes());
-        data.extend_from_slice(&BUCKET_METADATA_VERSION.to_le_bytes());
-
-        // Marshal the bucket metadata; only a volume that is not the product's native one is read by another server too
-        if api.store_sys_dirs() != &SysDirs::for_vendor(&Vendor::default()) && self.never_had_cors() {
-            // the result is returned as it is: the encoder's own output is never refused, so there is no error to add here
-            return without_cors_keys(&self.encode_msg(Vec::new())).map(|body| {
-                data.extend(body);
-                data
-            });
-        }
-        Ok(self.encode_msg(data))
+        // Only a volume that is not the product's native one is read by another server too.
+        let native = api.store_sys_dirs() == &SysDirs::for_vendor(&Vendor::default());
+        Ok(s3lite_v1_bucket::encode(&self.record(), self.cors_keys(native)))
     }
 
 // Whether no bucket CORS was ever stored or removed: there is no document and no time of one. A removal is remembered by
 // its time alone, whatever that time is.
     fn never_had_cors(&self) -> bool {
         self.cors_config_xml.is_empty() && self.cors_config_updated_at.is_zero()
+    }
+
+// Which keys of the CORS configuration the saved document gets: none on a volume of another server while no CORS was ever kept.
+    pub(super) fn cors_keys(&self, native: bool) -> s3lite_v1_bucket::CorsKeys {
+        if !native && self.never_had_cors() { s3lite_v1_bucket::CorsKeys::Left } else { s3lite_v1_bucket::CorsKeys::Written }
     }
 
 // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
@@ -251,8 +244,11 @@ pub async fn convert_legacy_configs(&mut self, config: HostPorts<'_>, ctx: &Ctx,
     }
 }
 
-/// The encoded document `encoded` without the two keys of the bucket CORS, which the original server's document does not have.
-fn without_cors_keys(encoded: &[u8]) -> Result<Vec<u8>> {
+/// The encoded document `encoded` without the two keys of the bucket CORS: the earlier way of leaving them out, kept to show
+/// that the V1 codec writes the same bytes.
+#[cfg(test)]
+pub(super) fn without_cors_keys(encoded: &[u8]) -> Result<Vec<u8>> {
+    use s3lite_msgp as msgp;
     const CORS_KEYS: [&str; 2] = ["CorsConfigXML", "CorsConfigUpdatedAt"];
     let (count, mut rest) = msgp::read_map_header_bytes(encoded)?;
     let mut pairs = Vec::with_capacity(encoded.len());

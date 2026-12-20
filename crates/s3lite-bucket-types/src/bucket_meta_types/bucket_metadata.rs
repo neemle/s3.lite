@@ -1,8 +1,8 @@
-use s3lite_msgp as msgp;
 use s3lite_admin_types as admin_types;
+use s3lite_v1_bucket::{BucketRecord, Document};
 use s3lite_bucket_rules::internal::bucket::encryption as bucketsse;
 use s3lite_bucket_rules::internal::bucket::object::lock as objectlock;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,7 +12,6 @@ use s3lite_s3client::pkg::tags;
 use s3lite_bucket_rules::internal::bucket::{cors, lifecycle, replication, versioning};
 use crate::internal::event;
 use s3lite_policy::domain::policy;
-use crate::bucket_meta_types::constants::{BUCKET_METADATA_FORMAT, BUCKET_METADATA_VERSION};
 
 // BucketMetadata contains bucket metadata.
 // Only changing meaning of fields requires a version bump.
@@ -158,20 +157,62 @@ pub fn msgsize(&self) -> usize {
         }
     }
 
-// Reads the file content of the bucket metadata: the format and version header, then the msgpack document.
+// Reads the file content of the bucket metadata: the format and version header, then the document. A file that is damaged
+// anywhere changes nothing of the metadata.
     pub(super) fn decode_file(&mut self, data: &[u8]) -> Result<()> {
-        if data.len() <= 4 {
-            return Err(anyhow!("loadBucketMetadata: no data"));
+        let record = s3lite_v1_bucket::decode_onto(self.record(), data)?;
+        self.adopt_record(record);
+        Ok(())
+    }
+
+// What the bucket metadata file holds of this metadata.
+    pub(super) fn record(&self) -> BucketRecord {
+        let mut record = BucketRecord::empty();
+        record.name = self.name.clone();
+        record.created = self.created;
+        record.legacy_lock = self.lock_enabled;
+        for (document, bytes, stamp) in [
+            (Document::Policy, &self.policy_config_json, self.policy_config_updated_at),
+            (Document::Notification, &self.notification_config_xml, self.notification_config_updated_at),
+            (Document::Lifecycle, &self.lifecycle_config_xml, self.lifecycle_config_updated_at),
+            (Document::ObjectLock, &self.object_lock_config_xml, self.object_lock_config_updated_at),
+            (Document::Versioning, &self.versioning_config_xml, self.versioning_config_updated_at),
+            (Document::Encryption, &self.encryption_config_xml, self.encryption_config_updated_at),
+            (Document::Tagging, &self.tagging_config_xml, self.tagging_config_updated_at),
+            (Document::Quota, &self.quota_config_json, self.quota_config_updated_at),
+            (Document::Replication, &self.replication_config_xml, self.replication_config_updated_at),
+            (Document::Targets, &self.bucket_targets_config_json, self.bucket_targets_config_updated_at),
+            (Document::TargetsMeta, &self.bucket_targets_config_meta_json, self.bucket_targets_config_meta_updated_at),
+            (Document::Cors, &self.cors_config_xml, self.cors_config_updated_at),
+        ] {
+            record.set_document(document, bytes.clone());
+            record.set_stamp(document, stamp);
         }
-        let format = u16::from_le_bytes([data[0], data[1]]);
-        if format != BUCKET_METADATA_FORMAT {
-            return Err(anyhow!("loadBucketMetadata: unknown format: {format}"));
+        record
+    }
+
+// Takes over what a bucket metadata file holds.
+    pub(super) fn adopt_record(&mut self, record: BucketRecord) {
+        self.name = record.name.clone();
+        self.created = record.created;
+        self.lock_enabled = record.legacy_lock;
+        for (document, bytes, stamp) in [
+            (Document::Policy, &mut self.policy_config_json, &mut self.policy_config_updated_at),
+            (Document::Notification, &mut self.notification_config_xml, &mut self.notification_config_updated_at),
+            (Document::Lifecycle, &mut self.lifecycle_config_xml, &mut self.lifecycle_config_updated_at),
+            (Document::ObjectLock, &mut self.object_lock_config_xml, &mut self.object_lock_config_updated_at),
+            (Document::Versioning, &mut self.versioning_config_xml, &mut self.versioning_config_updated_at),
+            (Document::Encryption, &mut self.encryption_config_xml, &mut self.encryption_config_updated_at),
+            (Document::Tagging, &mut self.tagging_config_xml, &mut self.tagging_config_updated_at),
+            (Document::Quota, &mut self.quota_config_json, &mut self.quota_config_updated_at),
+            (Document::Replication, &mut self.replication_config_xml, &mut self.replication_config_updated_at),
+            (Document::Targets, &mut self.bucket_targets_config_json, &mut self.bucket_targets_config_updated_at),
+            (Document::TargetsMeta, &mut self.bucket_targets_config_meta_json, &mut self.bucket_targets_config_meta_updated_at),
+            (Document::Cors, &mut self.cors_config_xml, &mut self.cors_config_updated_at),
+        ] {
+            *bytes = record.document(document).to_vec();
+            *stamp = record.stamp(document);
         }
-        let version = u16::from_le_bytes([data[2], data[3]]);
-        if version != BUCKET_METADATA_VERSION {
-            return Err(anyhow!("loadBucketMetadata: unknown version: {version}"));
-        }
-        msgp::decode_guard("BucketMetadata", || self.unmarshal_msg(&data[4..]).map(|_| ()))
     }
 }
 
