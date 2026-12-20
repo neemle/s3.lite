@@ -97,10 +97,16 @@ fn drive_record(build: impl FnOnce(&mut XlMetaV2)) -> RawFileInfo {
 
 fn free_only() -> RawFileInfo {
     drive_record(|metadata| {
-        let mut free = object_info();
-        free.version_id = "33333333-3333-4333-8333-333333333333".into();
-        free.set_tier_free_version_id("44444444-4444-4444-8444-444444444444");
-        metadata.add_free_version(free).unwrap();
+        // a transitioned version, whose free version tracks the content on the tier
+        let mut tiered = object_info();
+        tiered.version_id = "33333333-3333-4333-8333-333333333333".into();
+        tiered.transition_status = crate::internal::bucket::lifecycle::TRANSITION_COMPLETE.into();
+        metadata.add_version(tiered.clone()).unwrap();
+        tiered.set_tier_free_version_id("44444444-4444-4444-8444-444444444444");
+        metadata.add_free_version(tiered).unwrap();
+        // only the free version stays on the drive
+        metadata.versions.retain(|version| version.header.free_version());
+        assert_eq!(metadata.versions.len(), 1);
     })
 }
 
