@@ -59,21 +59,24 @@ impl IamMappingLoader for PolicyStore {
 }
 
 #[tokio::test]
-async fn an_internal_group_cannot_contribute_policy_through_fallback_after_it_is_disabled() {
+async fn the_fallback_loads_the_mapping_of_every_group_and_the_cached_pass_skips_a_disabled_one() {
     let mut store = PolicyStore::internal();
     store.map("archived-staff", REG_USER, true, "inventory-read");
+    store.map("unregistered", REG_USER, true, "ledger-read");
     let mut cache = new_iam_cache();
     cache
         .iam_groups_map
         .insert("archived-staff".into(), GroupInfo { status: STATUS_DISABLED.into(), ..Default::default() });
-    let names = ["archived-staff".into()];
-    let policies = cache.policy_db_get_groups(&store, false, &names).await.unwrap();
-    assert!(policies.is_empty());
-    assert!(store.reads.lock().is_empty());
+    let mut names = vec!["archived-staff".to_string(), "unregistered".to_string()];
+    assert_eq!(cache.policy_db_get_groups(&store, false, &names).await.unwrap(), ["inventory-read", "ledger-read"]);
+    assert_eq!(*store.reads.lock(), ["archived-staff", "unregistered"]);
 
-    cache.iam_groups_map.get_mut("archived-staff").unwrap().status = STATUS_ENABLED.into();
-    assert_eq!(cache.policy_db_get_groups(&store, false, &names).await.unwrap(), ["inventory-read"]);
-    assert_eq!(*store.reads.lock(), ["archived-staff"]);
+    // a cached mapping of an enabled group answers first: the others add nothing and nothing is read
+    cache.iam_groups_map.insert("current".into(), group(&[]));
+    cache.iam_group_policy_map.insert("current".into(), MappedPolicy { policies: "current-read".into(), ..Default::default() });
+    names.push("current".into());
+    assert_eq!(cache.policy_db_get_groups(&store, false, &names).await.unwrap(), ["current-read"]);
+    assert_eq!(*store.reads.lock(), ["archived-staff", "unregistered"]);
 }
 
 #[tokio::test]

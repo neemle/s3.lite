@@ -28,14 +28,11 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
             return Ok(Vec::new());
         }
 
-        // Load missing mappings only for groups that can grant a policy.
-        // load like 10 groups at a time.
+        // no mappings found, fallback for all groups: as the original server, this loads the mapping of a group the
+        // cache does not know or holds as disabled too. Load like 10 groups at a time.
         use futures::StreamExt;
         let this = self;
-        let eligible_groups: Vec<usize> = groups.iter().enumerate().filter_map(|(index, group)| {
-            self.group_can_grant_policy(internal_idp, group).then_some(index)
-        }).collect();
-        let results: Vec<Result<Vec<String>>> = futures::stream::iter(eligible_groups)
+        let results: Vec<Result<Vec<String>>> = futures::stream::iter(0..groups.len())
             .map(move |index| async move { this.loaded_group_policy(store, &groups[index]).await })
             .buffered(10)
             .collect()
@@ -44,7 +41,7 @@ pub async fn policy_db_get_groups(&self, store: &dyn IamMappingLoader, user_poli
     }
 
 // cachedGroupPolicies - the policies of the groups the cache holds a mapping of. In the internal IDP mode a
-    // group the cache does not know, or a disabled group, contributes no policy - this ensures the request is denied.
+    // group the cache does not know, or a disabled group, is passed over here.
     fn cached_group_policies(&self, internal_idp: bool, groups: &[String]) -> Vec<String> {
         let mut policies: Vec<String> = Vec::new();
         for group in groups {
