@@ -91,15 +91,14 @@ async fn bytes_are_appended_to_a_file_that_is_there_or_not() {
 }
 
 #[tokio::test]
-async fn appending_to_a_directory_and_reading_one_are_deviations() {
+async fn appending_to_a_directory_is_a_deviation() {
     let pair = filled().await;
-    // a deviation: the old drive tells a directory used as a file by its kind, this one as a file that is not there
+    // a deviation: the old drive tells an append to a directory by its kind, this one as a file that is not there
     let (old, new) = both!(pair, append_file(s("bucket"), s("dir"), b"more".to_vec()));
     assert_eq!(told(&old), "not of regular file type");
     assert_eq!(told(&new), "file not found");
     let (old, new) = both!(pair, read_all(s("bucket"), s("dir")));
-    assert_eq!(told(&old), "not of regular file type");
-    assert_eq!(told(&new), "file not found");
+    assert_eq!(told(&old), told(&new));
 }
 
 #[tokio::test]

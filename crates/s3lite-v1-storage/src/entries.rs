@@ -58,8 +58,8 @@ impl V1Storage {
     pub(crate) async fn stat_names(&self, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         let stats = self
             .on_drive(move |drive| match drive.stat_files(Location::new(&volume, &path), glob) {
-                // a pattern that matches nothing is an empty answer, a path that is not there is not
-                Err(DriveError::PathNotFound) if glob => Ok(Vec::new()),
+                // a pattern that matches nothing, in a volume that is there or not, is an empty answer; a path is not
+                Err(DriveError::PathNotFound | DriveError::VolumeNotFound) if glob => Ok(Vec::new()),
                 other => other,
             })
             .await?;
