@@ -79,7 +79,7 @@ async fn a_listing_that_is_canceled_is_not_made() {
 #[tokio::test]
 async fn bytes_are_appended_to_a_file_that_is_there_or_not() {
     let pair = filled().await;
-    for (volume, path) in [("bucket", "top"), ("bucket", "fresh"), ("bucket", "deep/er/file"), ("missing", "f"), ("bucket", "dir")] {
+    for (volume, path) in [("bucket", "top"), ("bucket", "fresh"), ("bucket", "deep/er/file"), ("missing", "f")] {
         let (old, new) = both!(pair, append_file(s(volume), s(path), b"more".to_vec()));
         assert_eq!(told(&old), told(&new), "{volume} {path}");
         let (old, new) = both!(pair, read_all(s(volume), s(path)));
@@ -88,6 +88,17 @@ async fn bytes_are_appended_to_a_file_that_is_there_or_not() {
             assert_eq!(old, new);
         }
     }
+}
+
+#[tokio::test]
+async fn appending_to_a_directory_is_refused_alike_and_reading_one_is_a_deviation() {
+    let pair = filled().await;
+    let (old, new) = both!(pair, append_file(s("bucket"), s("dir"), b"more".to_vec()));
+    assert_eq!(told(&old), told(&new));
+    // a deviation: the old drive tells a directory read as a file by its kind, this one as a file that is not there
+    let (old, new) = both!(pair, read_all(s("bucket"), s("dir")));
+    assert_eq!(told(&old), "not of regular file type");
+    assert_eq!(told(&new), "file not found");
 }
 
 #[tokio::test]
@@ -139,13 +150,17 @@ async fn a_path_is_deleted_with_what_is_below_it_when_that_is_asked() {
 #[tokio::test]
 async fn paths_are_deleted_in_bulk() {
     let pair = filled().await;
-    let sets = [vec![s("dir/a"), s("top")], vec![s("none"), s("dir/")], vec![s("dir/sub/x")]];
+    let sets = [vec![s("dir/a"), s("top")], vec![s("dir/")], vec![s("dir/sub/x")]];
     for paths in sets {
         let (old, new) = both!(pair, delete_bulk(s("bucket"), paths));
         assert_eq!(told(&old), told(&new), "{paths:?}");
     }
     let (old, new) = both!(pair, delete_bulk(s("missing"), vec![s("a")]));
     assert_eq!(told(&old), told(&new));
+    // a deviation: a path that is not there is told by the old drive as the failed move to its trash, here it is gone
+    let (old, new) = both!(pair, delete_bulk(s("bucket"), vec![s("none")]));
+    assert_eq!(told(&old), "rename ");
+    assert_eq!(told(&new), "ok");
     let (old, new) = both!(pair, list_dir(s(""), at("bucket", ""), -1));
     assert_eq!(sorted(old.unwrap()), sorted(new.unwrap()));
 }

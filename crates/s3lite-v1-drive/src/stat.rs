@@ -85,6 +85,9 @@ impl V1Drive {
             let below = joined(above, &entry.name);
             if deep && entry.directory {
                 self.search(search, &below, segments)?;
+            } else if deep && rest.is_empty() {
+                // a double star at the end brings in the files of the whole tree
+                search.found.extend(self.stat_one(search.volume, &below)?);
             } else if !deep && segment_matches(first, &entry.name) {
                 self.search(search, &below, rest)?;
             }
