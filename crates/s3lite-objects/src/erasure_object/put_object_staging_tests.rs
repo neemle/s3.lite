@@ -257,3 +257,32 @@ async fn a_write_that_is_not_a_replica_keeps_the_lock_state_it_was_given() {
 
     assert_eq!(put.options.user_defined.get(&legal_hold_key()).map(String::as_str), Some("ON"), "only a replica write re-reads the stored state");
 }
+
+// What the shard files take of the object is laid out before anything is written: a length no shard file can have stops
+// the write there.
+#[tokio::test]
+async fn a_body_of_a_length_no_shard_file_can_have_is_refused_before_any_write() {
+    let set = empty_set();
+    let mut put = put_on(&set, ObjectOptions::default());
+    for (size, actual_size) in [(-2, 4), (4, -2)] {
+        let source = hash::new_reader(
+            &s3lite_ctx::Ctx::background(),
+            Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(b"data".to_vec())))),
+            hash::Options { size, actual_size, ..Default::default() },
+        )
+        .unwrap();
+        let reader = PutObjReader { reader: Some(Arc::new(source)), raw_reader: None, checksum_reader: None, seal_md5_fn: None };
+        let mut staged = StagedObject {
+            user_defined: HashMap::new(),
+            file_info: new_file_info("report.csv", 2, 2),
+            parts_metadata: Vec::new(),
+            online_disks: Vec::new(),
+            inline_buffers: Vec::new(),
+            write_quorum: 2,
+            temp_object: String::new(),
+            size: 4,
+        };
+        assert!(put.write_shards(&reader, &mut staged).await.is_err(), "{size} {actual_size}");
+        assert!(staged.inline_buffers.is_empty());
+    }
+}

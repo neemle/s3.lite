@@ -157,3 +157,17 @@ async fn writing_a_part_without_a_finalized_logical_checksum_keeps_it_unpublishe
     let error = writer.write(&mut stored_body).await.unwrap_err();
     assert!(error.to_string().contains("checksum missing after reading part"), "{error:#}");
 }
+
+// What the shard files take of the part is laid out before anything is written: a length no shard file can have stops the
+// write there.
+#[tokio::test]
+async fn a_part_of_a_length_no_shard_file_can_have_is_refused_before_any_write() {
+    let (set, _) = erasure_set();
+    let mut writer = part_writer(&set);
+    let erasure = new_erasure(&GLOBAL_CONTEXT, 2, 2, BLOCK_SIZE_V2).unwrap();
+    let mut buffer = Vec::new();
+
+    let outcome = writer.encode(&upload_body_of_size(b"", -2), &erasure, &mut buffer).await;
+
+    assert!(outcome.is_err());
+}
