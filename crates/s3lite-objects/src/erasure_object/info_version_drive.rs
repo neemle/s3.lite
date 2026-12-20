@@ -5,13 +5,19 @@ use s3lite_ports::ports::metadata::MetadataFormat;
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_stored_model::{Journal, VersionEntry};
 use s3lite_time::Timestamp;
-use s3lite_types::cmd::{FileInfo, StorageError, XlMetaSettings, requested_version_bytes};
+use s3lite_types::cmd::{FileInfo, FileInfoRequest, StorageError, XlMetaSettings, requested_version_bytes};
 use s3lite_v1_meta::{drive_format, load_failure};
 
 /// The file info of one version entry alone, as it lists: an entry that cannot be read is the error of its reading.
 pub(super) fn entry_info(entry: &VersionEntry, object: ObjectRef<'_>) -> Result<FileInfo> {
     let format = drive_format(XlMetaSettings::default());
     let record = format.encode(&Journal { versions: vec![entry.clone()], ..Default::default() }).map_err(load_failure)?;
+    // A free version of tiered data is not listed with the versions: it is read by the id it has.
+    if entry.flags.free_version {
+        let version_id = uuid::Uuid::from_bytes(entry.listed.id.0).to_string();
+        let request = FileInfoRequest { volume: object.bucket, path: object.object, version_id: &version_id, incl_free_vers: true, all_parts: true };
+        return format.file_info(&record, &request, false);
+    }
     let listed = format.list_versions(&record, object.bucket, object.object, true).map_err(|failure| failure.into_error())?;
     listed.into_iter().next().ok_or_else(|| anyhow::Error::from(StorageError::FileVersionNotFound))
 }
