@@ -1,0 +1,20 @@
+{
+  "schema": "cov-integration/1",
+  "crate": "s3lite-pools",
+  "lines": {
+    "covered": 5865,
+    "total": 6067
+  },
+  "functions": {
+    "covered": 1069,
+    "total": 1093
+  },
+  "regions": {
+    "covered": 8949,
+    "total": 9359
+  },
+  "branches": {
+    "covered": 1523,
+    "total": 1722
+  }
+}
