@@ -6,11 +6,18 @@ use s3lite_erasure::cmd::{
     new_streaming_bitrot_writer_buffer, ShardFileSpec, ShardReadSpec, ShardWriter,
 };
 use s3lite_types::cmd::StorageError as SE;
-use s3lite_types::reloc::erasure::{bitrot_shard_file_size, HIGHWAY_HASH256_S, SHA256};
+use s3lite_stored_model::WholeFileDigest;
+use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, SHA256};
+use s3lite_v1_shards::whole_file_sum;
 
 const BUCKET: &str = "bucket";
 const FILE: &str = "obj/part.1";
 const SHARD: i64 = 64;
+
+/// The bytes of a shard file: the data and the 32 bytes of the hash in front of every shard.
+fn framed_length(size: i64, shard_size: i64) -> i64 {
+    size + (size + shard_size - 1) / shard_size * 32
+}
 
 async fn drive() -> Drive {
     let test_drive = open_drive("bitrot", 0);
@@ -43,7 +50,7 @@ async fn streaming_files_carry_one_hash_per_shard_block_and_read_back() {
     let on_disk = std::fs::read(test_drive.path("bucket/obj/part.1")).unwrap();
     assert_eq!(
         on_disk.len() as i64,
-        bitrot_shard_file_size(data.len() as i64, SHARD, HIGHWAY_HASH256_S)
+        framed_length(data.len() as i64, SHARD)
     );
     assert_eq!(
         on_disk.len(),
@@ -146,7 +153,7 @@ async fn nothing_may_follow_the_short_tail_of_a_shard_stream() {
     w.write(&payload(SHARD as usize)).await.unwrap();
     w.write(&payload(4)).await.unwrap(); // the short tail finishes the stream
     assert!(w.write(&payload(1)).await.is_err(), "nothing may follow the short tail");
-    assert_eq!(memory.lock().unwrap().len() as i64, bitrot_shard_file_size(SHARD + 4, SHARD, HIGHWAY_HASH256_S), "the two accepted blocks");
+    assert_eq!(memory.lock().unwrap().len() as i64, framed_length(SHARD + 4, SHARD), "the two accepted blocks");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -214,9 +221,7 @@ async fn an_empty_range_has_no_block_to_read() {
 /// The plain file and the SHA256 sum an older server recorded in xl.meta for it.
 async fn write_whole_file(drive: &Drive, data: &[u8]) -> Vec<u8> {
     drive.api().write_all(&ctx(), BUCKET.to_string(), FILE.to_string(), data.to_vec()).await.unwrap();
-    let mut hash = SHA256.new();
-    hash.write_from(data).unwrap();
-    hash.sum(&[])
+    whole_file_sum(WholeFileDigest::Sha256, data)
 }
 
 fn whole_reader(drive: &Drive, till_offset: i64, sum: Vec<u8>) -> Box<dyn s3lite_erasure::cmd::ReadAt> {

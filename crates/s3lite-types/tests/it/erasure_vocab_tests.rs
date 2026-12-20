@@ -1,17 +1,8 @@
-//! The erasure vocabulary: bitrot hashes and the verification of a stored stream, the walk options that travel to the
-//! other nodes, and the algorithm table.
+//! The erasure vocabulary: the walk options that travel to the other nodes, and the algorithm table.
 use crate::codec_check_tests::codec;
-use s3lite_types::cmd::StorageError;
-use s3lite_types::reloc::erasure::{
-    BLAKE2B512, BitrotAlgorithm, BitrotStreamSpec, HIGHWAY_HASH256, HIGHWAY_HASH256_S,
-    SHA256, TIME_SENTINEL1970, WalkDirOptions, bitrot_shard_file_size,
-    bitrot_verify,
-};
+use s3lite_types::reloc::erasure::{BLAKE2B512, BitrotAlgorithm, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256, TIME_SENTINEL1970, WalkDirOptions};
 use s3lite_logger::internal::logger;
-use std::io::Cursor;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-use tokio::io::{AsyncRead, ReadBuf};
+use s3lite_stored_model::WholeFileDigest;
 
 codec!(
     walk_dir_options,
@@ -42,121 +33,20 @@ fn payload_of_panic(panic: Box<dyn std::any::Any + Send>) -> bool {
 #[test]
 fn an_algorithm_that_does_not_exist_fails_critically() {
     let unknown = BitrotAlgorithm(99);
-    assert!(payload_of_panic(std::panic::catch_unwind(|| unknown.new()).err().unwrap()));
     assert!(payload_of_panic(std::panic::catch_unwind(|| unknown.string()).err().unwrap()));
 }
 
 #[test]
-fn every_algorithm_hashes_with_its_own_size_and_block_size() {
-    for (algorithm, name, size, block_size) in [
-        (SHA256, "sha256", 32, 64),
-        (BLAKE2B512, "blake2b", 64, 128),
-        (HIGHWAY_HASH256, "highwayhash256", 32, 32),
-        (HIGHWAY_HASH256_S, "highwayhash256S", 32, 32),
+fn every_algorithm_has_its_name_and_the_digest_the_shard_format_computes_for_it() {
+    for (algorithm, name, digest) in [
+        (SHA256, "sha256", WholeFileDigest::Sha256),
+        (BLAKE2B512, "blake2b", WholeFileDigest::Blake2b512),
+        (HIGHWAY_HASH256, "highwayhash256", WholeFileDigest::HighwayHash256),
+        (HIGHWAY_HASH256_S, "highwayhash256S", WholeFileDigest::HighwayHash256),
     ] {
-        let mut hash = algorithm.new();
-        assert_eq!((hash.size(), hash.block_size()), (size, block_size), "{name}");
         assert_eq!(algorithm.string(), name);
         assert_eq!(algorithm.to_string(), name);
-        std::io::Write::write_all(&mut hash, b"abc").unwrap();
-        std::io::Write::flush(&mut hash).unwrap();
-        let sum = hash.sum(b"prefix");
-        assert_eq!(&sum[..6], b"prefix", "the sum is appended to what is given");
-        assert_eq!(sum.len(), 6 + size);
-        hash.reset();
-        assert_ne!(hash.sum(&[]), sum[6..], "a reset hash forgets what it was given");
+        assert_eq!(algorithm.whole_file_digest(), Some(digest), "{name}");
     }
-}
-
-// ---- verification of a stored stream ----
-
-/// A stream that yields `data` and then fails.
-struct Failing {
-    data: Cursor<Vec<u8>>,
-}
-
-impl AsyncRead for Failing {
-    fn poll_read(mut self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        if self.data.position() as usize >= self.data.get_ref().len() {
-            return Poll::Ready(Err(std::io::Error::other("drive failed")));
-        }
-        Pin::new(&mut self.data).poll_read(context, buffer)
-    }
-}
-
-fn spec(algo: BitrotAlgorithm, want_size: i64, part_size: i64, shard_size: i64) -> BitrotStreamSpec {
-    BitrotStreamSpec { want_size, part_size, shard_size, algo }
-}
-
-fn digest_of(algorithm: BitrotAlgorithm, data: &[u8]) -> Vec<u8> {
-    let mut hash = algorithm.new();
-    hash.write_from(data).unwrap();
-    hash.sum(&[])
-}
-
-/// What a streaming-bitrot file holds: the hash of each shard in front of it.
-fn streaming_file(data: &[u8], shard_size: usize) -> Vec<u8> {
-    let mut file = Vec::new();
-    for shard in data.chunks(shard_size) {
-        file.extend(digest_of(HIGHWAY_HASH256_S, shard));
-        file.extend(shard);
-    }
-    file
-}
-
-fn verify_whole(data: Vec<u8>, want_size: i64, want: &[u8]) -> anyhow::Result<()> {
-    s3lite_rt::block_on(bitrot_verify(&mut Cursor::new(data), spec(SHA256, want_size, 0, 0), want))
-}
-
-fn verify_streaming(file: Vec<u8>, want_size: i64) -> anyhow::Result<()> {
-    s3lite_rt::block_on(bitrot_verify(&mut Cursor::new(file), spec(HIGHWAY_HASH256_S, want_size, 8, 4), &[]))
-}
-
-fn is_corrupt(result: anyhow::Result<()>) -> bool {
-    result.err().is_some_and(|error| matches!(error.downcast_ref::<StorageError>(), Some(StorageError::FileCorrupt)))
-}
-
-#[test]
-fn a_whole_file_is_verified_against_one_hash() {
-    let data = b"hello bitrot".to_vec();
-    let want = digest_of(SHA256, &data);
-    verify_whole(data.clone(), data.len() as i64, &want).unwrap();
-    assert!(is_corrupt(verify_whole(data.clone(), data.len() as i64, &digest_of(SHA256, b"other"))), "another hash");
-    assert!(is_corrupt(verify_whole(data.clone(), data.len() as i64 + 1, &want)), "another size");
-    let failing = s3lite_rt::block_on(bitrot_verify(&mut Failing { data: Cursor::new(data.clone()) }, spec(SHA256, data.len() as i64, 0, 0), &want));
-    assert!(is_corrupt(failing), "a stream that fails is a corrupt file");
-}
-
-#[test]
-fn a_streaming_file_is_verified_shard_by_shard() {
-    let data = b"abcdefgh";
-    let file = streaming_file(data, 4);
-    assert_eq!(file.len() as i64, bitrot_shard_file_size(8, 4, HIGHWAY_HASH256_S));
-    verify_streaming(file.clone(), file.len() as i64).unwrap();
-
-    assert!(is_corrupt(verify_streaming(file.clone(), file.len() as i64 + 1)), "the size is that of the part and its hashes");
-
-    let mut flipped = file.clone();
-    flipped[40] ^= 1;
-    assert!(is_corrupt(verify_streaming(flipped, file.len() as i64)), "a byte of the first shard");
-    let mut flipped_hash = file.clone();
-    flipped_hash[0] ^= 1;
-    assert!(is_corrupt(verify_streaming(flipped_hash, file.len() as i64)), "a byte of the first hash");
-
-    let truncated = file[..file.len() - 3].to_vec();
-    assert!(verify_streaming(truncated, file.len() as i64).is_err(), "a file that ends early");
-    assert!(verify_streaming(file[..10].to_vec(), file.len() as i64).is_err(), "a file that ends inside a hash");
-
-    let mut failing = Failing { data: Cursor::new(file[..34].to_vec()) };
-    let result = s3lite_rt::block_on(bitrot_verify(&mut failing, spec(HIGHWAY_HASH256_S, file.len() as i64, 8, 4), &[]));
-    assert!(is_corrupt(result), "a drive that fails in the middle of a shard");
-}
-
-#[test]
-fn a_shorter_last_shard_is_verified_too() {
-    let data = b"abcdefghij";
-    let file = streaming_file(data, 4);
-    let want_size = bitrot_shard_file_size(10, 4, HIGHWAY_HASH256_S);
-    assert_eq!(file.len() as i64, want_size);
-    s3lite_rt::block_on(bitrot_verify(&mut Cursor::new(file), spec(HIGHWAY_HASH256_S, want_size, 10, 4), &[])).unwrap();
+    assert_eq!(BitrotAlgorithm(99).whole_file_digest(), None, "a number that is no algorithm has no digest");
 }

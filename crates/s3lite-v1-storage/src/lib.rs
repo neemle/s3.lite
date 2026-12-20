@@ -2,6 +2,7 @@
 //! answered from the drive, in the errors and results the server has always had from its drives; the calls it does not
 //! port yet are handed to the storage it stands in front of.
 
+mod entries;
 mod errors;
 mod forward;
 mod plain;

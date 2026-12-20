@@ -15,11 +15,20 @@ pub struct FaultyFiles {
     pub fuse: Fuse,
     pub kind: Mutex<ErrorKind>,
     pub log: Mutex<Vec<String>>,
+    /// The calls that are left before a flag of cancellation is set, as when the caller gives up half way.
+    pub trip: Mutex<Option<(isize, Arc<AtomicBool>)>>,
 }
 
 impl FaultyFiles {
     fn call(&self, what: &str, path: &Path) -> io::Result<()> {
         self.log.lock().unwrap().push(format!("{what} {}", path.display()));
+        if let Some((left, flag)) = self.trip.lock().unwrap().as_mut() {
+            if *left == 0 {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            } else {
+                *left -= 1;
+            }
+        }
         if self.fuse.blows() {
             return Err(io::Error::from(*self.kind.lock().unwrap()));
         }
@@ -140,6 +149,7 @@ pub fn faulty(fuse: &Fuse) -> Arc<FaultyFiles> {
         fuse: fuse.clone(),
         kind: Mutex::new(ErrorKind::Other),
         log: Mutex::new(Vec::new()),
+        trip: Mutex::new(None),
     })
 }
 

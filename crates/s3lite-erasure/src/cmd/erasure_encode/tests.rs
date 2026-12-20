@@ -40,14 +40,12 @@ async fn encoding_two_full_blocks_writes_each_block_and_leaves_offline_slots_emp
         Some(StorageError::DiskNotFound)
     ));
 
-    let checksum_len = DEFAULT_BITROT_ALGORITHM.new().size();
+    let checksum_len = 32;
     for (encoded, blocks) in [(first, [b"ab", b"ef"]), (second, [b"cd", b"gh"])] {
         let encoded = encoded.lock().unwrap();
         assert_eq!(encoded.len(), 2 * (checksum_len + 2));
         for (block, data) in encoded.chunks_exact(checksum_len + 2).zip(blocks) {
-            let mut checksum = DEFAULT_BITROT_ALGORITHM.new();
-            checksum.write_from(data).unwrap();
-            assert_eq!(&block[..checksum_len], checksum.sum(&[]));
+            assert_eq!(&block[..checksum_len], crate::drive_tests::sum_of(DEFAULT_BITROT_ALGORITHM, data));
             assert_eq!(&block[checksum_len..], data);
         }
     }
@@ -81,7 +79,7 @@ async fn empty_and_short_values_finish_without_an_extra_shard_block() {
         if expected.is_empty() {
             assert!(bytes.is_empty());
         } else {
-            let checksum_len = DEFAULT_BITROT_ALGORITHM.new().size();
+            let checksum_len = 32;
             assert_eq!(bytes.len(), checksum_len + expected.len());
             assert_eq!(&bytes[checksum_len..], expected);
         }
@@ -172,7 +170,7 @@ async fn a_write_failure_drops_one_writer_and_keeps_the_other_shards() {
         .unwrap();
     assert_eq!(n, 128);
     assert!(writers[0].is_none());
-    let checksum = DEFAULT_BITROT_ALGORITHM.new().size();
+    let checksum = 32;
     assert_eq!(&second.lock().unwrap()[checksum..], &input[64..]);
     let shards = erasure.encode_data(&ctx, &input).unwrap();
     assert_eq!(&parity.lock().unwrap()[checksum..], shards[2]);

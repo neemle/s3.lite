@@ -39,12 +39,22 @@ impl std::io::Read for ScriptedReader {
     }
 }
 
+/// Is interrupted by a signal once, in front of its first read, and serves like `ScriptedReader` after.
+struct InterruptedOnce(ScriptedReader, bool);
+
+impl std::io::Read for InterruptedOnce {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if !std::mem::replace(&mut self.1, true) {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        self.0.read(buffer)
+    }
+}
+
 const WHOLE: &[u8] = b"abcdefghij";
 
 fn verifier_of(content: &[u8]) -> BitrotVerifier {
-    let mut hasher = SHA256.new();
-    hasher.write_from(content).unwrap();
-    BitrotVerifier { algorithm: SHA256, sum: hasher.sum(&[]) }
+    BitrotVerifier { algorithm: SHA256, sum: crate::sums_tests::sha256_of(content) }
 }
 
 #[test]
@@ -69,6 +79,11 @@ fn a_verified_read_serves_its_bytes_only_when_the_whole_file_hashes_to_the_sum()
     assert_eq!(read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut verifier).unwrap(), 3);
     assert_eq!(&buffer, b"cde", "the bytes at the offset are served once the whole file is hashed");
 
+    // a read that a signal interrupts is read again, as the copy of a file reads it
+    let mut buffer = [0u8; 3];
+    assert_eq!(read_verified(InterruptedOnce(ScriptedReader::new(WHOLE), false), &mut buffer, 2, &mut verifier).unwrap(), 3);
+    assert_eq!(&buffer, b"cde");
+
     let mut wrong = verifier_of(b"abcdefghix");
     let error = read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut wrong).unwrap_err();
     assert!(is(&error, StorageError::FileCorrupt), "a file that does not hash to the sum is bitrot, whatever its bytes at the offset: {error:#}");
@@ -79,6 +94,11 @@ fn a_verified_read_serves_its_bytes_only_when_the_whole_file_hashes_to_the_sum()
         let error = read_verified(ScriptedReader::new(WHOLE).failing_after(fail_after), &mut buffer, 2, &mut verifier).unwrap_err();
         assert_eq!(carried_errno(&error), Some(libc::EIO), "a read that fails after {fail_after} bytes is the failure of the file: {error:#}");
     }
+
+    // a number that is no algorithm hashes nothing: it is refused, whatever the file holds
+    let mut unknown = BitrotVerifier { algorithm: s3lite_types::reloc::erasure::BitrotAlgorithm(99), sum: Vec::new() };
+    let error = read_verified(ScriptedReader::new(WHOLE), &mut buffer, 2, &mut unknown).unwrap_err();
+    assert!(is(&error, StorageError::BitrotHashAlgoInvalid), "{error:#}");
 
     let error = read_verified(ScriptedReader::new(b"abcd"), &mut buffer, 2, &mut verifier).unwrap_err();
     let kind = s3lite_errkit::find::<_, std::io::Error>(&error).map(std::io::Error::kind);

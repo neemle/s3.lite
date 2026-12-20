@@ -1,6 +1,6 @@
 use super::*;
 use crate::cmd::{PartsAudit, TIME_SENTINEL, check_object_with_all_parts, common_e_tag, common_time, count_part_not_success, list_online_disks};
-use crate::drive_tests::version_of;
+use crate::drive_tests::{sum_of, version_of};
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{
@@ -8,7 +8,7 @@ use s3lite_types::cmd::{
     CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND,
 };
 use s3lite_types::cmd::ChecksumInfo;
-use s3lite_types::reloc::erasure::{BitrotStreamSpec, HIGHWAY_HASH256_S, SHA256, bitrot_verify, conv_part_err_to_int};
+use s3lite_types::reloc::erasure::{HIGHWAY_HASH256_S, SHA256};
 use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 
 #[test]
@@ -169,15 +169,13 @@ async fn inline_audit_uses_the_stored_checksum_of_the_selected_part() {
 fn streamed(data: &[u8], shard_size: usize) -> Vec<u8> {
     let mut file = Vec::new();
     for block in data.chunks(shard_size) {
-        let mut hash = HIGHWAY_HASH256_S.new();
-        hash.write_from(block).unwrap();
-        file.extend(hash.sum(&[]));
+        file.extend(sum_of(HIGHWAY_HASH256_S, block));
         file.extend_from_slice(block);
     }
     file
 }
 
-// The check through the shard format answers as the stream check of the drives does, for sound and damaged data.
+// The check through the shard format finds sound data sound and damaged data corrupt, whatever is damaged.
 #[tokio::test]
 async fn inline_streaming_data_is_judged_as_the_stream_check_judges_it() {
     let mut meta = version_of("photos/cover", 12, 200);
@@ -193,10 +191,7 @@ async fn inline_streaming_data_is_judged_as_the_stream_check_judges_it() {
     let longer = [sound.clone(), vec![0]].concat();
     let cases = [&sound[..], &flipped_hash, &flipped_data, &sound[..sound.len() - 1], &longer, b""];
     for (case, data) in cases.into_iter().enumerate() {
-        let spec = BitrotStreamSpec { want_size: data.len() as i64, part_size: 6, shard_size: 4, algo: HIGHWAY_HASH256_S };
-        let drives = bitrot_verify(&mut std::io::Cursor::new(data), spec, &[]).await;
         let expected = if case == 0 { CHECK_PART_SUCCESS } else { CHECK_PART_FILE_CORRUPT };
-        assert_eq!(conv_part_err_to_int(drives.as_ref().err()), expected, "case {case}");
         assert_eq!(verify_inline_data(&meta, data).await, expected, "case {case}");
     }
 }
@@ -234,4 +229,9 @@ async fn inline_data_with_a_legacy_digest_is_checked_without_a_layout() {
         hash: hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").unwrap(),
     }];
     assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_SUCCESS);
+    assert_eq!(verify_inline_data(&meta, b"abd").await, CHECK_PART_FILE_CORRUPT);
+
+    // a number that is no algorithm vouches for nothing
+    meta.erasure.checksums[0].algorithm = s3lite_types::reloc::erasure::BitrotAlgorithm(99);
+    assert_eq!(verify_inline_data(&meta, b"abc").await, CHECK_PART_FILE_CORRUPT);
 }

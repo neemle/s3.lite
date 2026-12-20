@@ -259,7 +259,8 @@ impl V1Drive {
         if let DataDirectory::Id(id) = data {
             return self.file_of(&object.volume, object.at.path, ObjectFile::RecordBackup(*id)).map(Some);
         }
-        let Some(directory) = self.data_directory(&object.volume, object.at.path, data)? else {
+        // only a name can fail to be a directory here: an identity has been answered above
+        let Some(directory) = self.data_directory(&object.volume, object.at.path, data).ok().flatten() else {
             return Ok(None);
         };
         // the layout names the backup of an identity: the last segment is the name of every backup

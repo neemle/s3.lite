@@ -110,9 +110,7 @@ impl StorageAPI for MemoryDrive {
     ) -> Result<i64> {
         let data = self.read_all(ctx, path.volume, path.path).await?;
         if let Some(verifier) = verifier {
-            let mut hash = verifier.algorithm.new();
-            hash.write_from(&data)?;
-            if hash.sum(&[]) != verifier.sum {
+            if super::sum_of(verifier.algorithm, &data) != verifier.sum {
                 return Err(StorageError::FileCorrupt.into());
             }
         }
