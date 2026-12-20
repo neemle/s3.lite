@@ -1,7 +1,7 @@
 //! The records of the parts of an upload.
 
 use crate::V1Storage;
-use crate::errors::storage_error;
+use crate::errors::{alive, storage_error};
 use s3lite_ctx::Ctx;
 use s3lite_stored_model::DriveError;
 use s3lite_types::cmd::ObjectPartInfo;
@@ -38,17 +38,14 @@ fn one_part(number: usize, record: Result<Vec<u8>, DriveError>) -> Option<Box<Ob
 impl V1Storage {
     /// What each record says of its part; a failure to say it is in the `error` of that part and ends nothing else.
     pub(crate) async fn part_infos(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> anyhow::Result<Parts> {
+        alive(ctx)?;
         let numbers: Vec<usize> = paths.iter().map(|path| part_number(path)).collect();
-        let every = |text: String| numbers.iter().map(|number| failed(*number, text.clone())).collect::<Parts>();
-        if ctx.is_cancelled() {
-            return Ok(every(ctx.err().map(|error| error.to_string()).unwrap_or_default()));
-        }
         let records = self
             .drive_records(volume, paths)
             .await;
         Ok(match records {
             Ok(records) => records.into_iter().zip(&numbers).map(|(record, number)| one_part(*number, record)).collect(),
-            Err(error) => every(error.to_string()),
+            Err(error) => numbers.iter().map(|number| failed(*number, error.to_string())).collect(),
         })
     }
 

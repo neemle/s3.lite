@@ -1,6 +1,7 @@
 //! The `StorageAPI` of the drive: ported calls answer here, the others go to the storage behind.
 
 use crate::V1Storage;
+use crate::errors::alive;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::healing_tracker::HealingTracker;
@@ -64,25 +65,32 @@ impl StorageAPI for V1Storage {
         self.rest.ns_scanner(ctx, cache, options).await
     }
 
-    async fn make_vol(&self, _ctx: &Ctx, volume: String) -> Result<()> {
+    async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
+        alive(ctx)?;
         self.make_volume(volume).await
     }
-    async fn make_vol_bulk(&self, _ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+    async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+        alive(ctx)?;
         self.make_volumes(volumes).await
     }
-    async fn list_vols(&self, _ctx: &Ctx) -> Result<Vec<VolInfo>> {
+    async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        alive(ctx)?;
         self.list_volumes().await
     }
-    async fn stat_vol(&self, _ctx: &Ctx, volume: String) -> Result<VolInfo> {
+    async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
+        alive(ctx)?;
         self.stat_volume(volume).await
     }
-    async fn delete_vol(&self, _ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
+    async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
+        alive(ctx)?;
         self.delete_volume(volume, force_delete).await
     }
-    async fn read_all(&self, _ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+    async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+        alive(ctx)?;
         self.read_whole(volume, path).await
     }
-    async fn write_all(&self, _ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, bytes: Vec<u8>) -> Result<()> {
+        alive(ctx)?;
         self.write_whole(volume, path, bytes).await
     }
 
@@ -102,7 +110,7 @@ impl StorageAPI for V1Storage {
         self.rest.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
-        let _ = ctx;
+        alive(ctx)?;
         self.remove_paths(volume, paths).await
     }
     async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
@@ -121,7 +129,8 @@ impl StorageAPI for V1Storage {
         self.rest.rename_data(ctx, mv, file_info, options).await
     }
     async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.list_directory(ctx, origvolume, directory, count).await
+        alive(ctx)?;
+        self.list_directory(origvolume, directory, count).await
     }
     async fn read_file(
         &self,
@@ -132,15 +141,18 @@ impl StorageAPI for V1Storage {
     ) -> Result<i64> {
         match verifier {
             Some(verifier) => self.rest.read_file(ctx, path, destination, Some(verifier)).await,
-            None => self.read_range(path, destination.offset, destination.buf).await,
+            None => {
+                alive(ctx)?;
+                self.read_range(path, destination.offset, destination.buf).await
+            }
         }
     }
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
-        let _ = ctx;
+        alive(ctx)?;
         self.append_bytes(volume, path, buffer).await
     }
     async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
-        let _ = ctx;
+        alive(ctx)?;
         self.create_from(origvolume, path, source).await
     }
     async fn read_file_stream(
@@ -150,29 +162,30 @@ impl StorageAPI for V1Storage {
         offset: i64,
         length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        let _ = ctx;
+        alive(ctx)?;
         self.read_stream(path, offset, length).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
-        let _ = ctx;
+        alive(ctx)?;
         self.move_file((mv.src.volume, mv.src.path), (mv.dst.volume, mv.dst.path)).await
     }
     async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
-        let _ = (ctx, skip_parent);
+        alive(ctx)?;
+        let _ = skip_parent;
         self.move_part((mv.src.volume, mv.src.path), (mv.dst.volume, mv.dst.path), metadata).await
     }
     async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.rest.check_parts(ctx, volume, path, file_info).await
     }
     async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
-        let _ = ctx;
+        alive(ctx)?;
         self.remove_path(volume, path, options).await
     }
     async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.rest.verify_file(ctx, volume, path, file_info).await
     }
     async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
-        let _ = ctx;
+        alive(ctx)?;
         self.stat_names(volume, path, glob).await
     }
     async fn read_parts(&self, ctx: &Ctx, bucket: String, part_meta_paths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {

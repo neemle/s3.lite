@@ -9,6 +9,7 @@ macro_rules! both {
     }};
 }
 
+mod canceled;
 mod entries;
 mod errors;
 mod forwarded;

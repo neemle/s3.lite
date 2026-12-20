@@ -1,4 +1,4 @@
-use super::{Pair, at, filled, s, told};
+use super::{at, filled, s, told};
 use s3lite_ports::ports::storage::{RenameMove, StorageAPI};
 use s3lite_types::cmd::DeleteOptions;
 

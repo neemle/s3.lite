@@ -1,8 +1,9 @@
 //! What a drive answers, as the errors the server tells apart.
 
+use s3lite_ctx::{Ctx, CtxError};
 use s3lite_stored_model::DriveError;
 use s3lite_types::cmd::storage_errors::StorageError;
-use s3lite_types::domain::types::typed_errors::RequestError;
+use s3lite_types::domain::types::typed_errors::{PeerError, RequestError};
 
 /// The error of the server that a drive's answer stands for.
 pub(crate) fn storage_error(error: DriveError) -> anyhow::Error {
@@ -33,10 +34,18 @@ pub(crate) fn storage_error(error: DriveError) -> anyhow::Error {
         DriveError::MoreData => StorageError::MoreData.into(),
         DriveError::TooManyVersions => StorageError::MaxVersionsExceeded.into(),
         DriveError::Canceled => s3lite_ctx::CtxError::Canceled.into(),
-        DriveError::UploadNotFound
-        | DriveError::PartFileNotFound
-        | DriveError::OlderForm
-        | DriveError::ForeignSystemDirectory
-        | DriveError::Unexpected(_) => StorageError::Unexpected.into(),
+        DriveError::UploadNotFound => PeerError::UploadIDNotFound.into(),
+        DriveError::Unexpected(kind) => std::io::Error::from(kind).into(),
+        DriveError::PartFileNotFound | DriveError::OlderForm | DriveError::ForeignSystemDirectory => {
+            StorageError::Unexpected.into()
+        }
     }
+}
+
+/// A call of a canceled context is not made, as the drive of the old crate refuses it.
+pub(crate) fn alive(ctx: &Ctx) -> anyhow::Result<()> {
+    if ctx.is_cancelled() {
+        return Err(ctx.err().unwrap_or(CtxError::Canceled).into());
+    }
+    Ok(())
 }

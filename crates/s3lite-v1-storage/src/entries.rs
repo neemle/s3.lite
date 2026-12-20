@@ -2,7 +2,6 @@
 
 use crate::{V1Storage, volumes};
 use anyhow::Result;
-use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StoragePath;
 use s3lite_stored_model::{DriveError, Location, Removing};
 use s3lite_types::cmd::{DeleteOptions, StatInfo};
@@ -11,14 +10,10 @@ impl V1Storage {
     /// At most `count` names when it is above 0, all of them otherwise; a volume the request comes from must be there.
     pub(crate) async fn list_directory(
         &self,
-        ctx: &Ctx,
         origin: String,
         directory: StoragePath,
         count: isize,
     ) -> Result<Vec<String>> {
-        if ctx.is_cancelled() {
-            return Err(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled).into());
-        }
         let limit = usize::try_from(count).unwrap_or_default();
         let StoragePath { volume, path } = directory;
         self.on_drive(move |drive| {
