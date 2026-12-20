@@ -4,7 +4,7 @@ use crate::V1Storage;
 use anyhow::Result;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StoragePath;
-use s3lite_stored_model::{Location, Removing};
+use s3lite_stored_model::{DriveError, Location, Removing};
 use s3lite_types::cmd::{DeleteOptions, StatInfo};
 
 impl V1Storage {
@@ -56,7 +56,13 @@ impl V1Storage {
     }
 
     pub(crate) async fn stat_names(&self, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
-        let stats = self.on_drive(move |drive| drive.stat_files(Location::new(&volume, &path), glob)).await?;
+        let stats = self
+            .on_drive(move |drive| match drive.stat_files(Location::new(&volume, &path), glob) {
+                // a pattern that matches nothing is an empty answer, a path that is not there is not
+                Err(DriveError::PathNotFound) if glob => Ok(Vec::new()),
+                other => other,
+            })
+            .await?;
         Ok(stats.into_iter().map(stat_info).collect())
     }
 }

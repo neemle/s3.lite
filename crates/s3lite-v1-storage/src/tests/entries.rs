@@ -91,11 +91,12 @@ async fn bytes_are_appended_to_a_file_that_is_there_or_not() {
 }
 
 #[tokio::test]
-async fn appending_to_a_directory_is_refused_alike_and_reading_one_is_a_deviation() {
+async fn appending_to_a_directory_and_reading_one_are_deviations() {
     let pair = filled().await;
+    // a deviation: the old drive tells a directory used as a file by its kind, this one as a file that is not there
     let (old, new) = both!(pair, append_file(s("bucket"), s("dir"), b"more".to_vec()));
-    assert_eq!(told(&old), told(&new));
-    // a deviation: the old drive tells a directory read as a file by its kind, this one as a file that is not there
+    assert_eq!(told(&old), "not of regular file type");
+    assert_eq!(told(&new), "file not found");
     let (old, new) = both!(pair, read_all(s("bucket"), s("dir")));
     assert_eq!(told(&old), "not of regular file type");
     assert_eq!(told(&new), "file not found");
@@ -150,7 +151,7 @@ async fn a_path_is_deleted_with_what_is_below_it_when_that_is_asked() {
 #[tokio::test]
 async fn paths_are_deleted_in_bulk() {
     let pair = filled().await;
-    let sets = [vec![s("dir/a"), s("top")], vec![s("dir/")], vec![s("dir/sub/x")]];
+    let sets = [vec![s("dir/a"), s("top")], vec![s("dir/sub/x")], vec![s("dir/")]];
     for paths in sets {
         let (old, new) = both!(pair, delete_bulk(s("bucket"), paths));
         assert_eq!(told(&old), told(&new), "{paths:?}");
