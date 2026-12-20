@@ -40,7 +40,7 @@ fn many(setup: XlMetaSettings) -> Vec<u8> {
     record_of(setup, &infos)
 }
 
-fn expected(version: &s3lite_types::cmd::XlMetaV2ShallowVersion, meta_v: u8) -> Revision {
+pub(super) fn expected(version: &s3lite_types::cmd::XlMetaV2ShallowVersion, meta_v: u8) -> Revision {
     let key = version_revision(version, meta_v);
     Revision {
         id: VersionId(key.header.version_id),

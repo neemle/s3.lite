@@ -8,7 +8,7 @@ const FIELDS: [u32; 3] = [4, 5, 7];
 const SIGNED: u64 = 2;
 const COUNTED: u64 = 3;
 
-fn flags_of(bits: u8) -> VersionFlags {
+pub(crate) fn flags_of(bits: u8) -> VersionFlags {
     VersionFlags {
         free_version: bits & FREE_VERSION != 0,
         data_on_drive: bits & DATA_ON_DRIVE != 0,

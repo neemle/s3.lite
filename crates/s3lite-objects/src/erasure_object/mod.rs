@@ -3,6 +3,7 @@
 
 mod object_info_get_fn;
 mod info_version;
+mod info_version_drive;
 mod delete_version;
 mod hash_reader_src;
 mod metadata_stamp;

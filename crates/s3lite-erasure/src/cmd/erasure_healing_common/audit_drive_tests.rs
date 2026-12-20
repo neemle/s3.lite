@@ -12,7 +12,7 @@ use s3lite_types::reloc::erasure::SHA256;
 use crate::cmd::{
     PartsAudit, TIME_SENTINEL, check_object_with_all_parts, filter_online_disks_inplace, list_online_disks,
 };
-use crate::drive_tests::{Drive, drive_slots, numbered_drives};
+use crate::drive_tests::{Drive, drive_slots, numbered_drives, sum_of};
 use crate::drive_tests::version_of;
 
 fn six_copies() -> Vec<FileInfo> {
@@ -87,13 +87,11 @@ async fn part_audits_choose_the_correct_drive_call_and_drop_stale_metadata() {
     ];
     let mut copies = six_copies();
     copies[3].mod_time = Timestamp::from_secs_nanos(190, 0);
-    let mut hash = SHA256.new();
-    hash.write_from(b"abc").unwrap();
     copies[4].data = Some(b"abc".to_vec());
     copies[4].erasure.checksums = vec![ChecksumInfo {
         part_number: 1,
         algorithm: SHA256,
-        hash: hash.sum(&[]),
+        hash: sum_of(SHA256, b"abc"),
     }];
     copies[5].transition_status = "complete".into();
     let errors = [None, None, None, None, None, None];
@@ -146,12 +144,10 @@ async fn a_zero_byte_version_can_keep_an_inline_part_but_a_delete_marker_skips_t
     metadata.erasure.data_blocks = 1;
     metadata.erasure.parity_blocks = 0;
     metadata.erasure.distribution = vec![1];
-    let mut hash = SHA256.new();
-    hash.write_from(b"").unwrap();
     metadata.erasure.checksums = vec![ChecksumInfo {
         part_number: 1,
         algorithm: SHA256,
-        hash: hash.sum(&[]),
+        hash: sum_of(SHA256, b""),
     }];
     for (deleted, has_part) in [(false, true), (false, false), (true, false)] {
         let mut file = metadata.clone();

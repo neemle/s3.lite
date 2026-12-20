@@ -22,6 +22,12 @@ mod cmd_encryption_v1_new_encrypt_metadata;
 pub use cmd_encryption_v1_new_encrypt_metadata::*;
 mod encrypted_object_range;
 pub use encrypted_object_range::*;
+#[cfg(test)]
+mod legacy_range;
+#[cfg(test)]
+mod legacy_range_etag;
+#[cfg(test)]
+mod encrypted_range_differential_tests;
 mod cmd_encryption_v1_object_info_meta_crypt;
 pub use cmd_encryption_v1_object_info_meta_crypt::*;
 mod cmd_event_notification;
@@ -52,6 +58,8 @@ mod cmd_object_api_utils_get_compressed_offsets;
 pub use cmd_object_api_utils_get_compressed_offsets::*;
 mod compression_index_decrypt;
 pub use compression_index_decrypt::*;
+mod stored_transform;
+pub use stored_transform::stored_transform;
 mod cmd_object_api_utils_has_space_for;
 pub use cmd_object_api_utils_has_space_for::*;
 mod cmd_shared_with_handlers;

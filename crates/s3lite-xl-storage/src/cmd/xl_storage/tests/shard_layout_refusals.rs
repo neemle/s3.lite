@@ -85,11 +85,7 @@ async fn a_whole_file_digest_is_verified_whatever_layout_the_metadata_has() {
     let ctx = Ctx::background();
     storage.make_vol(&ctx, "photos").await.unwrap();
     storage.write_all(&ctx, "photos", &format!("obj/{DATA_A}/part.1"), b"abc".to_vec()).await.unwrap();
-    let digest = |bytes: &[u8]| {
-        let mut hasher = SHA256.new();
-        hasher.write_from(bytes).unwrap();
-        hasher.sum(&[])
-    };
+    let digest = crate::sums_tests::sha256_of;
     let mut info = object_of_layout(0, 0);
     info.parts = vec![ObjectPartInfo { number: 1, size: 3, actual_size: 3, ..Default::default() }];
     info.erasure.checksums = vec![ChecksumInfo { part_number: 1, algorithm: SHA256, hash: digest(b"abc") }];

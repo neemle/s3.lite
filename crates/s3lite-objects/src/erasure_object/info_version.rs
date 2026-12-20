@@ -10,8 +10,10 @@ use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 use crate::erasure_object::object_info_get_fn::ObjectInfoGetFn;
 use s3lite_ports::ports::metadata::MetadataFormat;
+use s3lite_stored_model::{Journal, MergeRule, VersionEntry};
 use s3lite_types::cmd::XlMetaSettings;
-use s3lite_v1_meta::drive_format;
+use s3lite_v1_meta::{container_of, drive_format, load_failure};
+use crate::erasure_object::info_version_drive::{drive_file_info, entry_info};
 
 // The object info reader of an erasure set as a func value.
 pub fn er_get_object_info_fn(erasure_objects: &ErasureObjects) -> ObjectInfoGetFn {
@@ -103,15 +105,16 @@ pub async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bu
 }
 
 // Parses the `xl.meta` of every disk; a disk whose `xl.meta` cannot be loaded gets its error recorded.
-fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> Vec<Option<XlMetaV2>> {
+fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> Vec<Option<Journal>> {
+    let format = drive_format(XlMetaSettings::default());
     raw_file_infos
         .iter()
         .zip(errs.iter_mut())
         .map(|(raw_file_info, slot)| {
             let buffer = raw_file_info.buf.as_ref().filter(|buffer| !buffer.is_empty())?;
-            let mut xl = XlMetaV2::default();
-            match xl.load_or_convert(buffer) {
-                Ok(_) => Some(xl),
+            let loaded = container_of(buffer).and_then(|record| format.decode(&record).map_err(load_failure));
+            match loaded {
+                Ok(journal) => Some(journal),
                 Err(error) => {
                     *slot = Some(error);
                     None
@@ -123,24 +126,29 @@ fn load_xl_metas(raw_file_infos: &[RawFileInfo], errs: &mut [Option<Error>]) -> 
 
 // Records the error of a lookup on every disk that has no error yet. A drive that holds a version
 // keeps a missing latest version retryable, unless every drive answered.
-fn fail_unanswered(errs: &mut Vec<Option<Error>>, metadata_array: &[Option<XlMetaV2>], error: Error, incl_free_versions: bool) {
+fn fail_unanswered(errs: &mut Vec<Option<Error>>, metadata_array: &[Option<Journal>], error: Error, incl_free_versions: bool) {
     // No version in quorum proves absence only when every drive answered.
     let partial = s3lite_errkit::has(&error, &StorageError::FileNotFound) && !all_drives_answered(errs);
     let shared = s3lite_errkit::Shared::new(error);
     for (index, slot) in errs.iter_mut().enumerate().filter(|(_, slot)| slot.is_none()) {
         let failure = shared.error();
-        let retryable = partial && has_version(metadata_array[index].as_ref(), incl_free_versions);
+        let retryable = partial && has_version(metadata_array[index].as_ref().map(|journal| journal.versions.as_slice()), incl_free_versions);
         *slot = Some(if retryable { anyhow::Error::new(ErasureError::ReadQuorum) } else { failure });
     }
 }
 
 // The id of the latest version that is in quorum; on failure the errors of the disks are recorded and None is returned.
-fn latest_version_id(metadata_array: &[Option<XlMetaV2>], errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, incl_free_versions: bool) -> Option<String> {
-    let shallow_versions: Vec<Vec<XlMetaV2ShallowVersion>> = metadata_array.iter().map(|xl| xl.as_ref().map(|xl| xl.versions.clone()).unwrap_or_default()).collect();
+fn latest_version_id(metadata_array: &[Option<Journal>], errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, incl_free_versions: bool) -> Option<String> {
+    let versions: Vec<&[VersionEntry]> = metadata_array.iter().map(|held| held.as_ref().map_or(&[][..], |journal| journal.versions.as_slice())).collect();
     let read_quorum = metadata_array.len().div_ceil(2);
-    let metadata = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &shallow_versions), ..Default::default() };
-    match metadata.to_file_info_for(&FileInfoRequest { volume: object.bucket, path: object.object, version_id: "", incl_free_vers: incl_free_versions, all_parts: true }) {
-        Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
+    let format = drive_format(XlMetaSettings::default());
+    let merged = format.merge(&versions, MergeRule { quorum: read_quorum, strict: false, wanted: 1 });
+    // The latest version that counts; the free version of tiered data only when the read asks for one. A name without any is missing.
+    let chosen = merged.iter().find(|entry| !entry.flags.free_version).or_else(|| merged.iter().find(|_| incl_free_versions));
+    let latest: Result<FileInfo> = chosen.map_or_else(|| Err(StorageError::FileNotFound.into()), |entry| entry_info(entry, object));
+    match latest {
+        // the version is named by the id of its entry: a free version lists under the id of the content it frees
+        Ok(latest) if latest.is_valid() => chosen.map(|entry| if entry.listed.id.0 == [0; 16] { NULL_VERSION_ID.to_string() } else { uuid::Uuid::from_bytes(entry.listed.id.0).to_string() }),
         Ok(_) => {
             for slot in errs.iter_mut().filter(|slot| slot.is_none()) {
                 *slot = Some(anyhow::Error::new(StorageError::FileCorrupt));
@@ -155,15 +163,6 @@ fn latest_version_id(metadata_array: &[Option<XlMetaV2>], errs: &mut Vec<Option<
 }
 
 // The file info of one disk for the given version.
-fn version_file_info(xl: &XlMetaV2, object: ObjectRef<'_>, version_id: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
-    // make sure to preserve this for diskmtime based healing bugfix.
-    let mut file_info = xl.to_file_info_for(&FileInfoRequest { volume: object.bucket, path: object.object, version_id, incl_free_vers: incl_free_versions, all_parts: true })?;
-    if read_data {
-        file_info.data = xl.data.find(version_id).map(<[u8]>::to_vec);
-    }
-    Ok(file_info)
-}
-
 // NOTE(port): the reference mutates the `errs` slice in place and returns it; here `errs` is `&mut` and only the FileInfo slice
 // is returned.
 pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &mut Vec<Option<Error>>, object: ObjectRef<'_>, read_data: bool, incl_free_versions: bool) -> Vec<FileInfo> {
@@ -172,11 +171,12 @@ pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &m
     let Some(version_id) = latest_version_id(&metadata_array, errs, object, incl_free_versions) else {
         return file_infos;
     };
-    for (index, xl) in metadata_array.iter().enumerate() {
-        let Some(xl) = xl else {
+    for (index, loaded) in metadata_array.iter().enumerate() {
+        let Some(journal) = loaded else {
             continue;
         };
-        match version_file_info(xl, object, &version_id, read_data, incl_free_versions) {
+        let found = drive_file_info(journal, object, &version_id, read_data);
+        match found {
             Ok(file_info) => {
                 file_infos[index] = file_info;
                 errs[index] = None;
@@ -187,7 +187,6 @@ pub fn pick_latest_quorum_files_info(raw_file_infos: &Vec<RawFileInfo>, errs: &m
     // Return all the metadata.
     file_infos
 }
-
 // g14_ignoredTargets views objectOpIgnoredErrs as `&dyn ErrMatch` entries.
 pub fn g14_ignored_targets() -> Vec<&'static dyn s3lite_errkit::ErrMatch> {
     OBJECT_OP_IGNORED_ERRS.to_vec()
@@ -220,8 +219,8 @@ pub(super) fn object_metadata_quorums(
 
 // hasVersion reports whether a drive's xl.meta holds a version a read can
 // return.
-pub fn has_version(xl: Option<&XlMetaV2>, incl_free_versions: bool) -> bool {
-    xl.is_some_and(|xl| xl.versions.iter().any(|version| incl_free_versions || !version.header.free_version()))
+pub fn has_version(versions: Option<&[VersionEntry]>, incl_free_versions: bool) -> bool {
+    versions.is_some_and(|versions| versions.iter().any(|version| incl_free_versions || !version.flags.free_version))
 }
 
 // Checking if an object is dangling costs some IOPS; hence implementing this function

@@ -8,11 +8,14 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+blake2 = { workspace = true }
 crc32fast = { workspace = true }
+digest = { workspace = true }
 highway = { workspace = true }
 reed-solomon-erasure = { workspace = true }
 s3lite-ports = { path = "../s3lite-ports" }
 s3lite-stored-model = { path = "../s3lite-stored-model" }
+sha2 = { workspace = true }
 siphasher = { workspace = true }
 
 [dev-dependencies]

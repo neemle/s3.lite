@@ -131,6 +131,23 @@ impl Erasure {
         let held = self.encoder()?.read_data_length(u64::try_from(total_length)?, wanted)?;
         Ok(held as i64)
     }
+
+    // The bytes a shard takes of a full block, and the bytes of a part of each of the `totals` in one shard file, hashes
+    // not counted (-1, an unknown length, stays -1): what the writers of a part are laid out by, asked for once.
+    pub fn shard_sizes<const N: usize>(&self, totals: [i64; N]) -> Result<(i64, [i64; N])> {
+        let shard_size = self.shard_size()?;
+        let mut files = [0; N];
+        for (file, total) in files.iter_mut().zip(totals) {
+            *file = self.shard_file_size(total)?;
+        }
+        Ok((shard_size, files))
+    }
+
+    // The bytes a shard takes of a full block, and the end of the shard data a read asks of each shard file (see
+    // `shard_file_offset`): what the readers of a part are laid out by, asked for once.
+    pub fn shard_read_sizes(&self, start_offset: i64, length: i64, total_length: i64) -> Result<(i64, i64)> {
+        Ok((self.shard_size()?, self.shard_file_offset(start_offset, length, total_length)?))
+    }
 }
 
 // erasureSelfTest performs a self-test to ensure that erasure

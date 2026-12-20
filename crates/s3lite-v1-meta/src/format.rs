@@ -1,5 +1,6 @@
 use s3lite_ports::ports::metadata::{Deleted, MetadataFormat, Renamed, VersionsFailure};
-use s3lite_stored_model::{Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
+use s3lite_ports::ports::oldest::OldestFormat;
+use s3lite_stored_model::{InlineData, Journal, MergeRule, MetadataError, Removal, Revision, StoredRecord, Version, VersionEntry, VersionId};
 use s3lite_types::cmd::{FileInfo, FileInfoRequest, FileInfoVersions};
 
 use crate::naming::V1Naming;
@@ -34,6 +35,12 @@ impl V1MetadataFormat {
             naming: &self.naming,
             now_ns: (self.clock)(),
         }
+    }
+}
+
+impl OldestFormat for V1MetadataFormat {
+    fn convert(&self, text: &[u8], converted: bool) -> Result<Journal, MetadataError> {
+        crate::oldest::convert(&self.sealer(), text, converted)
     }
 }
 
@@ -77,6 +84,17 @@ impl MetadataFormat for V1MetadataFormat {
 
     fn set_inline_shard(&self, journal: &mut Journal, id: VersionId, shard: Vec<u8>) {
         rules::inline::set_shard(journal, id, shard);
+    }
+
+    fn keep_readable_inline(&self, journal: &mut Journal, held: &[InlineData], ignoring: Option<VersionId>) {
+        rules::inline::restored(journal, held, ignoring);
+    }
+
+    fn protect_readers(&self, journal: &Journal, id: VersionId, incoming: Option<&[u8]>) -> Result<(), MetadataError> {
+        if rules::inline::guarded(journal, &rules::inline::id_key(id), Some(id), incoming) {
+            return Err(MetadataError::Invalid("a shard another version reads"));
+        }
+        Ok(())
     }
 
     fn remember_remote(

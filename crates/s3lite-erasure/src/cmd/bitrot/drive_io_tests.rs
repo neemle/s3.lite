@@ -10,7 +10,7 @@ use crate::cmd::{
     EncodeSink, ShardFileSpec, ShardIo, ShardReadSpec, new_bitrot_reader, new_bitrot_writer, new_erasure,
     new_streaming_bitrot_writer_buffer,
 };
-use crate::drive_tests::Drive;
+use crate::drive_tests::{Drive, sum_of};
 
 const VOLUME: &str = "objects";
 const PART: &str = "cover/part.1";
@@ -106,8 +106,7 @@ async fn legacy_whole_shard_reads_cache_the_verified_remainder_until_close() {
     let drive = Arc::new(Drive::default());
     let ctx = Ctx::background();
     let data = b"original";
-    let mut hash = SHA256.new();
-    hash.write_from(data).unwrap();
+    let sum = sum_of(SHA256, data);
     let spec = ShardReadSpec {
         algo: SHA256,
         volume: VOLUME,
@@ -119,7 +118,7 @@ async fn legacy_whole_shard_reads_cache_the_verified_remainder_until_close() {
         .write_all(&ctx, VOLUME.into(), PART.into(), data.to_vec())
         .await
         .unwrap();
-    let mut reader = new_bitrot_reader(drive.clone(), Vec::new(), &spec, hash.sum(&[]));
+    let mut reader = new_bitrot_reader(drive.clone(), Vec::new(), &spec, sum);
 
     let mut buffer = [0; 4];
     assert_eq!(reader.read_at(&mut buffer, 0).await.unwrap(), 4);

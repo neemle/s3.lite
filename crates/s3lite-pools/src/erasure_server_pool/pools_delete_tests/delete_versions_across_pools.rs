@@ -236,3 +236,21 @@ async fn a_delete_of_a_name_that_two_pools_hold_leaves_one_marker_and_answers_it
     let markers = versions_of(&pools, WRITABLE_OBJECT).await.into_iter().filter(|version| version.delete_marker).count();
     assert_eq!(markers, 1, "one marker was written, not one per pool");
 }
+
+/// The pool a write lands in is picked at random when no pool holds the name yet, so the writes of other tests leave the name
+/// in the second pool only in some runs. This one puts it there, so the first pool that answers that it does not know the name
+/// is passed over in every run.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_delete_of_a_name_only_the_second_pool_holds_passes_over_the_first_pool_that_does_not_know_it() {
+    let (pools, _) = writable_pools(2, 4);
+    write_into_pool(&pools, 1, WRITABLE_OBJECT, versioned()).await;
+
+    let deleted = delete(&pools, WRITABLE_OBJECT, versioned()).await.expect("the pool that holds the name takes the marker");
+
+    assert!(deleted.delete_marker, "the answer is the marker that hides the name");
+    assert_eq!(deleted.name, WRITABLE_OBJECT);
+    let err = pools.get_object_info(&Ctx::background(), WRITABLE_BUCKET, WRITABLE_OBJECT, versioned()).await.unwrap_err();
+    assert!(is_err_object_not_found(&err), "the marker hides the name: {err:#}");
+    let markers = versions_of(&pools, WRITABLE_OBJECT).await.into_iter().filter(|version| version.delete_marker).count();
+    assert_eq!(markers, 1, "one marker was written");
+}
