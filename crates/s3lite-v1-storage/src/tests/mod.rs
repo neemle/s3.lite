@@ -1,5 +1,6 @@
 //! The drive of the old crate and this one, side by side on directories of their own, asked the same.
 
+mod entries;
 mod errors;
 mod forwarded;
 mod plain;

@@ -102,7 +102,8 @@ impl StorageAPI for V1Storage {
         self.rest.delete_versions(ctx, volume, versions, options).await
     }
     async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
-        self.rest.delete_bulk(ctx, volume, paths).await
+        let _ = ctx;
+        self.remove_paths(volume, paths).await
     }
     async fn write_metadata(&self, ctx: &Ctx, origvolume: String, path: StoragePath, file_info: FileInfo) -> Result<()> {
         self.rest.write_metadata(ctx, origvolume, path, file_info).await
@@ -120,7 +121,7 @@ impl StorageAPI for V1Storage {
         self.rest.rename_data(ctx, mv, file_info, options).await
     }
     async fn list_dir(&self, ctx: &Ctx, origvolume: String, directory: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.rest.list_dir(ctx, origvolume, directory, count).await
+        self.list_directory(ctx, origvolume, directory, count).await
     }
     async fn read_file(
         &self,
@@ -132,7 +133,8 @@ impl StorageAPI for V1Storage {
         self.rest.read_file(ctx, path, destination, verifier).await
     }
     async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buffer: Vec<u8>) -> Result<()> {
-        self.rest.append_file(ctx, volume, path, buffer).await
+        let _ = ctx;
+        self.append_bytes(volume, path, buffer).await
     }
     async fn create_file(&self, ctx: &Ctx, origvolume: String, path: StoragePath, source: FileSource<'_>) -> Result<()> {
         self.rest.create_file(ctx, origvolume, path, source).await
@@ -147,7 +149,8 @@ impl StorageAPI for V1Storage {
         self.rest.read_file_stream(ctx, path, offset, length).await
     }
     async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
-        self.rest.rename_file(ctx, mv).await
+        let _ = ctx;
+        self.move_file((mv.src.volume, mv.src.path), (mv.dst.volume, mv.dst.path)).await
     }
     async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, metadata: Vec<u8>, skip_parent: String) -> Result<()> {
         self.rest.rename_part(ctx, mv, metadata, skip_parent).await
@@ -156,13 +159,15 @@ impl StorageAPI for V1Storage {
         self.rest.check_parts(ctx, volume, path, file_info).await
     }
     async fn delete(&self, ctx: &Ctx, volume: String, path: String, options: DeleteOptions) -> Result<()> {
-        self.rest.delete(ctx, volume, path, options).await
+        let _ = ctx;
+        self.remove_path(volume, path, options).await
     }
     async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, file_info: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.rest.verify_file(ctx, volume, path, file_info).await
     }
     async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
-        self.rest.stat_info_file(ctx, volume, path, glob).await
+        let _ = ctx;
+        self.stat_names(volume, path, glob).await
     }
     async fn read_parts(&self, ctx: &Ctx, bucket: String, part_meta_paths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         self.rest.read_parts(ctx, bucket, part_meta_paths).await
